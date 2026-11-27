@@ -3,6 +3,7 @@ import 'dart:ui' show AppLifecycleState;
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:taskillo/data/generated/exports.dart';
+import 'package:taskillo/data/local/local_session.dart';
 import 'package:taskillo/features/auth/device_info.dart';
 import 'package:taskillo/features/auth/profile_cache.dart';
 import 'package:taskillo/sync/sync_scheduler.dart';
@@ -55,4 +56,18 @@ class SchedulerDePrueba {
 
   /// true entre start y stop.
   bool get enMarcha => red.hasListener;
+}
+
+/// Base local que no se puede preparar (cerrada o corrupta): `ensureOwner`
+/// lanza siempre.
+class LocalSessionQueFalla extends LocalSession {
+  LocalSessionQueFalla(super.db);
+
+  int intentos = 0;
+
+  @override
+  Future<void> ensureOwner(String userId) async {
+    intentos++;
+    throw StateError('base local no disponible');
+  }
 }

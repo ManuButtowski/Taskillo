@@ -23,7 +23,7 @@ void main() {
   late AppDatabase db;
   late SchedulerDePrueba programador;
 
-  void montar(Handler handler) {
+  void montar(Handler handler, {LocalSession? local}) {
     adapter = FakeAdapter(handler);
     container = ProviderContainer(overrides: [
       tokenStoreProvider.overrideWithValue(TokenStore(storage)),
@@ -31,6 +31,7 @@ void main() {
       deviceInfoProvider.overrideWithValue(FakeDeviceInfo()),
       httpAdapterProvider.overrideWithValue(adapter),
       appDatabaseProvider.overrideWithValue(db),
+      if (local != null) localSessionProvider.overrideWithValue(local),
       syncSchedulerProvider.overrideWithValue(programador.scheduler),
     ]);
     addTearDown(container.dispose);
@@ -368,6 +369,82 @@ void main() {
           .sincronizarAntesDeCerrar(limite: const Duration(milliseconds: 100));
       expect(n, 1);
       expect(t.elapsedMilliseconds, lessThan(2000));
+    });
+  });
+
+  group('la base local no se puede preparar (ensureOwner falla)', () {
+    final errorBaseLocal = isA<AuthException>()
+        .having((e) => e.code, 'code', 'local_db');
+
+    test('al restaurar: iniciar no lanza, la sesión queda anónima y sin tokens',
+        () async {
+      storage.value = 'R1';
+      cache.user = usuarioEjemplo();
+      final local = LocalSessionQueFalla(db);
+      montar((o) async => ResponseBody.fromString('', 204), local: local);
+      final activas = <SessionState>[];
+      container.listen(sessionProvider, (_, s) {
+        if (s is SessionActive) activas.add(s);
+      });
+      await ctl().iniciar();
+      expect(local.intentos, 1);
+      expect(estado(), isA<SessionAnonymous>());
+      expect(activas, isEmpty, reason: 'nunca se activa sin dueño fijado');
+      expect(storage.value, isNull, reason: 'el siguiente arranque no repite');
+      expect(cache.user, isNull);
+      expect(programador.enMarcha, isFalse);
+    });
+
+    test('al iniciar sesión: error local_db, sin activar y sin tokens',
+        () async {
+      montar(
+          (o) async => o.path.endsWith('/auth/login')
+              ? loginOk(o)
+              : ResponseBody.fromString('', 204),
+          local: LocalSessionQueFalla(db));
+      await ctl().iniciar();
+      await expectLater(
+          ctl().iniciarSesion('ana@ejemplo.com', 'x'), throwsA(errorBaseLocal));
+      expect(estado(), isA<SessionAnonymous>());
+      expect(storage.value, isNull);
+      expect(cache.user, isNull);
+      expect(programador.enMarcha, isFalse);
+      expect(adapter.to('/auth/logout'), hasLength(1),
+          reason: 'la sesión recién abierta en el servidor se cierra');
+    });
+
+    test('al iniciar sesión sin poder avisar al servidor: igualmente limpia',
+        () async {
+      montar(
+          (o) async => o.path.endsWith('/auth/login')
+              ? loginOk(o)
+              : sinRed(o),
+          local: LocalSessionQueFalla(db));
+      await ctl().iniciar();
+      await expectLater(
+          ctl().iniciarSesion('ana@ejemplo.com', 'x'), throwsA(errorBaseLocal));
+      expect(estado(), isA<SessionAnonymous>());
+      expect(storage.value, isNull);
+    });
+
+    test('al completar el registro: error local_db y sin activar', () async {
+      montar(
+          (o) async => o.path.endsWith('/auth/register/complete')
+              ? json(201, {'user': userJson(), 'tokens': tokensJson('A1', 'R1')})
+              : ResponseBody.fromString('', 204),
+          local: LocalSessionQueFalla(db));
+      await ctl().iniciar();
+      await expectLater(
+          ctl().completarRegistro(
+            email: 'ana@ejemplo.com',
+            code: 'ABCD-EFGH',
+            username: 'ana',
+            displayName: 'Ana',
+            password: 'una-clave-larga-1',
+          ),
+          throwsA(errorBaseLocal));
+      expect(estado(), isA<SessionAnonymous>());
+      expect(storage.value, isNull);
     });
   });
 }

@@ -9,6 +9,7 @@ import 'package:taskillo/core/fallo_de_red.dart';
 import 'package:taskillo/core/token_store.dart';
 import 'package:taskillo/data/generated/exports.dart';
 import 'package:taskillo/data/local/database.dart';
+import 'package:taskillo/data/local/local_session.dart';
 import 'package:taskillo/features/auth/auth_providers.dart';
 import 'package:taskillo/sync/sync_scheduler.dart';
 
@@ -51,6 +52,7 @@ Future<AppDePrueba> montarApp(
   User? usuario,
   String? refresh,
   bool hayRed = false,
+  LocalSession Function(AppDatabase db)? localSession,
 }) async {
   SharedPreferences.setMockInitialValues({});
   // Pantalla de escritorio: así no hace falta desplazar para tocar botones.
@@ -77,6 +79,8 @@ Future<AppDePrueba> montarApp(
     // Sin plugins nativos: base en memoria y conectividad simulada (por
     // defecto sin red, que es lo que simulan los tests de conexión caída).
     appDatabaseProvider.overrideWithValue(db),
+    if (localSession != null)
+      localSessionProvider.overrideWithValue(localSession(db)),
     syncSchedulerProvider.overrideWithValue(programador.scheduler),
     hayRedProvider.overrideWithValue(() async => hayRed),
     connectivityChangesProvider
