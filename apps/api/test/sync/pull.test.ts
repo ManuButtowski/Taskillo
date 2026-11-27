@@ -59,9 +59,9 @@ async function setMark(userId: string, purgedSeq: number) {
 }
 
 async function device(deviceId: string) {
-  const [row] = await main.client<{ last_sync_seq: string; last_seen_at: Date }[]>`
+  const [row] = await main.client<{ last_sync_seq: string; last_seen_at: string | Date }[]>`
     SELECT last_sync_seq, last_seen_at FROM devices WHERE id = ${deviceId}`;
-  return { lastSyncSeq: Number(row!.last_sync_seq), lastSeenAt: row!.last_seen_at };
+  return { lastSyncSeq: Number(row!.last_sync_seq), lastSeenAt: new Date(row!.last_seen_at) };
 }
 
 /** Usuario con un dispositivo: lo mínimo para llamar al servicio. */
