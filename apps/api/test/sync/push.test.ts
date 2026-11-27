@@ -216,9 +216,20 @@ describe('tabla de resultados (research R5)', () => {
       }
       expect(res!.taskGroup ?? null).toBeNull();
       const json = JSON.stringify(res);
-      for (const leak of ['Secreto', '#ABCDEF', 'lock', foreign.server_seq, foreign.created_iso]) {
+      for (const leak of ['Secreto', '#ABCDEF', 'lock', foreign.created_iso]) {
         expect(json).not.toContain(leak);
       }
+      // server_seq no se busca como subcadena (puede aparecer dentro de un UUID): ningún valor
+      // numérico del resultado puede ser el de la fila ajena.
+      const numbers: number[] = [];
+      const walk = (v: unknown): void => {
+        if (typeof v === 'number') numbers.push(v);
+        else if (v && typeof v === 'object') Object.values(v).forEach(walk);
+      };
+      walk(res);
+      expect(numbers).not.toContain(Number(foreign.server_seq));
+      const allowedKeys = ['changeId', 'status', 'error', ...(res!.taskGroup === null ? ['taskGroup'] : [])];
+      for (const key of Object.keys(res!)) expect(allowedKeys).toContain(key);
     }
     expect(await dbGroup(foreign.id)).toEqual(foreign);
   });
