@@ -63,6 +63,8 @@ Future<AppDePrueba> montarApp(
   final adapter = FakeAdapter(
       handler ?? (o) async => throw StateError('Sin red simulada: ${o.path}'));
   final programador = SchedulerDePrueba();
+  // Sin esto el sondeo de 25 s queda pendiente al acabar el test.
+  addTearDown(programador.scheduler.stop);
   final db = AppDatabase(NativeDatabase.memory());
   addTearDown(db.close);
   final container = ProviderContainer(overrides: [
