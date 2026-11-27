@@ -90,6 +90,34 @@ class _GroupFormScreenState extends ConsumerState<GroupFormScreen> {
     }
   }
 
+  /// Pide confirmación y borra el grupo. En la 002 no hay tareas: la elección
+  /// "borrar sus tareas o dejarlas sin grupo" llega en la 003.
+  Future<void> _borrar() async {
+    final g = widget.grupo;
+    if (g == null || _guardando) return;
+    final confirmado = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('¿Borrar el grupo «${g.name}»?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Borrar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmado != true || !mounted) return;
+    final navigator = Navigator.of(context);
+    setState(() => _guardando = true);
+    await ref.read(groupsRepositoryProvider).delete(g.id);
+    if (mounted) navigator.pop();
+  }
+
   @override
   Widget build(BuildContext context) {
     final editando = widget.grupo != null;
@@ -172,8 +200,17 @@ class _GroupFormScreenState extends ConsumerState<GroupFormScreen> {
                 ),
                 const SizedBox(height: 32),
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
                   children: [
+                    if (editando)
+                      TextButton.icon(
+                        onPressed: _guardando ? null : _borrar,
+                        icon: const Icon(Icons.delete_outline),
+                        label: const Text('Borrar grupo'),
+                        style: TextButton.styleFrom(
+                          foregroundColor: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                    const Spacer(),
                     TextButton(
                       onPressed: _cancelar,
                       child: const Text('Cancelar'),

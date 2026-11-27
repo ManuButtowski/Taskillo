@@ -26,11 +26,6 @@ bool _esEscritorio(TargetPlatform p) =>
     p == TargetPlatform.linux ||
     p == TargetPlatform.macOS;
 
-Color _colorDe(String hex) {
-  final v = int.tryParse(hex.substring(1), radix: 16);
-  return v == null ? const Color(0xFF9CA3AF) : Color(0xFF000000 | v);
-}
-
 class _GroupsScreenState extends ConsumerState<GroupsScreen> {
   /// Orden mostrado justo tras soltar, hasta que la base lo confirme.
   List<LocalTaskGroup>? _provisional;
@@ -42,9 +37,9 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
     setState(() => _provisional = nuevo);
     final mensajes = ScaffoldMessenger.of(context);
     try {
-      await ref
-          .read(groupsRepositoryProvider)
-          .reorder([for (final g in nuevo) g.id]);
+      await ref.read(groupsRepositoryProvider).reorder([
+        for (final g in nuevo) g.id,
+      ]);
     } on ArgumentError {
       // La lista cambió mientras se arrastraba (p. ej. un pull creó un grupo):
       // se descarta el orden obsoleto y se muestra la lista actual.
@@ -160,7 +155,7 @@ class _Fila extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = _colorDe(grupo.colorHex);
+    final color = colorDeGrupo(grupo);
     final icono = iconoDeGrupo(grupo.icon);
     final inicial = grupo.name.trim().isEmpty
         ? '?'

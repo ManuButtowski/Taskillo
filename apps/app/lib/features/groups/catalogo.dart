@@ -1,4 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:taskillo/core/theme.dart';
+import 'package:taskillo/data/local/database.dart';
 
 /// Paleta fija de 12 colores para los grupos (research.md R13). Todos con
 /// contraste suficiente sobre fondo claro y oscuro. Siempre `#RRGGBB` en
@@ -87,3 +89,13 @@ const Map<String, String> nombresIconos = {
   'group': 'Personas',
   'star': 'Estrella',
 };
+
+/// Color con el que se pinta lo que pertenece a [grupo]: el del grupo o, si es
+/// nulo (tarea sin grupo o grupo que no existe en local) o su color no se puede
+/// leer, el neutro [colorSinGrupo] (US1-4).
+Color colorDeGrupo(LocalTaskGroup? grupo) {
+  if (grupo == null || !RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(grupo.colorHex)) {
+    return colorSinGrupo;
+  }
+  return Color(0xFF000000 | int.parse(grupo.colorHex.substring(1), radix: 16));
+}
