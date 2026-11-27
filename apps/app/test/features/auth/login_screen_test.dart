@@ -111,8 +111,9 @@ void main() {
   });
 
   group('la base local no se puede preparar', () {
-    const aviso = 'No se han podido abrir los datos guardados en este '
-        'dispositivo. Inicia sesión de nuevo.';
+    const aviso = 'No se han podido preparar los datos de este dispositivo. '
+        'Tu cuenta no se ha visto afectada: vuelve a iniciar sesión y, si '
+        'se repite, reinicia la aplicación.';
 
     testWidgets('al arrancar con sesión guardada no se queda en la carga',
         (tester) async {

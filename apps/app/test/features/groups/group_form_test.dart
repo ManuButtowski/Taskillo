@@ -286,4 +286,39 @@ void main() {
     expect(repo.borrados, ['g1']);
     expect(find.text('Editar grupo'), findsNothing);
   });
+
+  _prueba('editar a 360 dp con letra al 150 %: la fila de acciones no desborda',
+      (tester) async {
+    await _abrir(tester, grupo: _g());
+    tester.view.physicalSize = const Size(360, 800);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Borrar grupo', skipOffstage: false), findsOneWidget);
+    expect(find.text('Guardar'), findsOneWidget);
+  });
+
+  _prueba('la confirmación explica el alcance del borrado', (tester) async {
+    await _abrir(tester, grupo: _g());
+    await tester.tap(find.text('Borrar grupo'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Se borrará también en tus otros dispositivos.'),
+      findsOneWidget,
+    );
+  });
+
+  _prueba('Windows: el color enfocado con el teclado muestra un aro de foco '
+      'y el nombre del color aparece como ayuda', (tester) async {
+    await _abrir(tester);
+    expect(find.byKey(const Key('muestra-foco')), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    expect(find.byKey(const Key('muestra-foco')), findsOneWidget);
+    expect(
+      find.byWidgetPredicate((w) => w is Tooltip && w.message == 'Rojo'),
+      findsOneWidget,
+    );
+  });
 }

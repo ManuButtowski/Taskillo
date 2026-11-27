@@ -51,4 +51,31 @@ void main() {
     );
     expect(colorDeGrupo(g), colorSinGrupo);
   });
+
+  test('todos los colores de la paleta llegan a 3:1 sobre las superficies '
+      'de los temas claro y oscuro', () {
+    final superficies = {
+      'blanco': const Color(0xFFFFFFFF),
+      'oscuro M3': const Color(0xFF1C1B1F),
+      'claro del tema': temaClaro().colorScheme.surface,
+      'oscuro del tema': temaOscuro().colorScheme.surface,
+    };
+    for (final hex in paletaGrupos) {
+      final color = Color(0xFF000000 | int.parse(hex.substring(1), radix: 16));
+      superficies.forEach((nombre, fondo) {
+        expect(
+          _contraste(color, fondo),
+          greaterThanOrEqualTo(3.0),
+          reason: '$hex sobre $nombre',
+        );
+      });
+    }
+  });
+}
+
+double _contraste(Color a, Color b) {
+  final la = a.computeLuminance();
+  final lb = b.computeLuminance();
+  final (mayor, menor) = la >= lb ? (la, lb) : (lb, la);
+  return (mayor + 0.05) / (menor + 0.05);
 }

@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/data/local/database.dart';
@@ -124,12 +125,20 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
           key: ValueKey(g.id),
           grupo: g,
           onTap: widget.onEditar == null ? null : () => widget.onEditar!(g),
+          // Teclado (Windows): Alt + flecha arriba/abajo mueve la fila.
+          onMover: (delta) {
+            final a = i + delta;
+            if (a >= 0 && a < grupos.length) _reordenar(grupos, i, a);
+          },
           asa: escritorio
               ? ReorderableDragStartListener(
                   index: i,
-                  child: const Padding(
-                    padding: EdgeInsets.all(12),
-                    child: Icon(Icons.drag_indicator),
+                  child: const Tooltip(
+                    message: 'Arrastra para reordenar (o Alt + flechas)',
+                    child: Padding(
+                      padding: EdgeInsets.all(12),
+                      child: Icon(Icons.drag_indicator),
+                    ),
                   ),
                 )
               : null,
@@ -147,10 +156,17 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
 }
 
 class _Fila extends StatelessWidget {
-  const _Fila({super.key, required this.grupo, this.onTap, this.asa});
+  const _Fila({
+    super.key,
+    required this.grupo,
+    required this.onMover,
+    this.onTap,
+    this.asa,
+  });
 
   final LocalTaskGroup grupo;
   final VoidCallback? onTap;
+  final void Function(int delta) onMover;
   final Widget? asa;
 
   @override
@@ -160,7 +176,7 @@ class _Fila extends StatelessWidget {
     final inicial = grupo.name.trim().isEmpty
         ? '?'
         : grupo.name.trim().characters.first.toUpperCase();
-    return ListTile(
+    final tile = ListTile(
       onTap: onTap,
       minTileHeight: 56,
       leading: CircleAvatar(
@@ -178,6 +194,15 @@ class _Fila extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
       ),
       trailing: asa,
+    );
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.arrowUp, alt: true): () =>
+            onMover(-1),
+        const SingleActivator(LogicalKeyboardKey.arrowDown, alt: true): () =>
+            onMover(1),
+      },
+      child: tile,
     );
   }
 }

@@ -4,6 +4,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -74,6 +75,7 @@ Future<_Repo> _montar(
   List<LocalTaskGroup> grupos = const [],
   TargetPlatform plataforma = TargetPlatform.windows,
   VoidCallback? onCrear,
+  void Function(LocalTaskGroup)? onEditar,
 }) async {
   tester.view.physicalSize = const Size(1000, 1600);
   tester.view.devicePixelRatio = 1;
@@ -93,7 +95,7 @@ Future<_Repo> _montar(
       ],
       child: MaterialApp(
         theme: ThemeData(platform: plataforma),
-        home: GroupsScreen(onCrear: onCrear),
+        home: GroupsScreen(onCrear: onCrear, onEditar: onEditar),
       ),
     ),
   );
@@ -171,6 +173,34 @@ void main() {
       ['b', 'a', 'c'],
     ]);
     expect(_nombres(tester), ['Dos', 'Uno', 'Tres']);
+  });
+
+  _prueba('en Windows Alt+flecha abajo/arriba reordena la fila enfocada', (
+    tester,
+  ) async {
+    final repo = await _montar(
+      tester,
+      onEditar: (_) {},
+      grupos: [_g('a', 'Uno', 0), _g('b', 'Dos', 1), _g('c', 'Tres', 2)],
+    );
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+    await tester.pumpAndSettle();
+    expect(repo.llamadas, [
+      ['b', 'a', 'c'],
+    ]);
+    expect(_nombres(tester), ['Dos', 'Uno', 'Tres']);
+
+    // La fila sigue enfocada: Alt+arriba la devuelve a su sitio.
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+    await tester.pumpAndSettle();
+    expect(_nombres(tester), ['Uno', 'Dos', 'Tres']);
   });
 
   _prueba('en Android no hay asas y se reordena con pulsación larga', (

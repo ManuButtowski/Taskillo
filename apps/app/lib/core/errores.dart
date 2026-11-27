@@ -43,8 +43,9 @@ String textoDeFallo(FalloDeRed f) => switch (f) {
 
 /// La sesión no se activó porque la base local no se pudo preparar.
 const textoBaseLocalFallida =
-    'No se han podido abrir los datos guardados en este dispositivo. '
-    'Inicia sesión de nuevo.';
+    'No se han podido preparar los datos de este dispositivo. '
+    'Tu cuenta no se ha visto afectada: vuelve a iniciar sesión y, si se '
+    'repite, reinicia la aplicación.';
 
 const textoContrasenaDebil =
     'La contraseña es demasiado corta o demasiado común. '

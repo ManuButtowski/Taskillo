@@ -2,20 +2,26 @@ import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/core/theme.dart';
 import 'package:taskillo/data/local/database.dart';
 
-/// Paleta fija de 12 colores para los grupos (research.md R13). Todos con
-/// contraste suficiente sobre fondo claro y oscuro. Siempre `#RRGGBB` en
-/// mayúsculas, como los guarda la API.
+/// Paleta fija de 12 colores para los grupos (research.md R13). Todos llegan a
+/// 3:1 (contraste de elementos gráficos, WCAG 1.4.11) tanto sobre las
+/// superficies del tema claro como del oscuro; lo comprueba
+/// `catalogo_test.dart`. Siempre `#RRGGBB` en mayúsculas, como los guarda la
+/// API.
+///
+/// Los grupos ya guardados conservan su valor aunque ya no esté en la paleta
+/// (el servidor acepta cualquier `#RRGGBB`): se pintan con él y el formulario
+/// de edición no marca ninguna muestra hasta que se elija otra.
 const List<String> paletaGrupos = [
   '#EF4444', // rojo
-  '#F97316', // naranja
-  '#D97706', // ámbar
-  '#65A30D', // lima
-  '#16A34A', // verde
+  '#EA580C', // naranja
+  '#BA7D03', // ámbar
+  '#5A9409', // lima
+  '#168F3F', // verde
   '#0D9488', // turquesa
   '#0891B2', // cian
-  '#2563EB', // azul
-  '#4F46E5', // índigo
-  '#7C3AED', // violeta
+  '#2F6FEB', // azul
+  '#6366F1', // índigo
+  '#8B5CF6', // violeta
   '#C026D3', // fucsia
   '#E11D48', // carmesí
 ];

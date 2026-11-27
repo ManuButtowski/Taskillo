@@ -99,12 +99,17 @@ class _GroupFormScreenState extends ConsumerState<GroupFormScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: Text('¿Borrar el grupo «${g.name}»?'),
+        content: const Text('Se borrará también en tus otros dispositivos.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
             child: const Text('Cancelar'),
           ),
           FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
+            ),
             onPressed: () => Navigator.of(context).pop(true),
             child: const Text('Borrar'),
           ),
@@ -199,29 +204,39 @@ class _GroupFormScreenState extends ConsumerState<GroupFormScreen> {
                   ],
                 ),
                 const SizedBox(height: 32),
-                Row(
+                // Wrap: con letra grande o en pantallas estrechas las acciones
+                // pasan a otra línea en vez de desbordar.
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 8,
+                  runSpacing: 8,
                   children: [
-                    if (editando)
-                      TextButton.icon(
-                        onPressed: _guardando ? null : _borrar,
-                        icon: const Icon(Icons.delete_outline),
-                        label: const Text('Borrar grupo'),
-                        style: TextButton.styleFrom(
-                          foregroundColor: Theme.of(context).colorScheme.error,
-                        ),
-                      ),
-                    const Spacer(),
                     TextButton(
                       onPressed: _cancelar,
                       child: const Text('Cancelar'),
                     ),
-                    const SizedBox(width: 8),
                     FilledButton(
                       onPressed: _valido && !_guardando ? _guardar : null,
                       child: const Text('Guardar'),
                     ),
                   ],
                 ),
+                if (editando) ...[
+                  // Lo destructivo, aparte de las acciones habituales.
+                  const SizedBox(height: 24),
+                  const Divider(),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: _guardando ? null : _borrar,
+                      icon: const Icon(Icons.delete_outline),
+                      label: const Text('Borrar grupo'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -231,7 +246,7 @@ class _GroupFormScreenState extends ConsumerState<GroupFormScreen> {
   }
 }
 
-class _Muestra extends StatelessWidget {
+class _Muestra extends StatefulWidget {
   const _Muestra({
     required this.nombre,
     required this.color,
@@ -245,39 +260,55 @@ class _Muestra extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<_Muestra> createState() => _MuestraState();
+}
+
+class _MuestraState extends State<_Muestra> {
+  bool _enfocada = false;
+
+  @override
   Widget build(BuildContext context) {
+    final esquema = Theme.of(context).colorScheme;
     final claro =
-        ThemeData.estimateBrightnessForColor(color) == Brightness.light;
+        ThemeData.estimateBrightnessForColor(widget.color) == Brightness.light;
     return Semantics(
-      label: nombre,
+      label: widget.nombre,
       button: true,
-      selected: seleccionado,
+      selected: widget.seleccionado,
       excludeSemantics: true,
-      onTap: onTap,
-      child: InkWell(
-        onTap: onTap,
-        customBorder: const CircleBorder(),
-        child: Container(
-          width: 48,
-          height: 48,
-          decoration: BoxDecoration(
-            color: color,
-            shape: BoxShape.circle,
-            border: seleccionado
-                ? Border.all(
-                    color: Theme.of(context).colorScheme.onSurface,
-                    width: 3,
+      onTap: widget.onTap,
+      // El nombre del color como ayuda al pasar el ratón (escritorio).
+      child: Tooltip(
+        message: widget.nombre,
+        excludeFromSemantics: true,
+        child: InkWell(
+          onTap: widget.onTap,
+          onFocusChange: (v) => setState(() => _enfocada = v),
+          customBorder: const CircleBorder(),
+          child: Container(
+            key: _enfocada ? const Key('muestra-foco') : null,
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              color: widget.color,
+              shape: BoxShape.circle,
+              // Foco del teclado: aro primario (el resalte por defecto casi
+              // no se ve sobre el color). Seleccionada: aro del color del texto.
+              border: _enfocada
+                  ? Border.all(color: esquema.primary, width: 4)
+                  : widget.seleccionado
+                  ? Border.all(color: esquema.onSurface, width: 3)
+                  : null,
+            ),
+            child: widget.seleccionado
+                ? Icon(
+                    Icons.check,
+                    color: claro
+                        ? const Color(0xFF000000)
+                        : const Color(0xFFFFFFFF),
                   )
                 : null,
           ),
-          child: seleccionado
-              ? Icon(
-                  Icons.check,
-                  color: claro
-                      ? const Color(0xFF000000)
-                      : const Color(0xFFFFFFFF),
-                )
-              : null,
         ),
       ),
     );
