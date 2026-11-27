@@ -67,6 +67,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       'Tu sesión ha caducado. Inicia sesión de nuevo.'),
                   const SizedBox(height: 16),
                 ],
+                if (ref.watch(sessionProvider)
+                    case SessionAnonymous(baseLocalFallida: true)
+                    when error == null) ...[
+                  const AvisoDeError(textoBaseLocalFallida),
+                  const SizedBox(height: 16),
+                ],
                 if (error != null) ...[
                   AvisoDeError(
                     textoDeError(error),

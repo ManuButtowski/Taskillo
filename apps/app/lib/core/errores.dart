@@ -24,6 +24,7 @@ String textoDeError(AuthException e) {
     'not_found' => 'No se ha encontrado lo que buscabas. Puede que ya no exista.',
     'unauthorized' || 'invalid_refresh_token' =>
       'Tu sesión ha caducado. Inicia sesión de nuevo.',
+    'local_db' => textoBaseLocalFallida,
     _ => 'Ha ocurrido un error inesperado. Inténtalo de nuevo.',
   };
 }
@@ -39,6 +40,11 @@ String textoDeFallo(FalloDeRed f) => switch (f) {
     'El servidor tiene un problema ahora mismo. '
         'Inténtalo de nuevo en unos minutos.',
 };
+
+/// La sesión no se activó porque la base local no se pudo preparar.
+const textoBaseLocalFallida =
+    'No se han podido abrir los datos guardados en este dispositivo. '
+    'Inicia sesión de nuevo.';
 
 const textoContrasenaDebil =
     'La contraseña es demasiado corta o demasiado común. '

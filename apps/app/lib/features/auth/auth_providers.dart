@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:taskillo/core/api_client.dart';
@@ -28,9 +29,17 @@ class SessionLoading extends SessionState {
 class SessionAnonymous extends SessionState {
   /// [caducada]: la sesión se cerró porque ya no valía (no por voluntad del
   /// usuario); el login lo explica.
-  const SessionAnonymous({this.caducada = false});
+  ///
+  /// [baseLocalFallida]: la sesión no se pudo activar porque la base local no
+  /// se pudo preparar ([LocalSession.ensureOwner] falló); el login lo explica.
+  const SessionAnonymous({this.caducada = false, this.baseLocalFallida = false});
   final bool caducada;
+  final bool baseLocalFallida;
 }
+
+/// Código de [AuthException] cuando la sesión se abrió en el servidor pero la
+/// base local no se pudo preparar.
+const kErrorBaseLocal = 'local_db';
 
 class SessionActive extends SessionState {
   const SessionActive(this.user);
@@ -101,20 +110,47 @@ class SessionController extends Notifier<SessionState> {
 
   AuthRepository get _repo => ref.read(authRepositoryProvider);
 
-  /// Lee la sesión guardada sin esperar al servidor.
+  /// Lee la sesión guardada sin esperar al servidor. No lanza si la base local
+  /// falla: la sesión queda anónima y el login lo explica.
   Future<void> iniciar() async {
     final user = await _repo.restore();
     if (user == null) {
       state = const SessionAnonymous();
-    } else {
-      await _activar(user);
+      return;
+    }
+    try {
+      await _activar(user, restaurada: true);
+    } on AuthException catch (e) {
+      if (e.code != kErrorBaseLocal) rethrow;
     }
   }
 
   /// Deja la sesión activa: antes de que nada lea la base local se fija su
   /// dueño (otro usuario: se borra todo) y después arranca el programador.
-  Future<void> _activar(User user) async {
-    await ref.read(localSessionProvider).ensureOwner(user.id);
+  ///
+  /// Si no se puede fijar el dueño, la sesión **no** se activa (se leerían
+  /// datos de otro dueño): se borran tokens y perfil locales, queda anónima
+  /// con aviso y lanza [kErrorBaseLocal]. Tras un login o un registro también
+  /// se cierra en el servidor la sesión recién abierta (hay red); al
+  /// [restaurada] no se toca la red, para salir de la carga al momento.
+  Future<void> _activar(User user, {bool restaurada = false}) async {
+    try {
+      await ref.read(localSessionProvider).ensureOwner(user.id);
+    } catch (e) {
+      // Solo el tipo de error: nunca datos del usuario ni de la base.
+      debugPrint('sesión: no se pudo preparar la base local (${e.runtimeType})');
+      try {
+        await (restaurada ? _repo.clearLocal() : _repo.logout());
+      } catch (_) {
+        // Si tampoco se pueden borrar los tokens, el siguiente arranque vuelve
+        // a intentarlo y acaba igual en el login.
+      }
+      state = const SessionAnonymous(baseLocalFallida: true);
+      throw const AuthException(
+        kErrorBaseLocal,
+        'No se ha podido preparar la base local.',
+      );
+    }
     state = SessionActive(user);
     ref.read(syncSchedulerProvider).start();
   }
