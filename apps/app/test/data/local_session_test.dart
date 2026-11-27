@@ -1,25 +1,31 @@
-import 'package:drift/drift.dart';
+import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/data/local/local_session.dart';
 
-Future<void> _grupo(AppDatabase db, String id, {int sortOrder = 0}) =>
-    db.into(db.taskGroups).insert(TaskGroupsCompanion.insert(
-          id: id,
-          name: 'Grupo $id',
-          colorHex: '#3B82F6',
-          sortOrder: sortOrder,
-        ));
+Future<void> _grupo(AppDatabase db, String id, {int sortOrder = 0}) => db
+    .into(db.taskGroups)
+    .insert(
+      TaskGroupsCompanion.insert(
+        id: id,
+        name: 'Grupo $id',
+        colorHex: '#3B82F6',
+        sortOrder: sortOrder,
+      ),
+    );
 
-Future<void> _enCola(AppDatabase db, String rowId) =>
-    db.into(db.syncOutbox).insert(SyncOutboxCompanion.insert(
-          changeId: 'cambio-$rowId',
-          entity: 'taskGroup',
-          rowId: rowId,
-          op: 'upsert',
-          createdAt: 1,
-        ));
+Future<void> _enCola(AppDatabase db, String rowId) => db
+    .into(db.syncOutbox)
+    .insert(
+      SyncOutboxCompanion.insert(
+        changeId: 'cambio-$rowId',
+        entity: 'taskGroup',
+        rowId: rowId,
+        op: 'upsert',
+        createdAt: 1,
+      ),
+    );
 
 Future<List<String>> _ids(AppDatabase db) async =>
     (await db.select(db.taskGroups).get()).map((g) => g.id).toList()..sort();
@@ -47,7 +53,9 @@ void main() {
     await sesion.ensureOwner('u1');
     await _grupo(db, 'a');
     await _enCola(db, 'a');
-    await db.update(db.syncState).write(const SyncStateCompanion(cursor: Value(42)));
+    await db
+        .update(db.syncState)
+        .write(const SyncStateCompanion(cursor: Value(42)));
 
     await sesion.ensureOwner('u2');
 
@@ -63,7 +71,9 @@ void main() {
     await sesion.ensureOwner('u1');
     await _grupo(db, 'a');
     await _enCola(db, 'a');
-    await db.update(db.syncState).write(const SyncStateCompanion(cursor: Value(42)));
+    await db
+        .update(db.syncState)
+        .write(const SyncStateCompanion(cursor: Value(42)));
 
     await sesion.ensureOwner('u1');
 
@@ -77,10 +87,14 @@ void main() {
     await _grupo(db, 'con-cola');
     await _grupo(db, 'sin-cola');
     await _enCola(db, 'con-cola');
-    await db.update(db.syncState).write(const SyncStateCompanion(cursor: Value(42)));
+    await db
+        .update(db.syncState)
+        .write(const SyncStateCompanion(cursor: Value(42)));
 
-    await LocalSession(db, schemaVersion: kSyncSchemaVersion + 1)
-        .ensureOwner('u1');
+    await LocalSession(
+      db,
+      schemaVersion: kSyncSchemaVersion + 1,
+    ).ensureOwner('u1');
 
     expect(await _ids(db), ['con-cola']);
     expect(await db.select(db.syncOutbox).get(), hasLength(1));
@@ -90,7 +104,7 @@ void main() {
     expect(s.ownerUserId, 'u1');
   });
 
-  test('wipeAll borra las tres tablas y deja el estado vacío', () async {
+  test('wipeAll borra las tres tablas y también el estado', () async {
     final sesion = LocalSession(db);
     await sesion.ensureOwner('u1');
     await _grupo(db, 'a');
@@ -100,8 +114,6 @@ void main() {
 
     expect(await _ids(db), isEmpty);
     expect(await db.select(db.syncOutbox).get(), isEmpty);
-    final s = await _estado(db);
-    expect(s.ownerUserId, isNull);
-    expect(s.cursor, 0);
+    expect(await db.select(db.syncState).get(), isEmpty);
   });
 }
