@@ -128,6 +128,7 @@ flutter pub get          # dependencias de la app
 flutter analyze          # análisis estático (lints de flutter_lints)
 flutter test             # tests unitarios y de widget de la app
 dart run swagger_parser  # regenera los modelos Dart en lib/data/generated/ desde packages/contrato/openapi.json (configuración: swagger_parser.yaml)
+dart run build_runner build --delete-conflicting-outputs  # regenera el código de drift (*.g.dart); se sube y la CI comprueba que está al día
 flutter run -d windows --dart-define=API_BASE_URL=http://localhost:3000   # app de escritorio contra la API local
 flutter run -d <android> --dart-define=API_BASE_URL=http://10.0.2.2:3000 # emulador Android (10.0.2.2 = PC anfitrión)
 ```
