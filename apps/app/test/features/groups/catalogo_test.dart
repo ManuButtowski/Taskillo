@@ -1,4 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:taskillo/core/theme.dart';
+import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/features/groups/catalogo.dart';
 
 void main() {
@@ -20,5 +23,32 @@ void main() {
     expect(iconoDeGrupo('work'), isNotNull);
     expect(iconoDeGrupo('no_existe'), isNull);
     expect(iconoDeGrupo(null), isNull);
+  });
+
+  test(
+    'colorDeGrupo: sin grupo (nulo o inexistente en local) es el neutro',
+    () {
+      expect(colorDeGrupo(null), colorSinGrupo);
+    },
+  );
+
+  test('colorDeGrupo: un grupo local da su color', () {
+    const g = LocalTaskGroup(
+      id: 'g',
+      name: 'Casa',
+      colorHex: '#16A34A',
+      sortOrder: 0,
+    );
+    expect(colorDeGrupo(g), const Color(0xFF16A34A));
+  });
+
+  test('colorDeGrupo: un color ilegible cae al neutro', () {
+    const g = LocalTaskGroup(
+      id: 'g',
+      name: 'Casa',
+      colorHex: 'verde',
+      sortOrder: 0,
+    );
+    expect(colorDeGrupo(g), colorSinGrupo);
   });
 }

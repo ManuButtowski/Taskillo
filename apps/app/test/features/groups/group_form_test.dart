@@ -13,7 +13,11 @@ class _Repo implements GroupsRepository {
   final creados = <({String name, String colorHex, String? icon})>[];
   final editados =
       <({String id, String name, String colorHex, String? icon})>[];
+  final borrados = <String>[];
   GroupValidationException? fallo;
+
+  @override
+  Future<void> delete(String id) async => borrados.add(id);
 
   @override
   Future<LocalTaskGroup> create({
@@ -233,5 +237,53 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Nombre no válido'), findsOneWidget);
     expect(find.text('Nuevo grupo'), findsOneWidget);
+  });
+
+  _prueba('crear: no ofrece borrar', (tester) async {
+    await _abrir(tester);
+    expect(find.text('Borrar grupo'), findsNothing);
+  });
+
+  _prueba('editar: Borrar grupo pide confirmación con el nombre', (
+    tester,
+  ) async {
+    final repo = await _abrir(tester, grupo: _g());
+    await tester.tap(find.text('Borrar grupo'));
+    await tester.pumpAndSettle();
+    expect(find.text('¿Borrar el grupo «Casa»?'), findsOneWidget);
+    expect(repo.borrados, isEmpty);
+  });
+
+  _prueba('cancelar la confirmación no borra y deja el formulario', (
+    tester,
+  ) async {
+    final repo = await _abrir(tester, grupo: _g());
+    await tester.tap(find.text('Borrar grupo'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Cancelar'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Editar grupo'), findsOneWidget);
+    expect(repo.borrados, isEmpty);
+  });
+
+  _prueba('confirmar borra el grupo y cierra el formulario', (tester) async {
+    final repo = await _abrir(tester, grupo: _g());
+    await tester.tap(find.text('Borrar grupo'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.widgetWithText(FilledButton, 'Borrar'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(repo.borrados, ['g1']);
+    expect(find.text('Editar grupo'), findsNothing);
   });
 }
