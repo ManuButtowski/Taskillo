@@ -10,18 +10,30 @@ import 'package:taskillo/core/token_store.dart';
 import 'package:taskillo/data/generated/exports.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/features/auth/auth_providers.dart';
+import 'package:taskillo/sync/sync_scheduler.dart';
 
 import 'fake_adapter.dart';
 import 'fakes.dart';
 
 /// App montada con todo simulado (red, almacén seguro, perfil).
 class AppDePrueba {
-  AppDePrueba(this.adapter, this.storage, this.cache, this.container);
+  AppDePrueba(
+    this.adapter,
+    this.storage,
+    this.cache,
+    this.container,
+    this.programador,
+    this.db,
+  );
 
   final FakeAdapter adapter;
   final MemoryRefreshStorage storage;
   final MemoryProfileCache cache;
   final ProviderContainer container;
+  final SchedulerDePrueba programador;
+
+  /// Base local en memoria de la app.
+  final AppDatabase db;
 }
 
 /// Responde por ruta (`'POST /auth/login'`) con el manejador indicado.
@@ -50,6 +62,9 @@ Future<AppDePrueba> montarApp(
   final cache = MemoryProfileCache(usuario);
   final adapter = FakeAdapter(
       handler ?? (o) async => throw StateError('Sin red simulada: ${o.path}'));
+  final programador = SchedulerDePrueba();
+  final db = AppDatabase(NativeDatabase.memory());
+  addTearDown(db.close);
   final container = ProviderContainer(overrides: [
     sharedPreferencesProvider
         .overrideWithValue(await SharedPreferences.getInstance()),
@@ -59,11 +74,8 @@ Future<AppDePrueba> montarApp(
     httpAdapterProvider.overrideWithValue(adapter),
     // Sin plugins nativos: base en memoria y conectividad simulada (por
     // defecto sin red, que es lo que simulan los tests de conexión caída).
-    appDatabaseProvider.overrideWith((ref) {
-      final db = AppDatabase(NativeDatabase.memory());
-      ref.onDispose(db.close);
-      return db;
-    }),
+    appDatabaseProvider.overrideWithValue(db),
+    syncSchedulerProvider.overrideWithValue(programador.scheduler),
     hayRedProvider.overrideWithValue(() async => hayRed),
     connectivityChangesProvider
         .overrideWithValue(() => const Stream<List<ConnectivityResult>>.empty()),
@@ -76,7 +88,7 @@ Future<AppDePrueba> montarApp(
   ));
   await container.read(sessionProvider.notifier).iniciar();
   await tester.pumpAndSettle();
-  return AppDePrueba(adapter, storage, cache, container);
+  return AppDePrueba(adapter, storage, cache, container, programador, db);
 }
 
 Future<void> escribir(WidgetTester tester, String clave, String texto) async {

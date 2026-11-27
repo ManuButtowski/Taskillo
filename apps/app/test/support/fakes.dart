@@ -1,6 +1,11 @@
+import 'dart:async';
+import 'dart:ui' show AppLifecycleState;
+
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:taskillo/data/generated/exports.dart';
 import 'package:taskillo/features/auth/device_info.dart';
 import 'package:taskillo/features/auth/profile_cache.dart';
+import 'package:taskillo/sync/sync_scheduler.dart';
 
 class FakeDeviceInfo implements DeviceInfoProvider {
   @override
@@ -30,3 +35,24 @@ User usuarioEjemplo() => User.fromJson({
       'displayName': 'Ana',
       'timezone': 'Europe/Madrid',
     });
+
+/// Programador de sincronización con flujos propios: cuenta los ciclos que
+/// pide y deja ver si está en marcha (suscrito a la red) sin plugins ni
+/// temporizadores reales.
+class SchedulerDePrueba {
+  SchedulerDePrueba() {
+    scheduler = SyncScheduler(
+      requestSync: () => ciclos++,
+      connectivity: () => red.stream,
+      lifecycle: () => ciclo.stream,
+    );
+  }
+
+  final red = StreamController<List<ConnectivityResult>>.broadcast();
+  final ciclo = StreamController<AppLifecycleState>.broadcast();
+  int ciclos = 0;
+  late final SyncScheduler scheduler;
+
+  /// true entre start y stop.
+  bool get enMarcha => red.hasListener;
+}

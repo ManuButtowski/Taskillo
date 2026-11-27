@@ -104,6 +104,30 @@ void main() {
     expect(s.ownerUserId, 'u1');
   });
 
+  test('un cambio de versión avisa a los watch() de las filas borradas',
+      () async {
+    await LocalSession(db).ensureOwner('u1');
+    await _grupo(db, 'con-cola');
+    await _grupo(db, 'sin-cola');
+    await _enCola(db, 'con-cola');
+
+    final emisiones = <List<String>>[];
+    final sub = db.select(db.taskGroups).watch().listen(
+      (l) => emisiones.add(l.map((g) => g.id).toList()..sort()),
+    );
+    addTearDown(sub.cancel);
+    await pumpEventQueue();
+    expect(emisiones.last, ['con-cola', 'sin-cola']);
+
+    await LocalSession(
+      db,
+      schemaVersion: kSyncSchemaVersion + 1,
+    ).ensureOwner('u1');
+    await pumpEventQueue();
+
+    expect(emisiones.last, ['con-cola']);
+  });
+
   test('wipeAll borra las tres tablas y también el estado', () async {
     final sesion = LocalSession(db);
     await sesion.ensureOwner('u1');

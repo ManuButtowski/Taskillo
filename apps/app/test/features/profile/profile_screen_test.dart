@@ -1,8 +1,10 @@
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/features/auth/auth_providers.dart';
 import 'package:taskillo/shared/widgets.dart';
 
@@ -271,5 +273,102 @@ void main() {
     expect(find.textContaining('El servidor tiene un problema'),
         findsOneWidget);
     expect(find.text('Móvil de Ana'), findsOneWidget);
+  });
+
+  group('cambios sin sincronizar al cerrar sesión', () {
+    Future<void> encolar(AppDePrueba app, int n) async {
+      for (var i = 0; i < n; i++) {
+        await app.db.into(app.db.syncOutbox).insert(
+            SyncOutboxCompanion.insert(
+                changeId: 'c-$i',
+                entity: 'taskGroup',
+                rowId: 'g-$i',
+                op: 'delete',
+                baseVersion: const Value(1),
+                createdAt: 1));
+      }
+    }
+
+    testWidgets('con cola pendiente avisa con el número y cancelar no cierra',
+        (tester) async {
+      final app = await _perfil(tester, {});
+      await encolar(app, 3);
+      await tocar(tester, find.byKey(const Key('cerrar-local')));
+      expect(
+          find.text('Tienes 3 cambios sin sincronizar; si cierras sesión se '
+              'perderán.'),
+          findsOneWidget);
+      await tocar(tester, find.text('Cancelar'));
+      expect(app.container.read(sessionProvider), isA<SessionActive>());
+      expect(app.adapter.to('/auth/logout'), isEmpty);
+      expect(await app.db.select(app.db.syncOutbox).get(), hasLength(3));
+      expect(find.byKey(const Key('perfil-nombre')), findsOneWidget);
+      // Tras cancelar se puede volver a intentar.
+      expect(
+          tester
+              .widget<OutlinedButton>(find.byKey(const Key('cerrar-local')))
+              .onPressed,
+          isNotNull);
+    });
+
+    testWidgets('con un solo cambio el texto va en singular', (tester) async {
+      final app = await _perfil(tester, {});
+      await encolar(app, 1);
+      await tocar(tester, find.byKey(const Key('cerrar-local')));
+      expect(
+          find.text('Tienes 1 cambio sin sincronizar; si cierras sesión se '
+              'perderán.'),
+          findsOneWidget);
+    });
+
+    testWidgets('confirmar cierra la sesión y borra la base local',
+        (tester) async {
+      final app = await _perfil(tester, {});
+      await encolar(app, 2);
+      await tocar(tester, find.byKey(const Key('cerrar-local')));
+      await tocar(tester, find.byKey(const Key('confirmar-cerrar-con-cola')));
+      expect(app.adapter.to('/auth/logout'), hasLength(1));
+      expect(find.byKey(const Key('login-correo')), findsOneWidget);
+      expect(await app.db.select(app.db.syncOutbox).get(), isEmpty);
+      expect(app.programador.enMarcha, isFalse);
+    });
+
+    testWidgets('sin cola no hay aviso y se cierra directamente',
+        (tester) async {
+      await _perfil(tester, {});
+      await tocar(tester, find.byKey(const Key('cerrar-local')));
+      expect(find.textContaining('sin sincronizar'), findsNothing);
+      expect(find.byKey(const Key('login-correo')), findsOneWidget);
+    });
+
+    testWidgets('cerrar en todos: tras confirmar, avisa de la cola y cancelar '
+        'no llama al servidor', (tester) async {
+      final app = await _perfil(tester, {
+        'POST /auth/logout-all': (o) async => ResponseBody.fromString('', 204),
+      });
+      await encolar(app, 2);
+      await tocar(tester, find.byKey(const Key('cerrar-todos')));
+      await tocar(tester, find.byKey(const Key('confirmar-cerrar-todos')));
+      expect(find.textContaining('Tienes 2 cambios sin sincronizar'),
+          findsOneWidget);
+      await tocar(tester, find.text('Cancelar'));
+      expect(app.adapter.to('/auth/logout-all'), isEmpty);
+      expect(app.container.read(sessionProvider), isA<SessionActive>());
+      expect(await app.db.select(app.db.syncOutbox).get(), hasLength(2));
+    });
+
+    testWidgets('cerrar en todos con cola y confirmación: cierra y borra',
+        (tester) async {
+      final app = await _perfil(tester, {
+        'POST /auth/logout-all': (o) async => ResponseBody.fromString('', 204),
+      });
+      await encolar(app, 2);
+      await tocar(tester, find.byKey(const Key('cerrar-todos')));
+      await tocar(tester, find.byKey(const Key('confirmar-cerrar-todos')));
+      await tocar(tester, find.byKey(const Key('confirmar-cerrar-con-cola')));
+      expect(app.adapter.to('/auth/logout-all'), hasLength(1));
+      expect(find.byKey(const Key('login-correo')), findsOneWidget);
+      expect(await app.db.select(app.db.syncOutbox).get(), isEmpty);
+    });
   });
 }
