@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taskillo/data/local/database.dart';
+import 'package:taskillo/data/local/local_session.dart';
 import 'package:taskillo/sync/outbox.dart';
 import 'package:taskillo/sync/sync_engine.dart';
 
@@ -18,11 +19,12 @@ void main() {
   late FakeAdapter adapter;
   late SyncEngine motor;
 
-  setUp(() {
+  setUp(() async {
     db = AppDatabase(NativeDatabase.memory());
     adapter = FakeAdapter((o) async => json(200, _paginaVacia()));
     final dio = Dio(BaseOptions(baseUrl: 'http://x'))
       ..httpClientAdapter = adapter;
+    await LocalSession(db).ensureOwner('u1');
     motor = SyncEngine(db: db, outbox: Outbox(db), dio: dio, log: (_) {});
   });
   tearDown(() => db.close());
