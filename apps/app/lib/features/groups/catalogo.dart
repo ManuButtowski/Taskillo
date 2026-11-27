@@ -46,3 +46,44 @@ const Map<String, IconData> catalogoIconos = {
 
 IconData? iconoDeGrupo(String? clave) =>
     clave == null ? null : catalogoIconos[clave];
+
+/// Nombre de cada color de [paletaGrupos], en el mismo orden (para lectores de
+/// pantalla: el color nunca es la única pista).
+const List<String> nombresColoresGrupos = [
+  'Rojo',
+  'Naranja',
+  'Ámbar',
+  'Lima',
+  'Verde',
+  'Turquesa',
+  'Cian',
+  'Azul',
+  'Índigo',
+  'Violeta',
+  'Fucsia',
+  'Carmesí',
+];
+
+/// Nombre en español de cada clave de [catalogoIconos].
+const Map<String, String> nombresIconos = {
+  'work': 'Trabajo',
+  'home': 'Casa',
+  'school': 'Estudios',
+  'fitness_center': 'Deporte',
+  'shopping_cart': 'Compras',
+  'favorite': 'Favorito',
+  'flight': 'Viajes',
+  'restaurant': 'Comida',
+  'savings': 'Ahorros',
+  'pets': 'Mascotas',
+  'directions_car': 'Coche',
+  'build': 'Herramientas',
+  'code': 'Código',
+  'book': 'Libro',
+  'music_note': 'Música',
+  'palette': 'Arte',
+  'celebration': 'Fiesta',
+  'medical_services': 'Salud',
+  'group': 'Personas',
+  'star': 'Estrella',
+};
