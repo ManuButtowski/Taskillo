@@ -10,6 +10,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/core/fallo_de_red.dart';
 import 'package:taskillo/data/local/database.dart';
+import 'package:taskillo/core/theme.dart';
+import 'package:taskillo/features/groups/catalogo.dart';
 import 'package:taskillo/features/groups/groups_providers.dart';
 import 'package:taskillo/features/groups/groups_repository.dart';
 import 'package:taskillo/features/groups/groups_screen.dart';
@@ -61,11 +63,17 @@ class _Repo implements GroupsRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-LocalTaskGroup _g(String id, String nombre, int orden, {String? icono}) =>
+LocalTaskGroup _g(
+  String id,
+  String nombre,
+  int orden, {
+  String? icono,
+  String color = '#2563EB',
+}) =>
     LocalTaskGroup(
       id: id,
       name: nombre,
-      colorHex: '#2563EB',
+      colorHex: color,
       icon: icono,
       sortOrder: orden,
     );
@@ -146,6 +154,28 @@ void main() {
     await _montar(tester, grupos: [_g('a', 'Ocio', 0)]);
 
     expect(find.text('O'), findsOneWidget);
+  });
+
+  _prueba('la inicial de cada color de la paleta llega a 4,5:1', (
+    tester,
+  ) async {
+    await _montar(
+      tester,
+      grupos: [
+        for (var i = 0; i < paletaGrupos.length; i++)
+          _g('g$i', 'Grupo', i, color: paletaGrupos[i]),
+      ],
+    );
+
+    final avatares = tester.widgetList<CircleAvatar>(find.byType(CircleAvatar));
+    expect(avatares, hasLength(paletaGrupos.length));
+    for (final a in avatares) {
+      expect(
+        contrasteWcag(a.foregroundColor!, a.backgroundColor!),
+        greaterThanOrEqualTo(4.5),
+        reason: 'primer plano sobre ${a.backgroundColor}',
+      );
+    }
   });
 
   _prueba('estado vacío con botón para crear', (tester) async {

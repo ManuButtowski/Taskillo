@@ -71,11 +71,45 @@ void main() {
       });
     }
   });
+
+  test('colorSinGrupo llega a 3:1 sobre las superficies de los dos temas', () {
+    final superficies = {
+      'blanco': const Color(0xFFFFFFFF),
+      'oscuro M3': const Color(0xFF1C1B1F),
+      'claro del tema': temaClaro().colorScheme.surface,
+      'oscuro del tema': temaOscuro().colorScheme.surface,
+    };
+    superficies.forEach((nombre, fondo) {
+      expect(
+        _contraste(colorSinGrupo, fondo),
+        greaterThanOrEqualTo(3.0),
+        reason: 'colorSinGrupo sobre $nombre',
+      );
+    });
+  });
+
+  test('colorSobre da un primer plano con 4,5:1 sobre los 12 colores y el '
+      'neutro', () {
+    final fondos = [
+      for (final hex in paletaGrupos)
+        Color(0xFF000000 | int.parse(hex.substring(1), radix: 16)),
+      colorSinGrupo,
+    ];
+    for (final fondo in fondos) {
+      expect(
+        _contraste(colorSobre(fondo), fondo),
+        greaterThanOrEqualTo(4.5),
+        reason: '$fondo',
+      );
+    }
+  });
+
+  test('colorSobre elige el primer plano de mayor contraste', () {
+    expect(colorSobre(const Color(0xFFFFFFFF)), const Color(0xFF000000));
+    expect(colorSobre(const Color(0xFF000000)), const Color(0xFFFFFFFF));
+    // Ámbar: con blanco da 3,49 y con negro más de 5.
+    expect(colorSobre(const Color(0xFFBA7D03)), const Color(0xFF000000));
+  });
 }
 
-double _contraste(Color a, Color b) {
-  final la = a.computeLuminance();
-  final lb = b.computeLuminance();
-  final (mayor, menor) = la >= lb ? (la, lb) : (lb, la);
-  return (mayor + 0.05) / (menor + 0.05);
-}
+double _contraste(Color a, Color b) => contrasteWcag(a, b);
