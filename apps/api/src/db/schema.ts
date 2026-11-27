@@ -7,10 +7,13 @@
 import { sql } from 'drizzle-orm';
 import {
   bigint,
+  char,
   check,
   customType,
   foreignKey,
   index,
+  integer,
+  pgSequence,
   pgTable,
   smallint,
   text,
@@ -159,5 +162,86 @@ export const emailTokens = pgTable(
     uniqueIndex('uq_email_tokens_register_pending')
       .on(t.email)
       .where(sql`type = 'register' AND used_at IS NULL`),
+  ],
+);
+
+// ---------------------------------------------------------------------------------------------
+// Spec 002 (data-model.md, "Migración 0001"). Las columnas version, server_seq, created_at y
+// updated_at de las tablas sincronizables las impone el disparador sync_touch() (migración 0002):
+// ninguna consulta de la API las escribe. Toda tabla con server_seq necesita su disparador
+// trg_<tabla>_sync (lo comprueba test/db/sync-schema.test.ts).
+
+/** Secuencia global de cambios sincronizables: cursor del `pull`. */
+export const syncSeq = pgSequence('sync_seq', { startWith: 1 });
+
+const serverSeq = () =>
+  bigint('server_seq', { mode: 'number' })
+    .notNull()
+    .default(sql`nextval('sync_seq')`);
+
+// 5. GRUPOS DE TAREAS (sin columnas de widget ni de privacidad: FR-003)
+export const taskGroups = pgTable(
+  'task_groups',
+  {
+    id: uuid('id').primaryKey(), // UUIDv7 del cliente, sin DEFAULT
+    userId: uuid('user_id').notNull(),
+    name: varchar('name', { length: 80 }).notNull(),
+    colorHex: char('color_hex', { length: 7 }).notNull().default('#3B82F6'),
+    icon: varchar('icon', { length: 50 }),
+    sortOrder: integer('sort_order').notNull().default(0),
+    createdAt: timestamptz('created_at').notNull().defaultNow(),
+    updatedAt: timestamptz('updated_at').notNull().defaultNow(),
+    deletedAt: timestamptz('deleted_at'),
+    version: integer('version').notNull().default(1),
+    serverSeq: serverSeq(),
+  },
+  (t) => [
+    foreignKey({ name: 'task_groups_user_id_fkey', columns: [t.userId], foreignColumns: [users.id] }).onDelete(
+      'cascade',
+    ),
+    check('task_groups_name_chk', sql`char_length(name) BETWEEN 1 AND 80 AND name = btrim(name)`),
+    check('task_groups_color_hex_chk', sql`color_hex ~ '^#[0-9A-F]{6}$'`),
+    check('task_groups_icon_chk', sql`icon IS NULL OR icon ~ '^[a-z0-9_]{1,50}$'`),
+    check('task_groups_sort_order_chk', sql`sort_order >= 0`),
+    check('task_groups_version_chk', sql`version >= 1`),
+    index('idx_task_groups_sync').on(t.userId, t.serverSeq),
+    index('idx_task_groups_purge').on(t.deletedAt).where(sql`deleted_at IS NOT NULL`),
+  ],
+);
+
+// 6. IDEMPOTENCIA DEL PUSH (research R6; se purga a los 90 días)
+export const syncChanges = pgTable(
+  'sync_changes',
+  {
+    changeId: uuid('change_id').primaryKey(),
+    userId: uuid('user_id').notNull(),
+    entity: varchar('entity', { length: 40 }).notNull(),
+    rowId: uuid('row_id').notNull(),
+    receivedAt: timestamptz('received_at').notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({ name: 'sync_changes_user_id_fkey', columns: [t.userId], foreignColumns: [users.id] }).onDelete(
+      'cascade',
+    ),
+    index('idx_sync_changes_user').on(t.userId),
+    index('idx_sync_changes_received').on(t.receivedAt),
+  ],
+);
+
+// 7. MARCA DE PURGA POR USUARIO (research R8)
+export const syncPurgeMarks = pgTable(
+  'sync_purge_marks',
+  {
+    userId: uuid('user_id').primaryKey(),
+    purgedSeq: bigint('purged_seq', { mode: 'number' }).notNull(),
+    purgedAt: timestamptz('purged_at').notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({
+      name: 'sync_purge_marks_user_id_fkey',
+      columns: [t.userId],
+      foreignColumns: [users.id],
+    }).onDelete('cascade'),
+    check('sync_purge_marks_seq_chk', sql`purged_seq > 0`),
   ],
 );

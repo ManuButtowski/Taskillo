@@ -7,6 +7,8 @@ import { setupTestDb, truncateAll } from '../support/db.js';
 
 const hex64 = () => createHash('sha256').update(randomBytes(16)).digest('hex');
 const ARGON = '$argon2id$v=19$m=19456,t=2,p=1$c2FsdA$aGFzaA';
+// Tablas de la migración 0000; las de specs posteriores tienen su propio test de esquema.
+const TABLES_0000 = ['devices', 'email_tokens', 'sessions', 'users'];
 
 let db: Database;
 let sql: Database['client'];
@@ -64,12 +66,13 @@ afterAll(async () => {
 });
 
 describe('migración 0000', () => {
-  it('crea la extensión citext y las cuatro tablas', async () => {
+  it('crea la extensión citext y las cuatro tablas de la 0000', async () => {
     const [ext] = await sql`SELECT extname FROM pg_extension WHERE extname = 'citext'`;
     expect(ext).toBeDefined();
     const tables = await sql`SELECT table_name FROM information_schema.tables
-                             WHERE table_schema = 'public' ORDER BY table_name`;
-    expect(tables.map((t) => t.table_name)).toEqual(['devices', 'email_tokens', 'sessions', 'users']);
+                             WHERE table_schema = 'public' AND table_name IN ${sql(TABLES_0000)}
+                             ORDER BY table_name`;
+    expect(tables.map((t) => t.table_name)).toEqual(TABLES_0000);
   });
 
   it('fija los nombres de restricciones e índices del modelo', async () => {
@@ -131,7 +134,8 @@ describe('migración 0000', () => {
   it('todas las columnas de fecha son timestamptz', async () => {
     const cols = await sql`SELECT table_name || '.' || column_name AS col, data_type
                            FROM information_schema.columns
-                           WHERE table_schema = 'public' AND data_type LIKE 'timestamp%'`;
+                           WHERE table_schema = 'public' AND table_name IN ${sql(TABLES_0000)}
+                             AND data_type LIKE 'timestamp%'`;
     expect(cols.map((c) => c.col).sort()).toEqual(
       [
         'devices.created_at',
@@ -153,7 +157,8 @@ describe('migración 0000', () => {
 
   it('las columnas id no tienen DEFAULT en la base de datos', async () => {
     const cols = await sql`SELECT table_name, column_default FROM information_schema.columns
-                           WHERE table_schema = 'public' AND column_name = 'id'`;
+                           WHERE table_schema = 'public' AND table_name IN ${sql(TABLES_0000)}
+                             AND column_name = 'id'`;
     expect(cols).toHaveLength(4);
     for (const c of cols) expect(c.column_default, c.table_name).toBeNull();
   });
