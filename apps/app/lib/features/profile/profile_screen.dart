@@ -179,7 +179,44 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   Future<void> _cerrarLocal() async {
     if (_cerrandoSesion) return;
     setState(() => _cerrandoSesion = true);
+    if (!await _puedeCerrar()) return;
     await ref.read(sessionProvider.notifier).cerrarSesion();
+  }
+
+  /// Intenta sincronizar (máx. 5 s) y, si quedan cambios sin subir, avisa de
+  /// que se perderán y pide confirmación. Si no se confirma, deja la pantalla
+  /// lista para volver a intentarlo y devuelve `false`.
+  Future<bool> _puedeCerrar() async {
+    final pendientes =
+        await ref.read(sessionProvider.notifier).sincronizarAntesDeCerrar();
+    if (!mounted) return false;
+    final seguir = pendientes == 0 || await _confirmarPerdida(pendientes);
+    if (!seguir && mounted) setState(() => _cerrandoSesion = false);
+    return seguir && mounted;
+  }
+
+  Future<bool> _confirmarPerdida(int n) async {
+    final cambios = n == 1 ? '1 cambio' : '$n cambios';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Cambios sin sincronizar'),
+        content: Text(
+            'Tienes $cambios sin sincronizar; si cierras sesión se perderán.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            key: const Key('confirmar-cerrar-con-cola'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Cerrar sesión y perderlos'),
+          ),
+        ],
+      ),
+    );
+    return ok == true;
   }
 
   Future<void> _confirmarCerrarTodos() async {
@@ -211,6 +248,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       _cerrandoSesion = true;
       _errorCierre = null;
     });
+    if (!await _puedeCerrar()) return;
     try {
       await ref.read(sessionProvider.notifier).cerrarSesionEnTodos();
     } on AuthException catch (e) {

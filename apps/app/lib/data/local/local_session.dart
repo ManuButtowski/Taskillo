@@ -38,10 +38,14 @@ class LocalSession {
     }
 
     if (estado.schemaVersion != schemaVersion) {
-      await _db.customStatement(
+      // customUpdate (y no customStatement) avisa a los watch() de las filas
+      // borradas.
+      await _db.customUpdate(
         'DELETE FROM task_groups WHERE NOT EXISTS ('
         "SELECT 1 FROM sync_outbox o WHERE o.entity = 'taskGroup' "
         'AND o.row_id = task_groups.id)',
+        updates: {_db.taskGroups},
+        updateKind: UpdateKind.delete,
       );
       await (_db.update(_db.syncState)..where((s) => s.id.equals(1))).write(
         SyncStateCompanion(

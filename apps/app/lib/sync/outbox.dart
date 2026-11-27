@@ -123,6 +123,13 @@ class Outbox {
             ..limit(limit))
           .get();
 
+  /// Número de entradas en la cola ahora mismo.
+  Future<int> count() async {
+    final n = _db.syncOutbox.seq.count();
+    final q = _db.selectOnly(_db.syncOutbox)..addColumns([n]);
+    return (await q.map((r) => r.read(n) ?? 0).getSingle());
+  }
+
   /// Número de entradas en la cola; emite de nuevo con cada cambio.
   Stream<int> watchPendingCount() {
     final n = _db.syncOutbox.seq.count();
