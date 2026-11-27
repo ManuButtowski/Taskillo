@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:taskillo/core/theme.dart';
 import 'package:taskillo/data/local/database.dart';
 
 import 'catalogo.dart';
@@ -269,8 +270,6 @@ class _MuestraState extends State<_Muestra> {
   @override
   Widget build(BuildContext context) {
     final esquema = Theme.of(context).colorScheme;
-    final claro =
-        ThemeData.estimateBrightnessForColor(widget.color) == Brightness.light;
     return Semantics(
       label: widget.nombre,
       button: true,
@@ -303,9 +302,7 @@ class _MuestraState extends State<_Muestra> {
             child: widget.seleccionado
                 ? Icon(
                     Icons.check,
-                    color: claro
-                        ? const Color(0xFF000000)
-                        : const Color(0xFFFFFFFF),
+                    color: colorSobre(widget.color),
                   )
                 : null,
           ),

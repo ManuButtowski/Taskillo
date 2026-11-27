@@ -29,3 +29,22 @@ ThemeData _tema(ColorScheme esquema) {
 /// Color de lo que no tiene grupo, o cuyo grupo no existe en local
 /// (research.md R13).
 const Color colorSinGrupo = Color(0xFF9CA3AF);
+
+/// Relación de contraste WCAG entre dos colores opacos (de 1 a 21).
+double contrasteWcag(Color a, Color b) {
+  final la = a.computeLuminance();
+  final lb = b.computeLuminance();
+  final (mayor, menor) = la >= lb ? (la, lb) : (lb, la);
+  return (mayor + 0.05) / (menor + 0.05);
+}
+
+/// Primer plano (negro o blanco) con mayor contraste real sobre [fondo].
+/// Sustituye a `ThemeData.estimateBrightnessForColor`, que con colores medios
+/// elige el blanco aunque el negro contraste más.
+Color colorSobre(Color fondo) {
+  const negro = Color(0xFF000000);
+  const blanco = Color(0xFFFFFFFF);
+  return contrasteWcag(negro, fondo) >= contrasteWcag(blanco, fondo)
+      ? negro
+      : blanco;
+}

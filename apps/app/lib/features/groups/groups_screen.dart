@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:taskillo/core/theme.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/sync/sync_indicator.dart';
 
@@ -181,10 +182,7 @@ class _Fila extends StatelessWidget {
       minTileHeight: 56,
       leading: CircleAvatar(
         backgroundColor: color,
-        foregroundColor:
-            ThemeData.estimateBrightnessForColor(color) == Brightness.dark
-            ? const Color(0xFFFFFFFF)
-            : const Color(0xFF000000),
+        foregroundColor: colorSobre(color),
         child: icono != null ? Icon(icono) : Text(inicial),
       ),
       title: Text(
