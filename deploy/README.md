@@ -83,7 +83,9 @@ menos a más trabajo:
 
 Actions > *Deploy* > *Run workflow* (disparo manual) o subir un tag `v*`. No se ejecuta en ramas ni en PR. El workflow construye y publica
 `ghcr.io/<owner>/taskillo-api`, copia el compose y el Caddyfile, y en el VPS ejecuta `pull`,
-las migraciones (`node dist/migrate.js`) y `up -d`. El paquete de GHCR es privado por defecto:
+las migraciones (`node dist/migrate.js`) y `up -d`. Las migraciones de la sincronización
+(`0001_sync_tables` y `0002_sync_triggers`) entran con ese mismo paso. La purga diaria de
+sincronización no necesita configuración ni cron: corre dentro de la API. El paquete de GHCR es privado por defecto:
 o se hace público, o el VPS hace `docker login ghcr.io` una vez con un token de solo lectura
 de paquetes.
 

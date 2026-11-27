@@ -11,7 +11,7 @@ pnpm install
 docker compose up -d postgres mailpit
 pnpm db:migrate                    # aplica 0001 y 0002
 pnpm dev                           # API en http://localhost:3000
-cd apps/app && flutter pub get && dart run build_runner build --delete-conflicting-outputs
+cd apps/app && flutter pub get && dart run build_runner build
 ```
 
 Una cuenta creada con la 001 en los dos dispositivos (misma cuenta).
@@ -22,7 +22,7 @@ Una cuenta creada con la 001 en los dos dispositivos (misma cuenta).
 pnpm test                          # API: esquema, push, pull, purga, rutas, dos clientes
 pnpm typecheck && pnpm contrato    # contrato al día (git diff vacío)
 cd apps/app && flutter analyze && flutter test
-dart run build_runner build --delete-conflicting-outputs && git diff --exit-code lib/
+dart run build_runner build && git diff --exit-code lib/
 ```
 
 Esperado: todo en verde; los tests del protocolo (principio VII) cubren idempotencia,

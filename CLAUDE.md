@@ -128,7 +128,7 @@ flutter pub get          # dependencias de la app
 flutter analyze          # análisis estático (lints de flutter_lints)
 flutter test             # tests unitarios y de widget de la app
 dart run swagger_parser  # regenera los modelos Dart en lib/data/generated/ desde packages/contrato/openapi.json (configuración: swagger_parser.yaml)
-dart run build_runner build --delete-conflicting-outputs  # regenera el código de drift (*.g.dart); se sube y la CI comprueba que está al día
+dart run build_runner build  # regenera el código de drift (*.g.dart); se sube y la CI comprueba que está al día
 flutter run -d windows --dart-define=API_BASE_URL=http://localhost:3000   # app de escritorio contra la API local
 flutter run -d <android> --dart-define=API_BASE_URL=http://10.0.2.2:3000 # emulador Android (10.0.2.2 = PC anfitrión)
 ```
@@ -136,6 +136,10 @@ flutter run -d <android> --dart-define=API_BASE_URL=http://10.0.2.2:3000 # emula
 Los modelos de `lib/data/generated/` se generan, **nunca** se editan a mano: si cambia el
 contrato (`pnpm contrato`), ejecuta `dart run swagger_parser` y sube el resultado.
 `API_BASE_URL` es el origen de la API sin `/api/v1`; sin ella la app usa `http://localhost:3000`.
+
+Mantenimiento de la sincronización: la purga diaria (`apps/api/src/sync/maintenance.ts`) corre
+dentro del proceso de la API: primera pasada a los 5 minutos de arrancar y luego cada 24 h. No hay
+cron ni servicio aparte; si la API está parada, la purga tampoco corre.
 
 CI (`.github/workflows/ci.yml`): en cada PR y push a `main` corre la API (typecheck, tests con
 PostgreSQL 16, build, contrato al día) y la app (modelos generados al día, analyze, test, APK
