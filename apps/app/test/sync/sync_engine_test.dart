@@ -6,6 +6,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taskillo/data/generated/models/task_group_row.dart';
 import 'package:taskillo/data/local/database.dart';
+import 'package:taskillo/data/local/local_session.dart';
 import 'package:taskillo/features/groups/groups_repository.dart';
 import 'package:taskillo/sync/outbox.dart';
 import 'package:taskillo/sync/sync_engine.dart';
@@ -621,6 +622,45 @@ void main() {
         await expectLater(motor().sync(), throwsA(isA<StateError>()));
 
         expect(servidor.adapter.requests, isEmpty);
+      },
+    );
+
+    test(
+      'si la base cambia de dueño durante el ciclo, no guarda la página',
+      () async {
+        servidor.onPull = (since, _) async {
+          // Cierre de sesión y entrada de otro usuario con el pull en vuelo.
+          final sesion = LocalSession(db);
+          await sesion.wipeAll();
+          await sesion.ensureOwner('u2');
+          return json(200, pagina([fila('a', seq: 10)], cursor: 10));
+        };
+
+        await expectLater(motor().sync(), throwsA(isA<StateError>()));
+
+        expect(await grupo('a'), isNull);
+        final st = await leerEstado();
+        expect(st.ownerUserId, 'u2');
+        expect(st.cursor, 0);
+      },
+    );
+
+    test(
+      'si la base cambia de dueño durante el push, no aplica las respuestas',
+      () async {
+        await sembrar('x');
+        await editar('x', 'Casa');
+        servidor.onPush = (body, _) async {
+          final sesion = LocalSession(db);
+          await sesion.wipeAll();
+          await sesion.ensureOwner('u2');
+          return json(200, servidor.aplicarTodo(body));
+        };
+
+        await expectLater(motor().sync(), throwsA(isA<StateError>()));
+
+        expect(await grupo('x'), isNull);
+        expect(servidor.pullSince, isEmpty);
       },
     );
   });
