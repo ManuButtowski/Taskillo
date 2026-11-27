@@ -15,6 +15,29 @@ import '../features/auth/auth_providers.dart';
 import 'outbox.dart';
 import 'sync_entities.dart';
 
+/// Tiempo máximo de cada petición del ciclo (research.md R11). Si el servidor
+/// no responde en este plazo, el ciclo falla y el indicador pasa a `error`.
+const kSyncRequestTimeout = Duration(seconds: 15);
+
+/// Tipo de aviso que emite el motor sobre su ciclo.
+enum SyncCycleEventKind { started, succeeded, failed }
+
+/// Aviso del motor para el indicador de estado. Solo lleva el error de un
+/// ciclo fallido, nunca datos de las filas.
+class SyncCycleEvent {
+  const SyncCycleEvent.started()
+    : kind = SyncCycleEventKind.started,
+      error = null;
+  const SyncCycleEvent.succeeded()
+    : kind = SyncCycleEventKind.succeeded,
+      error = null;
+  const SyncCycleEvent.failed(Object this.error)
+    : kind = SyncCycleEventKind.failed;
+
+  final SyncCycleEventKind kind;
+  final Object? error;
+}
+
 /// Motor de sincronización del cliente (research.md R7–R9 y data-model.md,
 /// "Aplicar filas del servidor").
 ///
@@ -57,6 +80,15 @@ class SyncEngine {
 
   Future<void>? _current;
   Future<void>? _queued;
+  final _events = StreamController<SyncCycleEvent>.broadcast(sync: true);
+
+  static final _opciones = Options(
+    sendTimeout: kSyncRequestTimeout,
+    receiveTimeout: kSyncRequestTimeout,
+  );
+
+  /// Avisos del ciclo (empieza, acaba bien, falla) para el indicador.
+  Stream<SyncCycleEvent> get events => _events.stream;
 
   /// Hace un ciclo. Si ya hay uno en curso, devuelve un ciclo nuevo que
   /// empieza al acabar el actual (todas las peticiones de mientras comparten
@@ -82,11 +114,22 @@ class SyncEngine {
 
   Future<void> _launch() {
     late final Future<void> f;
-    f = _cycle().whenComplete(() {
+    f = _cicloConAvisos().whenComplete(() {
       if (identical(_current, f)) _current = null;
     });
     _current = f;
     return f;
+  }
+
+  Future<void> _cicloConAvisos() async {
+    _events.add(const SyncCycleEvent.started());
+    try {
+      await _cycle();
+    } catch (e) {
+      _events.add(SyncCycleEvent.failed(e));
+      rethrow;
+    }
+    _events.add(const SyncCycleEvent.succeeded());
   }
 
   Future<void> _cycle() async {
@@ -111,6 +154,7 @@ class SyncEngine {
       final r = await _dio.post<Map<String, Object?>>(
         '/sync/push',
         data: PushRequest(changes: cambios).toJson(),
+        options: _opciones,
       );
       await _aplicarResultados(owner, lote, PushResponse.fromJson(r.data!));
 
@@ -169,6 +213,7 @@ class SyncEngine {
         final r = await _dio.get<Map<String, Object?>>(
           '/sync/pull',
           queryParameters: {'since': cursor},
+          options: _opciones,
         );
         pagina = PullResponse.fromJson(r.data!);
       } on DioException catch (e) {

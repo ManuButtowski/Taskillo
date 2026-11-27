@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/features/auth/auth_providers.dart';
+import 'package:taskillo/sync/sync_indicator.dart';
 
 /// Pantalla principal provisional: saluda al usuario.
 class HomeScreen extends ConsumerWidget {
@@ -15,6 +16,7 @@ class HomeScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Taskillo'),
         actions: [
+          const SyncIndicator(),
           IconButton(
             tooltip: 'Perfil',
             icon: const Icon(Icons.account_circle_outlined),

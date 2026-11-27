@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:taskillo/core/api_client.dart';
 import 'package:taskillo/core/config.dart';
+import 'package:taskillo/core/fallo_de_red.dart';
 import 'package:taskillo/core/token_store.dart';
 import 'package:taskillo/data/generated/exports.dart';
 
@@ -79,6 +80,7 @@ final authRepositoryProvider = Provider<AuthRepository>(
     tokens: ref.watch(tokenStoreProvider),
     cache: ref.watch(profileCacheProvider),
     device: ref.watch(deviceInfoProvider),
+    hayRed: ref.watch(hayRedProvider),
   ),
 );
 

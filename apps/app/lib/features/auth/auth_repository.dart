@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:taskillo/core/api_client.dart';
+import 'package:taskillo/core/fallo_de_red.dart';
 import 'package:taskillo/core/token_store.dart';
 import 'package:taskillo/data/generated/exports.dart';
 import 'package:uuid/uuid.dart';
@@ -29,6 +30,7 @@ class AuthRepository {
     required this.cache,
     required this.device,
     String Function()? newDeviceId,
+    this._hayRed,
   }) : _newDeviceId = newDeviceId ?? (() => const Uuid().v7());
 
   final Dio dio;
@@ -36,6 +38,10 @@ class AuthRepository {
   final ProfileCache cache;
   final DeviceInfoProvider device;
   final String Function() _newDeviceId;
+
+  /// Comprobación de la red del dispositivo para distinguir "sin red" de
+  /// "el servidor no responde". Sin ella, todo fallo sin respuesta es `network`.
+  final Future<bool> Function()? _hayRed;
 
   static final _publica = Options(extra: {extraPublica: true});
 
@@ -201,15 +207,20 @@ class AuthRepository {
     try {
       return await f();
     } on DioException catch (e) {
-      throw _traducir(e);
+      throw await _traducir(e);
     }
   }
 
-  AuthException _traducir(DioException e) {
+  Future<AuthException> _traducir(DioException e) async {
     final resp = e.response;
     if (resp == null) {
-      return const AuthException(
-          'network', 'No hay conexión con el servidor. Inténtalo de nuevo.');
+      final comprobar = _hayRed;
+      final hayRed = comprobar == null ? false : await comprobar();
+      return switch (clasificarFallo(e, hayRed: hayRed)) {
+        FalloDeRed.sinRespuesta => const AuthException(
+            'unreachable', 'No se puede contactar con el servidor.'),
+        _ => const AuthException('network', 'No hay conexión a internet.'),
+      };
     }
     final data = resp.data;
     if (data is Map && data['error'] is Map) {

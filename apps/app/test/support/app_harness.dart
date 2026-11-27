@@ -1,10 +1,14 @@
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:drift/native.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:taskillo/app.dart';
+import 'package:taskillo/core/fallo_de_red.dart';
 import 'package:taskillo/core/token_store.dart';
 import 'package:taskillo/data/generated/exports.dart';
+import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/features/auth/auth_providers.dart';
 
 import 'fake_adapter.dart';
@@ -34,6 +38,7 @@ Future<AppDePrueba> montarApp(
   Handler? handler,
   User? usuario,
   String? refresh,
+  bool hayRed = false,
 }) async {
   SharedPreferences.setMockInitialValues({});
   // Pantalla de escritorio: así no hace falta desplazar para tocar botones.
@@ -52,6 +57,16 @@ Future<AppDePrueba> montarApp(
     profileCacheProvider.overrideWithValue(cache),
     deviceInfoProvider.overrideWithValue(FakeDeviceInfo()),
     httpAdapterProvider.overrideWithValue(adapter),
+    // Sin plugins nativos: base en memoria y conectividad simulada (por
+    // defecto sin red, que es lo que simulan los tests de conexión caída).
+    appDatabaseProvider.overrideWith((ref) {
+      final db = AppDatabase(NativeDatabase.memory());
+      ref.onDispose(db.close);
+      return db;
+    }),
+    hayRedProvider.overrideWithValue(() async => hayRed),
+    connectivityChangesProvider
+        .overrideWithValue(() => const Stream<List<ConnectivityResult>>.empty()),
   ]);
   addTearDown(container.dispose);
 
