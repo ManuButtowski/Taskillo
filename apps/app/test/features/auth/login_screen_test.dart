@@ -94,7 +94,7 @@ void main() {
     await escribir(tester, 'login-correo', 'ana@ejemplo.com');
     await escribir(tester, 'login-clave', 'una-clave-larga-1');
     await tocar(tester, find.byKey(const Key('login-enviar')));
-    expect(find.textContaining('Hace falta conexión'), findsOneWidget);
+    expect(find.textContaining('No hay conexión a internet'), findsOneWidget);
   });
 
   testWidgets('"Crear cuenta" lleva al registro', (tester) async {

@@ -72,6 +72,6 @@ void main() {
     await tocar(tester, find.byKey(const Key('olvide-enviar')));
     expect(find.textContaining('Demasiados intentos'), findsOneWidget);
     await tocar(tester, find.byKey(const Key('olvide-enviar')));
-    expect(find.textContaining('Hace falta conexión'), findsOneWidget);
+    expect(find.textContaining('No hay conexión a internet'), findsOneWidget);
   });
 }

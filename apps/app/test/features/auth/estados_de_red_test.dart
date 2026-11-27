@@ -66,7 +66,7 @@ void main() {
           }));
       await _rellenarLogin(tester);
       await tocar(tester, find.byKey(const Key('login-enviar')));
-      expect(find.textContaining('Hace falta conexión'), findsOneWidget);
+      expect(find.textContaining('No hay conexión a internet'), findsOneWidget);
       cae = false;
       await tocar(tester, find.text('Reintentar'));
       expect(find.text('Hola, Ana'), findsOneWidget);
@@ -198,7 +198,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(LinearProgressIndicator), findsNothing);
       expect(app.container.read(sessionProvider), isA<SessionActive>());
-      expect(find.textContaining('Hace falta conexión'), findsOneWidget);
+      expect(find.textContaining('No hay conexión a internet'), findsOneWidget);
     });
   });
 }

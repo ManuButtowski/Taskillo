@@ -84,7 +84,7 @@ void main() {
         return json(200, _lista(_dispositivos()));
       },
     });
-    expect(find.textContaining('Hace falta conexión'), findsOneWidget);
+    expect(find.textContaining('No hay conexión a internet'), findsOneWidget);
     falla = false;
     await tocar(tester, find.text('Reintentar'));
     expect(find.text('Móvil de Ana'), findsOneWidget);
@@ -214,7 +214,7 @@ void main() {
     });
     await tocar(tester, find.byKey(const Key('cerrar-todos')));
     await tocar(tester, find.byKey(const Key('confirmar-cerrar-todos')));
-    expect(find.textContaining('Hace falta conexión'), findsOneWidget);
+    expect(find.textContaining('No hay conexión a internet'), findsOneWidget);
     expect(app.container.read(sessionProvider), isA<SessionActive>());
   });
 

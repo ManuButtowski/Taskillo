@@ -75,7 +75,7 @@ void main() {
       },
     });
     await _paso1(tester);
-    expect(find.textContaining('Hace falta conexión'), findsOneWidget);
+    expect(find.textContaining('No hay conexión a internet'), findsOneWidget);
     expect(find.text('Te hemos enviado un correo'), findsNothing);
     fallar = false;
     await tocar(tester, find.text('Reintentar'));
