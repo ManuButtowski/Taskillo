@@ -36,7 +36,6 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
   List<LocalTaskGroup>? _provisional;
 
   Future<void> _reordenar(List<LocalTaskGroup> grupos, int de, int a) async {
-    if (a > de) a -= 1;
     if (a == de) return;
     final nuevo = [...grupos];
     nuevo.insert(a, nuevo.removeAt(de));
@@ -123,7 +122,7 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
       buildDefaultDragHandles: false,
       padding: const EdgeInsets.only(bottom: 88),
       itemCount: grupos.length,
-      onReorder: (de, a) => _reordenar(grupos, de, a),
+      onReorderItem: (de, a) => _reordenar(grupos, de, a),
       itemBuilder: (context, i) {
         final g = grupos[i];
         final fila = _Fila(
