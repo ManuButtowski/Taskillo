@@ -248,6 +248,7 @@ de la misma fila con `attempts = 0`):
 | `cursor` | INTEGER NOT NULL DEFAULT 0 | último `server_seq` guardado |
 | `schema_version` | INTEGER NOT NULL | `kSyncSchemaVersion` de la app (1 en la 002) |
 | `last_sync_at` | INTEGER NULL | fin del último ciclo correcto (ms) |
+| `generation` | TEXT NULL | UUID v4 nuevo cada vez que `ensureOwner` vacía la base (otro dueño, cambio de versión o tras `wipeAll`); el motor lo compara, junto al dueño, en cada transacción que escribe, para que un ciclo en vuelo no escriba en una sesión nueva del mismo usuario. Añadida en el esquema drift 2 (hallazgo medio 2 del QA del bloque 4) |
 
 ### Ciclo de vida de la base local
 
