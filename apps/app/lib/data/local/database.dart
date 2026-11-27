@@ -6,7 +6,7 @@ part 'database.g.dart';
 
 /// Espejo local de los grupos vivos del servidor más los creados sin conexión.
 /// Sin lápidas: un borrado elimina la fila (data-model.md, "Cliente").
-@DataClassName('TaskGroupRow')
+@DataClassName('LocalTaskGroup')
 @TableIndex(name: 'idx_task_groups_order', columns: {#sortOrder, #id})
 class TaskGroups extends Table {
   TextColumn get id => text()();

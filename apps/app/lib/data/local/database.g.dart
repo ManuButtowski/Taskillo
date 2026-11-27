@@ -4,7 +4,7 @@ part of 'database.dart';
 
 // ignore_for_file: type=lint
 class $TaskGroupsTable extends TaskGroups
-    with TableInfo<$TaskGroupsTable, TaskGroupRow> {
+    with TableInfo<$TaskGroupsTable, LocalTaskGroup> {
   @override
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
@@ -109,7 +109,7 @@ class $TaskGroupsTable extends TaskGroups
   static const String $name = 'task_groups';
   @override
   VerificationContext validateIntegrity(
-    Insertable<TaskGroupRow> instance, {
+    Insertable<LocalTaskGroup> instance, {
     bool isInserting = false,
   }) {
     final context = VerificationContext();
@@ -173,9 +173,9 @@ class $TaskGroupsTable extends TaskGroups
   @override
   Set<GeneratedColumn> get $primaryKey => {id};
   @override
-  TaskGroupRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+  LocalTaskGroup map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
-    return TaskGroupRow(
+    return LocalTaskGroup(
       id: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}id'],
@@ -217,7 +217,7 @@ class $TaskGroupsTable extends TaskGroups
   }
 }
 
-class TaskGroupRow extends DataClass implements Insertable<TaskGroupRow> {
+class LocalTaskGroup extends DataClass implements Insertable<LocalTaskGroup> {
   final String id;
   final String name;
   final String colorHex;
@@ -230,7 +230,7 @@ class TaskGroupRow extends DataClass implements Insertable<TaskGroupRow> {
 
   /// Del servidor, ms desde epoch UTC.
   final int? updatedAt;
-  const TaskGroupRow({
+  const LocalTaskGroup({
     required this.id,
     required this.name,
     required this.colorHex,
@@ -281,12 +281,12 @@ class TaskGroupRow extends DataClass implements Insertable<TaskGroupRow> {
     );
   }
 
-  factory TaskGroupRow.fromJson(
+  factory LocalTaskGroup.fromJson(
     Map<String, dynamic> json, {
     ValueSerializer? serializer,
   }) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
-    return TaskGroupRow(
+    return LocalTaskGroup(
       id: serializer.fromJson<String>(json['id']),
       name: serializer.fromJson<String>(json['name']),
       colorHex: serializer.fromJson<String>(json['colorHex']),
@@ -312,7 +312,7 @@ class TaskGroupRow extends DataClass implements Insertable<TaskGroupRow> {
     };
   }
 
-  TaskGroupRow copyWith({
+  LocalTaskGroup copyWith({
     String? id,
     String? name,
     String? colorHex,
@@ -321,7 +321,7 @@ class TaskGroupRow extends DataClass implements Insertable<TaskGroupRow> {
     Value<int?> version = const Value.absent(),
     Value<int?> serverSeq = const Value.absent(),
     Value<int?> updatedAt = const Value.absent(),
-  }) => TaskGroupRow(
+  }) => LocalTaskGroup(
     id: id ?? this.id,
     name: name ?? this.name,
     colorHex: colorHex ?? this.colorHex,
@@ -331,8 +331,8 @@ class TaskGroupRow extends DataClass implements Insertable<TaskGroupRow> {
     serverSeq: serverSeq.present ? serverSeq.value : this.serverSeq,
     updatedAt: updatedAt.present ? updatedAt.value : this.updatedAt,
   );
-  TaskGroupRow copyWithCompanion(TaskGroupsCompanion data) {
-    return TaskGroupRow(
+  LocalTaskGroup copyWithCompanion(TaskGroupsCompanion data) {
+    return LocalTaskGroup(
       id: data.id.present ? data.id.value : this.id,
       name: data.name.present ? data.name.value : this.name,
       colorHex: data.colorHex.present ? data.colorHex.value : this.colorHex,
@@ -346,7 +346,7 @@ class TaskGroupRow extends DataClass implements Insertable<TaskGroupRow> {
 
   @override
   String toString() {
-    return (StringBuffer('TaskGroupRow(')
+    return (StringBuffer('LocalTaskGroup(')
           ..write('id: $id, ')
           ..write('name: $name, ')
           ..write('colorHex: $colorHex, ')
@@ -373,7 +373,7 @@ class TaskGroupRow extends DataClass implements Insertable<TaskGroupRow> {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      (other is TaskGroupRow &&
+      (other is LocalTaskGroup &&
           other.id == this.id &&
           other.name == this.name &&
           other.colorHex == this.colorHex &&
@@ -384,7 +384,7 @@ class TaskGroupRow extends DataClass implements Insertable<TaskGroupRow> {
           other.updatedAt == this.updatedAt);
 }
 
-class TaskGroupsCompanion extends UpdateCompanion<TaskGroupRow> {
+class TaskGroupsCompanion extends UpdateCompanion<LocalTaskGroup> {
   final Value<String> id;
   final Value<String> name;
   final Value<String> colorHex;
@@ -419,7 +419,7 @@ class TaskGroupsCompanion extends UpdateCompanion<TaskGroupRow> {
        name = Value(name),
        colorHex = Value(colorHex),
        sortOrder = Value(sortOrder);
-  static Insertable<TaskGroupRow> custom({
+  static Insertable<LocalTaskGroup> custom({
     Expression<String>? id,
     Expression<String>? name,
     Expression<String>? colorHex,
@@ -1673,17 +1673,17 @@ class $$TaskGroupsTableTableManager
         RootTableManager<
           _$AppDatabase,
           $TaskGroupsTable,
-          TaskGroupRow,
+          LocalTaskGroup,
           $$TaskGroupsTableFilterComposer,
           $$TaskGroupsTableOrderingComposer,
           $$TaskGroupsTableAnnotationComposer,
           $$TaskGroupsTableCreateCompanionBuilder,
           $$TaskGroupsTableUpdateCompanionBuilder,
           (
-            TaskGroupRow,
-            BaseReferences<_$AppDatabase, $TaskGroupsTable, TaskGroupRow>,
+            LocalTaskGroup,
+            BaseReferences<_$AppDatabase, $TaskGroupsTable, LocalTaskGroup>,
           ),
-          TaskGroupRow,
+          LocalTaskGroup,
           PrefetchHooks Function()
         > {
   $$TaskGroupsTableTableManager(_$AppDatabase db, $TaskGroupsTable table)
@@ -1744,12 +1744,12 @@ class $$TaskGroupsTableTableManager
           withReferenceMapper: (p0) => p0
               .map(
                 (e) => (
-                  e.readTable<$TaskGroupsTable, TaskGroupRow>(table),
-                  BaseReferences<_$AppDatabase, $TaskGroupsTable, TaskGroupRow>(
-                    db,
-                    table,
-                    e,
-                  ),
+                  e.readTable<$TaskGroupsTable, LocalTaskGroup>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $TaskGroupsTable,
+                    LocalTaskGroup
+                  >(db, table, e),
                 ),
               )
               .toList(),
@@ -1762,17 +1762,17 @@ typedef $$TaskGroupsTableProcessedTableManager =
     ProcessedTableManager<
       _$AppDatabase,
       $TaskGroupsTable,
-      TaskGroupRow,
+      LocalTaskGroup,
       $$TaskGroupsTableFilterComposer,
       $$TaskGroupsTableOrderingComposer,
       $$TaskGroupsTableAnnotationComposer,
       $$TaskGroupsTableCreateCompanionBuilder,
       $$TaskGroupsTableUpdateCompanionBuilder,
       (
-        TaskGroupRow,
-        BaseReferences<_$AppDatabase, $TaskGroupsTable, TaskGroupRow>,
+        LocalTaskGroup,
+        BaseReferences<_$AppDatabase, $TaskGroupsTable, LocalTaskGroup>,
       ),
-      TaskGroupRow,
+      LocalTaskGroup,
       PrefetchHooks Function()
     >;
 typedef $$SyncOutboxTableCreateCompanionBuilder = SyncOutboxCompanion Function({
