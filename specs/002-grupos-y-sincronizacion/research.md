@@ -198,8 +198,8 @@ Por cada cambio, en orden, dentro de una transacción con el cerrojo del usuario
   Windows, una ventana sin foco sigue sondeando (el PC al lado del móvil en SC-001).
 - **25 s y no 30 s:** con 30 s exactos, el peor caso de SC-001 (cambio justo después de un
   sondeo) es 30 s + latencia, que incumple "menos de 30 s". Se interpreta el "cada 30 s" de
-  la constitución como período máximo. Ver "Complexity Tracking" del plan y la pregunta
-  abierta a Manuel.
+  la constitución como período máximo. Ver "Complexity Tracking" del plan; confirmado por
+  Manuel el 2026-11-27.
 - Sin FCM, WebSockets ni SSE (Fase 1).
 - Tras un error, no hay reintentos en bucle: el siguiente ciclo llega con el temporizador o
   con otro disparador.

@@ -163,7 +163,7 @@ Las tareas están en `tasks.md`, en 6 bloques que QA revisa uno a uno:
 
 | Desviación | Por qué | Alternativa más simple descartada |
 | :--- | :--- | :--- |
-| Sondeo cada **25 s** en vez de 30 s | Con 30 s exactos el peor caso de SC-001 es 30 s + latencia, que incumple "menos de 30 s". Se lee el "cada 30 s" de la constitución como período máximo. Pendiente de confirmar por Manuel; es una constante (`kPullInterval`) | 30 s literal: SC-001 fallaría en el peor caso |
+| Sondeo cada **25 s** en vez de 30 s | Con 30 s exactos el peor caso de SC-001 es 30 s + latencia, que incumple "menos de 30 s". Se lee el "cada 30 s" de la constitución como período máximo. Confirmado por Manuel el 2026-11-27; es una constante (`kPullInterval`) | 30 s literal: SC-001 fallaría en el peor caso |
 | Cerrojo de aviso por usuario en cada escritura sincronizable | Sin él, el cursor por `server_seq` puede perder filas con escrituras concurrentes (research R2) | Cursor sin cerrojo: pierde datos en silencio |
 | Tabla `sync_changes` además de comparar contenido | SC-003 con reintentos tardíos (research R6) | Solo comparación: un reintento pisa una escritura posterior |
 | El borrado no se revierte con una edición posterior (no es "último en llegar" puro) | US3-3 exige que el grupo borrado desaparezca del móvil al reconectar; resucitar grupos sin sus tareas en la 003 sería peor | LWW puro también para borrados |
