@@ -311,7 +311,8 @@ describe('paginación', () => {
     expect(seen).toHaveLength(1200);
     expect(new Set(seen)).toEqual(ids);
     expect(await dbView(account.userId)).toHaveLength(1200);
-  });
+    // 30 s: inserta 1200 filas en 6 lotes contra PostgreSQL real y supera los 5 s por defecto.
+  }, 30_000);
 });
 
 describe('purga, 410 y descarga desde 0', () => {
