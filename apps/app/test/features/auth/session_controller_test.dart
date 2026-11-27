@@ -10,6 +10,7 @@ import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/data/local/local_session.dart';
 import 'package:taskillo/features/auth/auth_providers.dart';
 import 'package:taskillo/features/auth/auth_repository.dart';
+import 'package:taskillo/sync/sync_engine.dart';
 import 'package:taskillo/sync/sync_scheduler.dart';
 
 import '../../support/fake_adapter.dart';
@@ -370,6 +371,52 @@ void main() {
       expect(n, 1);
       expect(t.elapsedMilliseconds, lessThan(2000));
     });
+  });
+
+  test(
+      'un ciclo en vuelo no escribe en la base de una sesión nueva del mismo '
+      'usuario (cerrar sesión y volver a entrar)', () async {
+    final puerta = Completer<void>();
+    final enVuelo = Completer<void>();
+    montar((o) async {
+      if (o.path.endsWith('/auth/login')) return loginOk(o);
+      if (o.path.endsWith('/sync/pull')) {
+        if (!enVuelo.isCompleted) enVuelo.complete();
+        await puerta.future;
+        return json(200, {
+          'cursor': 10,
+          'hasMore': false,
+          'taskGroups': [
+            {
+              'id': 'a',
+              'name': 'Tardía',
+              'colorHex': '#3B82F6',
+              'icon': null,
+              'sortOrder': 0,
+              'createdAt': '2026-11-27T09:00:00.000Z',
+              'updatedAt': '2026-11-27T10:00:00.000Z',
+              'deletedAt': null,
+              'version': 1,
+              'serverSeq': 10,
+            },
+          ],
+        });
+      }
+      return ResponseBody.fromString('', 204);
+    });
+    await ctl().iniciarSesion('ana@ejemplo.com', 'x');
+    final ciclo = container.read(syncEngineProvider).sync();
+    await enVuelo.future;
+
+    await ctl().cerrarSesion();
+    await ctl().iniciarSesion('ana@ejemplo.com', 'x');
+    puerta.complete();
+
+    await expectLater(ciclo, throwsA(isA<StateError>()));
+    expect(await ids(), isEmpty);
+    final st = await db.select(db.syncState).getSingle();
+    expect(st.ownerUserId, 'u1');
+    expect(st.cursor, 0, reason: 'el cursor tardío no avanza la base nueva');
   });
 
   group('la base local no se puede preparar (ensureOwner falla)', () {

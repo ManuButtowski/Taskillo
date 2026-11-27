@@ -140,4 +140,60 @@ void main() {
     expect(await db.select(db.syncOutbox).get(), isEmpty);
     expect(await db.select(db.syncState).get(), isEmpty);
   });
+
+  group('generación de la base local', () {
+    test('la primera vez fija una generación', () async {
+      await LocalSession(db).ensureOwner('u1');
+      expect((await _estado(db)).generation, isNotEmpty);
+    });
+
+    test('el mismo dueño sin cambio de versión conserva la generación',
+        () async {
+      final sesion = LocalSession(db);
+      await sesion.ensureOwner('u1');
+      final antes = (await _estado(db)).generation;
+      await sesion.ensureOwner('u1');
+      expect((await _estado(db)).generation, antes);
+    });
+
+    test('borrar y volver a entrar con el mismo usuario cambia la generación',
+        () async {
+      final sesion = LocalSession(db);
+      await sesion.ensureOwner('u1');
+      final antes = (await _estado(db)).generation;
+      await sesion.wipeAll();
+      await sesion.ensureOwner('u1');
+      expect((await _estado(db)).generation, isNot(antes));
+    });
+
+    test('otro dueño cambia la generación', () async {
+      final sesion = LocalSession(db);
+      await sesion.ensureOwner('u1');
+      final antes = (await _estado(db)).generation;
+      await sesion.ensureOwner('u2');
+      expect((await _estado(db)).generation, isNot(antes));
+    });
+
+    test('un cambio de versión del esquema cambia la generación', () async {
+      await LocalSession(db).ensureOwner('u1');
+      final antes = (await _estado(db)).generation;
+      await LocalSession(
+        db,
+        schemaVersion: kSyncSchemaVersion + 1,
+      ).ensureOwner('u1');
+      expect((await _estado(db)).generation, isNot(antes));
+    });
+
+    test('una base v1 sin generación recibe una al fijar el dueño', () async {
+      // Fila heredada de la versión 1 del esquema drift (columna a NULL).
+      await db.into(db.syncState).insert(SyncStateCompanion.insert(
+            id: const Value(1),
+            ownerUserId: const Value('u1'),
+            schemaVersion: kSyncSchemaVersion,
+          ));
+      expect((await _estado(db)).generation, isNull);
+      await LocalSession(db).ensureOwner('u1');
+      expect((await _estado(db)).generation, isNotEmpty);
+    });
+  });
 }
