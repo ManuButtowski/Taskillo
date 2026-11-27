@@ -15,6 +15,19 @@ Se implementan **en este orden**, porque cada una se apoya en la anterior.
 | [003-tareas-recurrencias-alarmas](003-tareas-recurrencias-alarmas/spec.md) | M03 | spec escrita | 002 |
 | [004-lista-calendario-cuadrante](004-lista-calendario-cuadrante/spec.md) | M04 | spec escrita | 003 |
 
+**Pasada de pulido tras la 004** (rama propia, antes del primer despliegue real). Al cerrar
+la 004, Claude la abre y la hace sin esperar a que se la pidan (Manuel, 2026-11-27). Incluye
+los pendientes de la 001 (`.claude/informes/001-cuenta-y-sesiones/cierre.md`):
+
+- S3: tests de `reset-password` concurrente (API) y del 429 de login (app).
+- S4: rechazar `API_BASE_URL` con `http` en release de Windows, salvo localhost.
+  **Obligatoria antes de publicar cualquier release.**
+- S6: documentar ATL, NDK 28.2 y Modo desarrollador en la guía de entorno.
+- S7: volver a medir SC-001 de la 001 con cronómetro.
+- Deuda 10: diseño de las pantallas de cuenta (Cambiar correo, campos editables al enviar,
+  tabulación, texto "Enviando"), junto con una revisión `/impeccable` de las pantallas de
+  las specs 001–004.
+
 **Cambio respecto a §6.1 de la especificación:** la sincronización sube del puesto 004 al
 002, junto a los grupos. En un diseño local-first todas las escrituras pasan por la cola
 de sincronización; montándola pronto, con la entidad más sencilla, las tareas y las vistas
