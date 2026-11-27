@@ -28,7 +28,7 @@ ThemeData _tema(ColorScheme esquema) {
 
 /// Color de lo que no tiene grupo, o cuyo grupo no existe en local
 /// (research.md R13).
-const Color colorSinGrupo = Color(0xFF9CA3AF);
+const Color colorSinGrupo = Color(0xFF6B7280);
 
 /// Relación de contraste WCAG entre dos colores opacos (de 1 a 21).
 double contrasteWcag(Color a, Color b) {
