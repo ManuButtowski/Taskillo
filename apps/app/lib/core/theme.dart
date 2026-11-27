@@ -25,3 +25,7 @@ ThemeData _tema(ColorScheme esquema) {
     ),
   );
 }
+
+/// Color de lo que no tiene grupo, o cuyo grupo no existe en local
+/// (research.md R13).
+const Color colorSinGrupo = Color(0xFF9CA3AF);

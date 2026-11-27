@@ -1,0 +1,48 @@
+import 'package:material_ui/material_ui.dart';
+
+/// Paleta fija de 12 colores para los grupos (research.md R13). Todos con
+/// contraste suficiente sobre fondo claro y oscuro. Siempre `#RRGGBB` en
+/// mayúsculas, como los guarda la API.
+const List<String> paletaGrupos = [
+  '#EF4444', // rojo
+  '#F97316', // naranja
+  '#D97706', // ámbar
+  '#65A30D', // lima
+  '#16A34A', // verde
+  '#0D9488', // turquesa
+  '#0891B2', // cian
+  '#2563EB', // azul
+  '#4F46E5', // índigo
+  '#7C3AED', // violeta
+  '#C026D3', // fucsia
+  '#E11D48', // carmesí
+];
+
+/// Iconos que puede elegir un grupo: clave guardada (`^[a-z0-9_]{1,50}$`) y el
+/// icono de Material que la representa. Una clave desconocida se muestra sin
+/// icono (`iconoDeGrupo` devuelve null).
+const Map<String, IconData> catalogoIconos = {
+  'work': Icons.work,
+  'home': Icons.home,
+  'school': Icons.school,
+  'fitness_center': Icons.fitness_center,
+  'shopping_cart': Icons.shopping_cart,
+  'favorite': Icons.favorite,
+  'flight': Icons.flight,
+  'restaurant': Icons.restaurant,
+  'savings': Icons.savings,
+  'pets': Icons.pets,
+  'directions_car': Icons.directions_car,
+  'build': Icons.build,
+  'code': Icons.code,
+  'book': Icons.book,
+  'music_note': Icons.music_note,
+  'palette': Icons.palette,
+  'celebration': Icons.celebration,
+  'medical_services': Icons.medical_services,
+  'group': Icons.group,
+  'star': Icons.star,
+};
+
+IconData? iconoDeGrupo(String? clave) =>
+    clave == null ? null : catalogoIconos[clave];
