@@ -5,6 +5,7 @@ import 'package:taskillo/features/auth/auth_providers.dart';
 import 'package:taskillo/features/auth/forgot_password_screen.dart';
 import 'package:taskillo/features/auth/login_screen.dart';
 import 'package:taskillo/features/auth/register_screen.dart';
+import 'package:taskillo/features/groups/groups_screen.dart';
 import 'package:taskillo/features/home/home_screen.dart';
 import 'package:taskillo/features/profile/profile_screen.dart';
 
@@ -35,6 +36,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/entrar', builder: (_, _) => const LoginScreen()),
       GoRoute(path: '/registro', builder: (_, _) => const RegisterScreen()),
       GoRoute(path: '/olvide', builder: (_, _) => const ForgotPasswordScreen()),
+      GoRoute(path: '/grupos', builder: (_, _) => const GroupsScreen()),
       GoRoute(path: '/perfil', builder: (_, _) => const ProfileScreen()),
     ],
   );
