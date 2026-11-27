@@ -54,8 +54,9 @@ class SyncCycleEvent {
 /// - `410 resync_required`: borra las filas sin cambios pendientes, pone el
 ///   cursor a 0 y baja todo; lo pendiente se conserva y sube en el ciclo
 ///   siguiente.
-/// - Si la base cambia de dueño durante el ciclo (cierre de sesión), no se
-///   guarda nada de lo que llegue.
+/// - Si la base cambia de dueño o se vacía durante el ciclo (cierre de
+///   sesión, aunque vuelva a entrar el mismo usuario), no se guarda nada de
+///   lo que llegue: se comprueban dueño y generación en cada transacción.
 class SyncEngine {
   SyncEngine({
     required this._db,
@@ -133,7 +134,7 @@ class SyncEngine {
   }
 
   Future<void> _cycle() async {
-    final owner = (await _estado()).ownerUserId;
+    final owner = _duenoDe(await _estado());
     await _push(owner);
     await _pull(owner);
     await _db.transaction(() async {
@@ -144,7 +145,7 @@ class SyncEngine {
 
   // --- push ---------------------------------------------------------------
 
-  Future<void> _push(String? owner) async {
+  Future<void> _push(_Dueno owner) async {
     while (true) {
       final lote = await _outbox.pending(pushBatchSize);
       if (lote.isEmpty) return;
@@ -163,7 +164,7 @@ class SyncEngine {
   }
 
   Future<void> _aplicarResultados(
-    String? owner,
+    _Dueno owner,
     List<SyncOutboxData> lote,
     PushResponse respuesta,
   ) async {
@@ -203,7 +204,7 @@ class SyncEngine {
 
   // --- pull ---------------------------------------------------------------
 
-  Future<void> _pull(String? owner) async {
+  Future<void> _pull(_Dueno owner) async {
     var cursor = (await _estado()).cursor;
     var resincronizado = false;
     var paginas = 0;
@@ -240,7 +241,7 @@ class SyncEngine {
     }
   }
 
-  Future<void> _resincronizar(String? owner) => _db.transaction(() async {
+  Future<void> _resincronizar(_Dueno owner) => _db.transaction(() async {
     await _comprobarDueno(owner);
     for (final a in _adapters.values) {
       await a.deleteAllNotPending(_db);
@@ -267,11 +268,11 @@ class SyncEngine {
     return e;
   }
 
-  Future<void> _comprobarDueno(String? owner) async {
+  Future<void> _comprobarDueno(_Dueno owner) async {
     final e = await (_db.select(
       _db.syncState,
     )..where((s) => s.id.equals(1))).getSingleOrNull();
-    if (e == null || e.ownerUserId != owner) {
+    if (e == null || _duenoDe(e) != owner) {
       throw StateError('sync: la base local cambió de dueño durante el ciclo');
     }
   }
@@ -290,6 +291,14 @@ class SyncEngine {
     _ => e.runtimeType.toString(),
   };
 }
+
+/// Dueño y generación de la base local al empezar un ciclo. Si al escribir no
+/// coinciden los dos, la base se ha vaciado (cierre de sesión, otro dueño o
+/// cambio de versión) y lo que llega pertenece a un ciclo anterior.
+typedef _Dueno = ({String? userId, String? generation});
+
+_Dueno _duenoDe(SyncStateData e) =>
+    (userId: e.ownerUserId, generation: e.generation);
 
 final syncEngineProvider = Provider<SyncEngine>(
   (ref) => SyncEngine(

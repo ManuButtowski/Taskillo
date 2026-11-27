@@ -1180,6 +1180,17 @@ class $SyncStateTable extends SyncState
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _generationMeta = const VerificationMeta(
+    'generation',
+  );
+  @override
+  late final GeneratedColumn<String> generation = GeneratedColumn<String>(
+    'generation',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -1187,6 +1198,7 @@ class $SyncStateTable extends SyncState
     cursor,
     schemaVersion,
     lastSyncAt,
+    generation,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1238,6 +1250,12 @@ class $SyncStateTable extends SyncState
         ),
       );
     }
+    if (data.containsKey('generation')) {
+      context.handle(
+        _generationMeta,
+        generation.isAcceptableOrUnknown(data['generation']!, _generationMeta),
+      );
+    }
     return context;
   }
 
@@ -1267,6 +1285,10 @@ class $SyncStateTable extends SyncState
         DriftSqlType.int,
         data['${effectivePrefix}last_sync_at'],
       ),
+      generation: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}generation'],
+      ),
     );
   }
 
@@ -1282,12 +1304,20 @@ class SyncStateData extends DataClass implements Insertable<SyncStateData> {
   final int cursor;
   final int schemaVersion;
   final int? lastSyncAt;
+
+  /// Generación de la base local: valor aleatorio nuevo cada vez que se vacía
+  /// (cierre de sesión, otro dueño o cambio de versión del esquema). El motor
+  /// lo comprueba antes de cada escritura para descartar ciclos de una
+  /// generación anterior, aunque el dueño sea el mismo. Null solo en una base
+  /// migrada de la versión 1 hasta el siguiente `ensureOwner`.
+  final String? generation;
   const SyncStateData({
     required this.id,
     this.ownerUserId,
     required this.cursor,
     required this.schemaVersion,
     this.lastSyncAt,
+    this.generation,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1300,6 +1330,9 @@ class SyncStateData extends DataClass implements Insertable<SyncStateData> {
     map['schema_version'] = Variable<int>(schemaVersion);
     if (!nullToAbsent || lastSyncAt != null) {
       map['last_sync_at'] = Variable<int>(lastSyncAt);
+    }
+    if (!nullToAbsent || generation != null) {
+      map['generation'] = Variable<String>(generation);
     }
     return map;
   }
@@ -1315,6 +1348,9 @@ class SyncStateData extends DataClass implements Insertable<SyncStateData> {
       lastSyncAt: lastSyncAt == null && nullToAbsent
           ? const Value.absent()
           : Value(lastSyncAt),
+      generation: generation == null && nullToAbsent
+          ? const Value.absent()
+          : Value(generation),
     );
   }
 
@@ -1329,6 +1365,7 @@ class SyncStateData extends DataClass implements Insertable<SyncStateData> {
       cursor: serializer.fromJson<int>(json['cursor']),
       schemaVersion: serializer.fromJson<int>(json['schemaVersion']),
       lastSyncAt: serializer.fromJson<int?>(json['lastSyncAt']),
+      generation: serializer.fromJson<String?>(json['generation']),
     );
   }
   @override
@@ -1340,6 +1377,7 @@ class SyncStateData extends DataClass implements Insertable<SyncStateData> {
       'cursor': serializer.toJson<int>(cursor),
       'schemaVersion': serializer.toJson<int>(schemaVersion),
       'lastSyncAt': serializer.toJson<int?>(lastSyncAt),
+      'generation': serializer.toJson<String?>(generation),
     };
   }
 
@@ -1349,12 +1387,14 @@ class SyncStateData extends DataClass implements Insertable<SyncStateData> {
     int? cursor,
     int? schemaVersion,
     Value<int?> lastSyncAt = const Value.absent(),
+    Value<String?> generation = const Value.absent(),
   }) => SyncStateData(
     id: id ?? this.id,
     ownerUserId: ownerUserId.present ? ownerUserId.value : this.ownerUserId,
     cursor: cursor ?? this.cursor,
     schemaVersion: schemaVersion ?? this.schemaVersion,
     lastSyncAt: lastSyncAt.present ? lastSyncAt.value : this.lastSyncAt,
+    generation: generation.present ? generation.value : this.generation,
   );
   SyncStateData copyWithCompanion(SyncStateCompanion data) {
     return SyncStateData(
@@ -1369,6 +1409,9 @@ class SyncStateData extends DataClass implements Insertable<SyncStateData> {
       lastSyncAt: data.lastSyncAt.present
           ? data.lastSyncAt.value
           : this.lastSyncAt,
+      generation: data.generation.present
+          ? data.generation.value
+          : this.generation,
     );
   }
 
@@ -1379,14 +1422,21 @@ class SyncStateData extends DataClass implements Insertable<SyncStateData> {
           ..write('ownerUserId: $ownerUserId, ')
           ..write('cursor: $cursor, ')
           ..write('schemaVersion: $schemaVersion, ')
-          ..write('lastSyncAt: $lastSyncAt')
+          ..write('lastSyncAt: $lastSyncAt, ')
+          ..write('generation: $generation')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, ownerUserId, cursor, schemaVersion, lastSyncAt);
+  int get hashCode => Object.hash(
+    id,
+    ownerUserId,
+    cursor,
+    schemaVersion,
+    lastSyncAt,
+    generation,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1395,7 +1445,8 @@ class SyncStateData extends DataClass implements Insertable<SyncStateData> {
           other.ownerUserId == this.ownerUserId &&
           other.cursor == this.cursor &&
           other.schemaVersion == this.schemaVersion &&
-          other.lastSyncAt == this.lastSyncAt);
+          other.lastSyncAt == this.lastSyncAt &&
+          other.generation == this.generation);
 }
 
 class SyncStateCompanion extends UpdateCompanion<SyncStateData> {
@@ -1404,12 +1455,14 @@ class SyncStateCompanion extends UpdateCompanion<SyncStateData> {
   final Value<int> cursor;
   final Value<int> schemaVersion;
   final Value<int?> lastSyncAt;
+  final Value<String?> generation;
   const SyncStateCompanion({
     this.id = const Value.absent(),
     this.ownerUserId = const Value.absent(),
     this.cursor = const Value.absent(),
     this.schemaVersion = const Value.absent(),
     this.lastSyncAt = const Value.absent(),
+    this.generation = const Value.absent(),
   });
   SyncStateCompanion.insert({
     this.id = const Value.absent(),
@@ -1417,6 +1470,7 @@ class SyncStateCompanion extends UpdateCompanion<SyncStateData> {
     this.cursor = const Value.absent(),
     required int schemaVersion,
     this.lastSyncAt = const Value.absent(),
+    this.generation = const Value.absent(),
   }) : schemaVersion = Value(schemaVersion);
   static Insertable<SyncStateData> custom({
     Expression<int>? id,
@@ -1424,6 +1478,7 @@ class SyncStateCompanion extends UpdateCompanion<SyncStateData> {
     Expression<int>? cursor,
     Expression<int>? schemaVersion,
     Expression<int>? lastSyncAt,
+    Expression<String>? generation,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -1431,6 +1486,7 @@ class SyncStateCompanion extends UpdateCompanion<SyncStateData> {
       if (cursor != null) 'cursor': cursor,
       if (schemaVersion != null) 'schema_version': schemaVersion,
       if (lastSyncAt != null) 'last_sync_at': lastSyncAt,
+      if (generation != null) 'generation': generation,
     });
   }
 
@@ -1440,6 +1496,7 @@ class SyncStateCompanion extends UpdateCompanion<SyncStateData> {
     Value<int>? cursor,
     Value<int>? schemaVersion,
     Value<int?>? lastSyncAt,
+    Value<String?>? generation,
   }) {
     return SyncStateCompanion(
       id: id ?? this.id,
@@ -1447,6 +1504,7 @@ class SyncStateCompanion extends UpdateCompanion<SyncStateData> {
       cursor: cursor ?? this.cursor,
       schemaVersion: schemaVersion ?? this.schemaVersion,
       lastSyncAt: lastSyncAt ?? this.lastSyncAt,
+      generation: generation ?? this.generation,
     );
   }
 
@@ -1468,6 +1526,9 @@ class SyncStateCompanion extends UpdateCompanion<SyncStateData> {
     if (lastSyncAt.present) {
       map['last_sync_at'] = Variable<int>(lastSyncAt.value);
     }
+    if (generation.present) {
+      map['generation'] = Variable<String>(generation.value);
+    }
     return map;
   }
 
@@ -1478,7 +1539,8 @@ class SyncStateCompanion extends UpdateCompanion<SyncStateData> {
           ..write('ownerUserId: $ownerUserId, ')
           ..write('cursor: $cursor, ')
           ..write('schemaVersion: $schemaVersion, ')
-          ..write('lastSyncAt: $lastSyncAt')
+          ..write('lastSyncAt: $lastSyncAt, ')
+          ..write('generation: $generation')
           ..write(')'))
         .toString();
   }
@@ -2079,6 +2141,7 @@ typedef $$SyncStateTableCreateCompanionBuilder = SyncStateCompanion Function({
   Value<int> cursor,
   required int schemaVersion,
   Value<int?> lastSyncAt,
+  Value<String?> generation,
 });
 typedef $$SyncStateTableUpdateCompanionBuilder = SyncStateCompanion Function({
   Value<int> id,
@@ -2086,6 +2149,7 @@ typedef $$SyncStateTableUpdateCompanionBuilder = SyncStateCompanion Function({
   Value<int> cursor,
   Value<int> schemaVersion,
   Value<int?> lastSyncAt,
+  Value<String?> generation,
 });
 
 class $$SyncStateTableFilterComposer
@@ -2119,6 +2183,11 @@ class $$SyncStateTableFilterComposer
 
   ColumnFilters<int> get lastSyncAt => $composableBuilder(
     column: $table.lastSyncAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get generation => $composableBuilder(
+    column: $table.generation,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -2156,6 +2225,11 @@ class $$SyncStateTableOrderingComposer
     column: $table.lastSyncAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get generation => $composableBuilder(
+    column: $table.generation,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$SyncStateTableAnnotationComposer
@@ -2185,6 +2259,11 @@ class $$SyncStateTableAnnotationComposer
 
   GeneratedColumn<int> get lastSyncAt => $composableBuilder(
     column: $table.lastSyncAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get generation => $composableBuilder(
+    column: $table.generation,
     builder: (column) => column,
   );
 }
@@ -2225,12 +2304,14 @@ class $$SyncStateTableTableManager
                 Value<int> cursor = const Value.absent(),
                 Value<int> schemaVersion = const Value.absent(),
                 Value<int?> lastSyncAt = const Value.absent(),
+                Value<String?> generation = const Value.absent(),
               }) => SyncStateCompanion(
                 id: id,
                 ownerUserId: ownerUserId,
                 cursor: cursor,
                 schemaVersion: schemaVersion,
                 lastSyncAt: lastSyncAt,
+                generation: generation,
               ),
           createCompanionCallback:
               ({
@@ -2239,12 +2320,14 @@ class $$SyncStateTableTableManager
                 Value<int> cursor = const Value.absent(),
                 required int schemaVersion,
                 Value<int?> lastSyncAt = const Value.absent(),
+                Value<String?> generation = const Value.absent(),
               }) => SyncStateCompanion.insert(
                 id: id,
                 ownerUserId: ownerUserId,
                 cursor: cursor,
                 schemaVersion: schemaVersion,
                 lastSyncAt: lastSyncAt,
+                generation: generation,
               ),
           withReferenceMapper: (p0) => p0
               .map(

@@ -55,6 +55,13 @@ class SyncState extends Table {
   IntColumn get schemaVersion => integer()();
   IntColumn get lastSyncAt => integer().nullable()();
 
+  /// Generación de la base local: valor aleatorio nuevo cada vez que se vacía
+  /// (cierre de sesión, otro dueño o cambio de versión del esquema). El motor
+  /// lo comprueba antes de cada escritura para descartar ciclos de una
+  /// generación anterior, aunque el dueño sea el mismo. Null solo en una base
+  /// migrada de la versión 1 hasta el siguiente `ensureOwner`.
+  TextColumn get generation => text().nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -66,8 +73,16 @@ class AppDatabase extends _$AppDatabase {
   /// Fichero `taskillo.sqlite` en el directorio de soporte de la app.
   AppDatabase.abierta() : super(driftDatabase(name: 'taskillo'));
 
+  /// 1: tablas iniciales. 2: `sync_state.generation`.
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onUpgrade: (m, from, to) async {
+      if (from < 2) await m.addColumn(syncState, syncState.generation);
+    },
+  );
 }
 
 /// Se cierra con el contenedor de providers.

@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
 
 import 'database.dart';
 
@@ -16,8 +17,12 @@ class LocalSession {
   final AppDatabase _db;
   final int schemaVersion;
 
+  static const _uuid = Uuid();
+
   /// Al iniciar o restaurar sesión: otro dueño borra todo; otra versión del
   /// esquema borra las filas sin cambios pendientes y vuelve el cursor a 0.
+  /// Cada borrado deja una generación nueva (`sync_state.generation`), con la
+  /// que el motor descarta lo que llegue de un ciclo anterior.
   Future<void> ensureOwner(String userId) => _db.transaction(() async {
     final estado = await (_db.select(
       _db.syncState,
@@ -32,6 +37,7 @@ class LocalSession {
               id: const Value(1),
               ownerUserId: Value(userId),
               schemaVersion: schemaVersion,
+              generation: Value(_nuevaGeneracion()),
             ),
           );
       return;
@@ -51,12 +57,21 @@ class LocalSession {
         SyncStateCompanion(
           cursor: const Value(0),
           schemaVersion: Value(schemaVersion),
+          generation: Value(_nuevaGeneracion()),
         ),
+      );
+      return;
+    }
+
+    if (estado.generation == null) {
+      // Base migrada de la versión 1 del esquema drift.
+      await (_db.update(_db.syncState)..where((s) => s.id.equals(1))).write(
+        SyncStateCompanion(generation: Value(_nuevaGeneracion())),
       );
     }
   });
 
-  /// Al cerrar sesión: borra las tres tablas.
+  /// Al cerrar sesión: borra las tres tablas (también la generación).
   Future<void> wipeAll() => _db.transaction(_borrarTodo);
 
   Future<void> _borrarTodo() async {
@@ -64,6 +79,9 @@ class LocalSession {
     await _db.delete(_db.syncOutbox).go();
     await _db.delete(_db.syncState).go();
   }
+
+  /// Aleatoria (UUID v4): no se repite entre borrados aunque el reloj cambie.
+  static String _nuevaGeneracion() => _uuid.v4();
 }
 
 final localSessionProvider = Provider<LocalSession>(
