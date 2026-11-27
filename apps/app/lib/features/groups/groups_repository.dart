@@ -21,6 +21,13 @@ class GroupValidationException implements Exception {
 final _colorRe = RegExp(r'^#[0-9A-Fa-f]{6}$');
 final _iconRe = RegExp(r'^[a-z0-9_]{1,50}$');
 
+/// Máximo de caracteres del nombre de un grupo (como la API).
+const maxNombreGrupo = 80;
+
+/// Longitud del nombre que cuentan el repositorio y la API (Zod): unidades
+/// UTF-16 del nombre ya recortado, no caracteres visibles.
+int largoNombreGrupo(String nombre) => nombre.trim().length;
+
 /// Grupos de tareas sobre la base local. Cada escritura guarda la fila y su
 /// entrada en la cola en **una** transacción y, al confirmarse, avisa al
 /// motor con [onLocalChange] (FR-004).
@@ -115,11 +122,12 @@ class GroupsRepository {
   /// (0..n-1) solo en los que cambian de valor.
   Future<void> reorder(List<String> ids) async {
     final cambiado = await _db.transaction(() async {
-      final actuales = await (_db.select(_db.taskGroups)..orderBy([
-            (g) => OrderingTerm.asc(g.sortOrder),
-            (g) => OrderingTerm.asc(g.id),
-          ]))
-          .get();
+      final actuales =
+          await (_db.select(_db.taskGroups)..orderBy([
+                (g) => OrderingTerm.asc(g.sortOrder),
+                (g) => OrderingTerm.asc(g.id),
+              ]))
+              .get();
       final porId = {for (final g in actuales) g.id: g};
       if (ids.length != porId.length ||
           ids.toSet().length != ids.length ||
@@ -189,7 +197,7 @@ class GroupsRepository {
     String? icon,
   ) {
     final n = name.trim();
-    if (n.isEmpty || n.length > 80) {
+    if (n.isEmpty || largoNombreGrupo(n) > maxNombreGrupo) {
       throw GroupValidationException(
         'name',
         'El nombre debe tener de 1 a 80 caracteres',

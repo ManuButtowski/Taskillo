@@ -5,8 +5,8 @@ const _semilla = Color(0xFF3F6FD8);
 ThemeData temaClaro() => _tema(ColorScheme.fromSeed(seedColor: _semilla));
 
 ThemeData temaOscuro() => _tema(
-      ColorScheme.fromSeed(seedColor: _semilla, brightness: Brightness.dark),
-    );
+  ColorScheme.fromSeed(seedColor: _semilla, brightness: Brightness.dark),
+);
 
 /// Tema Material 3. Todo botón mide al menos 48 dp de alto.
 ThemeData _tema(ColorScheme esquema) {

@@ -8,8 +8,6 @@ import 'catalogo.dart';
 import 'groups_providers.dart';
 import 'groups_repository.dart';
 
-const _maxNombre = 80;
-
 /// Color preseleccionado al crear: solo el nombre es obligatorio.
 final _colorInicial = paletaGrupos[7];
 
@@ -52,8 +50,8 @@ class _GroupFormScreenState extends ConsumerState<GroupFormScreen> {
     super.dispose();
   }
 
-  int get _largo => _nombre.text.characters.length;
-  bool get _valido => _nombre.text.trim().isNotEmpty && _largo <= _maxNombre;
+  int get _largo => largoNombreGrupo(_nombre.text);
+  bool get _valido => _largo > 0 && _largo <= maxNombreGrupo;
 
   void _cancelar() => Navigator.of(context).maybePop();
 
@@ -127,7 +125,7 @@ class _GroupFormScreenState extends ConsumerState<GroupFormScreen> {
   @override
   Widget build(BuildContext context) {
     final editando = widget.grupo != null;
-    final demasiado = _largo > _maxNombre;
+    final demasiado = _largo > maxNombreGrupo;
     return CallbackShortcuts(
       bindings: {const SingleActivator(LogicalKeyboardKey.escape): _cancelar},
       child: Scaffold(
@@ -149,12 +147,12 @@ class _GroupFormScreenState extends ConsumerState<GroupFormScreen> {
                   decoration: InputDecoration(
                     labelText: 'Nombre',
                     border: const OutlineInputBorder(),
-                    counterText: '$_largo/$_maxNombre',
+                    counterText: '$_largo/$maxNombreGrupo',
                     counterStyle: demasiado
                         ? TextStyle(color: Theme.of(context).colorScheme.error)
                         : null,
                     errorText: demasiado
-                        ? 'Máximo $_maxNombre caracteres'
+                        ? 'Máximo $maxNombreGrupo caracteres'
                         : _error,
                   ),
                 ),
@@ -300,10 +298,7 @@ class _MuestraState extends State<_Muestra> {
                   : null,
             ),
             child: widget.seleccionado
-                ? Icon(
-                    Icons.check,
-                    color: colorSobre(widget.color),
-                  )
+                ? Icon(Icons.check, color: colorSobre(widget.color))
                 : null,
           ),
         ),

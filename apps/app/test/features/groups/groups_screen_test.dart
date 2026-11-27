@@ -69,14 +69,13 @@ LocalTaskGroup _g(
   int orden, {
   String? icono,
   String color = '#2563EB',
-}) =>
-    LocalTaskGroup(
-      id: id,
-      name: nombre,
-      colorHex: color,
-      icon: icono,
-      sortOrder: orden,
-    );
+}) => LocalTaskGroup(
+  id: id,
+  name: nombre,
+  colorHex: color,
+  icon: icono,
+  sortOrder: orden,
+);
 
 Future<_Repo> _montar(
   WidgetTester tester, {
