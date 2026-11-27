@@ -1,0 +1,107 @@
+import 'package:drift/drift.dart';
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:taskillo/data/local/database.dart';
+import 'package:taskillo/data/local/local_session.dart';
+
+Future<void> _grupo(AppDatabase db, String id, {int sortOrder = 0}) =>
+    db.into(db.taskGroups).insert(TaskGroupsCompanion.insert(
+          id: id,
+          name: 'Grupo $id',
+          colorHex: '#3B82F6',
+          sortOrder: sortOrder,
+        ));
+
+Future<void> _enCola(AppDatabase db, String rowId) =>
+    db.into(db.syncOutbox).insert(SyncOutboxCompanion.insert(
+          changeId: 'cambio-$rowId',
+          entity: 'taskGroup',
+          rowId: rowId,
+          op: 'upsert',
+          createdAt: 1,
+        ));
+
+Future<List<String>> _ids(AppDatabase db) async =>
+    (await db.select(db.taskGroups).get()).map((g) => g.id).toList()..sort();
+
+Future<SyncStateData> _estado(AppDatabase db) =>
+    db.select(db.syncState).getSingle();
+
+void main() {
+  late AppDatabase db;
+
+  setUp(() => db = AppDatabase(NativeDatabase.memory()));
+  tearDown(() => db.close());
+
+  test('la primera vez fija el dueño y la versión, con cursor 0', () async {
+    await LocalSession(db).ensureOwner('u1');
+    final s = await _estado(db);
+    expect(s.id, 1);
+    expect(s.ownerUserId, 'u1');
+    expect(s.cursor, 0);
+    expect(s.schemaVersion, kSyncSchemaVersion);
+  });
+
+  test('otro dueño borra todo (filas, cola y cursor)', () async {
+    final sesion = LocalSession(db);
+    await sesion.ensureOwner('u1');
+    await _grupo(db, 'a');
+    await _enCola(db, 'a');
+    await db.update(db.syncState).write(const SyncStateCompanion(cursor: Value(42)));
+
+    await sesion.ensureOwner('u2');
+
+    expect(await _ids(db), isEmpty);
+    expect(await db.select(db.syncOutbox).get(), isEmpty);
+    final s = await _estado(db);
+    expect(s.ownerUserId, 'u2');
+    expect(s.cursor, 0);
+  });
+
+  test('el mismo dueño conserva filas, cola y cursor', () async {
+    final sesion = LocalSession(db);
+    await sesion.ensureOwner('u1');
+    await _grupo(db, 'a');
+    await _enCola(db, 'a');
+    await db.update(db.syncState).write(const SyncStateCompanion(cursor: Value(42)));
+
+    await sesion.ensureOwner('u1');
+
+    expect(await _ids(db), ['a']);
+    expect(await db.select(db.syncOutbox).get(), hasLength(1));
+    expect((await _estado(db)).cursor, 42);
+  });
+
+  test('un cambio de versión conserva las filas con cola pendiente', () async {
+    await LocalSession(db).ensureOwner('u1');
+    await _grupo(db, 'con-cola');
+    await _grupo(db, 'sin-cola');
+    await _enCola(db, 'con-cola');
+    await db.update(db.syncState).write(const SyncStateCompanion(cursor: Value(42)));
+
+    await LocalSession(db, schemaVersion: kSyncSchemaVersion + 1)
+        .ensureOwner('u1');
+
+    expect(await _ids(db), ['con-cola']);
+    expect(await db.select(db.syncOutbox).get(), hasLength(1));
+    final s = await _estado(db);
+    expect(s.cursor, 0);
+    expect(s.schemaVersion, kSyncSchemaVersion + 1);
+    expect(s.ownerUserId, 'u1');
+  });
+
+  test('wipeAll borra las tres tablas y deja el estado vacío', () async {
+    final sesion = LocalSession(db);
+    await sesion.ensureOwner('u1');
+    await _grupo(db, 'a');
+    await _enCola(db, 'a');
+
+    await sesion.wipeAll();
+
+    expect(await _ids(db), isEmpty);
+    expect(await db.select(db.syncOutbox).get(), isEmpty);
+    final s = await _estado(db);
+    expect(s.ownerUserId, isNull);
+    expect(s.cursor, 0);
+  });
+}
