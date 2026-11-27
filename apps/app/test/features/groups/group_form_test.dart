@@ -128,6 +128,31 @@ void main() {
     expect(_guardarActivo(tester), isTrue);
   });
 
+  _prueba('el contador cuenta unidades UTF-16 como el repositorio (emojis)', (
+    tester,
+  ) async {
+    await _abrir(tester);
+    // 41 emojis son 41 caracteres visibles pero 82 unidades UTF-16.
+    await tester.enterText(_campo, '😀' * 41);
+    await tester.pump();
+    expect(find.text('82/80'), findsOneWidget);
+    expect(find.text('Máximo 80 caracteres'), findsOneWidget);
+    expect(_guardarActivo(tester), isFalse);
+    await tester.enterText(_campo, '😀' * 40);
+    await tester.pump();
+    expect(find.text('80/80'), findsOneWidget);
+    expect(_guardarActivo(tester), isTrue);
+  });
+
+  _prueba('el contador y Guardar miden el nombre recortado', (tester) async {
+    await _abrir(tester);
+    await tester.enterText(_campo, '${'a' * 80} ');
+    await tester.pump();
+    expect(find.text('80/80'), findsOneWidget);
+    expect(find.text('Máximo 80 caracteres'), findsNothing);
+    expect(_guardarActivo(tester), isTrue);
+  });
+
   _prueba('solo espacios no es válido', (tester) async {
     await _abrir(tester);
     await tester.enterText(_campo, '    ');
