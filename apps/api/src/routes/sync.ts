@@ -1,0 +1,94 @@
+// POST /sync/push y GET /sync/pull (spec 002, contracts/api.md). Un solo camino de escritura y de
+// lectura para todas las entidades sincronizables. El `user_id` sale siempre del token.
+import { createRoute, OpenAPIHono } from '@hono/zod-openapi';
+import { bodyLimit } from 'hono/body-limit';
+import type { AppContext } from '../app.js';
+import { requireAuth, type AuthVariables } from '../auth/middleware.js';
+import { errorBody, jsonError, validationHook } from '../lib/errors.js';
+import { LIMITS, rateLimit, type Limit } from '../lib/rate-limit.js';
+import { pullChanges, ResyncRequiredError } from '../sync/pull.js';
+import { pushChanges, type PushChangeInput } from '../sync/push.js';
+import { PullQuery, PullResponse, PushRequest, PushResponse } from '../sync/schemas.js';
+import { errorResponse, rateLimitedResponse, unauthorizedResponse } from './schemas.js';
+
+const security = [{ bearerAuth: [] }];
+const MAX_PUSH_BYTES = 1024 * 1024;
+
+const pushRoute = createRoute({
+  method: 'post',
+  path: '/sync/push',
+  tags: ['Sincronización'],
+  summary: 'Sube cambios locales (en orden)',
+  description:
+    'Aplica los cambios en orden en una transacción. Un cambio con datos inválidos de fila da `rejected` en su resultado y no tumba el lote.',
+  security,
+  request: { body: { content: { 'application/json': { schema: PushRequest } }, required: true } },
+  responses: {
+    200: {
+      description: 'Un resultado por cambio, en el mismo orden',
+      content: { 'application/json': { schema: PushResponse } },
+    },
+    401: unauthorizedResponse(),
+    413: errorResponse('payload_too_large: cuerpo de más de 1 MiB'),
+    422: errorResponse(
+      'validation_error: sobre no válido (0 o más de 200 cambios, changeId repetido, campos que faltan o sobran)',
+    ),
+    429: rateLimitedResponse('Más de 60 peticiones por minuto del mismo usuario'),
+  },
+});
+
+const pullRoute = createRoute({
+  method: 'get',
+  path: '/sync/pull',
+  tags: ['Sincronización'],
+  summary: 'Descarga los cambios posteriores a un cursor',
+  security,
+  request: { query: PullQuery },
+  responses: {
+    200: { description: 'Página de cambios', content: { 'application/json': { schema: PullResponse } } },
+    401: unauthorizedResponse(),
+    410: errorResponse('resync_required: el cursor ya no sirve; hay que descargar todo desde since=0'),
+    422: errorResponse('validation_error: since o limit no válidos'),
+    429: rateLimitedResponse('Más de 120 peticiones por minuto del mismo usuario'),
+  },
+});
+
+export function syncRoutes(ctx: AppContext) {
+  const r = new OpenAPIHono<{ Variables: AuthVariables }>({ defaultHook: validationHook });
+  const auth = requireAuth(ctx.jwtSecret);
+  const perUser = (name: string, limit: Limit) =>
+    rateLimit(ctx.limiter, [{ name, limit, key: (c) => c.get('userId') as string }]);
+
+  r.use('/sync/push', auth);
+  r.use('/sync/push', perUser('sync-push', LIMITS.syncPush));
+  r.use(
+    '/sync/push',
+    bodyLimit({
+      maxSize: MAX_PUSH_BYTES,
+      onError: (c) => jsonError(c, 413, 'payload_too_large', 'El cuerpo de la petición supera 1 MiB.'),
+    }),
+  );
+  r.use('/sync/pull', auth);
+  r.use('/sync/pull', perUser('sync-pull', LIMITS.syncPull));
+
+  r.openapi(pushRoute, async (c) => {
+    const { changes } = c.req.valid('json');
+    const results = await pushChanges(ctx.db, c.get('userId'), changes as PushChangeInput[]);
+    return c.json({ results }, 200);
+  });
+
+  r.openapi(pullRoute, async (c) => {
+    const { since, limit } = c.req.valid('query');
+    try {
+      const page = await pullChanges(ctx.db, { userId: c.get('userId'), familyId: c.get('familyId') }, { since, limit });
+      return c.json(page, 200);
+    } catch (err) {
+      if (err instanceof ResyncRequiredError) {
+        return c.json(errorBody('resync_required', 'El cursor ya no es válido: descarga todo desde el principio.'), 410);
+      }
+      throw err;
+    }
+  });
+
+  return r;
+}

@@ -15,25 +15,40 @@ export const PushStatus = z.enum(PUSH_STATUSES).openapi('PushStatus');
 export type PushStatusName = z.infer<typeof PushStatus>;
 
 export const MAX_PUSH_CHANGES = 200;
+export const DEFAULT_PULL_LIMIT = 500;
+export const MAX_PULL_LIMIT = 1000;
 
 const Uuid = z.string().uuid();
 const IsoDateTime = z.string().datetime();
 
-/** Lo que envía el cliente para un grupo (fila completa). Normaliza nombre y color. */
-export const TaskGroupInput = z
+/**
+ * Forma de un grupo en el sobre del push (contracts/api.md, "Dos niveles de validación del push"):
+ * solo campos y tipos JSON. Es lo que se publica en el OpenAPI como `TaskGroupInput`. Las reglas
+ * van como metadatos que no validan: las aplica el servicio con `TaskGroupInput`, para que una
+ * fila inválida dé `rejected` y no `422` del lote.
+ */
+export const TaskGroupInputBody = z
   .object({
-    name: z.string().trim().min(1).max(80),
-    colorHex: z
-      .string()
-      .regex(/^#[0-9A-Fa-f]{6}$/)
-      .transform((v) => v.toUpperCase()),
-    icon: z
-      .string()
-      .regex(/^[a-z0-9_]{1,50}$/)
-      .nullable(),
-    sortOrder: z.number().int().min(0),
+    name: z.string().openapi({ minLength: 1, maxLength: 80, description: 'De 1 a 80 caracteres tras recortar.' }),
+    colorHex: z.string().openapi({ pattern: '^#[0-9A-Fa-f]{6}$', example: '#22C55E' }),
+    icon: z.string().nullable().openapi({ pattern: '^[a-z0-9_]{1,50}$', example: 'fitness_center' }),
+    sortOrder: z.number().int().openapi({ minimum: 0 }),
   })
   .openapi('TaskGroupInput');
+
+/** Lo que valida el servicio para un grupo (fila completa). Normaliza nombre y color. */
+export const TaskGroupInput = z.object({
+  name: z.string().trim().min(1).max(80),
+  colorHex: z
+    .string()
+    .regex(/^#[0-9A-Fa-f]{6}$/)
+    .transform((v) => v.toUpperCase()),
+  icon: z
+    .string()
+    .regex(/^[a-z0-9_]{1,50}$/)
+    .nullable(),
+  sortOrder: z.number().int().min(0),
+});
 export type TaskGroupInputValue = z.infer<typeof TaskGroupInput>;
 
 /** Lo que devuelve el servidor para un grupo. */
@@ -60,7 +75,7 @@ export const PushChange = z
     op: SyncOp,
     id: Uuid,
     baseVersion: z.number().int().min(1).nullable(),
-    taskGroup: TaskGroupInput.optional(),
+    taskGroup: TaskGroupInputBody.optional(),
   })
   .superRefine((change, ctx) => {
     // El campo de la entidad es obligatorio solo con entity = taskGroup y op = upsert,
@@ -100,6 +115,24 @@ export const PushResult = z
 export type PushResultValue = z.infer<typeof PushResult>;
 
 export const PushResponse = z.object({ results: z.array(PushResult) }).openapi('PushResponse');
+
+/** Query de GET /sync/pull. `since` vacío cuenta como 0. */
+export const PullQuery = z.object({
+  since: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .max(Number.MAX_SAFE_INTEGER)
+    .default(0)
+    .openapi({ description: 'Cursor: solo filas con serverSeq mayor. Por defecto 0.' }),
+  limit: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_PULL_LIMIT)
+    .default(DEFAULT_PULL_LIMIT)
+    .openapi({ description: 'Filas por página (1..1000). Por defecto 500.' }),
+});
 
 export const PullResponse = z
   .object({

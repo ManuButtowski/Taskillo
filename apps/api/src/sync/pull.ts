@@ -12,10 +12,8 @@ import { and, asc, eq, gt, sql } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import type { Database } from '../db/client.js';
 import { SYNC_ENTITY_REGISTRY, type SyncEntityDef } from './entities.js';
-import type { PullResponseValue } from './schemas.js';
+import { DEFAULT_PULL_LIMIT, MAX_PULL_LIMIT, type PullResponseValue } from './schemas.js';
 
-export const DEFAULT_PULL_LIMIT = 500;
-export const MAX_PULL_LIMIT = 1000;
 /** El cursor del dispositivo se reescribe si avanza o, como mucho, cada 5 minutos. */
 const DEVICE_TOUCH_INTERVAL = sql`interval '5 minutes'`;
 

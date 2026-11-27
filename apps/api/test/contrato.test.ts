@@ -46,14 +46,15 @@ const esErrorComun = (r: any) => r?.content?.['application/json']?.schema?.$ref 
 
 describe('cobertura de contracts/api.md (T019)', () => {
   it('la lista de rutas del OpenAPI es exactamente la de api.md', () => {
-    const esperadas = rutasDeApiMd();
+    // Spec 002: rutas de specs/002-grupos-y-sincronizacion/contracts/api.md (van como encabezados).
+    const esperadas = [...rutasDeApiMd(), 'GET /api/v1/sync/pull', 'POST /api/v1/sync/push'].sort();
     expect(esperadas.length).toBeGreaterThanOrEqual(15);
     expect(Object.keys(operaciones().ops).sort()).toEqual(esperadas);
   });
 
   it('401 con el esquema de error común (y WWW-Authenticate) en todas las rutas Bearer', () => {
     const bearer = Object.entries(operaciones().ops).filter(([, op]) => op.security);
-    expect(bearer.length).toBe(7);
+    expect(bearer.length).toBe(9);
     for (const [clave, op] of bearer) {
       expect(esErrorComun(op.responses['401']), clave).toBe(true);
       expect(op.responses['401'].headers?.['WWW-Authenticate'], clave).toBeDefined();

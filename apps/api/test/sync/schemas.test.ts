@@ -80,9 +80,13 @@ describe('PushChange', () => {
     expect(PushChange.safeParse({ ...base, changeId: 'x', op: 'delete', baseVersion: 1 }).success).toBe(false);
   });
 
-  it('normaliza el grupo dentro del cambio', () => {
-    const r = PushChange.parse({ ...base, op: 'upsert', baseVersion: null, taskGroup: { ...group, name: ' A ' } });
-    expect(r.taskGroup).toMatchObject({ name: 'A', colorHex: '#22C55E' });
+  it('en el sobre solo valida la forma del grupo: las reglas de la fila no dan 422', () => {
+    const bad = { name: '', colorHex: 'verde', icon: 'X Y', sortOrder: -1 };
+    const r = PushChange.safeParse({ ...base, op: 'upsert', baseVersion: null, taskGroup: bad });
+    expect(r.success).toBe(true);
+    for (const wrong of [{ ...group, name: 5 }, { ...group, icon: undefined }, { ...group, sortOrder: 1.5 }]) {
+      expect(PushChange.safeParse({ ...base, op: 'upsert', baseVersion: null, taskGroup: wrong }).success).toBe(false);
+    }
   });
 });
 
