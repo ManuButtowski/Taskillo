@@ -55,15 +55,23 @@ interface DbGroup {
   color_hex: string;
   icon: string | null;
   sort_order: number;
-  created_at: Date;
-  updated_at: Date;
-  deleted_at: Date | null;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
   version: number;
   server_seq: string;
+  /** Marcas de tiempo en ISO con milisegundos, como las devuelve la API. */
+  created_iso: string;
+  deleted_iso: string | null;
 }
 
+const ISO = 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"';
+
 async function dbGroup(id: string): Promise<DbGroup | undefined> {
-  const [row] = await main.client<DbGroup[]>`SELECT * FROM task_groups WHERE id = ${id}`;
+  const [row] = await main.client<DbGroup[]>`
+    SELECT *, to_char(created_at AT TIME ZONE 'UTC', ${ISO}) AS created_iso,
+              to_char(deleted_at AT TIME ZONE 'UTC', ${ISO}) AS deleted_iso
+    FROM task_groups WHERE id = ${id}`;
   return row;
 }
 
@@ -192,7 +200,7 @@ describe('tabla de resultados (research R5)', () => {
     const row = await dbGroup(id);
     expect(row!.user_id).toBe(u);
     expect(res!.taskGroup!.serverSeq).toBe(Number(row!.server_seq));
-    expect(res!.taskGroup!.createdAt).toBe(row!.created_at.toISOString());
+    expect(res!.taskGroup!.createdAt).toBe(row!.created_iso);
   });
 
   it('upsert con un id de otro usuario → rejected/id_conflict sin revelar ni tocar esa fila', async () => {
@@ -208,7 +216,7 @@ describe('tabla de resultados (research R5)', () => {
       }
       expect(res!.taskGroup ?? null).toBeNull();
       const json = JSON.stringify(res);
-      for (const leak of ['Secreto', '#ABCDEF', 'lock', foreign.server_seq, foreign.created_at.toISOString()]) {
+      for (const leak of ['Secreto', '#ABCDEF', 'lock', foreign.server_seq, foreign.created_iso]) {
         expect(json).not.toContain(leak);
       }
     }
@@ -223,9 +231,10 @@ describe('tabla de resultados (research R5)', () => {
     expect(res!.taskGroup).toMatchObject({ id: g.id, version: 2 });
     const row = await dbGroup(g.id);
     expect(row!.deleted_at).not.toBeNull();
-    expect(res!.taskGroup!.deletedAt).toBe(row!.deleted_at!.toISOString());
-    const [clock] = await main.client<{ now: Date }[]>`SELECT now() AS now`;
-    expect(Math.abs(clock!.now.getTime() - row!.deleted_at!.getTime())).toBeLessThan(10_000);
+    expect(res!.taskGroup!.deletedAt).toBe(row!.deleted_iso);
+    const [clock] = await main.client<{ near: boolean }[]>`
+      SELECT abs(extract(epoch FROM now() - deleted_at)) < 10 AS near FROM task_groups WHERE id = ${g.id}`;
+    expect(clock!.near).toBe(true);
   });
 
   it('delete de una fila ya borrada → unchanged con la fila borrada y sin escribir', async () => {
@@ -235,7 +244,7 @@ describe('tabla de resultados (research R5)', () => {
     const [res] = await push(u, [remove(g.id, 1)]);
     expect(res!.status).toBe('unchanged');
     expect(res!.taskGroup).toMatchObject({ id: g.id, version: g.version });
-    expect(res!.taskGroup!.deletedAt).toBe(g.deleted_at!.toISOString());
+    expect(res!.taskGroup!.deletedAt).toBe(g.deleted_iso);
     expect((await snapshot()).groups).toEqual(before.groups);
   });
 
