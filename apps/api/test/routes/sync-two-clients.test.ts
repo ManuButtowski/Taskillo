@@ -4,6 +4,7 @@
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Database } from '../../src/db/client.js';
+import { completionId, exceptionId } from '../../src/sync/ids.js';
 import { runSyncMaintenance } from '../../src/sync/maintenance.js';
 import { freshIp, loginBody, registerAccount } from '../support/accounts.js';
 import { buildTestApp, type TestApp } from '../support/app.js';
@@ -349,5 +350,322 @@ describe('purga, 410 y descarga desde 0', () => {
     const [late] = await b.push([{ ...a.upsert(null, input('Zombi')), id: g[1]!.id, baseVersion: 1 }]);
     expect(late!.status).toBe('gone');
     expect(late!.taskGroup).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Spec 003 (T005): las cuatro entidades con dos dispositivos (US3, US4, SC-005).
+// ---------------------------------------------------------------------------------------------
+type Ent = 'taskGroup' | 'task' | 'taskException' | 'taskCompletion';
+const ENTS: Ent[] = ['taskGroup', 'task', 'taskException', 'taskCompletion'];
+const PULL_KEY: Record<Ent, string> = {
+  taskGroup: 'taskGroups',
+  task: 'tasks',
+  taskException: 'taskExceptions',
+  taskCompletion: 'taskCompletions',
+};
+interface AnyRow {
+  id: string;
+  deletedAt: string | null;
+  version: number;
+  [k: string]: unknown;
+}
+interface AnyResult {
+  changeId: string;
+  status: string;
+  error?: { code: string };
+  [k: string]: unknown;
+}
+interface AnyChange {
+  changeId: string;
+  entity: Ent;
+  op: 'upsert' | 'delete';
+  id: string;
+  baseVersion: number | null;
+  [k: string]: unknown;
+}
+
+/** Dispositivo con copia local de las cuatro entidades (conserva lápidas para poder comprobarlas). */
+class FullClient {
+  cursor = 0;
+  rows = new Map<string, AnyRow>();
+  constructor(
+    private readonly t: TestApp,
+    private readonly token: string,
+  ) {}
+
+  private key = (e: Ent, id: string) => `${e}:${id}`;
+  known(e: Ent, id: string) {
+    return this.rows.get(this.key(e, id));
+  }
+
+  up(e: Ent, id: string, payload: unknown): AnyChange {
+    return {
+      changeId: uuidv7(),
+      entity: e,
+      op: 'upsert',
+      id,
+      baseVersion: this.known(e, id)?.version ?? null,
+      [e]: payload,
+    };
+  }
+  del(e: Ent, id: string): AnyChange {
+    return { changeId: uuidv7(), entity: e, op: 'delete', id, baseVersion: this.known(e, id)?.version ?? null };
+  }
+
+  async push(changes: AnyChange[]): Promise<AnyResult[]> {
+    const res = await postJson(this.t.app, '/sync/push', { changes }, bearer(this.token));
+    expect(res.status).toBe(200);
+    const { results } = (await res.json()) as { results: AnyResult[] };
+    expect(results.map((r) => r.changeId)).toEqual(changes.map((c) => c.changeId));
+    results.forEach((r, i) => {
+      const c = changes[i]!;
+      const row = r[c.entity] as AnyRow | null | undefined;
+      if (r.status !== 'rejected' && row) this.rows.set(this.key(c.entity, c.id), row);
+    });
+    return results;
+  }
+
+  async pullAll(): Promise<void> {
+    for (;;) {
+      const res = await getJson(this.t.app, `/sync/pull?since=${this.cursor}`, bearer(this.token));
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { cursor: number; hasMore: boolean } & Record<string, unknown>;
+      for (const e of ENTS) for (const row of body[PULL_KEY[e]] as AnyRow[]) this.rows.set(this.key(e, row.id), row);
+      this.cursor = body.cursor;
+      if (!body.hasMore) return;
+    }
+  }
+
+  pullRaw(since: number) {
+    return getJson(this.t.app, `/sync/pull?since=${since}`, bearer(this.token));
+  }
+
+  async resync() {
+    this.rows.clear();
+    this.cursor = 0;
+    await this.pullAll();
+  }
+
+  /** Filas vivas de las cuatro entidades, comparables entre dispositivos. */
+  view() {
+    return [...this.rows.entries()]
+      .filter(([, r]) => !r.deletedAt)
+      .map(([k, r]) => ({ k, ...r }))
+      .sort((x, y) => x.k.localeCompare(y.k));
+  }
+}
+
+async function setupFull() {
+  const t = buildTestApp({ db });
+  const account = await registerAccount(t, 'ana@example.com');
+  const res = await postJson(t.app, '/auth/login', loginBody(account, { platform: 'android' }), freshIp());
+  expect(res.status).toBe(200);
+  const { tokens } = (await res.json()) as { tokens: { accessToken: string } };
+  return { t, account, a: new FullClient(t, account.accessToken), b: new FullClient(t, tokens.accessToken) };
+}
+
+const GROUP_IN = { name: 'Gimnasio', colorHex: '#22C55E', icon: null, sortOrder: 0 };
+const TASK_PLAIN = {
+  groupId: null as string | null,
+  title: 'Comprar pan',
+  notes: null,
+  scheduledDate: null,
+  startTime: null,
+  durationMinutes: null,
+  alarmOffsetMinutes: null,
+  alarmTime: null,
+  recurrenceType: null,
+  recurrenceDays: null,
+  recurrenceStartDate: null,
+  recurrenceEndDate: null,
+};
+const TASK_WEEKLY = {
+  ...TASK_PLAIN,
+  title: 'Gimnasio',
+  startTime: '18:00',
+  durationMinutes: 60,
+  recurrenceType: 'WEEKLY',
+  recurrenceDays: [1, 4],
+  recurrenceStartDate: '2026-12-01',
+};
+const skipIn = (taskId: string, occurrenceDate: string) => ({
+  taskId,
+  occurrenceDate,
+  kind: 'SKIP',
+  newDate: null,
+  newStartTime: null,
+  newDurationMinutes: null,
+});
+const doneIn = (taskId: string, occurrenceDate: string, completedAt: string) => ({ taskId, occurrenceDate, completedAt });
+
+describe('SC-005: los dos completan la misma ocurrencia sin conexión', () => {
+  it('queda un completado vivo y los dos pull coinciden', async () => {
+    const { account, a, b } = await setupFull();
+    const taskId = uuidv7();
+    await a.push([a.up('task', taskId, TASK_WEEKLY)]);
+    await b.pullAll();
+
+    const cid = completionId(taskId, '2026-11-02');
+    const [ra] = await a.push([a.up('taskCompletion', cid, doneIn(taskId, '2026-11-02', '2026-11-02T17:10:00.000Z'))]);
+    const [rb] = await b.push([b.up('taskCompletion', cid, doneIn(taskId, '2026-11-02', '2026-11-02T17:12:00.000Z'))]);
+    expect(ra!.status).toBe('applied');
+    expect(rb!.status).toBe('unchanged');
+
+    await a.pullAll();
+    await b.pullAll();
+    expect(a.view()).toEqual(b.view());
+    const live = await sql`SELECT id, completed_at FROM task_completions WHERE user_id = ${account.userId} AND deleted_at IS NULL`;
+    expect(live).toHaveLength(1);
+    expect(new Date(live[0]!.completed_at as string).toISOString()).toBe('2026-11-02T17:10:00.000Z');
+  });
+});
+
+describe('A desmarca y B, sin conexión, vuelve a marcar', () => {
+  it('queda marcado (gana el último en llegar) en los dos', async () => {
+    const { account, a, b } = await setupFull();
+    const taskId = uuidv7();
+    await a.push([a.up('task', taskId, TASK_WEEKLY)]);
+    const cid = completionId(taskId, '2026-11-02');
+    await a.push([a.up('taskCompletion', cid, doneIn(taskId, '2026-11-02', '2026-11-02T17:10:00.000Z'))]);
+    await b.pullAll();
+
+    // B desmarca y vuelve a marcar sin conexión: en su cola queda un único upsert con la versión que conoce.
+    const remarcar = b.up('taskCompletion', cid, doneIn(taskId, '2026-11-02', '2026-11-02T18:00:00.000Z'));
+    expect((await a.push([a.del('taskCompletion', cid)]))[0]!.status).toBe('applied');
+
+    const [r] = await b.push([remarcar]);
+    expect(r!.status).toBe('conflict');
+    await a.pullAll();
+    await b.pullAll();
+    expect(a.view()).toEqual(b.view());
+    expect(a.known('taskCompletion', cid)!.deletedAt).toBeNull();
+    const live = await sql`SELECT 1 FROM task_completions WHERE user_id = ${account.userId} AND deleted_at IS NULL`;
+    expect(live).toHaveLength(1);
+  });
+});
+
+describe('A borra una recurrente y B, sin conexión, salta una ocurrencia', () => {
+  it('B recibe task_gone y en el pull la tarea y sus excepciones llegan borradas', async () => {
+    const { a, b } = await setupFull();
+    const taskId = uuidv7();
+    const exId = exceptionId(taskId, '2026-12-03');
+    await a.push([a.up('task', taskId, TASK_WEEKLY), a.up('taskException', exId, skipIn(taskId, '2026-12-03'))]);
+    await b.pullAll();
+    expect(b.view().map((r) => r.k)).toContain(`taskException:${exId}`);
+
+    const saltarB = b.up('taskException', exceptionId(taskId, '2026-12-07'), skipIn(taskId, '2026-12-07'));
+    expect((await a.push([a.del('task', taskId)]))[0]!.status).toBe('applied');
+
+    const [r] = await b.push([saltarB]);
+    expect(r!.status).toBe('rejected');
+    expect(r!.error!.code).toBe('task_gone');
+
+    await b.pullAll();
+    await a.pullAll();
+    for (const c of [a, b]) {
+      expect(c.known('task', taskId)!.deletedAt).not.toBeNull();
+      expect(c.known('taskException', exId)!.deletedAt).not.toBeNull();
+      expect(c.view()).toEqual([]);
+    }
+  });
+});
+
+describe('grupo borrado por A mientras B crea una tarea en él', () => {
+  it('la tarea queda sin grupo en los dos dispositivos', async () => {
+    const { a, b } = await setupFull();
+    const groupId = uuidv7();
+    await a.push([a.up('taskGroup', groupId, GROUP_IN)]);
+    await b.pullAll();
+
+    const taskId = uuidv7();
+    const crearB = b.up('task', taskId, { ...TASK_PLAIN, groupId });
+    expect((await a.push([a.del('taskGroup', groupId)]))[0]!.status).toBe('applied');
+
+    const [r] = await b.push([crearB]);
+    expect(r!.status).toBe('applied');
+    expect((r!.task as AnyRow).groupId).toBeNull();
+
+    await a.pullAll();
+    await b.pullAll();
+    expect(a.view()).toEqual(b.view());
+    expect(a.known('task', taskId)!.groupId).toBeNull();
+    expect(b.known('task', taskId)!.groupId).toBeNull();
+  });
+});
+
+describe('A borra un grupo con tareas dejándolas sin grupo', () => {
+  it('B recibe las tareas sin grupo y el grupo borrado (upserts antes del delete en el lote)', async () => {
+    const { a, b } = await setupFull();
+    const groupId = uuidv7();
+    const t1 = uuidv7();
+    const t2 = uuidv7();
+    await a.push([
+      a.up('taskGroup', groupId, GROUP_IN),
+      a.up('task', t1, { ...TASK_PLAIN, title: 'Uno', groupId }),
+      a.up('task', t2, { ...TASK_WEEKLY, groupId }),
+    ]);
+    await b.pullAll();
+
+    const lote = [
+      a.up('task', t1, { ...TASK_PLAIN, title: 'Uno', groupId: null }),
+      a.up('task', t2, { ...TASK_WEEKLY, groupId: null }),
+      a.del('taskGroup', groupId),
+    ];
+    const results = await a.push(lote);
+    expect(results.map((r) => r.status)).toEqual(['applied', 'applied', 'applied']);
+
+    await b.pullAll();
+    await a.pullAll();
+    expect(b.known('taskGroup', groupId)!.deletedAt).not.toBeNull();
+    expect(b.known('task', t1)!.groupId).toBeNull();
+    expect(b.known('task', t2)!.groupId).toBeNull();
+    expect(a.view()).toEqual(b.view());
+  });
+});
+
+describe('410 y resincronización desde 0 con las cuatro entidades', () => {
+  it('el dispositivo atrasado termina con el mismo estado que el otro y la BD', async () => {
+    const { account, a, b } = await setupFull();
+    const groupId = uuidv7();
+    const keep = uuidv7();
+    const gone = uuidv7();
+    const exId = exceptionId(keep, '2026-12-03');
+    const cid = completionId(keep, '2026-12-01');
+    await a.push([
+      a.up('taskGroup', groupId, GROUP_IN),
+      a.up('task', keep, { ...TASK_WEEKLY, groupId }),
+      a.up('task', gone, TASK_PLAIN),
+      a.up('taskException', exId, skipIn(keep, '2026-12-03')),
+      a.up('taskCompletion', cid, doneIn(keep, '2026-12-01', '2026-11-27T10:00:00.000Z')),
+    ]);
+    await a.pullAll();
+    await b.pullAll();
+    const staleCursor = b.cursor;
+
+    // A borra una tarea; pasan más de 90 días y corre el mantenimiento.
+    await a.push([a.del('task', gone)]);
+    await sql`UPDATE tasks SET deleted_at = now() - interval '91 days' WHERE id = ${gone}`;
+    await a.pullAll();
+    const result = await runSyncMaintenance(db.db);
+    expect(result.purged.task).toBe(1);
+    expect(await sql`SELECT 1 FROM tasks WHERE id = ${gone}`).toHaveLength(0);
+
+    const res = await b.pullRaw(staleCursor);
+    expect(res.status).toBe(410);
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe('resync_required');
+
+    await b.resync();
+    await a.pullAll();
+    expect(b.view()).toEqual(a.view());
+    expect(b.view().map((r) => r.k).sort()).toEqual(
+      [`taskGroup:${groupId}`, `task:${keep}`, `taskException:${exId}`, `taskCompletion:${cid}`].sort(),
+    );
+    const [n] = await sql<{ n: number }[]>`
+      SELECT (SELECT count(*) FROM task_groups WHERE user_id = ${account.userId} AND deleted_at IS NULL)
+           + (SELECT count(*) FROM tasks WHERE user_id = ${account.userId} AND deleted_at IS NULL)
+           + (SELECT count(*) FROM task_exceptions WHERE user_id = ${account.userId} AND deleted_at IS NULL)
+           + (SELECT count(*) FROM task_completions WHERE user_id = ${account.userId} AND deleted_at IS NULL) AS n`;
+    expect(Number(n!.n)).toBe(b.view().length);
   });
 });
