@@ -6,6 +6,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:taskillo/alarms/time_zones.dart';
 import 'package:taskillo/core/fallo_de_red.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/domain/occurrences/engine.dart';
@@ -161,6 +162,7 @@ Future<_Repo> _montar(
   WidgetTester tester, {
   void Function(_Repo)? preparar,
   List<LocalTaskGroup> grupos = const [],
+  DateTime Function()? reloj,
 }) async {
   tester.view.physicalSize = const Size(1000, 1600);
   tester.view.devicePixelRatio = 1;
@@ -173,7 +175,12 @@ Future<_Repo> _montar(
       overrides: [
         appDatabaseProvider.overrideWithValue(db),
         tasksRepositoryProvider.overrideWithValue(repo),
-        todayProvider.overrideWithValue(() => hoy),
+        if (reloj == null)
+          todayProvider.overrideWithValue(() => hoy)
+        else ...[
+          clockProvider.overrideWithValue(reloj),
+          userTimeZoneProvider.overrideWithValue('Europe/Madrid'),
+        ],
         groupsProvider.overrideWith((_) => Stream.value(grupos)),
         hayRedProvider.overrideWithValue(() async => false),
         connectivityChangesProvider.overrideWithValue(
@@ -192,6 +199,7 @@ double _y(WidgetTester tester, String texto) =>
 
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+  setUpAll(initTimeZones);
 
   _prueba('estados vacíos de las dos secciones', (tester) async {
     await _montar(tester);
@@ -275,6 +283,26 @@ void main() {
     expect(find.text('viernes 12 de marzo'), findsOneWidget);
     expect(_y(tester, 'Sin hora'), lessThan(_y(tester, 'viernes 12 de marzo')));
     expect(find.text('Fuera de rango'), findsNothing);
+  });
+
+  _prueba('la lista cambia de día al pasar la medianoche con la app abierta', (
+    tester,
+  ) async {
+    // 23:59 del 10-3-2027 en Madrid (UTC+1) = 22:59 UTC.
+    var ahora = DateTime.utc(2027, 3, 10, 22, 59);
+    await _montar(
+      tester,
+      reloj: () => ahora,
+      preparar: (r) => r.anadir('1', 'De mañana', fecha: hoy.addDays(1)),
+    );
+    expect(find.text('Mañana'), findsOneWidget);
+    expect(find.text('Hoy'), findsNothing);
+
+    ahora = DateTime.utc(2027, 3, 10, 23, 1); // ya es el 11 en Madrid
+    await tester.pump(intervaloCambioDeDia + const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('Hoy'), findsOneWidget);
+    expect(find.text('Mañana'), findsNothing);
   });
 
   _prueba('hora, duración y "termina al día siguiente" si cruza medianoche', (
