@@ -111,9 +111,7 @@ class SyncScheduler {
 
 /// Reenvía los cambios de ciclo de vida de la ventana a un flujo.
 class _LifecycleBridge with WidgetsBindingObserver {
-  final _controller = StreamController<AppLifecycleState>.broadcast(
-    sync: true,
-  );
+  final _controller = StreamController<AppLifecycleState>.broadcast(sync: true);
 
   Stream<AppLifecycleState> get stream {
     WidgetsBinding.instance.addObserver(this);

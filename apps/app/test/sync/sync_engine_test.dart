@@ -12,6 +12,7 @@ import 'package:taskillo/features/groups/groups_repository.dart';
 import 'package:taskillo/sync/outbox.dart';
 import 'package:taskillo/sync/sync_engine.dart';
 import 'package:taskillo/sync/sync_entities.dart';
+import 'package:taskillo/sync/sync_rejections.dart';
 
 import '../support/fake_adapter.dart';
 
@@ -547,6 +548,37 @@ void main() {
       expect(logs.where((l) => l.contains('validation_error')), hasLength(1));
       expect(logs.single, contains(g.id));
       expect(logs.join(), isNot(contains('Secreto')));
+    });
+
+    test('rejected publica entidad, etiqueta y código en el aviso, no en el '
+        'log', () async {
+      final g = await repo.create(name: 'Secreto', colorHex: '#3B82F6');
+      servidor.onPush = (body, _) async => json(200, {
+        'results': [
+          resultado(
+            cambios(body).single['changeId'] as String,
+            'rejected',
+            row: null,
+            errorCode: 'validation_error',
+          ),
+        ],
+      });
+      final avisos = <SyncRejection>[];
+      await SyncEngine(
+        db: db,
+        outbox: outbox,
+        dio: dio,
+        log: logs.add,
+        nowMs: () => reloj,
+        onRejected: avisos.add,
+      ).sync();
+
+      expect(avisos, hasLength(1));
+      expect(avisos.single.entity, SyncEntity.taskGroup);
+      expect(avisos.single.label, 'Secreto');
+      expect(avisos.single.code, 'validation_error');
+      expect(logs.join(), isNot(contains('Secreto')));
+      expect(g.id, isNotEmpty);
     });
 
     test('la respuesta de un cambio no pisa la fila si tiene otro cambio '

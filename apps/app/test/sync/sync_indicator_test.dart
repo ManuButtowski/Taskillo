@@ -2,7 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/core/fallo_de_red.dart';
+import 'package:taskillo/data/generated/models/sync_entity.dart';
 import 'package:taskillo/sync/sync_indicator.dart';
+import 'package:taskillo/sync/sync_rejections.dart';
 import 'package:taskillo/sync/sync_status.dart';
 
 class _Fijo extends SyncStatusNotifier {
@@ -23,6 +25,7 @@ Future<void> _montar(WidgetTester tester, SyncStatus s) => tester.pumpWidget(
 );
 
 void main() {
+  rechazosTests();
   final casos = <String, (SyncStatus, IconData, String)>{
     'sincronizado': (
       const SyncStatus(SyncKind.synced, pending: 0),
@@ -102,5 +105,65 @@ void main() {
     );
     await tester.tap(find.byIcon(Icons.add));
     expect(toques, 1);
+  });
+}
+
+class _Rechazos extends SyncRejectionsNotifier {
+  _Rechazos(this.inicial);
+  final List<SyncRejection> inicial;
+
+  @override
+  List<SyncRejection> build() => inicial;
+}
+
+Future<void> _montarConRechazos(WidgetTester tester, List<SyncRejection> r) =>
+    tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          syncStatusProvider.overrideWith(
+            () => _Fijo(const SyncStatus(SyncKind.synced, pending: 0)),
+          ),
+          syncRejectionsProvider.overrideWith(() => _Rechazos(r)),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(body: Center(child: SyncIndicator())),
+        ),
+      ),
+    );
+
+void rechazosTests() {
+  const una = SyncRejection(
+    entity: SyncEntity.task,
+    label: 'Pagar',
+    code: 'task_gone',
+  );
+
+  testWidgets('sin rechazos no hay marca de aviso', (tester) async {
+    await _montarConRechazos(tester, const []);
+    expect(find.byKey(const Key('sync-rejections')), findsNothing);
+  });
+
+  testWidgets('un rechazo: texto en singular', (tester) async {
+    await _montarConRechazos(tester, const [una]);
+    expect(find.byTooltip('1 cambio no se pudo guardar'), findsOneWidget);
+  });
+
+  testWidgets('varios rechazos: plural, diálogo y Entendido los vacía', (
+    tester,
+  ) async {
+    await _montarConRechazos(tester, const [una, una]);
+    expect(find.byTooltip('2 cambios no se pudieron guardar'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('sync-rejections')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('La tarea «Pagar» no se pudo guardar: la tarea ya no existe'),
+      findsNWidgets(2),
+    );
+
+    await tester.tap(find.text('Entendido'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('sync-rejections')), findsNothing);
+    expect(find.text('Entendido'), findsNothing);
   });
 }

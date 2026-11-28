@@ -14,6 +14,7 @@ import '../data/local/database.dart';
 import '../features/auth/auth_providers.dart';
 import 'outbox.dart';
 import 'sync_entities.dart';
+import 'sync_rejections.dart';
 
 /// Tiempo máximo de cada petición del ciclo (research.md R11). Si el servidor
 /// no responde en este plazo, el ciclo falla y el indicador pasa a `error`.
@@ -65,6 +66,7 @@ class SyncEngine {
     List<SyncEntityAdapter> adapters = defaultSyncAdapters,
     void Function(String message)? log,
     int Function()? nowMs,
+    this._onRejected,
   }) : _adapters = {for (final a in adapters) a.entity.value: a},
        _log = log ?? ((m) => debugPrint(m)),
        _nowMs = nowMs ?? (() => DateTime.now().millisecondsSinceEpoch);
@@ -78,6 +80,7 @@ class SyncEngine {
   final Map<String, SyncEntityAdapter> _adapters;
   final void Function(String message) _log;
   final int Function() _nowMs;
+  final void Function(SyncRejection rechazo)? _onRejected;
 
   Future<void>? _current;
   Future<void>? _queued;
@@ -175,6 +178,7 @@ class SyncEngine {
       );
     }
     final rechazos = <String>[];
+    final avisos = <SyncRejection>[];
     await _db.transaction(() async {
       await _comprobarDueno(owner);
       for (var i = 0; i < lote.length; i++) {
@@ -192,6 +196,14 @@ class SyncEngine {
             'sync: cambio rechazado ${e.entity} ${e.rowId} '
             '(${res.error?.code ?? 'sin código'})',
           );
+          // Para el aviso en pantalla: la etiqueta solo va a memoria.
+          avisos.add(
+            SyncRejection(
+              entity: SyncEntity.fromJson(e.entity),
+              label: etiquetaDePayload(e.payload),
+              code: res.error?.code,
+            ),
+          );
         }
         if (await _outbox.hasPending(SyncEntity.fromJson(e.entity), e.rowId)) {
           continue;
@@ -200,6 +212,7 @@ class SyncEngine {
       }
     });
     rechazos.forEach(_log);
+    avisos.forEach(_onRejected ?? (_) {});
   }
 
   // --- pull ---------------------------------------------------------------
@@ -305,5 +318,6 @@ final syncEngineProvider = Provider<SyncEngine>(
     db: ref.watch(appDatabaseProvider),
     outbox: ref.watch(outboxProvider),
     dio: ref.watch(dioProvider),
+    onRejected: (r) => ref.read(syncRejectionsProvider.notifier).add(r),
   ),
 );
