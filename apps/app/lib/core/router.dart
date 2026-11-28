@@ -10,6 +10,7 @@ import 'package:taskillo/features/groups/group_form.dart';
 import 'package:taskillo/features/groups/groups_screen.dart';
 import 'package:taskillo/features/home/home_screen.dart';
 import 'package:taskillo/features/profile/profile_screen.dart';
+import 'package:taskillo/features/tasks/tasks_screen.dart';
 
 const _publicas = {'/entrar', '/registro', '/olvide'};
 
@@ -56,6 +57,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
         ],
       ),
+      GoRoute(path: '/tareas', builder: (_, _) => const TasksScreen()),
       GoRoute(path: '/perfil', builder: (_, _) => const ProfileScreen()),
     ],
   );

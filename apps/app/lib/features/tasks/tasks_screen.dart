@@ -1,0 +1,280 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:taskillo/data/local/database.dart';
+import 'package:taskillo/domain/occurrences/local_date.dart';
+import 'package:taskillo/features/groups/groups_providers.dart';
+import 'package:taskillo/sync/sync_indicator.dart';
+
+import 'task_tile.dart';
+import 'tasks_providers.dart';
+import 'tasks_repository.dart';
+
+const _dias = [
+  'lunes',
+  'martes',
+  'miércoles',
+  'jueves',
+  'viernes',
+  'sábado',
+  'domingo',
+];
+const _meses = [
+  'enero',
+  'febrero',
+  'marzo',
+  'abril',
+  'mayo',
+  'junio',
+  'julio',
+  'agosto',
+  'septiembre',
+  'octubre',
+  'noviembre',
+  'diciembre',
+];
+
+/// Cabecera de un día de "Próximas": "Hoy", "Mañana" o "lunes 12 de abril".
+String etiquetaDeDia(LocalDate d, LocalDate hoy) {
+  final diff = d.epochDay - hoy.epochDay;
+  if (diff == 0) return 'Hoy';
+  if (diff == 1) return 'Mañana';
+  return '${_dias[d.isoWeekday - 1]} ${d.day} de ${_meses[d.month - 1]}';
+}
+
+/// Pantalla de tareas, mínima (la 004 la sustituye reutilizando [TaskTile]):
+/// alta rápida, "Sin fecha" y "Próximas" (hoy + 60 días, agrupadas por día).
+///
+/// [onEditar] lo conecta el formulario (T014); mientras no esté, "Editar"
+/// queda desactivado. El borrado usa un diálogo provisional hasta T016
+/// (escritura diferida con "Deshacer").
+class TasksScreen extends ConsumerStatefulWidget {
+  const TasksScreen({super.key, this.onEditar});
+
+  /// Tarea y, si es una ocurrencia de una recurrente, su fecha original.
+  final void Function(LocalTask tarea, LocalDate? ocurrencia)? onEditar;
+
+  @override
+  ConsumerState<TasksScreen> createState() => _TasksScreenState();
+}
+
+class _TasksScreenState extends ConsumerState<TasksScreen> {
+  final _campo = TextEditingController();
+  final _foco = FocusNode();
+
+  @override
+  void dispose() {
+    _campo.dispose();
+    _foco.dispose();
+    super.dispose();
+  }
+
+  void _aviso(String texto, {SnackBarAction? accion}) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(texto), action: accion));
+  }
+
+  /// Ejecuta una escritura; una tarea que ya no existe (p. ej. la borró otro
+  /// dispositivo) se avisa en vez de romper.
+  Future<void> _escribir(Future<void> Function() accion) async {
+    try {
+      await accion();
+    } on StateError {
+      if (mounted) _aviso('Esa tarea ya no existe.');
+    } on ArgumentError {
+      if (mounted) _aviso('La lista ha cambiado; se ha actualizado.');
+    }
+  }
+
+  Future<void> _alta() async {
+    final titulo = _campo.text.trim();
+    _foco.requestFocus();
+    if (titulo.isEmpty) return;
+    _campo.clear();
+    try {
+      await ref.read(tasksRepositoryProvider).create(TaskValues(title: titulo));
+    } on TaskValidationException {
+      _campo.text = titulo;
+      if (mounted) _aviso('El título no es válido.');
+    }
+  }
+
+  Future<void> _borrar(LocalTask t) async {
+    final repo = ref.read(tasksRepositoryProvider);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('¿Borrar la tarea?'),
+        content: Text(
+          t.recurrenceType == null
+              ? '«${t.title}» se borrará.'
+              : '«${t.title}» se borrará con todas sus repeticiones.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('Borrar'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) await _escribir(() => repo.delete(t.id));
+  }
+
+  AccionesDeTarea _acciones(LocalTask t, {LocalDate? ocurrencia}) {
+    final repo = ref.read(tasksRepositoryProvider);
+    return AccionesDeTarea(
+      onEditar: widget.onEditar == null
+          ? null
+          : () => widget.onEditar!(t, ocurrencia),
+      onSaltar: (t.recurrenceType != null && ocurrencia != null)
+          ? () => _escribir(() async {
+              await repo.skip(t.id, ocurrencia);
+              if (!mounted) return;
+              _aviso(
+                'Ocurrencia saltada.',
+                accion: SnackBarAction(
+                  label: 'Deshacer',
+                  onPressed: () => _escribir(
+                    () => repo.restoreOccurrence(t.id, ocurrencia),
+                  ),
+                ),
+              );
+            })
+          : null,
+      onBorrar: () => _borrar(t),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final repo = ref.read(tasksRepositoryProvider);
+    final hoy = ref.watch(todayProvider)();
+    final sinFecha = ref.watch(undatedProvider);
+    final proximas = ref.watch(upcomingProvider);
+    final grupos = {
+      for (final g
+          in ref.watch(groupsProvider).value ?? const <LocalTaskGroup>[])
+        g.id: g,
+    };
+    final tema = Theme.of(context);
+
+    Widget cabecera(String texto, {bool dia = false}) => Padding(
+      padding: EdgeInsets.fromLTRB(16, dia ? 12 : 20, 16, 4),
+      child: Semantics(
+        header: true,
+        child: Text(
+          texto,
+          style: dia ? tema.textTheme.titleSmall : tema.textTheme.titleMedium,
+        ),
+      ),
+    );
+    Widget vacio(String texto) => Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Text(
+        texto,
+        style: tema.textTheme.bodyMedium?.copyWith(
+          color: tema.colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+
+    final hijos = <Widget>[
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+        child: TextField(
+          key: const Key('alta-rapida'),
+          controller: _campo,
+          focusNode: _foco,
+          autofocus: true,
+          textInputAction: TextInputAction.done,
+          inputFormatters: [LengthLimitingTextInputFormatter(maxTituloTarea)],
+          decoration: InputDecoration(
+            labelText: 'Nueva tarea',
+            hintText: 'Escribe y pulsa Intro',
+            suffixIcon: IconButton(
+              tooltip: 'Añadir tarea',
+              icon: const Icon(Icons.add),
+              onPressed: _alta,
+            ),
+          ),
+          onSubmitted: (_) => _alta(),
+        ),
+      ),
+      cabecera('Sin fecha'),
+      ...sinFecha.when(
+        data: (l) => l.isEmpty
+            ? [vacio('Nada pendiente sin fecha. Escribe arriba para añadir.')]
+            : [
+                for (final u in l)
+                  TaskTile(
+                    key: ValueKey('sin-fecha-${u.task.id}'),
+                    task: u.task,
+                    done: u.done,
+                    grupo: grupos[u.task.groupId],
+                    onToggle: () => _escribir(
+                      () => u.done
+                          ? repo.uncomplete(u.task.id)
+                          : repo.complete(u.task.id),
+                    ),
+                    acciones: _acciones(u.task),
+                  ),
+              ],
+        loading: () => const [SizedBox.shrink()],
+        error: (_, _) => [vacio('No se pudieron leer las tareas.')],
+      ),
+      cabecera('Próximas'),
+      ...proximas.when(
+        data: (l) {
+          if (l.isEmpty) {
+            return [vacio('No hay tareas en los próximos $diasProximas días.')];
+          }
+          final widgets = <Widget>[];
+          LocalDate? dia;
+          for (final o in l) {
+            if (dia != o.occurrence.date) {
+              dia = o.occurrence.date;
+              widgets.add(cabecera(etiquetaDeDia(dia, hoy), dia: true));
+            }
+            final fecha = o.occurrence.occurrenceDate;
+            final t = o.task;
+            final recurrente = t.recurrenceType != null;
+            final od = recurrente ? fecha : null;
+            widgets.add(
+              TaskTile(
+                key: ValueKey('prox-${t.id}-$fecha'),
+                task: t,
+                occurrence: o.occurrence,
+                done: o.occurrence.done,
+                grupo: grupos[t.groupId],
+                onToggle: () => _escribir(
+                  () => o.occurrence.done
+                      ? repo.uncomplete(t.id, occurrenceDate: od)
+                      : repo.complete(t.id, occurrenceDate: od),
+                ),
+                acciones: _acciones(t, ocurrencia: od),
+              ),
+            );
+          }
+          return widgets;
+        },
+        loading: () => const [SizedBox.shrink()],
+        error: (_, _) => [vacio('No se pudieron leer las tareas.')],
+      ),
+      const SizedBox(height: 24),
+    ];
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Tareas'),
+        actions: const [SyncIndicator()],
+      ),
+      body: ListView(children: hijos),
+    );
+  }
+}
