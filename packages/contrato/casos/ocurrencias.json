@@ -1,0 +1,1135 @@
+{
+  "version": 1,
+  "uuidV5": [
+    {"kind":"exception","taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-07","id":"ebb9c8c5-c5cc-5525-bb64-66da311ee6e6"},
+    {"kind":"completion","taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-07","id":"a378e596-6d0b-5b45-95b4-2192ab81fffb"},
+    {"kind":"completion","taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-17","id":"adce5841-8a28-5f22-b985-7868b9d06ea3"},
+    {"kind":"exception","taskId":"01970000-0000-7000-8000-000000000002","occurrenceDate":"2027-02-28","id":"75bd61ab-5c07-5fd6-bda8-3662ef6d40a0"},
+    {"kind":"completion","taskId":"01970000-0000-7000-8000-00000000000A","occurrenceDate":"2027-02-28","id":"af76cd73-1893-5502-88d9-5824ab72dc4b"},
+    {"kind":"completion","taskId":"01970000-0000-7000-8000-00000000000a","occurrenceDate":"2027-02-28","id":"af76cd73-1893-5502-88d9-5824ab72dc4b"}
+  ],
+  "casos": [
+    {
+      "nombre": "diaria sin fin con inicio antes del rango",
+      "categoria": 1,
+      "modo": "belongs",
+      "rango": {"desde":"2027-01-10","hasta":"2027-01-12"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":"08:00","durationMinutes":null,"recurrenceType":"DAILY","recurrenceDays":null,"recurrenceStartDate":"2026-12-01","recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-10","date":"2027-01-10","startTime":"08:00","durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-11","date":"2027-01-11","startTime":"08:00","durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-12","date":"2027-01-12","startTime":"08:00","durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "diaria con fin dentro del rango",
+      "categoria": 1,
+      "modo": "belongs",
+      "rango": {"desde":"2027-01-10","hasta":"2027-01-14"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":"07:30","durationMinutes":30,"recurrenceType":"DAILY","recurrenceDays":null,"recurrenceStartDate":"2026-12-01","recurrenceEndDate":"2027-01-11"}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-10","date":"2027-01-10","startTime":"07:30","durationMinutes":30,"endDate":"2027-01-10","endTime":"08:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-11","date":"2027-01-11","startTime":"07:30","durationMinutes":30,"endDate":"2027-01-11","endTime":"08:00","moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "diaria sin hora con inicio en mitad del rango",
+      "categoria": 1,
+      "modo": "belongs",
+      "rango": {"desde":"2027-01-10","hasta":"2027-01-14"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":null,"durationMinutes":null,"recurrenceType":"DAILY","recurrenceDays":null,"recurrenceStartDate":"2027-01-12","recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-12","date":"2027-01-12","startTime":null,"durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-13","date":"2027-01-13","startTime":null,"durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-14","date":"2027-01-14","startTime":null,"durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "diaria con fin antes del rango: vacío",
+      "categoria": 1,
+      "modo": "belongs",
+      "rango": {"desde":"2027-01-01","hasta":"2027-01-07"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":"09:00","durationMinutes":60,"recurrenceType":"DAILY","recurrenceDays":null,"recurrenceStartDate":"2026-12-01","recurrenceEndDate":"2026-12-31"}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": []
+    },
+    {
+      "nombre": "diaria con inicio después del rango: vacío",
+      "categoria": 1,
+      "modo": "belongs",
+      "rango": {"desde":"2027-01-01","hasta":"2027-01-31"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":"09:00","durationMinutes":60,"recurrenceType":"DAILY","recurrenceDays":null,"recurrenceStartDate":"2027-02-01","recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": []
+    },
+    {
+      "nombre": "diaria con inicio y fin el mismo día",
+      "categoria": 1,
+      "modo": "belongs",
+      "rango": {"desde":"2027-01-10","hasta":"2027-01-14"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":"20:00","durationMinutes":45,"recurrenceType":"DAILY","recurrenceDays":null,"recurrenceStartDate":"2027-01-12","recurrenceEndDate":"2027-01-12"}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-12","date":"2027-01-12","startTime":"20:00","durationMinutes":45,"endDate":"2027-01-12","endTime":"20:45","moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "diaria en el cambio de año",
+      "categoria": 1,
+      "modo": "belongs",
+      "rango": {"desde":"2026-12-30","hasta":"2027-01-02"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":null,"durationMinutes":null,"recurrenceType":"DAILY","recurrenceDays":null,"recurrenceStartDate":"2026-12-01","recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-30","date":"2026-12-30","startTime":null,"durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-31","date":"2026-12-31","startTime":null,"durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-01","date":"2027-01-01","startTime":null,"durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-02","date":"2027-01-02","startTime":null,"durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "diaria en febrero de 2028 (bisiesto)",
+      "categoria": 1,
+      "modo": "belongs",
+      "rango": {"desde":"2028-02-27","hasta":"2028-03-01"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":"06:00","durationMinutes":15,"recurrenceType":"DAILY","recurrenceDays":null,"recurrenceStartDate":"2028-01-01","recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2028-02-27","date":"2028-02-27","startTime":"06:00","durationMinutes":15,"endDate":"2028-02-27","endTime":"06:15","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2028-02-28","date":"2028-02-28","startTime":"06:00","durationMinutes":15,"endDate":"2028-02-28","endTime":"06:15","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2028-02-29","date":"2028-02-29","startTime":"06:00","durationMinutes":15,"endDate":"2028-02-29","endTime":"06:15","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2028-03-01","date":"2028-03-01","startTime":"06:00","durationMinutes":15,"endDate":"2028-03-01","endTime":"06:15","moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "diaria en febrero de 2027 (no bisiesto)",
+      "categoria": 1,
+      "modo": "belongs",
+      "rango": {"desde":"2027-02-27","hasta":"2027-03-01"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":null,"durationMinutes":null,"recurrenceType":"DAILY","recurrenceDays":null,"recurrenceStartDate":"2027-01-01","recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-02-27","date":"2027-02-27","startTime":null,"durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-02-28","date":"2027-02-28","startTime":null,"durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-03-01","date":"2027-03-01","startTime":null,"durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "semanal lunes y jueves 18:00 durante dos meses (SC-003 sin excepciones)",
+      "categoria": 2,
+      "modo": "belongs",
+      "rango": {"desde":"2026-12-01","hasta":"2027-01-31"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":"18:00","durationMinutes":60,"recurrenceType":"WEEKLY","recurrenceDays":[1,4],"recurrenceStartDate":"2026-12-01","recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-03","date":"2026-12-03","startTime":"18:00","durationMinutes":60,"endDate":"2026-12-03","endTime":"19:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-07","date":"2026-12-07","startTime":"18:00","durationMinutes":60,"endDate":"2026-12-07","endTime":"19:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-10","date":"2026-12-10","startTime":"18:00","durationMinutes":60,"endDate":"2026-12-10","endTime":"19:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-14","date":"2026-12-14","startTime":"18:00","durationMinutes":60,"endDate":"2026-12-14","endTime":"19:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-17","date":"2026-12-17","startTime":"18:00","durationMinutes":60,"endDate":"2026-12-17","endTime":"19:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-21","date":"2026-12-21","startTime":"18:00","durationMinutes":60,"endDate":"2026-12-21","endTime":"19:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-24","date":"2026-12-24","startTime":"18:00","durationMinutes":60,"endDate":"2026-12-24","endTime":"19:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-28","date":"2026-12-28","startTime":"18:00","durationMinutes":60,"endDate":"2026-12-28","endTime":"19:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-31","date":"2026-12-31","startTime":"18:00","durationMinutes":60,"endDate":"2026-12-31","endTime":"19:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-04","date":"2027-01-04","startTime":"18:00","durationMinutes":60,"endDate":"2027-01-04","endTime":"19:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-07","date":"2027-01-07","startTime":"18:00","durationMinutes":60,"endDate":"2027-01-07","endTime":"19:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-11","date":"2027-01-11","startTime":"18:00","durationMinutes":60,"endDate":"2027-01-11","endTime":"19:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-14","date":"2027-01-14","startTime":"18:00","durationMinutes":60,"endDate":"2027-01-14","endTime":"19:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-18","date":"2027-01-18","startTime":"18:00","durationMinutes":60,"endDate":"2027-01-18","endTime":"19:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-21","date":"2027-01-21","startTime":"18:00","durationMinutes":60,"endDate":"2027-01-21","endTime":"19:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-25","date":"2027-01-25","startTime":"18:00","durationMinutes":60,"endDate":"2027-01-25","endTime":"19:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-28","date":"2027-01-28","startTime":"18:00","durationMinutes":60,"endDate":"2027-01-28","endTime":"19:00","moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "semanal de lunes a viernes",
+      "categoria": 2,
+      "modo": "belongs",
+      "rango": {"desde":"2026-12-04","hasta":"2026-12-14"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":"09:00","durationMinutes":15,"recurrenceType":"WEEKLY","recurrenceDays":[1,2,3,4,5],"recurrenceStartDate":"2026-12-01","recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-04","date":"2026-12-04","startTime":"09:00","durationMinutes":15,"endDate":"2026-12-04","endTime":"09:15","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-07","date":"2026-12-07","startTime":"09:00","durationMinutes":15,"endDate":"2026-12-07","endTime":"09:15","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-08","date":"2026-12-08","startTime":"09:00","durationMinutes":15,"endDate":"2026-12-08","endTime":"09:15","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-09","date":"2026-12-09","startTime":"09:00","durationMinutes":15,"endDate":"2026-12-09","endTime":"09:15","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-10","date":"2026-12-10","startTime":"09:00","durationMinutes":15,"endDate":"2026-12-10","endTime":"09:15","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-11","date":"2026-12-11","startTime":"09:00","durationMinutes":15,"endDate":"2026-12-11","endTime":"09:15","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-14","date":"2026-12-14","startTime":"09:00","durationMinutes":15,"endDate":"2026-12-14","endTime":"09:15","moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "semanal sábado y domingo",
+      "categoria": 2,
+      "modo": "belongs",
+      "rango": {"desde":"2026-12-01","hasta":"2026-12-14"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":null,"durationMinutes":null,"recurrenceType":"WEEKLY","recurrenceDays":[6,7],"recurrenceStartDate":"2026-12-01","recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-05","date":"2026-12-05","startTime":null,"durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-06","date":"2026-12-06","startTime":null,"durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-12","date":"2026-12-12","startTime":null,"durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-13","date":"2026-12-13","startTime":null,"durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "semanal todos los días",
+      "categoria": 2,
+      "modo": "belongs",
+      "rango": {"desde":"2027-01-04","hasta":"2027-01-06"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":null,"durationMinutes":null,"recurrenceType":"WEEKLY","recurrenceDays":[1,2,3,4,5,6,7],"recurrenceStartDate":"2027-01-01","recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-04","date":"2027-01-04","startTime":null,"durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-05","date":"2027-01-05","startTime":null,"durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-06","date":"2027-01-06","startTime":null,"durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "semanal con inicio en un día que no cumple la regla (la primera es el siguiente lunes)",
+      "categoria": 2,
+      "modo": "belongs",
+      "rango": {"desde":"2026-11-30","hasta":"2026-12-15"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":"10:00","durationMinutes":null,"recurrenceType":"WEEKLY","recurrenceDays":[1],"recurrenceStartDate":"2026-12-01","recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-07","date":"2026-12-07","startTime":"10:00","durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-14","date":"2026-12-14","startTime":"10:00","durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "semanal con fin en un día que no cumple la regla",
+      "categoria": 2,
+      "modo": "belongs",
+      "rango": {"desde":"2026-12-01","hasta":"2026-12-31"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":null,"durationMinutes":null,"recurrenceType":"WEEKLY","recurrenceDays":[4],"recurrenceStartDate":"2026-12-01","recurrenceEndDate":"2026-12-16"}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-03","date":"2026-12-03","startTime":null,"durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-10","date":"2026-12-10","startTime":null,"durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "semanal los viernes en el cambio de año",
+      "categoria": 2,
+      "modo": "belongs",
+      "rango": {"desde":"2026-12-20","hasta":"2027-01-10"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":"21:00","durationMinutes":30,"recurrenceType":"WEEKLY","recurrenceDays":[5],"recurrenceStartDate":"2026-12-01","recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-25","date":"2026-12-25","startTime":"21:00","durationMinutes":30,"endDate":"2026-12-25","endTime":"21:30","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-01","date":"2027-01-01","startTime":"21:00","durationMinutes":30,"endDate":"2027-01-01","endTime":"21:30","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-08","date":"2027-01-08","startTime":"21:00","durationMinutes":30,"endDate":"2027-01-08","endTime":"21:30","moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "mensual el día 15",
+      "categoria": 3,
+      "modo": "belongs",
+      "rango": {"desde":"2026-12-01","hasta":"2027-03-31"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":"10:00","durationMinutes":60,"recurrenceType":"MONTHLY","recurrenceDays":[15],"recurrenceStartDate":"2026-12-01","recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-15","date":"2026-12-15","startTime":"10:00","durationMinutes":60,"endDate":"2026-12-15","endTime":"11:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-15","date":"2027-01-15","startTime":"10:00","durationMinutes":60,"endDate":"2027-01-15","endTime":"11:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-02-15","date":"2027-02-15","startTime":"10:00","durationMinutes":60,"endDate":"2027-02-15","endTime":"11:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-03-15","date":"2027-03-15","startTime":"10:00","durationMinutes":60,"endDate":"2027-03-15","endTime":"11:00","moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "mensual el día 31 en abril cae el 30",
+      "categoria": 3,
+      "modo": "belongs",
+      "rango": {"desde":"2027-04-01","hasta":"2027-04-30"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":null,"durationMinutes":null,"recurrenceType":"MONTHLY","recurrenceDays":[31],"recurrenceStartDate":"2027-01-01","recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-04-30","date":"2027-04-30","startTime":null,"durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "mensual el día 31 en febrero de 2027 cae el 28",
+      "categoria": 3,
+      "modo": "belongs",
+      "rango": {"desde":"2027-02-01","hasta":"2027-02-28"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":null,"durationMinutes":null,"recurrenceType":"MONTHLY","recurrenceDays":[31],"recurrenceStartDate":"2027-01-01","recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-02-28","date":"2027-02-28","startTime":null,"durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "mensual el día 31 en febrero de 2028 cae el 29",
+      "categoria": 3,
+      "modo": "belongs",
+      "rango": {"desde":"2028-02-01","hasta":"2028-02-29"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":null,"durationMinutes":null,"recurrenceType":"MONTHLY","recurrenceDays":[31],"recurrenceStartDate":"2027-01-01","recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2028-02-29","date":"2028-02-29","startTime":null,"durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "mensual el día 29 en febrero de 2027 cae el 28",
+      "categoria": 3,
+      "modo": "belongs",
+      "rango": {"desde":"2027-02-01","hasta":"2027-03-31"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":null,"durationMinutes":null,"recurrenceType":"MONTHLY","recurrenceDays":[29],"recurrenceStartDate":"2027-01-01","recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-02-28","date":"2027-02-28","startTime":null,"durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-03-29","date":"2027-03-29","startTime":null,"durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "mensual el día 29 en febrero de 2028 es el 29",
+      "categoria": 3,
+      "modo": "belongs",
+      "rango": {"desde":"2028-02-01","hasta":"2028-02-29"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":null,"durationMinutes":null,"recurrenceType":"MONTHLY","recurrenceDays":[29],"recurrenceStartDate":"2027-01-01","recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2028-02-29","date":"2028-02-29","startTime":null,"durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "mensual el día 30 en febrero de 2027 cae el 28",
+      "categoria": 3,
+      "modo": "belongs",
+      "rango": {"desde":"2027-02-01","hasta":"2027-03-31"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":null,"durationMinutes":null,"recurrenceType":"MONTHLY","recurrenceDays":[30],"recurrenceStartDate":"2027-01-01","recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-02-28","date":"2027-02-28","startTime":null,"durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-03-30","date":"2027-03-30","startTime":null,"durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "mensual el día 30 en febrero de 2028 cae el 29",
+      "categoria": 3,
+      "modo": "belongs",
+      "rango": {"desde":"2028-02-01","hasta":"2028-02-29"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":null,"durationMinutes":null,"recurrenceType":"MONTHLY","recurrenceDays":[30],"recurrenceStartDate":"2027-01-01","recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2028-02-29","date":"2028-02-29","startTime":null,"durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "mensual el día 31 con inicio el 31 de enero",
+      "categoria": 3,
+      "modo": "belongs",
+      "rango": {"desde":"2027-01-01","hasta":"2027-06-30"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":"08:00","durationMinutes":30,"recurrenceType":"MONTHLY","recurrenceDays":[31],"recurrenceStartDate":"2027-01-31","recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-31","date":"2027-01-31","startTime":"08:00","durationMinutes":30,"endDate":"2027-01-31","endTime":"08:30","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-02-28","date":"2027-02-28","startTime":"08:00","durationMinutes":30,"endDate":"2027-02-28","endTime":"08:30","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-03-31","date":"2027-03-31","startTime":"08:00","durationMinutes":30,"endDate":"2027-03-31","endTime":"08:30","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-04-30","date":"2027-04-30","startTime":"08:00","durationMinutes":30,"endDate":"2027-04-30","endTime":"08:30","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-05-31","date":"2027-05-31","startTime":"08:00","durationMinutes":30,"endDate":"2027-05-31","endTime":"08:30","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-06-30","date":"2027-06-30","startTime":"08:00","durationMinutes":30,"endDate":"2027-06-30","endTime":"08:30","moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "mensual con inicio después del día del mes",
+      "categoria": 3,
+      "modo": "belongs",
+      "rango": {"desde":"2026-12-01","hasta":"2027-02-28"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":null,"durationMinutes":null,"recurrenceType":"MONTHLY","recurrenceDays":[15],"recurrenceStartDate":"2026-12-20","recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-15","date":"2027-01-15","startTime":null,"durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-02-15","date":"2027-02-15","startTime":null,"durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "mensual el día 31 con inicio el 30 de abril",
+      "categoria": 3,
+      "modo": "belongs",
+      "rango": {"desde":"2027-04-01","hasta":"2027-05-31"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":null,"durationMinutes":null,"recurrenceType":"MONTHLY","recurrenceDays":[31],"recurrenceStartDate":"2027-04-30","recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-04-30","date":"2027-04-30","startTime":null,"durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-05-31","date":"2027-05-31","startTime":null,"durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "mensual el día 31 con fin el 30 de abril",
+      "categoria": 3,
+      "modo": "belongs",
+      "rango": {"desde":"2027-03-01","hasta":"2027-05-31"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":null,"durationMinutes":null,"recurrenceType":"MONTHLY","recurrenceDays":[31],"recurrenceStartDate":"2027-01-01","recurrenceEndDate":"2027-04-30"}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-03-31","date":"2027-03-31","startTime":null,"durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-04-30","date":"2027-04-30","startTime":null,"durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "mensual el día 31 en el cambio de año",
+      "categoria": 3,
+      "modo": "belongs",
+      "rango": {"desde":"2026-12-01","hasta":"2027-01-31"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":"12:00","durationMinutes":60,"recurrenceType":"MONTHLY","recurrenceDays":[31],"recurrenceStartDate":"2026-12-01","recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-31","date":"2026-12-31","startTime":"12:00","durationMinutes":60,"endDate":"2026-12-31","endTime":"13:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-31","date":"2027-01-31","startTime":"12:00","durationMinutes":60,"endDate":"2027-01-31","endTime":"13:00","moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "semanal domingo 09:00 en el cambio de hora de primavera (28-3-2027) sigue a las 09:00",
+      "categoria": 4,
+      "modo": "belongs",
+      "rango": {"desde":"2027-03-21","hasta":"2027-04-04"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":"09:00","durationMinutes":60,"recurrenceType":"WEEKLY","recurrenceDays":[7],"recurrenceStartDate":"2027-03-01","recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-03-21","date":"2027-03-21","startTime":"09:00","durationMinutes":60,"endDate":"2027-03-21","endTime":"10:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-03-28","date":"2027-03-28","startTime":"09:00","durationMinutes":60,"endDate":"2027-03-28","endTime":"10:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-04-04","date":"2027-04-04","startTime":"09:00","durationMinutes":60,"endDate":"2027-04-04","endTime":"10:00","moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "01:30 + 120 min el 28-3-2027 acaba a las 03:30 de reloj",
+      "categoria": 4,
+      "modo": "belongs",
+      "rango": {"desde":"2027-03-28","hasta":"2027-03-28"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":"2027-03-28","startTime":"01:30","durationMinutes":120,"recurrenceType":null,"recurrenceDays":null,"recurrenceStartDate":null,"recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-03-28","date":"2027-03-28","startTime":"01:30","durationMinutes":120,"endDate":"2027-03-28","endTime":"03:30","moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "la hora inexistente 02:30 del 28-3-2027 se mantiene en el motor",
+      "categoria": 4,
+      "modo": "belongs",
+      "rango": {"desde":"2027-03-28","hasta":"2027-03-28"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":"2027-03-28","startTime":"02:30","durationMinutes":30,"recurrenceType":null,"recurrenceDays":null,"recurrenceStartDate":null,"recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-03-28","date":"2027-03-28","startTime":"02:30","durationMinutes":30,"endDate":"2027-03-28","endTime":"03:00","moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "semanal domingo 09:00 en el cambio de hora de otoño (31-10-2027) sigue a las 09:00",
+      "categoria": 4,
+      "modo": "belongs",
+      "rango": {"desde":"2027-10-24","hasta":"2027-11-07"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":"09:00","durationMinutes":60,"recurrenceType":"WEEKLY","recurrenceDays":[7],"recurrenceStartDate":"2027-10-01","recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-10-24","date":"2027-10-24","startTime":"09:00","durationMinutes":60,"endDate":"2027-10-24","endTime":"10:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-10-31","date":"2027-10-31","startTime":"09:00","durationMinutes":60,"endDate":"2027-10-31","endTime":"10:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-11-07","date":"2027-11-07","startTime":"09:00","durationMinutes":60,"endDate":"2027-11-07","endTime":"10:00","moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "01:30 + 120 min el 31-10-2027 acaba a las 03:30 de reloj",
+      "categoria": 4,
+      "modo": "belongs",
+      "rango": {"desde":"2027-10-31","hasta":"2027-10-31"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":"2027-10-31","startTime":"01:30","durationMinutes":120,"recurrenceType":null,"recurrenceDays":null,"recurrenceStartDate":null,"recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-10-31","date":"2027-10-31","startTime":"01:30","durationMinutes":120,"endDate":"2027-10-31","endTime":"03:30","moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "diaria a las 02:30 (hora repetida el 31-10-2027) sigue a las 02:30",
+      "categoria": 4,
+      "modo": "belongs",
+      "rango": {"desde":"2027-10-30","hasta":"2027-11-01"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":"02:30","durationMinutes":60,"recurrenceType":"DAILY","recurrenceDays":null,"recurrenceStartDate":"2027-10-01","recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-10-30","date":"2027-10-30","startTime":"02:30","durationMinutes":60,"endDate":"2027-10-30","endTime":"03:30","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-10-31","date":"2027-10-31","startTime":"02:30","durationMinutes":60,"endDate":"2027-10-31","endTime":"03:30","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-11-01","date":"2027-11-01","startTime":"02:30","durationMinutes":60,"endDate":"2027-11-01","endTime":"03:30","moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "23:00 + 120 min acaba el día siguiente a la 01:00",
+      "categoria": 5,
+      "modo": "belongs",
+      "rango": {"desde":"2026-12-31","hasta":"2026-12-31"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":"2026-12-31","startTime":"23:00","durationMinutes":120,"recurrenceType":null,"recurrenceDays":null,"recurrenceStartDate":null,"recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-31","date":"2026-12-31","startTime":"23:00","durationMinutes":120,"endDate":"2027-01-01","endTime":"01:00","moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "en belongs la que cruza la medianoche solo sale el día de inicio",
+      "categoria": 5,
+      "modo": "belongs",
+      "rango": {"desde":"2027-01-01","hasta":"2027-01-01"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":"2026-12-31","startTime":"23:00","durationMinutes":120,"recurrenceType":null,"recurrenceDays":null,"recurrenceStartDate":null,"recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": []
+    },
+    {
+      "nombre": "en touches la que cruza la medianoche sale en el rango del día siguiente",
+      "categoria": 5,
+      "modo": "touches",
+      "rango": {"desde":"2027-01-01","hasta":"2027-01-01"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":"2026-12-31","startTime":"23:00","durationMinutes":120,"recurrenceType":null,"recurrenceDays":null,"recurrenceStartDate":null,"recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-31","date":"2026-12-31","startTime":"23:00","durationMinutes":120,"endDate":"2027-01-01","endTime":"01:00","moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "diaria 23:00 + 120 min en touches incluye la del día anterior al rango",
+      "categoria": 5,
+      "modo": "touches",
+      "rango": {"desde":"2027-01-10","hasta":"2027-01-11"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":"23:00","durationMinutes":120,"recurrenceType":"DAILY","recurrenceDays":null,"recurrenceStartDate":"2027-01-01","recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-09","date":"2027-01-09","startTime":"23:00","durationMinutes":120,"endDate":"2027-01-10","endTime":"01:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-10","date":"2027-01-10","startTime":"23:00","durationMinutes":120,"endDate":"2027-01-11","endTime":"01:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-11","date":"2027-01-11","startTime":"23:00","durationMinutes":120,"endDate":"2027-01-12","endTime":"01:00","moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "touches no saca el día anterior si es antes del inicio de la regla",
+      "categoria": 5,
+      "modo": "touches",
+      "rango": {"desde":"2027-01-10","hasta":"2027-01-11"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":"23:00","durationMinutes":120,"recurrenceType":"DAILY","recurrenceDays":null,"recurrenceStartDate":"2027-01-10","recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-10","date":"2027-01-10","startTime":"23:00","durationMinutes":120,"endDate":"2027-01-11","endTime":"01:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-11","date":"2027-01-11","startTime":"23:00","durationMinutes":120,"endDate":"2027-01-12","endTime":"01:00","moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "00:00 + 1440 min acaba a las 00:00 del día siguiente y no lo toca",
+      "categoria": 5,
+      "modo": "touches",
+      "rango": {"desde":"2027-01-10","hasta":"2027-01-10"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":"2027-01-09","startTime":"00:00","durationMinutes":1440,"recurrenceType":null,"recurrenceDays":null,"recurrenceStartDate":null,"recurrenceEndDate":null},
+        {"id":"01970000-0000-7000-8000-000000000002","groupId":null,"scheduledDate":"2027-01-10","startTime":"00:00","durationMinutes":1440,"recurrenceType":null,"recurrenceDays":null,"recurrenceStartDate":null,"recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000002","occurrenceDate":"2027-01-10","date":"2027-01-10","startTime":"00:00","durationMinutes":1440,"endDate":"2027-01-11","endTime":"00:00","moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "acabar justo a medianoche no toca el día siguiente; un minuto más sí",
+      "categoria": 5,
+      "modo": "touches",
+      "rango": {"desde":"2027-01-10","hasta":"2027-01-10"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":"2027-01-09","startTime":"23:00","durationMinutes":60,"recurrenceType":null,"recurrenceDays":null,"recurrenceStartDate":null,"recurrenceEndDate":null},
+        {"id":"01970000-0000-7000-8000-000000000002","groupId":null,"scheduledDate":"2027-01-09","startTime":"23:59","durationMinutes":2,"recurrenceType":null,"recurrenceDays":null,"recurrenceStartDate":null,"recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000002","occurrenceDate":"2027-01-09","date":"2027-01-09","startTime":"23:59","durationMinutes":2,"endDate":"2027-01-10","endTime":"00:01","moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "sin duración o sin hora no se cruza la medianoche",
+      "categoria": 5,
+      "modo": "touches",
+      "rango": {"desde":"2027-01-10","hasta":"2027-01-10"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":"2027-01-09","startTime":"23:30","durationMinutes":null,"recurrenceType":null,"recurrenceDays":null,"recurrenceStartDate":null,"recurrenceEndDate":null},
+        {"id":"01970000-0000-7000-8000-000000000002","groupId":null,"scheduledDate":"2027-01-09","startTime":null,"durationMinutes":null,"recurrenceType":null,"recurrenceDays":null,"recurrenceStartDate":null,"recurrenceEndDate":null},
+        {"id":"01970000-0000-7000-8000-000000000003","groupId":null,"scheduledDate":null,"startTime":null,"durationMinutes":null,"recurrenceType":"DAILY","recurrenceDays":null,"recurrenceStartDate":"2027-01-01","recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000003","occurrenceDate":"2027-01-10","date":"2027-01-10","startTime":null,"durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "00:00 + 1440 min en belongs",
+      "categoria": 5,
+      "modo": "belongs",
+      "rango": {"desde":"2027-01-10","hasta":"2027-01-10"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":"2027-01-10","startTime":"00:00","durationMinutes":1440,"recurrenceType":null,"recurrenceDays":null,"recurrenceStartDate":null,"recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-10","date":"2027-01-10","startTime":"00:00","durationMinutes":1440,"endDate":"2027-01-11","endTime":"00:00","moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "SC-003: lunes y jueves 18:00 durante dos meses con un lunes saltado y un jueves movido a las 20:00",
+      "categoria": 6,
+      "modo": "belongs",
+      "rango": {"desde":"2026-12-01","hasta":"2027-01-31"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":"18:00","durationMinutes":60,"recurrenceType":"WEEKLY","recurrenceDays":[1,4],"recurrenceStartDate":"2026-12-01","recurrenceEndDate":null}
+      ],
+      "excepciones": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-14","kind":"SKIP","newDate":null,"newStartTime":null,"newDurationMinutes":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-17","kind":"MOVE","newDate":null,"newStartTime":"20:00","newDurationMinutes":null}
+      ],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-03","date":"2026-12-03","startTime":"18:00","durationMinutes":60,"endDate":"2026-12-03","endTime":"19:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-07","date":"2026-12-07","startTime":"18:00","durationMinutes":60,"endDate":"2026-12-07","endTime":"19:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-10","date":"2026-12-10","startTime":"18:00","durationMinutes":60,"endDate":"2026-12-10","endTime":"19:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-17","date":"2026-12-17","startTime":"20:00","durationMinutes":60,"endDate":"2026-12-17","endTime":"21:00","moved":true,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-21","date":"2026-12-21","startTime":"18:00","durationMinutes":60,"endDate":"2026-12-21","endTime":"19:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-24","date":"2026-12-24","startTime":"18:00","durationMinutes":60,"endDate":"2026-12-24","endTime":"19:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-28","date":"2026-12-28","startTime":"18:00","durationMinutes":60,"endDate":"2026-12-28","endTime":"19:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-31","date":"2026-12-31","startTime":"18:00","durationMinutes":60,"endDate":"2026-12-31","endTime":"19:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-04","date":"2027-01-04","startTime":"18:00","durationMinutes":60,"endDate":"2027-01-04","endTime":"19:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-07","date":"2027-01-07","startTime":"18:00","durationMinutes":60,"endDate":"2027-01-07","endTime":"19:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-11","date":"2027-01-11","startTime":"18:00","durationMinutes":60,"endDate":"2027-01-11","endTime":"19:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-14","date":"2027-01-14","startTime":"18:00","durationMinutes":60,"endDate":"2027-01-14","endTime":"19:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-18","date":"2027-01-18","startTime":"18:00","durationMinutes":60,"endDate":"2027-01-18","endTime":"19:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-21","date":"2027-01-21","startTime":"18:00","durationMinutes":60,"endDate":"2027-01-21","endTime":"19:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-25","date":"2027-01-25","startTime":"18:00","durationMinutes":60,"endDate":"2027-01-25","endTime":"19:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-28","date":"2027-01-28","startTime":"18:00","durationMinutes":60,"endDate":"2027-01-28","endTime":"19:00","moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "MOVE a otro día dentro del rango",
+      "categoria": 6,
+      "modo": "belongs",
+      "rango": {"desde":"2026-12-07","hasta":"2026-12-20"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":"18:00","durationMinutes":60,"recurrenceType":"WEEKLY","recurrenceDays":[1],"recurrenceStartDate":"2026-12-01","recurrenceEndDate":null}
+      ],
+      "excepciones": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-07","kind":"MOVE","newDate":"2026-12-09","newStartTime":null,"newDurationMinutes":null}
+      ],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-07","date":"2026-12-09","startTime":"18:00","durationMinutes":60,"endDate":"2026-12-09","endTime":"19:00","moved":true,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-14","date":"2026-12-14","startTime":"18:00","durationMinutes":60,"endDate":"2026-12-14","endTime":"19:00","moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "MOVE a un día fuera del rango",
+      "categoria": 6,
+      "modo": "belongs",
+      "rango": {"desde":"2026-12-07","hasta":"2026-12-20"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":"18:00","durationMinutes":60,"recurrenceType":"WEEKLY","recurrenceDays":[1],"recurrenceStartDate":"2026-12-01","recurrenceEndDate":null}
+      ],
+      "excepciones": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-14","kind":"MOVE","newDate":"2026-12-22","newStartTime":null,"newDurationMinutes":null}
+      ],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-07","date":"2026-12-07","startTime":"18:00","durationMinutes":60,"endDate":"2026-12-07","endTime":"19:00","moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "MOVE desde fuera del rango (antes y después) hacia dentro",
+      "categoria": 6,
+      "modo": "belongs",
+      "rango": {"desde":"2026-12-08","hasta":"2026-12-20"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":"18:00","durationMinutes":60,"recurrenceType":"WEEKLY","recurrenceDays":[1],"recurrenceStartDate":"2026-12-01","recurrenceEndDate":null}
+      ],
+      "excepciones": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-07","kind":"MOVE","newDate":"2026-12-09","newStartTime":null,"newDurationMinutes":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-21","kind":"MOVE","newDate":"2026-12-18","newStartTime":"08:00","newDurationMinutes":null}
+      ],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-07","date":"2026-12-09","startTime":"18:00","durationMinutes":60,"endDate":"2026-12-09","endTime":"19:00","moved":true,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-14","date":"2026-12-14","startTime":"18:00","durationMinutes":60,"endDate":"2026-12-14","endTime":"19:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-21","date":"2026-12-18","startTime":"08:00","durationMinutes":60,"endDate":"2026-12-18","endTime":"09:00","moved":true,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "MOVE a un día con otra ocurrencia de la misma tarea: salen dos",
+      "categoria": 6,
+      "modo": "belongs",
+      "rango": {"desde":"2026-12-10","hasta":"2026-12-11"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":"08:00","durationMinutes":30,"recurrenceType":"DAILY","recurrenceDays":null,"recurrenceStartDate":"2026-12-01","recurrenceEndDate":null}
+      ],
+      "excepciones": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-10","kind":"MOVE","newDate":"2026-12-11","newStartTime":"10:00","newDurationMinutes":null}
+      ],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-11","date":"2026-12-11","startTime":"08:00","durationMinutes":30,"endDate":"2026-12-11","endTime":"08:30","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-10","date":"2026-12-11","startTime":"10:00","durationMinutes":30,"endDate":"2026-12-11","endTime":"10:30","moved":true,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "MOVE solo de duración",
+      "categoria": 6,
+      "modo": "belongs",
+      "rango": {"desde":"2026-12-07","hasta":"2026-12-07"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":"18:00","durationMinutes":60,"recurrenceType":"WEEKLY","recurrenceDays":[1],"recurrenceStartDate":"2026-12-01","recurrenceEndDate":null}
+      ],
+      "excepciones": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-07","kind":"MOVE","newDate":null,"newStartTime":null,"newDurationMinutes":90}
+      ],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-07","date":"2026-12-07","startTime":"18:00","durationMinutes":90,"endDate":"2026-12-07","endTime":"19:30","moved":true,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "MOVE de hora en una tarea sin duración",
+      "categoria": 6,
+      "modo": "belongs",
+      "rango": {"desde":"2026-12-07","hasta":"2026-12-07"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":"18:00","durationMinutes":null,"recurrenceType":"WEEKLY","recurrenceDays":[1],"recurrenceStartDate":"2026-12-01","recurrenceEndDate":null}
+      ],
+      "excepciones": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-07","kind":"MOVE","newDate":null,"newStartTime":"07:00","newDurationMinutes":null}
+      ],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-07","date":"2026-12-07","startTime":"07:00","durationMinutes":null,"endDate":null,"endTime":null,"moved":true,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "MOVE que pone hora y duración a una ocurrencia de una tarea sin hora",
+      "categoria": 6,
+      "modo": "belongs",
+      "rango": {"desde":"2026-12-07","hasta":"2026-12-14"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":null,"durationMinutes":null,"recurrenceType":"WEEKLY","recurrenceDays":[1],"recurrenceStartDate":"2026-12-01","recurrenceEndDate":null}
+      ],
+      "excepciones": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-07","kind":"MOVE","newDate":null,"newStartTime":"10:00","newDurationMinutes":45}
+      ],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-07","date":"2026-12-07","startTime":"10:00","durationMinutes":45,"endDate":"2026-12-07","endTime":"10:45","moved":true,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-14","date":"2026-12-14","startTime":null,"durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "excepciones sobre fechas que no son ocurrencias se ignoran",
+      "categoria": 6,
+      "modo": "belongs",
+      "rango": {"desde":"2026-12-01","hasta":"2026-12-31"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":"18:00","durationMinutes":60,"recurrenceType":"WEEKLY","recurrenceDays":[1],"recurrenceStartDate":"2026-12-07","recurrenceEndDate":"2026-12-21"}
+      ],
+      "excepciones": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-08","kind":"SKIP","newDate":null,"newStartTime":null,"newDurationMinutes":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-09","kind":"MOVE","newDate":"2026-12-10","newStartTime":null,"newDurationMinutes":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-11-30","kind":"MOVE","newDate":"2026-12-15","newStartTime":null,"newDurationMinutes":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-28","kind":"MOVE","newDate":"2026-12-16","newStartTime":null,"newDurationMinutes":null}
+      ],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-07","date":"2026-12-07","startTime":"18:00","durationMinutes":60,"endDate":"2026-12-07","endTime":"19:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-14","date":"2026-12-14","startTime":"18:00","durationMinutes":60,"endDate":"2026-12-14","endTime":"19:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-21","date":"2026-12-21","startTime":"18:00","durationMinutes":60,"endDate":"2026-12-21","endTime":"19:00","moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "SKIP de una ocurrencia completada: no sale",
+      "categoria": 6,
+      "modo": "belongs",
+      "rango": {"desde":"2026-12-07","hasta":"2026-12-14"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":"18:00","durationMinutes":60,"recurrenceType":"WEEKLY","recurrenceDays":[1],"recurrenceStartDate":"2026-12-01","recurrenceEndDate":null}
+      ],
+      "excepciones": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-07","kind":"SKIP","newDate":null,"newStartTime":null,"newDurationMinutes":null}
+      ],
+      "completados": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-07"}
+      ],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-14","date":"2026-12-14","startTime":"18:00","durationMinutes":60,"endDate":"2026-12-14","endTime":"19:00","moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "la excepción de una tarea no afecta a otra del mismo día",
+      "categoria": 6,
+      "modo": "belongs",
+      "rango": {"desde":"2026-12-07","hasta":"2026-12-07"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":"09:00","durationMinutes":null,"recurrenceType":"DAILY","recurrenceDays":null,"recurrenceStartDate":"2026-12-01","recurrenceEndDate":null},
+        {"id":"01970000-0000-7000-8000-000000000002","groupId":null,"scheduledDate":null,"startTime":"10:00","durationMinutes":null,"recurrenceType":"DAILY","recurrenceDays":null,"recurrenceStartDate":"2026-12-01","recurrenceEndDate":null}
+      ],
+      "excepciones": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-07","kind":"SKIP","newDate":null,"newStartTime":null,"newDurationMinutes":null}
+      ],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000002","occurrenceDate":"2026-12-07","date":"2026-12-07","startTime":"10:00","durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "MOVE a una hora que cruza la medianoche",
+      "categoria": 6,
+      "modo": "belongs",
+      "rango": {"desde":"2026-12-07","hasta":"2026-12-07"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":"18:00","durationMinutes":60,"recurrenceType":"WEEKLY","recurrenceDays":[1],"recurrenceStartDate":"2026-12-01","recurrenceEndDate":null}
+      ],
+      "excepciones": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-07","kind":"MOVE","newDate":null,"newStartTime":"23:30","newDurationMinutes":null}
+      ],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-07","date":"2026-12-07","startTime":"23:30","durationMinutes":60,"endDate":"2026-12-08","endTime":"00:30","moved":true,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "MOVE al día anterior al rango que cruza la medianoche, en touches",
+      "categoria": 6,
+      "modo": "touches",
+      "rango": {"desde":"2026-12-08","hasta":"2026-12-08"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":"18:00","durationMinutes":60,"recurrenceType":"WEEKLY","recurrenceDays":[3],"recurrenceStartDate":"2026-12-01","recurrenceEndDate":null}
+      ],
+      "excepciones": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-09","kind":"MOVE","newDate":"2026-12-07","newStartTime":"23:00","newDurationMinutes":120}
+      ],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-09","date":"2026-12-07","startTime":"23:00","durationMinutes":120,"endDate":"2026-12-08","endTime":"01:00","moved":true,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "MOVE a una fecha anterior al inicio de la regla",
+      "categoria": 6,
+      "modo": "belongs",
+      "rango": {"desde":"2026-12-01","hasta":"2026-12-07"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":"18:00","durationMinutes":60,"recurrenceType":"WEEKLY","recurrenceDays":[1],"recurrenceStartDate":"2026-12-07","recurrenceEndDate":null}
+      ],
+      "excepciones": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-07","kind":"MOVE","newDate":"2026-12-04","newStartTime":null,"newDurationMinutes":null}
+      ],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-07","date":"2026-12-04","startTime":"18:00","durationMinutes":60,"endDate":"2026-12-04","endTime":"19:00","moved":true,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "esta y las siguientes desde el 21-12-2026: original cerrada el día antes y tarea nueva desde ese día",
+      "categoria": 6,
+      "modo": "belongs",
+      "rango": {"desde":"2026-12-14","hasta":"2026-12-27"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":"18:00","durationMinutes":60,"recurrenceType":"WEEKLY","recurrenceDays":[1,4],"recurrenceStartDate":"2026-12-01","recurrenceEndDate":"2026-12-20"},
+        {"id":"01970000-0000-7000-8000-000000000002","groupId":null,"scheduledDate":null,"startTime":"19:00","durationMinutes":30,"recurrenceType":"WEEKLY","recurrenceDays":[2,5],"recurrenceStartDate":"2026-12-21","recurrenceEndDate":null}
+      ],
+      "excepciones": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-24","kind":"MOVE","newDate":null,"newStartTime":"20:00","newDurationMinutes":null}
+      ],
+      "completados": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-14"},
+        {"taskId":"01970000-0000-7000-8000-000000000002","occurrenceDate":"2026-12-22"}
+      ],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-14","date":"2026-12-14","startTime":"18:00","durationMinutes":60,"endDate":"2026-12-14","endTime":"19:00","moved":false,"done":true,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-17","date":"2026-12-17","startTime":"18:00","durationMinutes":60,"endDate":"2026-12-17","endTime":"19:00","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000002","occurrenceDate":"2026-12-22","date":"2026-12-22","startTime":"19:00","durationMinutes":30,"endDate":"2026-12-22","endTime":"19:30","moved":false,"done":true,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000002","occurrenceDate":"2026-12-25","date":"2026-12-25","startTime":"19:00","durationMinutes":30,"endDate":"2026-12-25","endTime":"19:30","moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "hecha la de hoy y pendiente la de mañana",
+      "categoria": 7,
+      "modo": "belongs",
+      "rango": {"desde":"2027-01-10","hasta":"2027-01-11"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":"09:00","durationMinutes":30,"recurrenceType":"DAILY","recurrenceDays":null,"recurrenceStartDate":"2027-01-01","recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-10"}
+      ],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-10","date":"2027-01-10","startTime":"09:00","durationMinutes":30,"endDate":"2027-01-10","endTime":"09:30","moved":false,"done":true,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-11","date":"2027-01-11","startTime":"09:00","durationMinutes":30,"endDate":"2027-01-11","endTime":"09:30","moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "ocurrencia movida y completada: el completado usa la fecha original",
+      "categoria": 7,
+      "modo": "belongs",
+      "rango": {"desde":"2026-12-14","hasta":"2026-12-20"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":"18:00","durationMinutes":60,"recurrenceType":"WEEKLY","recurrenceDays":[4],"recurrenceStartDate":"2026-12-01","recurrenceEndDate":null}
+      ],
+      "excepciones": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-17","kind":"MOVE","newDate":"2026-12-18","newStartTime":null,"newDurationMinutes":null}
+      ],
+      "completados": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-17"}
+      ],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-17","date":"2026-12-18","startTime":"18:00","durationMinutes":60,"endDate":"2026-12-18","endTime":"19:00","moved":true,"done":true,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "un completado con la fecha nueva de una movida no la marca",
+      "categoria": 7,
+      "modo": "belongs",
+      "rango": {"desde":"2026-12-14","hasta":"2026-12-20"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":"18:00","durationMinutes":60,"recurrenceType":"WEEKLY","recurrenceDays":[4],"recurrenceStartDate":"2026-12-01","recurrenceEndDate":null}
+      ],
+      "excepciones": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-17","kind":"MOVE","newDate":"2026-12-18","newStartTime":null,"newDurationMinutes":null}
+      ],
+      "completados": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-18"}
+      ],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-17","date":"2026-12-18","startTime":"18:00","durationMinutes":60,"endDate":"2026-12-18","endTime":"19:00","moved":true,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "puntual con un completado de otra fecha está hecha",
+      "categoria": 7,
+      "modo": "belongs",
+      "rango": {"desde":"2027-01-12","hasta":"2027-01-12"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":"2027-01-12","startTime":null,"durationMinutes":null,"recurrenceType":null,"recurrenceDays":null,"recurrenceStartDate":null,"recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-05"}
+      ],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-12","date":"2027-01-12","startTime":null,"durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":true,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "Sin fecha no sale en el rango, con o sin completado",
+      "categoria": 7,
+      "modo": "belongs",
+      "rango": {"desde":"2027-01-01","hasta":"2027-12-31"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":null,"durationMinutes":null,"recurrenceType":null,"recurrenceDays":null,"recurrenceStartDate":null,"recurrenceEndDate":null},
+        {"id":"01970000-0000-7000-8000-000000000002","groupId":null,"scheduledDate":null,"startTime":null,"durationMinutes":null,"recurrenceType":null,"recurrenceDays":null,"recurrenceStartDate":null,"recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [
+        {"taskId":"01970000-0000-7000-8000-000000000002","occurrenceDate":"2027-01-05"}
+      ],
+      "esperado": []
+    },
+    {
+      "nombre": "puntual sin completado está pendiente y la de otro día no sale",
+      "categoria": 7,
+      "modo": "belongs",
+      "rango": {"desde":"2027-01-12","hasta":"2027-01-12"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":"2027-01-12","startTime":"10:00","durationMinutes":null,"recurrenceType":null,"recurrenceDays":null,"recurrenceStartDate":null,"recurrenceEndDate":null},
+        {"id":"01970000-0000-7000-8000-000000000002","groupId":null,"scheduledDate":"2027-01-13","startTime":"10:00","durationMinutes":null,"recurrenceType":null,"recurrenceDays":null,"recurrenceStartDate":null,"recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-12","date":"2027-01-12","startTime":"10:00","durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "el completado de una tarea no marca otra del mismo día",
+      "categoria": 7,
+      "modo": "belongs",
+      "rango": {"desde":"2027-01-10","hasta":"2027-01-10"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000002","groupId":null,"scheduledDate":null,"startTime":"09:00","durationMinutes":null,"recurrenceType":"DAILY","recurrenceDays":null,"recurrenceStartDate":"2027-01-01","recurrenceEndDate":null},
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":"09:00","durationMinutes":null,"recurrenceType":"DAILY","recurrenceDays":null,"recurrenceStartDate":"2027-01-01","recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-10"}
+      ],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-10","date":"2027-01-10","startTime":"09:00","durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":true,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000002","occurrenceDate":"2027-01-10","date":"2027-01-10","startTime":"09:00","durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "orden: varias tareas el mismo día con y sin hora",
+      "categoria": 8,
+      "modo": "belongs",
+      "rango": {"desde":"2027-01-10","hasta":"2027-01-11"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000005","groupId":null,"scheduledDate":"2027-01-11","startTime":null,"durationMinutes":null,"recurrenceType":null,"recurrenceDays":null,"recurrenceStartDate":null,"recurrenceEndDate":null},
+        {"id":"01970000-0000-7000-8000-00000000000a","groupId":null,"scheduledDate":"2027-01-11","startTime":"09:00","durationMinutes":null,"recurrenceType":null,"recurrenceDays":null,"recurrenceStartDate":null,"recurrenceEndDate":null},
+        {"id":"01970000-0000-7000-8000-000000000003","groupId":null,"scheduledDate":"2027-01-11","startTime":"09:00","durationMinutes":30,"recurrenceType":null,"recurrenceDays":null,"recurrenceStartDate":null,"recurrenceEndDate":null},
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":"2027-01-11","startTime":null,"durationMinutes":null,"recurrenceType":null,"recurrenceDays":null,"recurrenceStartDate":null,"recurrenceEndDate":null},
+        {"id":"01970000-0000-7000-8000-000000000002","groupId":"0197ffff-0000-7000-8000-000000000001","scheduledDate":null,"startTime":"08:00","durationMinutes":null,"recurrenceType":"DAILY","recurrenceDays":null,"recurrenceStartDate":"2027-01-11","recurrenceEndDate":null},
+        {"id":"01970000-0000-7000-8000-000000000009","groupId":null,"scheduledDate":"2027-01-11","startTime":"09:00","durationMinutes":null,"recurrenceType":null,"recurrenceDays":null,"recurrenceStartDate":null,"recurrenceEndDate":null},
+        {"id":"01970000-0000-7000-8000-000000000008","groupId":null,"scheduledDate":"2027-01-10","startTime":"23:00","durationMinutes":null,"recurrenceType":null,"recurrenceDays":null,"recurrenceStartDate":null,"recurrenceEndDate":null},
+        {"id":"01970000-0000-7000-8000-000000000004","groupId":null,"scheduledDate":"2027-01-11","startTime":"09:00","durationMinutes":15,"recurrenceType":null,"recurrenceDays":null,"recurrenceStartDate":null,"recurrenceEndDate":null}
+      ],
+      "excepciones": [],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000008","occurrenceDate":"2027-01-10","date":"2027-01-10","startTime":"23:00","durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000002","occurrenceDate":"2027-01-11","date":"2027-01-11","startTime":"08:00","durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":"0197ffff-0000-7000-8000-000000000001"},
+        {"taskId":"01970000-0000-7000-8000-000000000003","occurrenceDate":"2027-01-11","date":"2027-01-11","startTime":"09:00","durationMinutes":30,"endDate":"2027-01-11","endTime":"09:30","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000004","occurrenceDate":"2027-01-11","date":"2027-01-11","startTime":"09:00","durationMinutes":15,"endDate":"2027-01-11","endTime":"09:15","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000009","occurrenceDate":"2027-01-11","date":"2027-01-11","startTime":"09:00","durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-00000000000a","occurrenceDate":"2027-01-11","date":"2027-01-11","startTime":"09:00","durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2027-01-11","date":"2027-01-11","startTime":null,"durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000005","occurrenceDate":"2027-01-11","date":"2027-01-11","startTime":null,"durationMinutes":null,"endDate":null,"endTime":null,"moved":false,"done":false,"groupId":null}
+      ]
+    },
+    {
+      "nombre": "orden: misma tarea, fecha y hora se ordenan por fecha original",
+      "categoria": 8,
+      "modo": "belongs",
+      "rango": {"desde":"2026-12-11","hasta":"2026-12-11"},
+      "tareas": [
+        {"id":"01970000-0000-7000-8000-000000000001","groupId":null,"scheduledDate":null,"startTime":"08:00","durationMinutes":30,"recurrenceType":"DAILY","recurrenceDays":null,"recurrenceStartDate":"2026-12-01","recurrenceEndDate":null}
+      ],
+      "excepciones": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-12","kind":"MOVE","newDate":"2026-12-11","newStartTime":null,"newDurationMinutes":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-10","kind":"MOVE","newDate":"2026-12-11","newStartTime":null,"newDurationMinutes":null}
+      ],
+      "completados": [],
+      "esperado": [
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-10","date":"2026-12-11","startTime":"08:00","durationMinutes":30,"endDate":"2026-12-11","endTime":"08:30","moved":true,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-11","date":"2026-12-11","startTime":"08:00","durationMinutes":30,"endDate":"2026-12-11","endTime":"08:30","moved":false,"done":false,"groupId":null},
+        {"taskId":"01970000-0000-7000-8000-000000000001","occurrenceDate":"2026-12-12","date":"2026-12-11","startTime":"08:00","durationMinutes":30,"endDate":"2026-12-11","endTime":"08:30","moved":true,"done":false,"groupId":null}
+      ]
+    }
+  ]
+}
