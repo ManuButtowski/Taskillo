@@ -10,6 +10,7 @@ import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/data/local/local_session.dart';
 import 'package:taskillo/features/auth/auth_providers.dart';
 import 'package:taskillo/features/auth/auth_repository.dart';
+import 'package:taskillo/features/tasks/pending_deletions.dart';
 import 'package:taskillo/sync/sync_engine.dart';
 import 'package:taskillo/sync/sync_scheduler.dart';
 
@@ -17,6 +18,9 @@ import '../../support/fake_adapter.dart';
 import '../../support/fakes.dart';
 
 void main() {
+  // El borrado diferido registra un observador del ciclo de vida de la app.
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   late MemoryRefreshStorage storage;
   late MemoryProfileCache cache;
   late FakeAdapter adapter;
@@ -439,6 +443,93 @@ void main() {
       );
       expect(n, 1);
       expect(t.elapsedMilliseconds, lessThan(2000));
+    });
+  });
+
+  group('borrado diferido con "Deshacer" (T016, research R7)', () {
+    PendingDeletions pendientes() =>
+        container.read(pendingDeletionsProvider.notifier);
+
+    test('sincronizarAntesDeCerrar lo escribe antes de su ciclo', () async {
+      storage.value = 'R1';
+      cache.user = usuarioEjemplo();
+      final orden = <String>[];
+      montar((o) async {
+        orden.add('red');
+        throw DioException.connectionError(requestOptions: o, reason: 'sin red');
+      });
+      await ctl().iniciar();
+      orden.clear();
+      await pendientes().programar(
+        grupos: {'a'},
+        escribir: () async => orden.add('escritura'),
+      );
+      await ctl().sincronizarAntesDeCerrar();
+      expect(orden.first, 'escritura');
+      expect(orden, contains('red'));
+      expect(pendientes().hayPendiente, isFalse);
+    });
+
+    test('cerrar sesión descarta lo pendiente sin escribirlo', () async {
+      storage.value = 'R1';
+      cache.user = usuarioEjemplo();
+      montar((o) async => ResponseBody.fromString('', 204));
+      await ctl().iniciar();
+      var escrito = false;
+      await pendientes().programar(
+        grupos: {'a'},
+        tareas: {'t'},
+        escribir: () async => escrito = true,
+      );
+      await ctl().cerrarSesion();
+      expect(escrito, isFalse);
+      expect(pendientes().hayPendiente, isFalse);
+      expect(container.read(pendingDeletionsProvider).vacio, isTrue);
+    });
+
+    test('cerrar en todos los dispositivos también lo descarta', () async {
+      storage.value = 'R1';
+      cache.user = usuarioEjemplo();
+      montar((o) async => ResponseBody.fromString('', 204));
+      await ctl().iniciar();
+      var escrito = false;
+      await pendientes().programar(
+        grupos: {'a'},
+        escribir: () async => escrito = true,
+      );
+      await ctl().cerrarSesionEnTodos();
+      expect(escrito, isFalse);
+      expect(container.read(pendingDeletionsProvider).vacio, isTrue);
+    });
+
+    test('al entrar otra cuenta no queda nada pendiente ni oculto de la '
+        'anterior', () async {
+      montar(loginOk);
+      await LocalSession(db).ensureOwner('otro');
+      var escrito = false;
+      await pendientes().programar(
+        grupos: {'a'},
+        escribir: () async => escrito = true,
+      );
+      await ctl().iniciarSesion('ana@ejemplo.com', 'x');
+      expect(escrito, isFalse);
+      expect(pendientes().hayPendiente, isFalse);
+      expect(container.read(pendingDeletionsProvider).vacio, isTrue);
+    });
+
+    test('sesión caducada: lo escribe (la base se conserva)', () async {
+      storage.value = 'R1';
+      cache.user = usuarioEjemplo();
+      montar((o) async => ResponseBody.fromString('', 204));
+      await ctl().iniciar();
+      var escrito = false;
+      await pendientes().programar(
+        grupos: {'a'},
+        escribir: () async => escrito = true,
+      );
+      await ctl().sesionCaducada();
+      expect(escrito, isTrue);
+      expect(pendientes().hayPendiente, isFalse);
     });
   });
 

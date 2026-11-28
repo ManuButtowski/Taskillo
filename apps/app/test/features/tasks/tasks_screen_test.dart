@@ -27,6 +27,7 @@ class _Repo implements TasksRepository {
   final excepciones = <EngineException>[];
   final completados = <EngineCompletion>[];
   final creados = <String>[];
+  final borrados = <String>[];
 
   void _cambio() => _flujo.add(null);
 
@@ -103,6 +104,13 @@ class _Repo implements TasksRepository {
     anadir('nueva${creados.length}', values.title);
     _cambio();
     return tareas.last.$1;
+  }
+
+  @override
+  Future<void> delete(String id) async {
+    borrados.add(id);
+    tareas.removeWhere((t) => t.$1.id == id);
+    _cambio();
   }
 
   @override
@@ -320,6 +328,81 @@ void main() {
 
     expect(repo.excepciones, isEmpty);
     expect(find.text('Hoy'), findsOneWidget);
+  });
+
+  _prueba('borrar una tarea: sin diálogo, se oculta y se escribe a los 6 s', (
+    tester,
+  ) async {
+    final repo = await _montar(
+      tester,
+      preparar: (r) {
+        r.anadir('a', 'Una vez', fecha: hoy);
+        r.anadir('b', 'Otra', fecha: hoy);
+      },
+    );
+    await tester.tap(find.byTooltip('Acciones').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Borrar tarea'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Tarea borrada.'), findsOneWidget);
+    expect(find.text('Deshacer'), findsOneWidget);
+    expect(
+      find.text('Una vez').evaluate().length +
+          find.text('Otra').evaluate().length,
+      1,
+    );
+    expect(repo.borrados, isEmpty);
+
+    await tester.pump(const Duration(seconds: 5));
+    expect(repo.borrados, isEmpty);
+    await tester.pump(const Duration(seconds: 2));
+    expect(repo.borrados, hasLength(1));
+    await tester.pumpAndSettle();
+    expect(repo.tareas, hasLength(1));
+  });
+
+  _prueba('"Deshacer" del borrado devuelve la tarea y no escribe nada', (
+    tester,
+  ) async {
+    final repo = await _montar(
+      tester,
+      preparar: (r) => r.anadir('a', 'Una vez', fecha: hoy),
+    );
+    await tester.tap(find.byTooltip('Acciones'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Borrar tarea'));
+    await tester.pumpAndSettle();
+    expect(find.text('Una vez'), findsNothing);
+
+    await tester.tap(find.text('Deshacer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Una vez'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 10));
+    expect(repo.borrados, isEmpty);
+    expect(find.text('Una vez'), findsOneWidget);
+  });
+
+  _prueba('borrar una recurrente avisa de que se van sus repeticiones', (
+    tester,
+  ) async {
+    await _montar(
+      tester,
+      preparar: (r) => r.anadir('d', 'Vitaminas', diaria: true),
+    );
+    await tester.tap(find.byTooltip('Acciones').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Borrar tarea'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Tarea borrada con todas sus repeticiones.'),
+      findsOneWidget,
+    );
+    expect(find.text('Vitaminas'), findsNothing);
+    await tester.tap(find.text('Deshacer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Vitaminas'), findsWidgets);
   });
 
   _prueba('una tarea no recurrente no ofrece saltar; editar desactivado', (

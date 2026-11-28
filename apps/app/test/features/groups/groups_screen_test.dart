@@ -15,6 +15,7 @@ import 'package:taskillo/features/groups/catalogo.dart';
 import 'package:taskillo/features/groups/groups_providers.dart';
 import 'package:taskillo/features/groups/groups_repository.dart';
 import 'package:taskillo/features/groups/groups_screen.dart';
+import 'package:taskillo/features/tasks/pending_deletions.dart';
 
 /// Repositorio simulado en memoria (la base de drift es asíncrona de verdad y
 /// no avanza con el reloj falso de los widget tests; su lógica ya se prueba en
@@ -175,6 +176,30 @@ void main() {
         reason: 'primer plano sobre ${a.backgroundColor}',
       );
     }
+  });
+
+  _prueba('un grupo con el borrado pendiente se oculta y "Deshacer" lo '
+      'devuelve sin escribir', (tester) async {
+    await _montar(
+      tester,
+      grupos: [_g('a', 'Casa', 0), _g('b', 'Trabajo', 1)],
+    );
+    final pendientes = ProviderScope.containerOf(
+      tester.element(find.byType(GroupsScreen)),
+    ).read(pendingDeletionsProvider.notifier);
+    var escrito = false;
+    final token = await pendientes.programar(
+      grupos: {'a'},
+      escribir: () async => escrito = true,
+    );
+    await tester.pumpAndSettle();
+    expect(_nombres(tester), ['Trabajo']);
+
+    pendientes.deshacer(token);
+    await tester.pumpAndSettle();
+    expect(_nombres(tester), ['Casa', 'Trabajo']);
+    await tester.pump(const Duration(seconds: 10));
+    expect(escrito, isFalse);
   });
 
   _prueba('estado vacío con botón para crear', (tester) async {

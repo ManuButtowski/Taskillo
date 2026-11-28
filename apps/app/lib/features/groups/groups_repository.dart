@@ -5,6 +5,7 @@ import '../../data/generated/models/sync_entity.dart';
 import '../../data/generated/models/task_group_input.dart';
 import '../../data/local/database.dart';
 import '../../sync/outbox.dart';
+import '../tasks/tasks_repository.dart';
 
 /// Un dato del grupo no cumple las reglas de la API (data-model.md, `Grupo`).
 class GroupValidationException implements Exception {
@@ -28,6 +29,9 @@ const maxNombreGrupo = 80;
 /// UTF-16 del nombre ya recortado, no caracteres visibles.
 int largoNombreGrupo(String nombre) => nombre.trim().length;
 
+/// Qué hacer con las tareas vivas de un grupo que se borra (research R7).
+enum TareasDelGrupo { dejarSinGrupo, borrar }
+
 /// Grupos de tareas sobre la base local. Cada escritura guarda la fila y su
 /// entrada en la cola en **una** transacción y, al confirmarse, avisa al
 /// motor con [onLocalChange] (FR-004).
@@ -37,12 +41,23 @@ class GroupsRepository {
     this._outbox, {
     required this.onLocalChange,
     String Function()? newId,
-  }) : _newId = newId ?? (() => const Uuid().v7());
+    TasksRepository? tasks,
+  }) : _newId = newId ?? (() => const Uuid().v7()),
+       // Solo se usan sus escrituras de grupo, que no necesitan el reloj.
+       _tasks =
+           tasks ??
+           TasksRepository(
+             _db,
+             _outbox,
+             onLocalChange: onLocalChange,
+             today: () => throw StateError('Sin reloj en GroupsRepository'),
+           );
 
   final AppDatabase _db;
   final Outbox _outbox;
   final void Function() onLocalChange;
   final String Function() _newId;
+  final TasksRepository _tasks;
 
   static const _entity = SyncEntity.taskGroup;
 
@@ -158,12 +173,25 @@ class GroupsRepository {
     if (cambiado) onLocalChange();
   }
 
-  /// Borra el grupo. En la 002 solo pide confirmación la pantalla; la elección
-  /// sobre sus tareas se añade en la 003.
-  Future<void> delete(String id) async {
+  /// Borra el grupo y, en la **misma** transacción y **antes** que él, escribe
+  /// lo que toque con sus tareas vivas (research R7, D18): con
+  /// [TareasDelGrupo.dejarSinGrupo] un `upsert` por tarea con `groupId = null`;
+  /// con [TareasDelGrupo.borrar] un `delete` por tarea y por excepción. Así la
+  /// cola sube las tareas antes que el grupo. Un grupo sin tareas solo escribe
+  /// su `delete`.
+  Future<void> delete(
+    String id, {
+    TareasDelGrupo tasks = TareasDelGrupo.dejarSinGrupo,
+  }) async {
     final borrado = await _db.transaction(() async {
       final actual = await _porId(id).getSingleOrNull();
       if (actual == null) return false;
+      switch (tasks) {
+        case TareasDelGrupo.dejarSinGrupo:
+          await _tasks.releaseGroupTasks(id);
+        case TareasDelGrupo.borrar:
+          await _tasks.deleteGroupTasks(id);
+      }
       // La versión se lee antes de borrar la fila.
       await (_db.delete(_db.taskGroups)..where((g) => g.id.equals(id))).go();
       await _outbox.enqueueDelete(

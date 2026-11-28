@@ -4,9 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/domain/occurrences/engine.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
-import 'package:taskillo/features/groups/groups_providers.dart';
 import 'package:taskillo/sync/sync_indicator.dart';
 
+import 'pending_deletions.dart';
 import 'task_tile.dart';
 import 'tasks_providers.dart';
 import 'tasks_repository.dart';
@@ -47,8 +47,9 @@ String etiquetaDeDia(LocalDate d, LocalDate hoy) {
 /// alta rápida, "Sin fecha" y "Próximas" (hoy + 60 días, agrupadas por día).
 ///
 /// [onEditar] y [onNueva] abren el formulario (T014); sin ellos, "Editar" queda
-/// desactivado y no hay botón de nueva tarea. El borrado usa un diálogo provisional hasta T016
-/// (escritura diferida con "Deshacer").
+/// desactivado y no hay botón de nueva tarea. Borrar una tarea no pide
+/// confirmación: oculta la tarea y la escribe a los 6 s (`PendingDeletions`)
+/// salvo que se pulse "Deshacer".
 class TasksScreen extends ConsumerStatefulWidget {
   const TasksScreen({super.key, this.onEditar, this.onNueva});
 
@@ -105,30 +106,30 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
     }
   }
 
+  /// Borra la tarea con "Deshacer" y sin diálogo (research R7): la
+  /// escritura se difiere 6 s en `PendingDeletions`.
   Future<void> _borrar(LocalTask t) async {
     final repo = ref.read(tasksRepositoryProvider);
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('¿Borrar la tarea?'),
-        content: Text(
-          t.recurrenceType == null
-              ? '«${t.title}» se borrará.'
-              : '«${t.title}» se borrará con todas sus repeticiones.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c, false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(c, true),
-            child: const Text('Borrar'),
-          ),
-        ],
-      ),
+    final pendientes = ref.read(pendingDeletionsProvider.notifier);
+    final mensajes = ScaffoldMessenger.of(context);
+    final token = await pendientes.programar(
+      tareas: {t.id},
+      escribir: () async {
+        try {
+          await repo.delete(t.id);
+        } on StateError {
+          // Ya no existía (p. ej. la borró otro dispositivo): nada que hacer.
+        }
+      },
     );
-    if (ok == true) await _escribir(() => repo.delete(t.id));
+    avisarBorradoConDeshacer(
+      mensajes,
+      pendientes,
+      token,
+      t.recurrenceType == null
+          ? 'Tarea borrada.'
+          : 'Tarea borrada con todas sus repeticiones.',
+    );
   }
 
   AccionesDeTarea _acciones(
@@ -161,11 +162,11 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
   Widget build(BuildContext context) {
     final repo = ref.read(tasksRepositoryProvider);
     final hoy = ref.watch(todayProvider)();
-    final sinFecha = ref.watch(undatedProvider);
-    final proximas = ref.watch(upcomingProvider);
+    final sinFecha = ref.watch(visibleUndatedProvider);
+    final proximas = ref.watch(visibleUpcomingProvider);
     final grupos = {
       for (final g
-          in ref.watch(groupsProvider).value ?? const <LocalTaskGroup>[])
+          in ref.watch(visibleGroupsProvider).value ?? const <LocalTaskGroup>[])
         g.id: g,
     };
     final tema = Theme.of(context);

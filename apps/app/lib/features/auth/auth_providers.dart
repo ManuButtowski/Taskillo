@@ -8,6 +8,7 @@ import 'package:taskillo/core/fallo_de_red.dart';
 import 'package:taskillo/core/token_store.dart';
 import 'package:taskillo/data/generated/exports.dart';
 import 'package:taskillo/data/local/local_session.dart';
+import 'package:taskillo/features/tasks/pending_deletions.dart';
 import 'package:taskillo/sync/outbox.dart';
 import 'package:taskillo/sync/sync_engine.dart';
 import 'package:taskillo/sync/sync_scheduler.dart';
@@ -134,6 +135,9 @@ class SessionController extends Notifier<SessionState> {
   /// se cierra en el servidor la sesión recién abierta (hay red); al
   /// [restaurada] no se toca la red, para salir de la carga al momento.
   Future<void> _activar(User user, {bool restaurada = false}) async {
+    // Red de seguridad: nada pendiente de otra sesión debe escribirse en la
+    // base de esta (pasa por `descartar` al cerrar; aquí por si acaso).
+    await ref.read(pendingDeletionsProvider.notifier).descartar();
     try {
       await ref.read(localSessionProvider).ensureOwner(user.id);
     } catch (e) {
@@ -158,6 +162,8 @@ class SessionController extends Notifier<SessionState> {
   /// Borra la base local y deja la sesión anónima. Los tokens y el perfil ya
   /// los ha limpiado el repositorio.
   Future<void> _terminar() async {
+    // La base se vacía: un borrado diferido no se escribe (research R7).
+    await ref.read(pendingDeletionsProvider.notifier).descartar();
     await ref.read(localSessionProvider).wipeAll();
     state = const SessionAnonymous();
   }
@@ -168,6 +174,9 @@ class SessionController extends Notifier<SessionState> {
   Future<int> sincronizarAntesDeCerrar({
     Duration limite = kCierreSyncLimite,
   }) async {
+    // Un borrado dentro de su ventana de "Deshacer" se escribe ya, para que
+    // suba en este ciclo (research R7).
+    await ref.read(pendingDeletionsProvider.notifier).confirmar();
     try {
       await ref.read(syncEngineProvider).sync().timeout(limite);
     } catch (_) {
@@ -233,6 +242,10 @@ class SessionController extends Notifier<SessionState> {
   Future<void> sesionCaducada() async {
     if (state is SessionAnonymous) return;
     ref.read(syncSchedulerProvider).stop();
+    // La base se conserva (mismo usuario: la cola sube al volver a entrar):
+    // el borrado pendiente se escribe ahora, no se pierde ni se escribe luego
+    // en la base de otra cuenta.
+    await ref.read(pendingDeletionsProvider.notifier).confirmar();
     await _repo.clearLocal();
     state = const SessionAnonymous(caducada: true);
   }

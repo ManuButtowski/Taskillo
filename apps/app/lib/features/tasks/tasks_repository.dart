@@ -230,22 +230,66 @@ class TasksRepository {
   /// tarea). Sus completados no se tocan: el servidor también los conserva
   /// ocultos (decisiones de la 003).
   Future<void> delete(String id) async {
-    final borrado = await _db.transaction(() async {
-      final actual = await byId(id);
-      if (actual == null) return false;
-      final excepciones = await _exceptionsOf(id).get();
-      for (final e in excepciones) {
-        await _deleteException(e);
-      }
-      await (_db.delete(_db.tasks)..where((t) => t.id.equals(id))).go();
-      await _outbox.enqueueDelete(
-        entity: SyncEntity.task,
-        rowId: id,
-        localVersion: actual.version,
-      );
-      return true;
-    });
+    final borrado = await _db.transaction(() => _deleteRows(id));
     if (borrado) onLocalChange();
+  }
+
+  /// Cuerpo de [delete], sin avisar al motor: lo reutiliza el borrado de un
+  /// grupo con sus tareas. Debe correr dentro de una transacción.
+  Future<bool> _deleteRows(String id) async {
+    final actual = await byId(id);
+    if (actual == null) return false;
+    final excepciones = await _exceptionsOf(id).get();
+    for (final e in excepciones) {
+      await _deleteException(e);
+    }
+    await (_db.delete(_db.tasks)..where((t) => t.id.equals(id))).go();
+    await _outbox.enqueueDelete(
+      entity: SyncEntity.task,
+      rowId: id,
+      localVersion: actual.version,
+    );
+    return true;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Tareas de un grupo (borrado de grupo, research R7)
+  // ---------------------------------------------------------------------------
+
+  /// Ids de las tareas vivas del grupo.
+  Future<List<String>> idsOfGroup(String groupId) async {
+    final filas =
+        await (_db.select(_db.tasks)
+              ..where((t) => t.groupId.equals(groupId))
+              ..orderBy([(t) => OrderingTerm.asc(t.id)]))
+            .get();
+    return [for (final t in filas) t.id];
+  }
+
+  /// Deja sin grupo todas las tareas vivas del grupo: un `upsert` por tarea.
+  /// Sin avisar al motor ni abrir transacción: la abre y la cierra
+  /// `GroupsRepository.delete`, que escribe después el `delete` del grupo
+  /// (las tareas van antes en la cola).
+  Future<void> releaseGroupTasks(String groupId) async {
+    final filas = await (_db.select(
+      _db.tasks,
+    )..where((t) => t.groupId.equals(groupId))).get();
+    for (final t in filas) {
+      await _writeTask(
+        t.id,
+        TaskValues.fromLocal(t).copyWith(groupId: () => null),
+        localVersion: t.version,
+        exists: true,
+      );
+    }
+  }
+
+  /// Borra todas las tareas vivas del grupo (con sus excepciones). Misma
+  /// regla de transacción que [releaseGroupTasks].
+  Future<void> deleteGroupTasks(String groupId) async {
+    for (final id in await idsOfGroup(groupId)) {
+      await _deleteRows(id);
+    }
   }
 
   /// "Esta y las siguientes" desde [d] (research R6) con los [values] del

@@ -5,9 +5,9 @@ import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/domain/clock_time.dart';
 import 'package:taskillo/domain/occurrences/engine.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
-import 'package:taskillo/features/groups/groups_providers.dart';
 
 import 'edit_scope_dialog.dart';
+import 'pending_deletions.dart';
 import 'tasks_providers.dart';
 import 'tasks_repository.dart';
 
@@ -521,7 +521,7 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final grupos = ref.watch(groupsProvider).value ?? const [];
+    final grupos = ref.watch(visibleGroupsProvider).value ?? const [];
     final demasiado = _largoTitulo > maxTituloTarea;
     final hayHora = _horaInicio != null;
     final tema = Theme.of(context);
