@@ -1,0 +1,206 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:taskillo/core/theme.dart';
+import 'package:taskillo/data/local/database.dart';
+import 'package:taskillo/sync/sync_indicator.dart';
+
+import 'catalogo.dart';
+import 'groups_providers.dart';
+
+/// Lista de grupos desde la base local: color, icono y nombre, con reordenación
+/// por arrastre (asas visibles en escritorio, pulsación larga en móvil).
+///
+/// [onCrear] y [onEditar] los conecta el formulario (T017); mientras no estén,
+/// los botones correspondientes quedan desactivados.
+class GroupsScreen extends ConsumerStatefulWidget {
+  const GroupsScreen({super.key, this.onCrear, this.onEditar});
+
+  final VoidCallback? onCrear;
+  final void Function(LocalTaskGroup grupo)? onEditar;
+
+  @override
+  ConsumerState<GroupsScreen> createState() => _GroupsScreenState();
+}
+
+bool _esEscritorio(TargetPlatform p) =>
+    p == TargetPlatform.windows ||
+    p == TargetPlatform.linux ||
+    p == TargetPlatform.macOS;
+
+class _GroupsScreenState extends ConsumerState<GroupsScreen> {
+  /// Orden mostrado justo tras soltar, hasta que la base lo confirme.
+  List<LocalTaskGroup>? _provisional;
+
+  Future<void> _reordenar(List<LocalTaskGroup> grupos, int de, int a) async {
+    if (a == de) return;
+    final nuevo = [...grupos];
+    nuevo.insert(a, nuevo.removeAt(de));
+    setState(() => _provisional = nuevo);
+    final mensajes = ScaffoldMessenger.of(context);
+    try {
+      await ref.read(groupsRepositoryProvider).reorder([
+        for (final g in nuevo) g.id,
+      ]);
+    } on ArgumentError {
+      // La lista cambió mientras se arrastraba (p. ej. un pull creó un grupo):
+      // se descarta el orden obsoleto y se muestra la lista actual.
+      if (!mounted) return;
+      setState(() => _provisional = null);
+      mensajes.showSnackBar(
+        const SnackBar(
+          content: Text('La lista ha cambiado; se ha actualizado.'),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final grupos = ref.watch(groupsProvider);
+    // Un nuevo dato de la base sustituye al orden provisional.
+    ref.listen(groupsProvider, (_, _) {
+      if (_provisional != null) setState(() => _provisional = null);
+    });
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Grupos'),
+        actions: const [SyncIndicator()],
+      ),
+      floatingActionButton: grupos.value?.isNotEmpty == true
+          ? FloatingActionButton.extended(
+              onPressed: widget.onCrear,
+              icon: const Icon(Icons.add),
+              label: const Text('Nuevo grupo'),
+            )
+          : null,
+      body: grupos.when(
+        data: (lista) {
+          final visibles = _provisional ?? lista;
+          return visibles.isEmpty ? _vacio() : _lista(visibles);
+        },
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (_, _) => const Center(
+          child: Text('No se pudieron leer los grupos de este dispositivo.'),
+        ),
+      ),
+    );
+  }
+
+  Widget _vacio() => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.folder_outlined,
+            size: 48,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'Aún no tienes grupos',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 16),
+          FilledButton(
+            onPressed: widget.onCrear,
+            child: const Text('Crear grupo'),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _lista(List<LocalTaskGroup> grupos) {
+    final escritorio = _esEscritorio(Theme.of(context).platform);
+    return ReorderableListView.builder(
+      buildDefaultDragHandles: false,
+      padding: const EdgeInsets.only(bottom: 88),
+      itemCount: grupos.length,
+      onReorderItem: (de, a) => _reordenar(grupos, de, a),
+      itemBuilder: (context, i) {
+        final g = grupos[i];
+        final fila = _Fila(
+          key: ValueKey(g.id),
+          grupo: g,
+          onTap: widget.onEditar == null ? null : () => widget.onEditar!(g),
+          // Teclado (Windows): Alt + flecha arriba/abajo mueve la fila.
+          onMover: (delta) {
+            final a = i + delta;
+            if (a >= 0 && a < grupos.length) _reordenar(grupos, i, a);
+          },
+          asa: escritorio
+              ? ReorderableDragStartListener(
+                  index: i,
+                  child: const Tooltip(
+                    message: 'Arrastra para reordenar (o Alt + flechas)',
+                    child: Padding(
+                      padding: EdgeInsets.all(12),
+                      child: Icon(Icons.drag_indicator),
+                    ),
+                  ),
+                )
+              : null,
+        );
+        return escritorio
+            ? fila
+            : ReorderableDelayedDragStartListener(
+                key: ValueKey(g.id),
+                index: i,
+                child: fila,
+              );
+      },
+    );
+  }
+}
+
+class _Fila extends StatelessWidget {
+  const _Fila({
+    super.key,
+    required this.grupo,
+    required this.onMover,
+    this.onTap,
+    this.asa,
+  });
+
+  final LocalTaskGroup grupo;
+  final VoidCallback? onTap;
+  final void Function(int delta) onMover;
+  final Widget? asa;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = colorDeGrupo(grupo);
+    final icono = iconoDeGrupo(grupo.icon);
+    final inicial = grupo.name.trim().isEmpty
+        ? '?'
+        : grupo.name.trim().characters.first.toUpperCase();
+    final tile = ListTile(
+      onTap: onTap,
+      minTileHeight: 56,
+      leading: CircleAvatar(
+        backgroundColor: color,
+        foregroundColor: colorSobre(color),
+        child: icono != null ? Icon(icono) : Text(inicial),
+      ),
+      title: Text(
+        grupo.name,
+        key: const Key('grupo-nombre'),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      trailing: asa,
+    );
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.arrowUp, alt: true): () =>
+            onMover(-1),
+        const SingleActivator(LogicalKeyboardKey.arrowDown, alt: true): () =>
+            onMover(1),
+      },
+      child: tile,
+    );
+  }
+}

@@ -1,23 +1,40 @@
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:drift/native.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:taskillo/app.dart';
+import 'package:taskillo/core/fallo_de_red.dart';
 import 'package:taskillo/core/token_store.dart';
 import 'package:taskillo/data/generated/exports.dart';
+import 'package:taskillo/data/local/database.dart';
+import 'package:taskillo/data/local/local_session.dart';
 import 'package:taskillo/features/auth/auth_providers.dart';
+import 'package:taskillo/sync/sync_scheduler.dart';
 
 import 'fake_adapter.dart';
 import 'fakes.dart';
 
 /// App montada con todo simulado (red, almacén seguro, perfil).
 class AppDePrueba {
-  AppDePrueba(this.adapter, this.storage, this.cache, this.container);
+  AppDePrueba(
+    this.adapter,
+    this.storage,
+    this.cache,
+    this.container,
+    this.programador,
+    this.db,
+  );
 
   final FakeAdapter adapter;
   final MemoryRefreshStorage storage;
   final MemoryProfileCache cache;
   final ProviderContainer container;
+  final SchedulerDePrueba programador;
+
+  /// Base local en memoria de la app.
+  final AppDatabase db;
 }
 
 /// Responde por ruta (`'POST /auth/login'`) con el manejador indicado.
@@ -34,6 +51,8 @@ Future<AppDePrueba> montarApp(
   Handler? handler,
   User? usuario,
   String? refresh,
+  bool hayRed = false,
+  LocalSession Function(AppDatabase db)? localSession,
 }) async {
   SharedPreferences.setMockInitialValues({});
   // Pantalla de escritorio: así no hace falta desplazar para tocar botones.
@@ -45,6 +64,11 @@ Future<AppDePrueba> montarApp(
   final cache = MemoryProfileCache(usuario);
   final adapter = FakeAdapter(
       handler ?? (o) async => throw StateError('Sin red simulada: ${o.path}'));
+  final programador = SchedulerDePrueba();
+  // Sin esto el sondeo de 25 s queda pendiente al acabar el test.
+  addTearDown(programador.scheduler.stop);
+  final db = AppDatabase(NativeDatabase.memory());
+  addTearDown(db.close);
   final container = ProviderContainer(overrides: [
     sharedPreferencesProvider
         .overrideWithValue(await SharedPreferences.getInstance()),
@@ -52,6 +76,15 @@ Future<AppDePrueba> montarApp(
     profileCacheProvider.overrideWithValue(cache),
     deviceInfoProvider.overrideWithValue(FakeDeviceInfo()),
     httpAdapterProvider.overrideWithValue(adapter),
+    // Sin plugins nativos: base en memoria y conectividad simulada (por
+    // defecto sin red, que es lo que simulan los tests de conexión caída).
+    appDatabaseProvider.overrideWithValue(db),
+    if (localSession != null)
+      localSessionProvider.overrideWithValue(localSession(db)),
+    syncSchedulerProvider.overrideWithValue(programador.scheduler),
+    hayRedProvider.overrideWithValue(() async => hayRed),
+    connectivityChangesProvider
+        .overrideWithValue(() => const Stream<List<ConnectivityResult>>.empty()),
   ]);
   addTearDown(container.dispose);
 
@@ -61,7 +94,7 @@ Future<AppDePrueba> montarApp(
   ));
   await container.read(sessionProvider.notifier).iniciar();
   await tester.pumpAndSettle();
-  return AppDePrueba(adapter, storage, cache, container);
+  return AppDePrueba(adapter, storage, cache, container, programador, db);
 }
 
 Future<void> escribir(WidgetTester tester, String clave, String texto) async {

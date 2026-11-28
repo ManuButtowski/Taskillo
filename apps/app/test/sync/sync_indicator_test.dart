@@ -1,0 +1,106 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:taskillo/core/fallo_de_red.dart';
+import 'package:taskillo/sync/sync_indicator.dart';
+import 'package:taskillo/sync/sync_status.dart';
+
+class _Fijo extends SyncStatusNotifier {
+  _Fijo(this.valor);
+  final SyncStatus valor;
+
+  @override
+  SyncStatus build() => valor;
+}
+
+Future<void> _montar(WidgetTester tester, SyncStatus s) => tester.pumpWidget(
+  ProviderScope(
+    overrides: [syncStatusProvider.overrideWith(() => _Fijo(s))],
+    child: const MaterialApp(
+      home: Scaffold(body: Center(child: SyncIndicator())),
+    ),
+  ),
+);
+
+void main() {
+  final casos = <String, (SyncStatus, IconData, String)>{
+    'sincronizado': (
+      const SyncStatus(SyncKind.synced, pending: 0),
+      Icons.cloud_done_outlined,
+      'Sincronizado',
+    ),
+    'sincronizando': (
+      const SyncStatus(SyncKind.syncing, pending: 0),
+      Icons.sync,
+      'Sincronizando…',
+    ),
+    'sin conexión': (
+      const SyncStatus(SyncKind.offline, pending: 0),
+      Icons.cloud_off_outlined,
+      'Sin conexión',
+    ),
+    'error': (
+      const SyncStatus(
+        SyncKind.error,
+        pending: 0,
+        fallo: FalloDeRed.sinRespuesta,
+      ),
+      Icons.sync_problem_outlined,
+      'No se puede contactar con el servidor',
+    ),
+  };
+
+  for (final e in casos.entries) {
+    testWidgets('estado ${e.key}: icono, tooltip y etiqueta semántica', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final (estado, icono, texto) = e.value;
+      await _montar(tester, estado);
+
+      expect(find.byIcon(icono), findsOneWidget);
+      expect(find.byTooltip(texto), findsOneWidget);
+      expect(
+        tester.getSemantics(find.byKey(const Key('sync-indicator'))),
+        matchesSemantics(label: texto),
+      );
+      semantics.dispose();
+    });
+  }
+
+  testWidgets('el tooltip incluye los cambios pendientes', (tester) async {
+    await _montar(tester, const SyncStatus(SyncKind.offline, pending: 3));
+    expect(
+      find.byTooltip('Sin conexión · 3 cambios pendientes'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('no bloquea la interfaz: no captura toques', (tester) async {
+    var toques = 0;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          syncStatusProvider.overrideWith(
+            () => _Fijo(const SyncStatus(SyncKind.syncing, pending: 0)),
+          ),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            appBar: AppBar(
+              actions: [
+                const SyncIndicator(),
+                IconButton(
+                  icon: const Icon(Icons.add),
+                  onPressed: () => toques++,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byIcon(Icons.add));
+    expect(toques, 1);
+  });
+}

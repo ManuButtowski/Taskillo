@@ -57,7 +57,7 @@ cronometrar cuánto tarda en aparecer en Android.
 
 1. **Given** PC y Android abiertos con conexión, **When** el usuario crea un grupo en el PC,
    **Then** aparece en Android en menos de 30 s.
-2. **Given** la app en primer plano, **When** pasan 30 s, **Then** la app hace `pull` de
+2. **Given** la app en primer plano, **When** pasan 25 s, **Then** la app hace `pull` de
    los cambios nuevos.
 3. **Given** la app se abre o recupera la conexión, **When** ocurre, **Then** sincroniza en
    ese momento, sin esperar al siguiente intervalo.
@@ -148,7 +148,7 @@ ambos acaban mostrando la misma versión: la última que llegó al servidor.
   todas las filas del usuario con `server_seq` mayor, incluidas las borradas, y el nuevo
   cursor.
 - **FR-010**: La app MUST sincronizar al abrir, al recuperar la conexión, tras cada cambio
-  local y cada 30 s mientras está en primer plano.
+  local y cada 25 s mientras está en primer plano.
 - **FR-011**: El servidor MUST purgar las filas borradas hace más de 90 días, y un cliente
   con el cursor anterior a la purga MUST hacer una resincronización completa.
 - **FR-012**: El motor de sincronización MUST ser genérico: añadir una tabla sincronizable
@@ -179,7 +179,7 @@ ambos acaban mostrando la misma versión: la última que llegó al servidor.
 
 ## Assumptions
 
-- Sin push (FCM) en la Fase 1: basta el sondeo cada 30 s. Sin WebSockets ni SSE.
+- Sin push (FCM) en la Fase 1: basta el sondeo cada 25 s (la constitución fija 30 s como máximo). Sin WebSockets ni SSE.
 - El tamaño de página del `pull` y el formato exacto de la cola los fija el Director en
   `plan.md` (con Opus, por ser diseño de sincronización).
 - El usuario tiene a lo sumo unos pocos dispositivos; no se optimiza para decenas.

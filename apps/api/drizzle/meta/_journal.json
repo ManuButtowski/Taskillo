@@ -8,6 +8,20 @@
       "when": 1795649013011,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795798570290,
+      "tag": "0001_sync_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795798571952,
+      "tag": "0002_sync_triggers",
+      "breakpoints": true
     }
   ]
 }

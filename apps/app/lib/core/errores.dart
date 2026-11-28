@@ -1,13 +1,14 @@
+import 'package:taskillo/core/fallo_de_red.dart';
 import 'package:taskillo/features/auth/auth_repository.dart';
 
 /// Textos de interfaz por código de error de la API (contracts/api.md).
 /// Se decide por `code` y por el estado HTTP, nunca por el mensaje del
 /// servidor.
 String textoDeError(AuthException e) {
-  if (e.code == 'network') return _sinConexion;
+  if (e.code == 'network') return textoDeFallo(FalloDeRed.sinRed);
+  if (e.code == 'unreachable') return textoDeFallo(FalloDeRed.sinRespuesta);
   if ((e.status ?? 0) >= 500 || e.code == 'internal_error') {
-    return 'El servidor tiene un problema ahora mismo. '
-        'Inténtalo de nuevo en unos minutos.';
+    return textoDeFallo(FalloDeRed.servidor);
   }
   return switch (e.code) {
     'invalid_credentials' => 'Correo o contraseña incorrectos.',
@@ -23,12 +24,28 @@ String textoDeError(AuthException e) {
     'not_found' => 'No se ha encontrado lo que buscabas. Puede que ya no exista.',
     'unauthorized' || 'invalid_refresh_token' =>
       'Tu sesión ha caducado. Inicia sesión de nuevo.',
+    'local_db' => textoBaseLocalFallida,
     _ => 'Ha ocurrido un error inesperado. Inténtalo de nuevo.',
   };
 }
 
-const _sinConexion = 'Hace falta conexión para continuar. '
-    'Comprueba tu red; si la tienes, puede que el servidor no responda.';
+/// Textos de red compartidos por las pantallas de cuenta y el indicador de
+/// sincronización (deuda 11 de la 001). Fijos: nunca incluyen datos del error.
+String textoDeFallo(FalloDeRed f) => switch (f) {
+  FalloDeRed.sinRed => 'No hay conexión a internet.',
+  FalloDeRed.sinRespuesta => 'No se puede contactar con el servidor.',
+  FalloDeRed.ocupado =>
+    'El servidor está ocupado. Se reintentará en un momento.',
+  FalloDeRed.servidor =>
+    'El servidor tiene un problema ahora mismo. '
+        'Inténtalo de nuevo en unos minutos.',
+};
+
+/// La sesión no se activó porque la base local no se pudo preparar.
+const textoBaseLocalFallida =
+    'No se han podido preparar los datos de este dispositivo. '
+    'Tu cuenta no se ha visto afectada: vuelve a iniciar sesión y, si se '
+    'repite, reinicia la aplicación.';
 
 const textoContrasenaDebil =
     'La contraseña es demasiado corta o demasiado común. '
@@ -37,5 +54,6 @@ const textoContrasenaDebil =
 /// Errores que tiene sentido reintentar tal cual (red o servidor).
 bool esReintentable(AuthException e) =>
     e.code == 'network' ||
+    e.code == 'unreachable' ||
     e.code == 'internal_error' ||
     (e.status ?? 0) >= 500;

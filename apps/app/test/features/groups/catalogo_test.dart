@@ -1,0 +1,115 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:taskillo/core/theme.dart';
+import 'package:taskillo/data/local/database.dart';
+import 'package:taskillo/features/groups/catalogo.dart';
+
+void main() {
+  test('la paleta tiene 12 colores #RRGGBB en mayúsculas y sin repetir', () {
+    expect(paletaGrupos, hasLength(12));
+    expect(paletaGrupos.toSet(), hasLength(12));
+    for (final c in paletaGrupos) {
+      expect(RegExp(r'^#[0-9A-F]{6}$').hasMatch(c), isTrue, reason: c);
+    }
+  });
+
+  test('las claves del catálogo cumplen el formato de la API', () {
+    for (final k in catalogoIconos.keys) {
+      expect(RegExp(r'^[a-z0-9_]{1,50}$').hasMatch(k), isTrue, reason: k);
+    }
+  });
+
+  test('una clave desconocida o nula no da icono', () {
+    expect(iconoDeGrupo('work'), isNotNull);
+    expect(iconoDeGrupo('no_existe'), isNull);
+    expect(iconoDeGrupo(null), isNull);
+  });
+
+  test(
+    'colorDeGrupo: sin grupo (nulo o inexistente en local) es el neutro',
+    () {
+      expect(colorDeGrupo(null), colorSinGrupo);
+    },
+  );
+
+  test('colorDeGrupo: un grupo local da su color', () {
+    const g = LocalTaskGroup(
+      id: 'g',
+      name: 'Casa',
+      colorHex: '#16A34A',
+      sortOrder: 0,
+    );
+    expect(colorDeGrupo(g), const Color(0xFF16A34A));
+  });
+
+  test('colorDeGrupo: un color ilegible cae al neutro', () {
+    const g = LocalTaskGroup(
+      id: 'g',
+      name: 'Casa',
+      colorHex: 'verde',
+      sortOrder: 0,
+    );
+    expect(colorDeGrupo(g), colorSinGrupo);
+  });
+
+  test('todos los colores de la paleta llegan a 3:1 sobre las superficies '
+      'de los temas claro y oscuro', () {
+    final superficies = {
+      'blanco': const Color(0xFFFFFFFF),
+      'oscuro M3': const Color(0xFF1C1B1F),
+      'claro del tema': temaClaro().colorScheme.surface,
+      'oscuro del tema': temaOscuro().colorScheme.surface,
+    };
+    for (final hex in paletaGrupos) {
+      final color = Color(0xFF000000 | int.parse(hex.substring(1), radix: 16));
+      superficies.forEach((nombre, fondo) {
+        expect(
+          _contraste(color, fondo),
+          greaterThanOrEqualTo(3.0),
+          reason: '$hex sobre $nombre',
+        );
+      });
+    }
+  });
+
+  test('colorSinGrupo llega a 3:1 sobre las superficies de los dos temas', () {
+    final superficies = {
+      'blanco': const Color(0xFFFFFFFF),
+      'oscuro M3': const Color(0xFF1C1B1F),
+      'claro del tema': temaClaro().colorScheme.surface,
+      'oscuro del tema': temaOscuro().colorScheme.surface,
+    };
+    superficies.forEach((nombre, fondo) {
+      expect(
+        _contraste(colorSinGrupo, fondo),
+        greaterThanOrEqualTo(3.0),
+        reason: 'colorSinGrupo sobre $nombre',
+      );
+    });
+  });
+
+  test('colorSobre da un primer plano con 4,5:1 sobre los 12 colores y el '
+      'neutro', () {
+    final fondos = [
+      for (final hex in paletaGrupos)
+        Color(0xFF000000 | int.parse(hex.substring(1), radix: 16)),
+      colorSinGrupo,
+    ];
+    for (final fondo in fondos) {
+      expect(
+        _contraste(colorSobre(fondo), fondo),
+        greaterThanOrEqualTo(4.5),
+        reason: '$fondo',
+      );
+    }
+  });
+
+  test('colorSobre elige el primer plano de mayor contraste', () {
+    expect(colorSobre(const Color(0xFFFFFFFF)), const Color(0xFF000000));
+    expect(colorSobre(const Color(0xFF000000)), const Color(0xFFFFFFFF));
+    // Ámbar: con blanco da 3,49 y con negro más de 5.
+    expect(colorSobre(const Color(0xFFBA7D03)), const Color(0xFF000000));
+  });
+}
+
+double _contraste(Color a, Color b) => contrasteWcag(a, b);

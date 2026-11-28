@@ -5,6 +5,9 @@ import 'package:taskillo/features/auth/auth_providers.dart';
 import 'package:taskillo/features/auth/forgot_password_screen.dart';
 import 'package:taskillo/features/auth/login_screen.dart';
 import 'package:taskillo/features/auth/register_screen.dart';
+import 'package:taskillo/data/local/database.dart';
+import 'package:taskillo/features/groups/group_form.dart';
+import 'package:taskillo/features/groups/groups_screen.dart';
 import 'package:taskillo/features/home/home_screen.dart';
 import 'package:taskillo/features/profile/profile_screen.dart';
 
@@ -35,6 +38,24 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/entrar', builder: (_, _) => const LoginScreen()),
       GoRoute(path: '/registro', builder: (_, _) => const RegisterScreen()),
       GoRoute(path: '/olvide', builder: (_, _) => const ForgotPasswordScreen()),
+      GoRoute(
+        path: '/grupos',
+        builder: (context, _) => GroupsScreen(
+          onCrear: () => context.push('/grupos/nuevo'),
+          onEditar: (g) => context.push('/grupos/editar', extra: g),
+        ),
+        routes: [
+          GoRoute(path: 'nuevo', builder: (_, _) => const GroupFormScreen()),
+          GoRoute(
+            path: 'editar',
+            // Sin el grupo (p. ej. recarga directa), vuelve a la lista.
+            redirect: (_, state) =>
+                state.extra is LocalTaskGroup ? null : '/grupos',
+            builder: (_, state) =>
+                GroupFormScreen(grupo: state.extra! as LocalTaskGroup),
+          ),
+        ],
+      ),
       GoRoute(path: '/perfil', builder: (_, _) => const ProfileScreen()),
     ],
   );

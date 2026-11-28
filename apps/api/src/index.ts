@@ -5,6 +5,7 @@ import { createDb } from './db/client.js';
 import { createLogger } from './lib/logger.js';
 import { schedulePrune, SlidingWindowLimiter } from './lib/rate-limit.js';
 import { createMailer } from './mail/index.js';
+import { scheduleSyncMaintenance } from './sync/maintenance.js';
 
 const config = loadConfig();
 const logger = createLogger({ level: config.NODE_ENV === 'production' ? 'info' : 'debug' });
@@ -27,9 +28,13 @@ const server = serve({ fetch: app.fetch, port: config.PORT }, (info) => {
   logger.info('listening', { port: info.port });
 });
 
-const shutdown = () =>
+const stopMaintenance = scheduleSyncMaintenance(database.db, logger);
+
+const shutdown = () => {
+  stopMaintenance();
   server.close(() => {
     void database.client.end().finally(() => process.exit(0));
   });
+};
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);

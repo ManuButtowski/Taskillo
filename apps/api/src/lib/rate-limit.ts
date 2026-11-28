@@ -23,6 +23,9 @@ export const LIMITS = {
   /** Solo cuentan los fallos de contraseña actual, por user_id. */
   changePasswordFailures: { max: 5, windowMs: 15 * MINUTE },
   resetPasswordIp: { max: 20, windowMs: 15 * MINUTE },
+  /** Por user_id (spec 002). */
+  syncPush: { max: 60, windowMs: MINUTE },
+  syncPull: { max: 120, windowMs: MINUTE },
 } as const satisfies Record<string, Limit>;
 
 export type Clock = () => number;

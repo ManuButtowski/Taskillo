@@ -12,6 +12,7 @@ import { health } from './routes/health.js';
 import { meRoutes } from './routes/me.js';
 import { recoveryRoutes } from './routes/recovery.js';
 import { sessionRoutes } from './routes/sessions.js';
+import { syncRoutes } from './routes/sync.js';
 
 export interface AppDeps {
   logger: Logger;
@@ -74,6 +75,7 @@ export function createApp(deps: AppDeps) {
   app.route('/api/v1', recoveryRoutes(ctx));
   app.route('/api/v1', meRoutes(ctx));
   app.route('/api/v1', sessionRoutes(ctx));
+  app.route('/api/v1', syncRoutes(ctx));
   app.onError((err, c) => {
     // Errores del propio cliente (JSON mal formado, tipo de contenido): su estado, sin log de error.
     if (err instanceof HTTPException && err.status < 500) {

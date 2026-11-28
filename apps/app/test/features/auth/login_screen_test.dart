@@ -94,7 +94,7 @@ void main() {
     await escribir(tester, 'login-correo', 'ana@ejemplo.com');
     await escribir(tester, 'login-clave', 'una-clave-larga-1');
     await tocar(tester, find.byKey(const Key('login-enviar')));
-    expect(find.textContaining('Hace falta conexión'), findsOneWidget);
+    expect(find.textContaining('No hay conexión a internet'), findsOneWidget);
   });
 
   testWidgets('"Crear cuenta" lleva al registro', (tester) async {
@@ -108,5 +108,46 @@ void main() {
     final app = await montarApp(tester, usuario: usuarioEjemplo());
     expect(find.text('Hola, Ana'), findsOneWidget);
     expect(app.container.read(sessionProvider), isA<SessionActive>());
+  });
+
+  group('la base local no se puede preparar', () {
+    const aviso = 'No se han podido preparar los datos de este dispositivo. '
+        'Tu cuenta no se ha visto afectada: vuelve a iniciar sesión y, si '
+        'se repite, reinicia la aplicación.';
+
+    testWidgets('al arrancar con sesión guardada no se queda en la carga',
+        (tester) async {
+      final app = await montarApp(tester,
+          usuario: usuarioEjemplo(),
+          handler: rutas({
+            'POST /auth/logout': (o) async => ResponseBody.fromString('', 204),
+          }),
+          localSession: LocalSessionQueFalla.new);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.byKey(const Key('login-correo')), findsOneWidget);
+      expect(find.text(aviso), findsOneWidget);
+      expect(app.container.read(sessionProvider), isA<SessionAnonymous>());
+      expect(app.storage.value, isNull);
+    });
+
+    testWidgets('al iniciar sesión muestra el aviso y deja volver a intentarlo',
+        (tester) async {
+      final app = await montarApp(tester,
+          handler: rutas({
+            'POST /auth/login': (o) async => json(200, _auth()),
+            'POST /auth/logout': (o) async => ResponseBody.fromString('', 204),
+          }),
+          localSession: LocalSessionQueFalla.new);
+      await escribir(tester, 'login-correo', 'ana@ejemplo.com');
+      await escribir(tester, 'login-clave', 'una-clave-larga-1');
+      await tocar(tester, find.byKey(const Key('login-enviar')));
+      expect(find.text(aviso), findsOneWidget);
+      expect(find.text('Hola, Ana'), findsNothing);
+      expect(app.storage.value, isNull);
+      // El botón vuelve a estar disponible (no queda en espera).
+      await tocar(tester, find.byKey(const Key('login-enviar')));
+      expect(app.adapter.to('/auth/login'), hasLength(2));
+      expect(find.text(aviso), findsOneWidget);
+    });
   });
 }

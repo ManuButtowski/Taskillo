@@ -1,10 +1,16 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:taskillo/core/api_client.dart';
 import 'package:taskillo/core/config.dart';
+import 'package:taskillo/core/fallo_de_red.dart';
 import 'package:taskillo/core/token_store.dart';
 import 'package:taskillo/data/generated/exports.dart';
+import 'package:taskillo/data/local/local_session.dart';
+import 'package:taskillo/sync/outbox.dart';
+import 'package:taskillo/sync/sync_engine.dart';
+import 'package:taskillo/sync/sync_scheduler.dart';
 
 import 'auth_repository.dart';
 import 'device_info.dart';
@@ -23,14 +29,26 @@ class SessionLoading extends SessionState {
 class SessionAnonymous extends SessionState {
   /// [caducada]: la sesión se cerró porque ya no valía (no por voluntad del
   /// usuario); el login lo explica.
-  const SessionAnonymous({this.caducada = false});
+  ///
+  /// [baseLocalFallida]: la sesión no se pudo activar porque la base local no
+  /// se pudo preparar ([LocalSession.ensureOwner] falló); el login lo explica.
+  const SessionAnonymous({this.caducada = false, this.baseLocalFallida = false});
   final bool caducada;
+  final bool baseLocalFallida;
 }
+
+/// Código de [AuthException] cuando la sesión se abrió en el servidor pero la
+/// base local no se pudo preparar.
+const kErrorBaseLocal = 'local_db';
 
 class SessionActive extends SessionState {
   const SessionActive(this.user);
   final User user;
 }
+
+/// Tiempo máximo que espera el ciclo de sincronización previo al cierre de
+/// sesión (data-model.md, "Ciclo de vida de la base local").
+const kCierreSyncLimite = Duration(seconds: 5);
 
 /// Se sobrescribe en `main` con la instancia ya cargada.
 final sharedPreferencesProvider = Provider<SharedPreferences>(
@@ -79,6 +97,7 @@ final authRepositoryProvider = Provider<AuthRepository>(
     tokens: ref.watch(tokenStoreProvider),
     cache: ref.watch(profileCacheProvider),
     device: ref.watch(deviceInfoProvider),
+    hayRed: ref.watch(hayRedProvider),
   ),
 );
 
@@ -91,10 +110,70 @@ class SessionController extends Notifier<SessionState> {
 
   AuthRepository get _repo => ref.read(authRepositoryProvider);
 
-  /// Lee la sesión guardada sin esperar al servidor.
+  /// Lee la sesión guardada sin esperar al servidor. No lanza si la base local
+  /// falla: la sesión queda anónima y el login lo explica.
   Future<void> iniciar() async {
     final user = await _repo.restore();
-    state = user == null ? const SessionAnonymous() : SessionActive(user);
+    if (user == null) {
+      state = const SessionAnonymous();
+      return;
+    }
+    try {
+      await _activar(user, restaurada: true);
+    } on AuthException catch (e) {
+      if (e.code != kErrorBaseLocal) rethrow;
+    }
+  }
+
+  /// Deja la sesión activa: antes de que nada lea la base local se fija su
+  /// dueño (otro usuario: se borra todo) y después arranca el programador.
+  ///
+  /// Si no se puede fijar el dueño, la sesión **no** se activa (se leerían
+  /// datos de otro dueño): se borran tokens y perfil locales, queda anónima
+  /// con aviso y lanza [kErrorBaseLocal]. Tras un login o un registro también
+  /// se cierra en el servidor la sesión recién abierta (hay red); al
+  /// [restaurada] no se toca la red, para salir de la carga al momento.
+  Future<void> _activar(User user, {bool restaurada = false}) async {
+    try {
+      await ref.read(localSessionProvider).ensureOwner(user.id);
+    } catch (e) {
+      // Solo el tipo de error: nunca datos del usuario ni de la base.
+      debugPrint('sesión: no se pudo preparar la base local (${e.runtimeType})');
+      try {
+        await (restaurada ? _repo.clearLocal() : _repo.logout());
+      } catch (_) {
+        // Si tampoco se pueden borrar los tokens, el siguiente arranque vuelve
+        // a intentarlo y acaba igual en el login.
+      }
+      state = const SessionAnonymous(baseLocalFallida: true);
+      throw const AuthException(
+        kErrorBaseLocal,
+        'No se ha podido preparar la base local.',
+      );
+    }
+    state = SessionActive(user);
+    ref.read(syncSchedulerProvider).start();
+  }
+
+  /// Borra la base local y deja la sesión anónima. Los tokens y el perfil ya
+  /// los ha limpiado el repositorio.
+  Future<void> _terminar() async {
+    await ref.read(localSessionProvider).wipeAll();
+    state = const SessionAnonymous();
+  }
+
+  /// Intenta un ciclo de sincronización (máximo [limite]) antes de cerrar la
+  /// sesión y devuelve cuántos cambios siguen sin subir. Nunca lanza: un fallo
+  /// de red solo deja la cola como estaba.
+  Future<int> sincronizarAntesDeCerrar({
+    Duration limite = kCierreSyncLimite,
+  }) async {
+    try {
+      await ref.read(syncEngineProvider).sync().timeout(limite);
+    } catch (_) {
+      // Sin red, servidor caído o tiempo agotado: se cuenta lo que queda.
+    }
+    return ref.read(outboxProvider).count();
   }
 
   Future<void> pedirCodigo(String email) =>
@@ -114,17 +193,21 @@ class SessionController extends Notifier<SessionState> {
       displayName: displayName,
       password: password,
     );
-    state = SessionActive(user);
+    await _activar(user);
   }
 
   Future<void> iniciarSesion(String email, String password) async {
     final user = await _repo.login(email: email, password: password);
-    state = SessionActive(user);
+    await _activar(user);
   }
 
+  /// Cierra la sesión en este dispositivo y borra la base local. Quien llama
+  /// ya ha ofrecido [sincronizarAntesDeCerrar] y, si quedaba cola, ha pedido
+  /// confirmación.
   Future<void> cerrarSesion() async {
+    ref.read(syncSchedulerProvider).stop();
     await _repo.logout();
-    state = const SessionAnonymous();
+    await _terminar();
   }
 
   /// Cambia el nombre visible; la pantalla principal lo refleja al instante.
@@ -137,12 +220,19 @@ class SessionController extends Notifier<SessionState> {
   /// sesión local sigue abierta.
   Future<void> cerrarSesionEnTodos() async {
     await _repo.logoutAll();
-    state = const SessionAnonymous();
+    ref.read(syncSchedulerProvider).stop();
+    await _terminar();
   }
 
   /// Llamado por el cliente de API cuando la renovación falla de forma
   /// definitiva: los tokens ya están borrados; se limpia también el perfil.
+  ///
+  /// Se para la sincronización pero **no** se borra la base local: si vuelve a
+  /// entrar el mismo usuario, la cola pendiente sube; si entra otro, se borra
+  /// al fijar el dueño. Si la sesión ya se cerró a propósito, no hace nada.
   Future<void> sesionCaducada() async {
+    if (state is SessionAnonymous) return;
+    ref.read(syncSchedulerProvider).stop();
     await _repo.clearLocal();
     state = const SessionAnonymous(caducada: true);
   }

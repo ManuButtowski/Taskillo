@@ -1,0 +1,145 @@
+import 'dart:async';
+
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'sync_engine.dart';
+
+/// Periodo del sondeo mientras la ventana está visible (research.md R10: 25 s
+/// y no 30 s para cumplir "menos de 30 s" de SC-001 en el peor caso).
+const kPullInterval = Duration(seconds: 25);
+
+/// Espera que agrupa varios cambios locales seguidos en un solo ciclo.
+const kLocalChangeDebounce = Duration(milliseconds: 300);
+
+/// Decide cuándo sincronizar (research.md R10): al empezar la sesión, al
+/// recuperar la conexión, tras un cambio local y cada [kPullInterval] mientras
+/// la ventana está visible (`resumed` o `inactive`; una ventana sin foco sigue
+/// sondeando). No reintenta en bucle: tras un error espera al siguiente
+/// disparador. El motor ya serializa los ciclos y nunca lanza por [requestSync].
+///
+/// Hasta que se llama a [start] no toca ningún plugin ni temporizador, y los
+/// avisos de cambios locales se ignoran (no hay sesión).
+class SyncScheduler {
+  SyncScheduler({
+    required this.requestSync,
+    required this._connectivity,
+    required this._lifecycle,
+    this.pullInterval = kPullInterval,
+    this.debounce = kLocalChangeDebounce,
+  });
+
+  final void Function() requestSync;
+  final Duration pullInterval;
+  final Duration debounce;
+  final Stream<List<ConnectivityResult>> Function() _connectivity;
+  final Stream<AppLifecycleState> Function() _lifecycle;
+
+  StreamSubscription<List<ConnectivityResult>>? _redSub;
+  StreamSubscription<AppLifecycleState>? _cicloSub;
+  Timer? _poll;
+  Timer? _debounceTimer;
+  bool _started = false;
+  bool _online = true;
+  bool _visible = true;
+
+  /// Empieza a vigilar (sesión activa) y hace un ciclo. Si ya está en marcha,
+  /// no hace nada.
+  void start() {
+    if (_started) return;
+    _started = true;
+    _online = true;
+    _visible = true;
+    _redSub = _connectivity().listen(_onConnectivity);
+    _cicloSub = _lifecycle().listen(_onLifecycle);
+    _startPolling();
+    requestSync();
+  }
+
+  /// Para todo (fin de sesión): sondeo, espera de cambios y suscripciones.
+  void stop() {
+    _started = false;
+    _poll?.cancel();
+    _poll = null;
+    _debounceTimer?.cancel();
+    _debounceTimer = null;
+    _redSub?.cancel();
+    _redSub = null;
+    _cicloSub?.cancel();
+    _cicloSub = null;
+  }
+
+  /// Aviso de una escritura local: un ciclo tras [debounce] sin más cambios.
+  void notifyLocalChange() {
+    if (!_started) return;
+    _debounceTimer?.cancel();
+    _debounceTimer = Timer(debounce, () {
+      _debounceTimer = null;
+      if (_started) requestSync();
+    });
+  }
+
+  void _startPolling() {
+    _poll?.cancel();
+    _poll = Timer.periodic(pullInterval, (_) {
+      if (_online) requestSync();
+    });
+  }
+
+  void _onConnectivity(List<ConnectivityResult> r) {
+    final online = r.any((c) => c != ConnectivityResult.none);
+    final recuperada = online && !_online;
+    _online = online;
+    if (recuperada) requestSync();
+  }
+
+  void _onLifecycle(AppLifecycleState s) {
+    final visible =
+        s == AppLifecycleState.resumed || s == AppLifecycleState.inactive;
+    if (visible == _visible) return;
+    _visible = visible;
+    if (visible) {
+      _startPolling();
+      requestSync();
+    } else {
+      _poll?.cancel();
+      _poll = null;
+    }
+  }
+}
+
+/// Reenvía los cambios de ciclo de vida de la ventana a un flujo.
+class _LifecycleBridge with WidgetsBindingObserver {
+  final _controller = StreamController<AppLifecycleState>.broadcast(
+    sync: true,
+  );
+
+  Stream<AppLifecycleState> get stream {
+    WidgetsBinding.instance.addObserver(this);
+    _controller.onCancel = () {
+      if (!_controller.hasListener) {
+        WidgetsBinding.instance.removeObserver(this);
+      }
+    };
+    return _controller.stream;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) =>
+      _controller.add(state);
+}
+
+/// El programador de la app. El arranque (`start`) y la parada (`stop`) los
+/// hace la integración con la sesión (T015).
+final syncSchedulerProvider = Provider<SyncScheduler>((ref) {
+  final bridge = _LifecycleBridge();
+  final scheduler = SyncScheduler(
+    // Lectura perezosa: el motor (base, dio) solo se crea al sincronizar.
+    requestSync: () => ref.read(syncEngineProvider).requestSync(),
+    connectivity: () => Connectivity().onConnectivityChanged,
+    lifecycle: () => bridge.stream,
+  );
+  ref.onDispose(scheduler.stop);
+  return scheduler;
+});
