@@ -47,7 +47,7 @@ Director. El contrato (`contracts/api.md`) solo lo cambia el Director.
 ## Bloque 6 — Verificación de extremo a extremo y cierre
 
 - [x] T020 Documentación: `CLAUDE.md` (comandos de `build_runner` y nota de que la purga corre dentro de la API), `deploy/README.md` (nada que configurar para la purga; las migraciones 0001 y 0002 se aplican con el paso de migración existente) y `quickstart.md` si algo cambió. Confirmar que no hay variables de entorno nuevas (`.env.example` sin cambios).
-- [ ] T021 Verificación de `quickstart.md` en Windows y en el emulador de Android, escenarios 1 a 8, con las cinco medidas de SC-001 y la de SC-004 (`--profile`); informe en `.claude/informes/002-grupos-y-sincronizacion/verificacion-<fecha>.md` con resultados, medidas y deuda encontrada.
+- [x] T021 Verificación de `quickstart.md` en Windows y en el emulador de Android, escenarios 1 a 8, con las cinco medidas de SC-001 y la de SC-004 (`--profile`); informe en `.claude/informes/002-grupos-y-sincronizacion/verificacion-<fecha>.md` con resultados, medidas y deuda encontrada.
 - [ ] T022 Batería completa (`pnpm test`, `pnpm typecheck`, `pnpm build`, contrato y modelos al día, `flutter analyze`, `flutter test`, CI en verde), revisión de secretos (`git grep` del historial de la rama) y lista de deuda técnica para el cierre del Director.
 
 ## Dependencias y orden
