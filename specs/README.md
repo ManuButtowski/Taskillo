@@ -12,7 +12,7 @@ Se implementan **en este orden**, porque cada una se apoya en la anterior.
 | :--- | :--- | :--- | :--- |
 | [001-cuenta-y-sesiones](001-cuenta-y-sesiones/spec.md) | M01 (correo y contraseña) + base del monorepo | cerrada (PASS de QA; ver `.claude/informes/001-cuenta-y-sesiones/cierre.md`) | — |
 | [002-grupos-y-sincronizacion](002-grupos-y-sincronizacion/spec.md) | M02 + M05 | cerrada (PASS de QA y CI en verde en el PR #3; ver `.claude/informes/002-grupos-y-sincronizacion/cierre.md`) | 001 |
-| [003-tareas-recurrencias-alarmas](003-tareas-recurrencias-alarmas/spec.md) | M03 | spec escrita | 002 |
+| [003-tareas-recurrencias-alarmas](003-tareas-recurrencias-alarmas/spec.md) | M03 | planificada (plan.md y tasks.md; 4 decisiones provisionales en `.claude/informes/003-tareas-recurrencias-alarmas/decisiones.md`) | 002 |
 | [004-lista-calendario-cuadrante](004-lista-calendario-cuadrante/spec.md) | M04 | spec escrita | 003 |
 
 **Pasada de pulido tras la 004** (rama propia, antes del primer despliegue real). Al cerrar
