@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:taskillo/data/generated/models/sync_entity.dart';
 import 'package:taskillo/data/generated/models/task_group_row.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/data/local/local_session.dart';
@@ -135,6 +136,124 @@ Map<String, Object?> resultado(
   'status': status,
   if (conFila) 'taskGroup': row,
   if (errorCode != null) 'error': {'code': errorCode, 'message': 'msg'},
+};
+
+// --- filas de tareas, excepciones y completados (T010) ---------------------
+
+Map<String, Object?> filaTarea(
+  String id, {
+  String title = 'Tarea',
+  int version = 1,
+  int seq = 1,
+  bool deleted = false,
+  String? groupId,
+  String? scheduledDate,
+  String? startTime,
+  int? durationMinutes,
+  int? alarmOffsetMinutes,
+  String? alarmTime,
+  String? recurrenceType,
+  List<int>? recurrenceDays,
+  String? recurrenceStartDate,
+  String? recurrenceEndDate,
+  String? notes,
+  String updatedAt = '2026-11-27T10:00:00.000Z',
+}) => {
+  'id': id,
+  'groupId': groupId,
+  'title': title,
+  'notes': notes,
+  'scheduledDate': scheduledDate,
+  'startTime': startTime,
+  'durationMinutes': durationMinutes,
+  'alarmOffsetMinutes': alarmOffsetMinutes,
+  'alarmTime': alarmTime,
+  'recurrenceType': recurrenceType,
+  'recurrenceDays': recurrenceDays,
+  'recurrenceStartDate': recurrenceStartDate,
+  'recurrenceEndDate': recurrenceEndDate,
+  'createdAt': '2026-11-27T09:00:00.000Z',
+  'updatedAt': updatedAt,
+  'deletedAt': deleted ? '2026-11-27T11:00:00.000Z' : null,
+  'version': version,
+  'serverSeq': seq,
+};
+
+Map<String, Object?> filaExcepcion(
+  String id, {
+  String taskId = 't1',
+  String occurrenceDate = '2026-12-10',
+  String kind = 'MOVE',
+  String? newDate,
+  String? newStartTime,
+  int? newDurationMinutes,
+  int version = 1,
+  int seq = 1,
+  bool deleted = false,
+}) => {
+  'id': id,
+  'taskId': taskId,
+  'occurrenceDate': occurrenceDate,
+  'kind': kind,
+  'newDate': newDate,
+  'newStartTime': newStartTime,
+  'newDurationMinutes': newDurationMinutes,
+  'createdAt': '2026-11-27T09:00:00.000Z',
+  'updatedAt': '2026-11-27T10:00:00.000Z',
+  'deletedAt': deleted ? '2026-11-27T11:00:00.000Z' : null,
+  'version': version,
+  'serverSeq': seq,
+};
+
+Map<String, Object?> filaCompletado(
+  String id, {
+  String taskId = 't1',
+  String occurrenceDate = '2026-12-07',
+  String completedAt = '2026-12-07T17:10:00.000Z',
+  int version = 1,
+  int seq = 1,
+  bool deleted = false,
+}) => {
+  'id': id,
+  'taskId': taskId,
+  'occurrenceDate': occurrenceDate,
+  'completedAt': completedAt,
+  'createdAt': '2026-11-27T09:00:00.000Z',
+  'updatedAt': '2026-11-27T10:00:00.000Z',
+  'deletedAt': deleted ? '2026-11-27T11:00:00.000Z' : null,
+  'version': version,
+  'serverSeq': seq,
+};
+
+Map<String, Object?> paginaDe({
+  required int cursor,
+  List<Map<String, Object?>> groups = const [],
+  List<Map<String, Object?>> tasks = const [],
+  List<Map<String, Object?>> exceptions = const [],
+  List<Map<String, Object?>> completions = const [],
+  bool hasMore = false,
+}) => {
+  'cursor': cursor,
+  'hasMore': hasMore,
+  'taskGroups': groups,
+  'tasks': tasks,
+  'taskExceptions': exceptions,
+  'taskCompletions': completions,
+};
+
+const _entradaTarea = <String, Object?>{
+  'groupId': null,
+  'title': 'Local',
+  'notes': null,
+  'scheduledDate': '2026-12-01',
+  'startTime': '09:30',
+  'durationMinutes': 30,
+  'alarmOffsetMinutes': 10,
+  'alarmTime': null,
+  'recurrenceType': null,
+  'recurrenceDays': null,
+  'recurrenceStartDate': null,
+  'recurrenceEndDate': null,
 };
 
 DioException sinRed(RequestOptions o) =>
@@ -839,6 +958,459 @@ void main() {
 
       expect(servidor.pullSince, hasLength(1));
       expect(logs, isNotEmpty);
+    });
+  });
+
+  group('tareas, excepciones y completados (T010)', () {
+    Future<void> sembrarTarea(String id, {int? version = 1, String t = 'T'}) =>
+        db
+            .into(db.tasks)
+            .insert(
+              TasksCompanion.insert(
+                id: id,
+                title: t,
+                version: Value(version),
+                serverSeq: Value(version),
+              ),
+            );
+
+    Future<void> sembrarExcepcion(String id, {int? version = 1}) => db
+        .into(db.taskExceptions)
+        .insert(
+          TaskExceptionsCompanion.insert(
+            id: id,
+            taskId: 't1',
+            occurrenceDate: '2026-12-10',
+            kind: 'SKIP',
+            version: Value(version),
+            serverSeq: Value(version),
+          ),
+        );
+
+    Future<void> sembrarCompletado(String id, {int? version = 1}) => db
+        .into(db.taskCompletions)
+        .insert(
+          TaskCompletionsCompanion.insert(
+            id: id,
+            taskId: 't1',
+            occurrenceDate: '2026-12-07',
+            completedAt: 1000,
+            version: Value(version),
+            serverSeq: Value(version),
+          ),
+        );
+
+    Future<LocalTask?> tarea(String id) =>
+        (db.select(db.tasks)..where((t) => t.id.equals(id))).getSingleOrNull();
+
+    Future<LocalTaskException?> excepcion(String id) => (db.select(
+      db.taskExceptions,
+    )..where((t) => t.id.equals(id))).getSingleOrNull();
+
+    Future<LocalTaskCompletion?> completado(String id) => (db.select(
+      db.taskCompletions,
+    )..where((t) => t.id.equals(id))).getSingleOrNull();
+
+    test('una página con filas de las cuatro entidades las guarda con los '
+        'tipos locales', () async {
+      servidor.onPull = (since, _) async => json(
+        200,
+        paginaDe(
+          cursor: 40,
+          groups: [fila('g1', name: 'Casa', seq: 31)],
+          tasks: [
+            filaTarea(
+              't1',
+              title: 'Gimnasio',
+              groupId: 'g1',
+              notes: 'Llevar toalla',
+              startTime: '09:30',
+              durationMinutes: 45,
+              alarmOffsetMinutes: 10,
+              recurrenceType: 'WEEKLY',
+              recurrenceDays: [1, 4],
+              recurrenceStartDate: '2026-12-01',
+              recurrenceEndDate: '2027-01-31',
+              version: 3,
+              seq: 32,
+              updatedAt: '2026-12-01T10:00:00.000Z',
+            ),
+            filaTarea(
+              't2',
+              title: 'Llamar',
+              scheduledDate: '2026-12-05',
+              alarmTime: '08:00',
+              seq: 33,
+            ),
+            filaTarea('t3', title: 'Sin fecha', seq: 34),
+          ],
+          exceptions: [
+            filaExcepcion(
+              'e1',
+              newDate: '2026-12-11',
+              newStartTime: '20:00',
+              newDurationMinutes: 15,
+              seq: 35,
+            ),
+            filaExcepcion(
+              'e2',
+              kind: 'SKIP',
+              occurrenceDate: '2026-12-14',
+              seq: 36,
+            ),
+          ],
+          completions: [filaCompletado('c1', version: 2, seq: 37)],
+        ),
+      );
+
+      await motor().sync();
+
+      expect((await grupo('g1'))!.name, 'Casa');
+
+      final t1 = (await tarea('t1'))!;
+      expect(t1.title, 'Gimnasio');
+      expect(t1.groupId, 'g1');
+      expect(t1.notes, 'Llevar toalla');
+      expect(t1.scheduledDate, isNull);
+      expect(t1.startTime, 570);
+      expect(t1.durationMinutes, 45);
+      expect(t1.alarmOffsetMinutes, 10);
+      expect(t1.alarmTime, isNull);
+      expect(t1.recurrenceType, 'WEEKLY');
+      expect(t1.recurrenceDays, '[1,4]');
+      expect(t1.recurrenceStartDate, '2026-12-01');
+      expect(t1.recurrenceEndDate, '2027-01-31');
+      expect(t1.version, 3);
+      expect(t1.serverSeq, 32);
+      expect(
+        t1.updatedAt,
+        DateTime.utc(2026, 12, 1, 10).millisecondsSinceEpoch,
+      );
+
+      final t2 = (await tarea('t2'))!;
+      expect(t2.scheduledDate, '2026-12-05');
+      expect(t2.startTime, isNull);
+      expect(t2.alarmTime, 480);
+      expect(t2.recurrenceType, isNull);
+      expect(t2.recurrenceDays, isNull);
+
+      final t3 = (await tarea('t3'))!;
+      expect(t3.scheduledDate, isNull);
+      expect(t3.recurrenceType, isNull);
+
+      final e1 = (await excepcion('e1'))!;
+      expect(e1.taskId, 't1');
+      expect(e1.occurrenceDate, '2026-12-10');
+      expect(e1.kind, 'MOVE');
+      expect(e1.newDate, '2026-12-11');
+      expect(e1.newStartTime, 1200);
+      expect(e1.newDurationMinutes, 15);
+      expect(e1.serverSeq, 35);
+
+      final e2 = (await excepcion('e2'))!;
+      expect(e2.kind, 'SKIP');
+      expect(e2.newStartTime, isNull);
+
+      final c1 = (await completado('c1'))!;
+      expect(c1.taskId, 't1');
+      expect(c1.occurrenceDate, '2026-12-07');
+      expect(
+        c1.completedAt,
+        DateTime.utc(2026, 12, 7, 17, 10).millisecondsSinceEpoch,
+      );
+      expect(c1.version, 2);
+
+      expect((await leerEstado()).cursor, 40);
+    });
+
+    test('el pull no pisa una tarea con cambios pendientes', () async {
+      await sembrarTarea('t1', t: 'Local');
+      servidor.onPull = (since, _) async {
+        // El usuario edita la tarea mientras baja el pull.
+        await outbox.enqueueUpsert(
+          entity: SyncEntity.task,
+          rowId: 't1',
+          localVersion: 1,
+          payload: _entradaTarea,
+        );
+        return json(
+          200,
+          paginaDe(
+            cursor: 50,
+            tasks: [
+              filaTarea('t1', title: 'Servidor', version: 2, seq: 49),
+              filaTarea('t2', title: 'Otra', seq: 50),
+            ],
+          ),
+        );
+      };
+
+      await motor().sync();
+
+      final t1 = (await tarea('t1'))!;
+      expect(t1.title, 'Local');
+      expect(t1.version, 1);
+      expect((await tarea('t2'))!.title, 'Otra');
+      expect((await leerEstado()).cursor, 50);
+    });
+
+    test('una tarea, una excepción y un completado borrados en el pull borran '
+        'sus filas locales', () async {
+      await sembrarTarea('t1');
+      await sembrarExcepcion('e1');
+      await sembrarCompletado('c1');
+      servidor.onPull = (since, _) async => json(
+        200,
+        paginaDe(
+          cursor: 60,
+          tasks: [filaTarea('t1', version: 2, seq: 58, deleted: true)],
+          exceptions: [filaExcepcion('e1', version: 2, seq: 59, deleted: true)],
+          completions: [
+            filaCompletado('c1', version: 2, seq: 60, deleted: true),
+          ],
+        ),
+      );
+
+      await motor().sync();
+
+      expect(await tarea('t1'), isNull);
+      expect(await excepcion('e1'), isNull);
+      expect(await completado('c1'), isNull);
+    });
+
+    test('410 borra las filas sin pendientes de las cuatro tablas y conserva '
+        'las pendientes de todas', () async {
+      await db.delete(db.syncState).go();
+      await estado(cursor: 7);
+      await sembrar('g-viejo');
+      await sembrarTarea('t-viejo');
+      await sembrarExcepcion('e-viejo');
+      await sembrarCompletado('c-viejo');
+      await sembrar('g-pend');
+      await sembrarTarea('t-pend');
+      await sembrarExcepcion('e-pend');
+      await sembrarCompletado('c-pend');
+
+      servidor.onPull = (since, _) async {
+        if (since == 7) {
+          // Cambios locales sin subir cuando llega el 410.
+          await editar('g-pend', 'Pendiente');
+          await outbox.enqueueUpsert(
+            entity: SyncEntity.task,
+            rowId: 't-pend',
+            localVersion: 1,
+            payload: _entradaTarea,
+          );
+          await outbox.enqueueDelete(
+            entity: SyncEntity.taskException,
+            rowId: 'e-pend',
+            localVersion: 1,
+          );
+          await outbox.enqueueDelete(
+            entity: SyncEntity.taskCompletion,
+            rowId: 'c-pend',
+            localVersion: 1,
+          );
+          return json(410, errorJson('resync_required'));
+        }
+        return json(
+          200,
+          paginaDe(cursor: 30, tasks: [filaTarea('t-nuevo', seq: 30)]),
+        );
+      };
+
+      await motor().sync();
+
+      expect(servidor.pullSince, [7, 0]);
+      expect(await grupo('g-viejo'), isNull);
+      expect(await tarea('t-viejo'), isNull);
+      expect(await excepcion('e-viejo'), isNull);
+      expect(await completado('c-viejo'), isNull);
+      expect(await grupo('g-pend'), isNotNull);
+      expect(await tarea('t-pend'), isNotNull);
+      expect(await excepcion('e-pend'), isNotNull);
+      expect(await completado('c-pend'), isNotNull);
+      expect(await tarea('t-nuevo'), isNotNull);
+      expect((await cola()).map((e) => e.rowId).toSet(), {
+        'g-pend',
+        't-pend',
+        'e-pend',
+        'c-pend',
+      });
+      expect((await leerEstado()).cursor, 30);
+    });
+
+    test('envía cada entidad con su campo en el upsert y sin él en el delete; '
+        'applied guarda la fila', () async {
+      const entradaExcepcion = <String, Object?>{
+        'taskId': 't1',
+        'occurrenceDate': '2026-12-10',
+        'kind': 'MOVE',
+        'newDate': null,
+        'newStartTime': '20:00',
+        'newDurationMinutes': null,
+      };
+      const entradaCompletado = <String, Object?>{
+        'taskId': 't1',
+        'occurrenceDate': '2026-12-07',
+        'completedAt': '2026-12-07T17:10:00.000Z',
+      };
+      await sembrarExcepcion('e-borrar', version: 4);
+      await outbox.enqueueUpsert(
+        entity: SyncEntity.task,
+        rowId: 't1',
+        localVersion: null,
+        payload: _entradaTarea,
+      );
+      await outbox.enqueueUpsert(
+        entity: SyncEntity.taskException,
+        rowId: 'e1',
+        localVersion: null,
+        payload: entradaExcepcion,
+      );
+      await outbox.enqueueUpsert(
+        entity: SyncEntity.taskCompletion,
+        rowId: 'c1',
+        localVersion: null,
+        payload: entradaCompletado,
+      );
+      await outbox.enqueueDelete(
+        entity: SyncEntity.taskException,
+        rowId: 'e-borrar',
+        localVersion: 4,
+      );
+      final entradas = await cola();
+      servidor.onPush = (body, _) async {
+        final c = cambios(body);
+        return json(200, {
+          'results': [
+            {
+              'changeId': c[0]['changeId'],
+              'status': 'applied',
+              'task': filaTarea(
+                't1',
+                title: 'Local',
+                scheduledDate: '2026-12-01',
+                startTime: '09:30',
+                durationMinutes: 30,
+                alarmOffsetMinutes: 10,
+                seq: 70,
+              ),
+            },
+            {
+              'changeId': c[1]['changeId'],
+              'status': 'applied',
+              'taskException': filaExcepcion(
+                'e1',
+                newStartTime: '20:00',
+                seq: 71,
+              ),
+            },
+            {
+              'changeId': c[2]['changeId'],
+              'status': 'applied',
+              'taskCompletion': filaCompletado('c1', seq: 72),
+            },
+            {
+              'changeId': c[3]['changeId'],
+              'status': 'applied',
+              'taskException': filaExcepcion(
+                'e-borrar',
+                version: 5,
+                seq: 73,
+                deleted: true,
+              ),
+            },
+          ],
+        });
+      };
+
+      await motor().sync();
+
+      final c = cambios(servidor.pushBodies.single);
+      expect(c[0], {
+        'changeId': entradas[0].changeId,
+        'entity': 'task',
+        'op': 'upsert',
+        'id': 't1',
+        'baseVersion': null,
+        'task': _entradaTarea,
+      });
+      expect(c[1], {
+        'changeId': entradas[1].changeId,
+        'entity': 'taskException',
+        'op': 'upsert',
+        'id': 'e1',
+        'baseVersion': null,
+        'taskException': entradaExcepcion,
+      });
+      expect(c[2], {
+        'changeId': entradas[2].changeId,
+        'entity': 'taskCompletion',
+        'op': 'upsert',
+        'id': 'c1',
+        'baseVersion': null,
+        'taskCompletion': entradaCompletado,
+      });
+      expect(c[3], {
+        'changeId': entradas[3].changeId,
+        'entity': 'taskException',
+        'op': 'delete',
+        'id': 'e-borrar',
+        'baseVersion': 4,
+      });
+
+      expect(await cola(), isEmpty);
+      final t1 = (await tarea('t1'))!;
+      expect(t1.startTime, 570);
+      expect(t1.serverSeq, 70);
+      expect((await excepcion('e1'))!.newStartTime, 1200);
+      expect((await completado('c1'))!.serverSeq, 72);
+      expect(await excepcion('e-borrar'), isNull);
+    });
+
+    test('rejected de un completado borra la fila local y la entrada y lo '
+        'registra sin datos de la fila', () async {
+      await db
+          .into(db.taskCompletions)
+          .insert(
+            TaskCompletionsCompanion.insert(
+              id: 'c1',
+              taskId: 't-secreta',
+              occurrenceDate: '2026-12-07',
+              completedAt: 1000,
+            ),
+          );
+      await outbox.enqueueUpsert(
+        entity: SyncEntity.taskCompletion,
+        rowId: 'c1',
+        localVersion: null,
+        payload: const {
+          'taskId': 't-secreta',
+          'occurrenceDate': '2026-12-07',
+          'completedAt': '2026-12-07T17:10:00.000Z',
+        },
+      );
+      servidor.onPush = (body, _) async => json(200, {
+        'results': [
+          {
+            'changeId': cambios(body).single['changeId'],
+            'status': 'rejected',
+            'taskCompletion': null,
+            'error': {'code': 'task_gone', 'message': 'msg'},
+          },
+        ],
+      });
+
+      await motor().sync();
+
+      expect(await completado('c1'), isNull);
+      expect(await cola(), isEmpty);
+      expect(logs.where((l) => l.contains('task_gone')), hasLength(1));
+      expect(logs.single, contains('taskCompletion'));
+      expect(logs.single, contains('c1'));
+      expect(logs.join(), isNot(contains('t-secreta')));
+      expect(logs.join(), isNot(contains('2026-12-07')));
     });
   });
 }

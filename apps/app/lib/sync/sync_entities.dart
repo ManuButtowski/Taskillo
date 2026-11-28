@@ -7,13 +7,20 @@ import '../data/generated/models/push_result.dart';
 import '../data/generated/models/pull_response.dart';
 import '../data/generated/models/sync_entity.dart';
 import '../data/generated/models/sync_op.dart';
+import '../data/generated/models/task_completion_input.dart';
+import '../data/generated/models/task_completion_row.dart';
+import '../data/generated/models/task_exception_input.dart';
+import '../data/generated/models/task_exception_row.dart';
 import '../data/generated/models/task_group_input.dart';
 import '../data/generated/models/task_group_row.dart';
+import '../data/generated/models/task_input.dart';
+import '../data/generated/models/task_row.dart';
 import '../data/local/database.dart';
+import '../domain/clock_time.dart';
 
 /// Adaptador de una entidad sincronizable para el motor (research.md R9 y
 /// data-model.md, "Aplicar filas del servidor"). El motor es genérico: solo
-/// conoce las entidades por su adaptador. La 003 añade los suyos al registro.
+/// conoce las entidades por su adaptador ([defaultSyncAdapters]).
 ///
 /// Todos los métodos se llaman **dentro** de una transacción del motor.
 abstract class SyncEntityAdapter<R extends Object> {
@@ -65,6 +72,18 @@ abstract class SyncEntityAdapter<R extends Object> {
     PushResult result,
   ) => _apply(db, rowId, resultRow(result));
 
+  /// Condición para [deleteAllNotPending]: la fila [id] no tiene entradas de
+  /// esta entidad en la cola.
+  Expression<bool> withoutPending(AppDatabase db, Expression<String> id) =>
+      notExistsQuery(
+        db.selectOnly(db.syncOutbox)
+          ..addColumns([db.syncOutbox.seq])
+          ..where(
+            db.syncOutbox.entity.equals(entity.value) &
+                db.syncOutbox.rowId.equalsExp(id),
+          ),
+      );
+
   Future<void> _apply(AppDatabase db, String id, R? row) =>
       row == null || isDeleted(row)
       ? deleteLocal(db, id)
@@ -113,17 +132,7 @@ class TaskGroupAdapter extends SyncEntityAdapter<TaskGroupRow> {
 
   @override
   Future<void> deleteAllNotPending(AppDatabase db) =>
-      (db.delete(db.taskGroups)..where(
-            (g) => notExistsQuery(
-              db.selectOnly(db.syncOutbox)
-                ..addColumns([db.syncOutbox.seq])
-                ..where(
-                  db.syncOutbox.entity.equals(entity.value) &
-                      db.syncOutbox.rowId.equalsExp(g.id),
-                ),
-            ),
-          ))
-          .go();
+      (db.delete(db.taskGroups)..where((g) => withoutPending(db, g.id))).go();
 
   @override
   PushChange buildChange(SyncOutboxData entry) {
@@ -143,5 +152,209 @@ class TaskGroupAdapter extends SyncEntityAdapter<TaskGroupRow> {
   }
 }
 
-/// Registro de adaptadores del motor.
-const List<SyncEntityAdapter> defaultSyncAdapters = [TaskGroupAdapter()];
+/// Adaptador de las tareas (`task`). Tipos locales de data-model.md: horas
+/// `HH:MM` → minutos del día, `recurrenceDays` → JSON, `updatedAt` → ms UTC.
+class TaskAdapter extends SyncEntityAdapter<TaskRow> {
+  const TaskAdapter();
+
+  @override
+  SyncEntity get entity => SyncEntity.task;
+
+  @override
+  List<TaskRow> pageRows(PullResponse page) =>
+      page.tasks.whereType<TaskRow>().toList();
+
+  @override
+  TaskRow? resultRow(PushResult result) => result.task;
+
+  @override
+  String idOf(TaskRow row) => row.id;
+
+  @override
+  bool isDeleted(TaskRow row) => row.deletedAt != null;
+
+  @override
+  Future<void> upsertLocal(AppDatabase db, TaskRow row) => db
+      .into(db.tasks)
+      .insertOnConflictUpdate(
+        TasksCompanion.insert(
+          id: row.id,
+          groupId: Value(row.groupId),
+          title: row.title,
+          notes: Value(row.notes),
+          scheduledDate: Value(row.scheduledDate),
+          startTime: Value(_minutes(row.startTime)),
+          durationMinutes: Value(row.durationMinutes),
+          alarmOffsetMinutes: Value(row.alarmOffsetMinutes),
+          alarmTime: Value(_minutes(row.alarmTime)),
+          recurrenceType: Value(row.recurrenceType?.value),
+          recurrenceDays: Value(
+            row.recurrenceDays == null ? null : jsonEncode(row.recurrenceDays),
+          ),
+          recurrenceStartDate: Value(row.recurrenceStartDate),
+          recurrenceEndDate: Value(row.recurrenceEndDate),
+          version: Value(row.version),
+          serverSeq: Value(row.serverSeq),
+          updatedAt: Value(row.updatedAt.millisecondsSinceEpoch),
+        ),
+      );
+
+  @override
+  Future<void> deleteLocal(AppDatabase db, String id) =>
+      (db.delete(db.tasks)..where((t) => t.id.equals(id))).go();
+
+  @override
+  Future<void> deleteAllNotPending(AppDatabase db) =>
+      (db.delete(db.tasks)..where((t) => withoutPending(db, t.id))).go();
+
+  @override
+  PushChange buildChange(SyncOutboxData entry) {
+    final op = SyncOp.fromJson(entry.op);
+    return PushChange(
+      changeId: entry.changeId,
+      entity: entity,
+      op: op,
+      id: entry.rowId,
+      baseVersion: entry.baseVersion,
+      task: op == SyncOp.upsert ? TaskInput.fromJson(_payload(entry)) : null,
+    );
+  }
+}
+
+/// Adaptador de las excepciones (`taskException`): `newStartTime` `HH:MM` →
+/// minutos del día.
+class TaskExceptionAdapter extends SyncEntityAdapter<TaskExceptionRow> {
+  const TaskExceptionAdapter();
+
+  @override
+  SyncEntity get entity => SyncEntity.taskException;
+
+  @override
+  List<TaskExceptionRow> pageRows(PullResponse page) =>
+      page.taskExceptions.whereType<TaskExceptionRow>().toList();
+
+  @override
+  TaskExceptionRow? resultRow(PushResult result) => result.taskException;
+
+  @override
+  String idOf(TaskExceptionRow row) => row.id;
+
+  @override
+  bool isDeleted(TaskExceptionRow row) => row.deletedAt != null;
+
+  @override
+  Future<void> upsertLocal(AppDatabase db, TaskExceptionRow row) => db
+      .into(db.taskExceptions)
+      .insertOnConflictUpdate(
+        TaskExceptionsCompanion.insert(
+          id: row.id,
+          taskId: row.taskId,
+          occurrenceDate: row.occurrenceDate,
+          kind: row.kind.value,
+          newDate: Value(row.newDate),
+          newStartTime: Value(_minutes(row.newStartTime)),
+          newDurationMinutes: Value(row.newDurationMinutes),
+          version: Value(row.version),
+          serverSeq: Value(row.serverSeq),
+          updatedAt: Value(row.updatedAt.millisecondsSinceEpoch),
+        ),
+      );
+
+  @override
+  Future<void> deleteLocal(AppDatabase db, String id) =>
+      (db.delete(db.taskExceptions)..where((e) => e.id.equals(id))).go();
+
+  @override
+  Future<void> deleteAllNotPending(AppDatabase db) => (db.delete(
+    db.taskExceptions,
+  )..where((e) => withoutPending(db, e.id))).go();
+
+  @override
+  PushChange buildChange(SyncOutboxData entry) {
+    final op = SyncOp.fromJson(entry.op);
+    return PushChange(
+      changeId: entry.changeId,
+      entity: entity,
+      op: op,
+      id: entry.rowId,
+      baseVersion: entry.baseVersion,
+      taskException: op == SyncOp.upsert
+          ? TaskExceptionInput.fromJson(_payload(entry))
+          : null,
+    );
+  }
+}
+
+/// Adaptador de los completados (`taskCompletion`): `completedAt` → ms UTC.
+class TaskCompletionAdapter extends SyncEntityAdapter<TaskCompletionRow> {
+  const TaskCompletionAdapter();
+
+  @override
+  SyncEntity get entity => SyncEntity.taskCompletion;
+
+  @override
+  List<TaskCompletionRow> pageRows(PullResponse page) =>
+      page.taskCompletions.whereType<TaskCompletionRow>().toList();
+
+  @override
+  TaskCompletionRow? resultRow(PushResult result) => result.taskCompletion;
+
+  @override
+  String idOf(TaskCompletionRow row) => row.id;
+
+  @override
+  bool isDeleted(TaskCompletionRow row) => row.deletedAt != null;
+
+  @override
+  Future<void> upsertLocal(AppDatabase db, TaskCompletionRow row) => db
+      .into(db.taskCompletions)
+      .insertOnConflictUpdate(
+        TaskCompletionsCompanion.insert(
+          id: row.id,
+          taskId: row.taskId,
+          occurrenceDate: row.occurrenceDate,
+          completedAt: row.completedAt.millisecondsSinceEpoch,
+          version: Value(row.version),
+          serverSeq: Value(row.serverSeq),
+          updatedAt: Value(row.updatedAt.millisecondsSinceEpoch),
+        ),
+      );
+
+  @override
+  Future<void> deleteLocal(AppDatabase db, String id) =>
+      (db.delete(db.taskCompletions)..where((c) => c.id.equals(id))).go();
+
+  @override
+  Future<void> deleteAllNotPending(AppDatabase db) => (db.delete(
+    db.taskCompletions,
+  )..where((c) => withoutPending(db, c.id))).go();
+
+  @override
+  PushChange buildChange(SyncOutboxData entry) {
+    final op = SyncOp.fromJson(entry.op);
+    return PushChange(
+      changeId: entry.changeId,
+      entity: entity,
+      op: op,
+      id: entry.rowId,
+      baseVersion: entry.baseVersion,
+      taskCompletion: op == SyncOp.upsert
+          ? TaskCompletionInput.fromJson(_payload(entry))
+          : null,
+    );
+  }
+}
+
+int? _minutes(String? hhmm) => hhmm == null ? null : parseClockTime(hhmm);
+
+Map<String, Object?> _payload(SyncOutboxData entry) =>
+    jsonDecode(entry.payload!) as Map<String, Object?>;
+
+/// Registro de adaptadores del motor. El orden es el de aplicación de cada
+/// página del `pull` (no hay claves foráneas locales).
+const List<SyncEntityAdapter> defaultSyncAdapters = [
+  TaskGroupAdapter(),
+  TaskAdapter(),
+  TaskExceptionAdapter(),
+  TaskCompletionAdapter(),
+];

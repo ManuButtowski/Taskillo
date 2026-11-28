@@ -4,6 +4,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:taskillo/domain/clock_time.dart';
 import 'package:taskillo/domain/occurrences/engine.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
 
@@ -18,16 +19,11 @@ Map<String, Object?> leerBateria() {
   return jsonDecode(ficheroBateria.readAsStringSync()) as Map<String, Object?>;
 }
 
-int? _minutos(Object? hora) {
-  if (hora == null) return null;
-  final s = hora as String;
-  return int.parse(s.substring(0, 2)) * 60 + int.parse(s.substring(3, 5));
-}
+int? _minutos(Object? hora) =>
+    hora == null ? null : parseClockTime(hora as String);
 
-String? _hora(int? minutos) => minutos == null
-    ? null
-    : '${(minutos ~/ 60).toString().padLeft(2, '0')}:'
-          '${(minutos % 60).toString().padLeft(2, '0')}';
+String? _hora(int? minutos) =>
+    minutos == null ? null : formatClockTime(minutos);
 
 LocalDate? _fecha(Object? s) => s == null ? null : LocalDate.parse(s as String);
 

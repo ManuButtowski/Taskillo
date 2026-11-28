@@ -20,6 +20,10 @@ import '../data/local/database.dart';
 /// solo se tocan entradas nunca enviadas. Una entrada con `attempts > 0` es
 /// inmutable: su `changeId` pudo llegar al servidor y un cambio con el mismo
 /// `changeId` se tomaría por duplicado.
+///
+/// Un `upsert` sobre un `P` con `op = delete` solo se compacta en las
+/// entidades con política `revive` ([_reviveEntities]); en las `tombstone`
+/// (grupos y tareas) se añade otra entrada.
 class Outbox {
   Outbox(this._db, {String Function()? newChangeId, int Function()? nowMs})
     : _newChangeId = newChangeId ?? (() => const Uuid().v7()),
@@ -41,14 +45,25 @@ class Outbox {
     final p = await _lastUnsent(entity, rowId);
     final json = jsonEncode(payload);
 
-    if (p != null && p.op == SyncOp.upsert.value) {
-      // Conserva seq, change_id y base_version.
-      await (_db.update(_db.syncOutbox)..where((o) => o.seq.equals(p.seq)))
-          .write(SyncOutboxCompanion(payload: Value(json)));
+    if (p != null &&
+        (p.op == SyncOp.upsert.value || _reviveEntities.contains(entity))) {
+      // Conserva seq, change_id y base_version. En las entidades `revive`
+      // un `delete` sin enviar pasa a `upsert` (data-model.md, "Cola"): el
+      // servidor revive la fila con el mismo id, así que no enviar el
+      // `delete` da el mismo resultado.
+      await (_db.update(
+        _db.syncOutbox,
+      )..where((o) => o.seq.equals(p.seq))).write(
+        SyncOutboxCompanion(
+          op: Value(SyncOp.upsert.value),
+          payload: Value(json),
+        ),
+      );
       return;
     }
 
-    // Sin P, o P es un `delete` pendiente: no se resucita, se añade otra.
+    // Sin P, o P es un `delete` pendiente de una entidad `tombstone`: el
+    // borrado es definitivo en el servidor y no se resucita; se añade otra.
     await _insert(
       entity: entity,
       rowId: rowId,
@@ -179,6 +194,10 @@ class Outbox {
         ),
       );
 }
+
+/// Entidades con política `revive` en el servidor (decisiones de la 003): un
+/// `upsert` sobre una fila borrada la revive con el mismo id.
+const _reviveEntities = {SyncEntity.taskException, SyncEntity.taskCompletion};
 
 final outboxProvider = Provider<Outbox>(
   (ref) => Outbox(ref.watch(appDatabaseProvider)),
