@@ -2,7 +2,7 @@
 
 Decisiones de diseño de la spec 003, con su porqué y las alternativas descartadas. Planificado
 por el Director con **Opus** (esquema de datos, motor de recurrencias y sincronización).
-Las decisiones marcadas **(provisional)** esperan confirmación de Manuel; el plan está hecho
+Las decisiones marcadas **(confirmada)** las confirmó Manuel el 2026-11-28; el plan está hecho
 para que cambiarlas cueste poco (ver "Cómo cambiarla" en cada una).
 
 Punto de partida: el motor de la 002 (`specs/002-grupos-y-sincronizacion/research.md` R1–R15
@@ -146,17 +146,17 @@ protocolo** (mismos estados, mismas respuestas):
   2. Si no: la plantilla original pasa a `recurrenceEndDate = D − 1`; se crea una tarea
      nueva (UUIDv7) con los valores del formulario, `recurrenceStartDate = D` y el fin
      original (o el que se edite).
-  3. Excepciones de la original con fecha ≥ D: **se borran** (provisional, R6-b).
+  3. Excepciones de la original con fecha ≥ D: **se borran** (confirmada, R6-b).
   4. Completados de la original con fecha ≥ D (p. ej. la de hoy ya hecha): se **pasan** a la
      nueva (se crea el completado con el id derivado de la nueva y se borra el antiguo). No
      es provisional: perder "hecho hoy" al editar sería un fallo.
   5. Alarma: la nueva hereda la del formulario, que se abre con la alarma de la original
-     (provisional, R6-b).
+     (confirmada, R6-b).
 - **"Esta y las siguientes" solo se ofrece si D es hoy o posterior.** En una ocurrencia
   pasada solo hay "solo esta": cerrar la plantilla en D < hoy reescribiría ocurrencias
   pasadas, que la constitución prohíbe. Nunca existe "todas, incluidas las pasadas"
   (US3-5).
-- **R6-b (provisional, pregunta 4 de Manuel):** se hereda la alarma (prellenada y editable
+- **R6-b (confirmada, pregunta 4 de Manuel):** se hereda la alarma (prellenada y editable
   en el mismo formulario) y **no** se arrastran las excepciones futuras (se borran). Motivo:
   "esta y las siguientes" suele cambiar hora o días, y un `MOVE` futuro calculado sobre la
   regla antigua deja de tener sentido o cae en una fecha que la regla nueva ya no tiene.
@@ -170,7 +170,7 @@ protocolo** (mismos estados, mismas respuestas):
 - **Pregunta** (M02, FR-002 de la 002): si el grupo tiene tareas vivas, diálogo "¿Qué hacemos
   con sus N tareas?" con dos opciones, **"Dejarlas sin grupo"** y **"Borrarlas también"**,
   más "Cancelar". Sin tareas, no hay diálogo.
-- **(provisional, pregunta 3 de Manuel):** "Dejarlas sin grupo" **preseleccionada** (es la
+- **(confirmada, pregunta 3 de Manuel):** "Dejarlas sin grupo" **preseleccionada** (es la
   opción que no destruye nada y la que se ejecuta con Intro). **Cómo cambiarla:** constante
   `kOpcionPorDefectoAlBorrarGrupo` (`dejarSinGrupo` | `borrar` | `ninguna`); con `ninguna`
   el botón de confirmar queda desactivado hasta elegir.
@@ -255,7 +255,7 @@ protocolo** (mismos estados, mismas respuestas):
   planificador y el servicio de alarmas, y termina. **No sincroniza** (sin red en segundo
   plano en la Fase 1; el push FCM es de la Fase 2). En Windows no hay segundo plano: el
   temporizador de 6 h cubre la app abierta.
-- **R9-c. PC: bandeja del sistema (provisional, pregunta 2 de Manuel).** En esta spec basta
+- **R9-c. PC: bandeja del sistema (confirmada, pregunta 2 de Manuel).** En esta spec basta
   con la app **abierta o minimizada en la barra de tareas**: no se añade icono en la bandeja
   ni "cerrar a la bandeja". Lectura de US5-5: "minimizada" cumple; "cerrada" no suena.
   **Cómo cambiarla:** el temporizador de escritorio no depende de la ventana; una tarea
@@ -270,7 +270,7 @@ protocolo** (mismos estados, mismas respuestas):
 - **Decisión:** todas las tareas usan `users.timezone` (no hay zona por tarea, como en §5.2).
   La app la lee del perfil guardado en local (`ProfileCache`); si no lo hay, la del
   dispositivo (`flutter_timezone`).
-- **(provisional, pregunta 1 de Manuel): cambiar la zona afecta a todas las tareas**, que
+- **(confirmada, pregunta 1 de Manuel): cambiar la zona afecta a todas las tareas**, que
   mantienen su hora de reloj; las alarmas se reprograman con la zona nueva (caso límite de la
   spec). **Cómo cambiarla:** toda conversión pasa por `zoneFor(task)` en
   `alarms/alarm_planner.dart`, que hoy devuelve la zona del usuario. "Solo en las nuevas"

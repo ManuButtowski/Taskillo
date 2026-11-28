@@ -66,7 +66,7 @@ desviaciones justificadas en "Complexity Tracking".*
 | III. Local-first | Toda escritura en SQLite + cola en una transacción; UUIDv7 (tareas) y UUIDv5 (excepciones, completados) generados en el cliente; alarmas programadas desde los datos locales, también sin red | ✅ (ver Complexity Tracking) |
 | IV. Coste 0 € | Dependencias nuevas gratuitas y registradas en `decisiones.md` (research R11); sin servicios nuevos; renovación diaria en el propio dispositivo | ✅ |
 | V. Portabilidad | Solo PostgreSQL estándar (`ON DELETE SET NULL (group_id)` es PG 15+, Neon y Docker usan 16); ninguna variable de entorno nueva | ✅ |
-| VI. Alcance mínimo | Sin copas, foto, comentario ni publicación (FR-014); sin índices de la Fase 3; pantalla de Tareas mínima que la 004 sustituye; sin bandeja del sistema en PC (provisional); sin selector completo de zonas | ✅ |
+| VI. Alcance mínimo | Sin copas, foto, comentario ni publicación (FR-014); sin índices de la Fase 3; pantalla de Tareas mínima que la 004 sustituye; sin bandeja del sistema en PC (confirmada); sin selector completo de zonas | ✅ |
 | VII. Tests primero | Motor de ocurrencias con la batería compartida antes del código (meses cortos, día 31, cambio de hora, medianoche, `SKIP`/`MOVE`) en los dos lados; protocolo: idempotencia de completados entre dos clientes, conflictos, borrados y cascadas, ids derivados, con tests antes del código | ✅ |
 | VIII. Un contrato | Entidades nuevas y `PATCH /me` ampliado en Zod → `openapi.json` → modelos Dart con `swagger_parser`; formas tipadas por entidad (como la 002). Cambio decidido por el Director | ✅ |
 | Reglas de datos y sincronización | Hora de reloj `DATE` + `TIME` con `users.timezone`; `TIMESTAMPTZ` solo al programar alarmas; duración 1–1440; columnas y disparador común; borrado lógico; ocurrencias nunca guardadas; "solo esta" / "esta y las siguientes" sin reescribir el pasado; completar único por `(task_id, occurrence_date)`; alarmas a 14 días y máx. 400; cada consulta filtra por `user_id` | ✅ |
@@ -83,7 +83,7 @@ los puntos.
 specs/003-tareas-recurrencias-alarmas/
 ├── spec.md
 ├── plan.md              # este fichero
-├── research.md          # decisiones R1–R14 (con las provisionales)
+├── research.md          # decisiones R1–R14 (con las confirmadas por Manuel)
 ├── data-model.md        # SQL de referencia, motor, esquema local, escrituras
 ├── quickstart.md        # verificación de extremo a extremo
 ├── contracts/api.md     # entidades nuevas en push/pull, PATCH /me
@@ -158,9 +158,9 @@ Las tareas están en `tasks.md`, en 6 bloques que QA revisa uno a uno:
 | D20: SC-004 de la 002 en Android | **No entra**: con la 004 |
 | Protocolo: ampliar el registro, `revive`, `schema_version` | Entidades nuevas, `revive` en excepciones y completados, `kSyncSchemaVersion` 2 |
 
-## Decisiones provisionales (pendientes de Manuel)
+## Decisiones confirmadas por Manuel (2026-11-28)
 
-Elegidas por el Director para no bloquear la spec; están en `decisiones.md` y en research con
+Propuestas por el Director y confirmadas por Manuel; están en `decisiones.md` y en research con
 "Cómo cambiarla":
 
 1. **Zona horaria** (R10): cambiarla afecta a todas las tareas (mantienen la hora de reloj).
