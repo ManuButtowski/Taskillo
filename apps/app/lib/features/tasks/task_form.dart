@@ -7,6 +7,7 @@ import 'package:taskillo/domain/occurrences/engine.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
 import 'package:taskillo/features/groups/groups_providers.dart';
 
+import 'edit_scope_dialog.dart';
 import 'tasks_providers.dart';
 import 'tasks_repository.dart';
 
@@ -28,6 +29,8 @@ const _nombresDias = [
 const _letrasDias = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
 
 enum _Repeticion { no, diaria, semanal, mensual }
+
+const _ayudaBloqueado = 'Para cambiar esto, edita esta y las siguientes';
 
 String _etiquetaAviso(int m) => switch (m) {
   0 => 'A la hora de inicio',
@@ -78,10 +81,22 @@ int? _leerHora(String s) {
 /// formulario solo impide combinaciones que no puede construir y muestra el
 /// mensaje del repositorio si este rechaza algo.
 class TaskFormScreen extends ConsumerStatefulWidget {
-  const TaskFormScreen({super.key, this.tarea, this.inicial});
+  const TaskFormScreen({
+    super.key,
+    this.tarea,
+    this.inicial,
+    this.ocurrencia,
+    this.alcance,
+  });
 
   /// Tarea que se edita; `null` para crear.
   final LocalTask? tarea;
+
+  /// Ocurrencia que se edita de una recurrente (con [alcance]).
+  final Occurrence? ocurrencia;
+
+  /// Alcance de la edición de una recurrente (research R6).
+  final EditScope? alcance;
 
   /// Valores de partida al crear (p. ej. el título del alta rápida).
   final TaskValues? inicial;
@@ -110,9 +125,21 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
   LocalDate get _hoy => ref.read(todayProvider)();
   bool get _editando => widget.tarea != null;
 
+  /// "Solo esta": solo fecha, hora y duración; el resto, desactivado.
+  bool get _soloEsta => widget.alcance == EditScope.soloEsta;
+
+  /// "Esta y las siguientes": formulario completo desde la ocurrencia.
+  bool get _siguientes => widget.alcance == EditScope.estaYSiguientes;
+
   @override
   void initState() {
     super.initState();
+    assert(
+      widget.tarea == null ||
+          widget.tarea!.recurrenceType == null ||
+          (widget.ocurrencia != null && widget.alcance != null),
+      'Una recurrente se edita con un alcance (solo esta / esta y las siguientes)',
+    );
     final t = widget.tarea;
     final v = t != null ? TaskValues.fromLocal(t) : widget.inicial;
     _titulo = TextEditingController(text: v?.title ?? '');
@@ -125,7 +152,14 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
       RecurrenceType.weekly => _Repeticion.semanal,
       RecurrenceType.monthly => _Repeticion.mensual,
     };
-    final fecha = tipo == null ? v?.scheduledDate : v?.recurrenceStartDate;
+    final o = widget.ocurrencia;
+    final fecha = _soloEsta && o != null
+        ? o.date
+        : _siguientes && o != null
+        ? o.occurrenceDate
+        : tipo == null
+        ? v?.scheduledDate
+        : v?.recurrenceStartDate;
     _fecha = TextEditingController(text: fecha == null ? '' : _dmy(fecha));
     final fin = v?.recurrenceEndDate;
     _fin = TextEditingController(text: fin == null ? '' : _dmy(fin));
@@ -134,11 +168,11 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
       if (_rep == _Repeticion.semanal) _dias.addAll(dias);
       if (_rep == _Repeticion.mensual && dias.isNotEmpty) _diaMes = dias.first;
     }
-    final hora = v?.startTime;
+    final hora = _soloEsta && o != null ? o.startTime : v?.startTime;
     _hora = TextEditingController(
       text: hora == null ? '' : formatClockTime(hora),
     );
-    _duracion = v?.durationMinutes;
+    _duracion = _soloEsta && o != null ? o.durationMinutes : v?.durationMinutes;
     _aviso = v?.alarmOffsetMinutes;
     final fija = v?.alarmTime;
     _alarmaFija = fija != null;
@@ -187,7 +221,21 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
       if (_leerHora(_horaAlarma.text) == null) return false;
     }
     if (_rep == _Repeticion.semanal && _dias.isEmpty) return false;
+    if (_soloEsta && (_fechaElegida == null || _errorSoloEsta != null)) {
+      return false;
+    }
     return true;
+  }
+
+  /// "Solo esta" no puede quitar la hora de la plantilla (una excepción con
+  /// `NULL` conserva la de la tarea; research R6).
+  String? get _errorSoloEsta {
+    if (!_soloEsta) return null;
+    final plantilla = widget.tarea!.startTime;
+    if (plantilla != null && _leerHora(_hora.text) == null) {
+      return 'La hora de la tarea no se puede quitar solo en esta ocurrencia';
+    }
+    return null;
   }
 
   /// Aviso de fin al día siguiente, o `null`.
@@ -246,8 +294,24 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
     final navigator = Navigator.of(context);
     try {
       final t = widget.tarea;
+      final o = widget.ocurrencia;
       if (t == null) {
         await repo.create(_valores());
+      } else if (t.recurrenceType != null && o != null) {
+        // Una recurrente nunca pasa por `update`: reescribiría su patrón y
+        // las ocurrencias pasadas.
+        if (_soloEsta) {
+          final hora = _leerHora(_hora.text);
+          await repo.moveOnly(
+            t.id,
+            o.occurrenceDate,
+            date: _fechaElegida!,
+            startTime: hora,
+            durationMinutes: hora == null ? null : _duracion,
+          );
+        } else {
+          await repo.splitFrom(t, o.occurrenceDate, _valores());
+        }
       } else {
         await repo.update(t.id, _valores());
       }
@@ -257,6 +321,12 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
       setState(() {
         _guardando = false;
         _error = e.message;
+      });
+    } on ArgumentError {
+      if (!mounted) return;
+      setState(() {
+        _guardando = false;
+        _error = 'Esa ocurrencia ya no existe como era.';
       });
     } on StateError {
       if (!mounted) return;
@@ -329,20 +399,33 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
         DropdownButtonFormField<_Repeticion>(
           key: const Key('tarea-form-repeticion'),
           initialValue: _rep,
-          decoration: const InputDecoration(
+          decoration: InputDecoration(
             labelText: 'Repetir',
-            border: OutlineInputBorder(),
+            helperText: _soloEsta ? _ayudaBloqueado : null,
+            border: const OutlineInputBorder(),
           ),
-          items: const [
-            DropdownMenuItem(value: _Repeticion.no, child: Text('No se repite')),
-            DropdownMenuItem(value: _Repeticion.diaria, child: Text('Cada día')),
+          items: [
+            if (!_siguientes)
+              const DropdownMenuItem(
+                value: _Repeticion.no,
+                child: Text('No se repite'),
+              ),
+            DropdownMenuItem(
+              value: _Repeticion.diaria,
+              child: Text('Cada día'),
+            ),
             DropdownMenuItem(
               value: _Repeticion.semanal,
               child: Text('Días de la semana'),
             ),
-            DropdownMenuItem(value: _Repeticion.mensual, child: Text('Cada mes')),
+            DropdownMenuItem(
+              value: _Repeticion.mensual,
+              child: Text('Cada mes'),
+            ),
           ],
-          onChanged: (r) => _elegirRepeticion(r ?? _Repeticion.no),
+          onChanged: _soloEsta
+              ? null
+              : (r) => _elegirRepeticion(r ?? _Repeticion.no),
         ),
         if (_rep == _Repeticion.semanal) ...[
           const SizedBox(height: 12),
@@ -358,9 +441,11 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
                     key: Key('tarea-form-dia-${i + 1}'),
                     label: Text(_letrasDias[i]),
                     selected: _dias.contains(i + 1),
-                    onSelected: (s) => _cambio(
-                      () => s ? _dias.add(i + 1) : _dias.remove(i + 1),
-                    ),
+                    onSelected: _soloEsta
+                        ? null
+                        : (s) => _cambio(
+                            () => s ? _dias.add(i + 1) : _dias.remove(i + 1),
+                          ),
                   ),
                 ),
             ],
@@ -371,20 +456,24 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
             children: [
               TextButton(
                 key: const Key('tarea-form-lv'),
-                onPressed: () => _cambio(() {
-                  _dias
-                    ..clear()
-                    ..addAll([1, 2, 3, 4, 5]);
-                }),
+                onPressed: _soloEsta
+                    ? null
+                    : () => _cambio(() {
+                        _dias
+                          ..clear()
+                          ..addAll([1, 2, 3, 4, 5]);
+                      }),
                 child: const Text('L–V'),
               ),
               TextButton(
                 key: const Key('tarea-form-sd'),
-                onPressed: () => _cambio(() {
-                  _dias
-                    ..clear()
-                    ..addAll([6, 7]);
-                }),
+                onPressed: _soloEsta
+                    ? null
+                    : () => _cambio(() {
+                        _dias
+                          ..clear()
+                          ..addAll([6, 7]);
+                      }),
                 child: const Text('S–D'),
               ),
             ],
@@ -408,7 +497,9 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
               for (var d = 1; d <= 31; d++)
                 DropdownMenuItem(value: d, child: Text('Día $d')),
             ],
-            onChanged: (d) => _cambio(() => _diaMes = d ?? inicio.day),
+            onChanged: _soloEsta
+                ? null
+                : (d) => _cambio(() => _diaMes = d ?? inicio.day),
           ),
         ],
         if (_repite) ...[
@@ -417,7 +508,8 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
             clave: const Key('tarea-form-fin'),
             controlador: _fin,
             etiqueta: 'Termina (opcional)',
-            ayuda: 'dd/mm/aaaa',
+            ayuda: _soloEsta ? _ayudaBloqueado : 'dd/mm/aaaa',
+            habilitado: !_soloEsta,
             error: _errorFecha(_fin),
             teclado: TextInputType.datetime,
             formateadores: _soloFechaHora,
@@ -433,16 +525,23 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
     final demasiado = _largoTitulo > maxTituloTarea;
     final hayHora = _horaInicio != null;
     final tema = Theme.of(context);
-    final duraciones = {
-      ...opcionesDuracion,
-      ?_duracion,
-    }.toList()..sort();
+    final duraciones = {...opcionesDuracion, ?_duracion}.toList()..sort();
     final avisos = {...opcionesAvisoMinutos, ?_aviso}.toList()..sort();
 
     return CallbackShortcuts(
       bindings: {const SingleActivator(LogicalKeyboardKey.escape): _cancelar},
       child: Scaffold(
-        appBar: AppBar(title: Text(_editando ? 'Editar tarea' : 'Nueva tarea')),
+        appBar: AppBar(
+          title: Text(
+            _soloEsta
+                ? 'Editar esta ocurrencia'
+                : _siguientes
+                ? 'Editar esta y las siguientes'
+                : _editando
+                ? 'Editar tarea'
+                : 'Nueva tarea',
+          ),
+        ),
         body: Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
@@ -450,10 +549,31 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
+                if (_soloEsta)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 16),
+                    child: Text(
+                      'Solo cambias esta ocurrencia: su fecha, su hora y su '
+                      'duración. $_ayudaBloqueado.',
+                      key: const Key('tarea-form-solo-esta-aviso'),
+                      style: tema.textTheme.bodyMedium,
+                    ),
+                  ),
+                if (_siguientes)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 16),
+                    child: Text(
+                      'Los cambios valen desde esta ocurrencia en adelante; '
+                      'las anteriores se quedan como estaban.',
+                      key: const Key('tarea-form-siguientes-aviso'),
+                      style: tema.textTheme.bodyMedium,
+                    ),
+                  ),
                 TextField(
                   key: const Key('tarea-form-titulo'),
                   controller: _titulo,
-                  autofocus: true,
+                  enabled: !_soloEsta,
+                  autofocus: !_soloEsta,
                   textInputAction: TextInputAction.done,
                   onChanged: (_) => _cambio(() {}),
                   onSubmitted: (_) => _guardar(),
@@ -464,6 +584,7 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
                     counterStyle: demasiado
                         ? TextStyle(color: tema.colorScheme.error)
                         : null,
+                    helperText: _soloEsta ? _ayudaBloqueado : null,
                     errorText: demasiado
                         ? 'Máximo $maxTituloTarea caracteres'
                         : _error,
@@ -475,9 +596,10 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
                   initialValue: grupos.any((g) => g.id == _grupoId)
                       ? _grupoId
                       : null,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'Grupo (opcional)',
-                    border: OutlineInputBorder(),
+                    helperText: _soloEsta ? _ayudaBloqueado : null,
+                    border: const OutlineInputBorder(),
                   ),
                   items: [
                     const DropdownMenuItem<String?>(
@@ -490,14 +612,21 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
                         child: Text(g.name),
                       ),
                   ],
-                  onChanged: (g) => _cambio(() => _grupoId = g),
+                  onChanged: _soloEsta
+                      ? null
+                      : (g) => _cambio(() => _grupoId = g),
                 ),
                 _seccion('Cuándo'),
                 _campoTexto(
                   clave: const Key('tarea-form-fecha'),
                   controlador: _fecha,
-                  etiqueta: _repite ? 'Empieza' : 'Fecha (opcional)',
-                  ayuda: 'dd/mm/aaaa',
+                  etiqueta: _soloEsta
+                      ? 'Fecha de esta ocurrencia'
+                      : _repite
+                      ? 'Empieza'
+                      : 'Fecha (opcional)',
+                  ayuda: _siguientes ? 'Desde esta ocurrencia' : 'dd/mm/aaaa',
+                  habilitado: !_siguientes,
                   error: _errorFecha(_fecha),
                   teclado: TextInputType.datetime,
                   formateadores: _soloFechaHora,
@@ -505,18 +634,21 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
                 Wrap(
                   spacing: 8,
                   children: [
-                    TextButton(
-                      key: const Key('tarea-form-hoy'),
-                      onPressed: () => _cambio(() => _fecha.text = _dmy(_hoy)),
-                      child: const Text('Hoy'),
-                    ),
-                    TextButton(
-                      key: const Key('tarea-form-manana'),
-                      onPressed: () =>
-                          _cambio(() => _fecha.text = _dmy(_hoy.addDays(1))),
-                      child: const Text('Mañana'),
-                    ),
-                    if (!_repite && _fecha.text.isNotEmpty)
+                    if (!_siguientes)
+                      TextButton(
+                        key: const Key('tarea-form-hoy'),
+                        onPressed: () =>
+                            _cambio(() => _fecha.text = _dmy(_hoy)),
+                        child: const Text('Hoy'),
+                      ),
+                    if (!_siguientes)
+                      TextButton(
+                        key: const Key('tarea-form-manana'),
+                        onPressed: () =>
+                            _cambio(() => _fecha.text = _dmy(_hoy.addDays(1))),
+                        child: const Text('Mañana'),
+                      ),
+                    if (!_repite && !_soloEsta && _fecha.text.isNotEmpty)
                       TextButton(
                         key: const Key('tarea-form-sin-fecha'),
                         onPressed: () => _cambio(_fecha.clear),
@@ -534,7 +666,7 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
                   ayuda: _hayCuando
                       ? 'HH:MM'
                       : 'Elige una fecha o una repetición para poner hora',
-                  error: _errorHora(_hora),
+                  error: _errorHora(_hora) ?? _errorSoloEsta,
                   habilitado: _hayCuando,
                   teclado: TextInputType.datetime,
                   formateadores: _soloFechaHora,
@@ -544,15 +676,21 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
                   DropdownButtonFormField<int?>(
                     key: const Key('tarea-form-duracion'),
                     initialValue: _duracion,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'Duración',
-                      border: OutlineInputBorder(),
+                      helperText:
+                          _soloEsta && widget.tarea!.durationMinutes != null
+                          ? 'La duración de la tarea no se puede quitar solo '
+                                'en esta ocurrencia'
+                          : null,
+                      border: const OutlineInputBorder(),
                     ),
                     items: [
-                      const DropdownMenuItem<int?>(
-                        value: null,
-                        child: Text('Sin duración'),
-                      ),
+                      if (!(_soloEsta && widget.tarea!.durationMinutes != null))
+                        const DropdownMenuItem<int?>(
+                          value: null,
+                          child: Text('Sin duración'),
+                        ),
                       for (final m in duraciones)
                         DropdownMenuItem<int?>(
                           value: m,
@@ -579,9 +717,10 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
                   DropdownButtonFormField<int?>(
                     key: const Key('tarea-form-aviso'),
                     initialValue: _aviso,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'Avisarme',
-                      border: OutlineInputBorder(),
+                      helperText: _soloEsta ? _ayudaBloqueado : null,
+                      border: const OutlineInputBorder(),
                     ),
                     items: [
                       const DropdownMenuItem<int?>(
@@ -594,7 +733,9 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
                           child: Text(_etiquetaAviso(m)),
                         ),
                     ],
-                    onChanged: (m) => _cambio(() => _aviso = m),
+                    onChanged: _soloEsta
+                        ? null
+                        : (m) => _cambio(() => _aviso = m),
                   )
                 else if (_hayCuando) ...[
                   SwitchListTile(
@@ -602,14 +743,17 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Avisarme a una hora'),
                     value: _alarmaFija,
-                    onChanged: (v) => _cambio(() => _alarmaFija = v),
+                    onChanged: _soloEsta
+                        ? null
+                        : (v) => _cambio(() => _alarmaFija = v),
                   ),
                   if (_alarmaFija)
                     _campoTexto(
                       clave: const Key('tarea-form-hora-alarma'),
                       controlador: _horaAlarma,
                       etiqueta: 'A las',
-                      ayuda: 'HH:MM',
+                      ayuda: _soloEsta ? _ayudaBloqueado : 'HH:MM',
+                      habilitado: !_soloEsta,
                       error: _errorHora(_horaAlarma),
                       teclado: TextInputType.datetime,
                       formateadores: _soloFechaHora,
@@ -625,12 +769,14 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
                 TextField(
                   key: const Key('tarea-form-notas'),
                   controller: _notas,
+                  enabled: !_soloEsta,
                   minLines: 3,
                   maxLines: 8,
                   onChanged: (_) => _cambio(() {}),
                   decoration: InputDecoration(
                     labelText: 'Notas (opcional)',
                     border: const OutlineInputBorder(),
+                    helperText: _soloEsta ? _ayudaBloqueado : null,
                     counterText: '${_notas.text.length}/$maxNotasTarea',
                     errorText: _notas.text.length > maxNotasTarea
                         ? 'Máximo $maxNotasTarea caracteres'

@@ -10,7 +10,9 @@ import 'package:taskillo/features/groups/group_form.dart';
 import 'package:taskillo/features/groups/groups_screen.dart';
 import 'package:taskillo/features/home/home_screen.dart';
 import 'package:taskillo/features/profile/profile_screen.dart';
+import 'package:taskillo/features/tasks/edit_scope_dialog.dart';
 import 'package:taskillo/features/tasks/task_form.dart';
+import 'package:taskillo/features/tasks/tasks_providers.dart';
 import 'package:taskillo/features/tasks/tasks_repository.dart';
 import 'package:taskillo/features/tasks/tasks_screen.dart';
 
@@ -66,22 +68,23 @@ final routerProvider = Provider<GoRouter>((ref) {
             '/tareas/nueva',
             extra: titulo.isEmpty ? null : TaskValues(title: titulo),
           ),
-          onEditar: (t, ocurrencia) {
-            // Editar una recurrente (solo esta / esta y las siguientes) es de
-            // T015: hasta entonces no se abre el formulario con ella.
-            if (t.recurrenceType != null) {
-              ScaffoldMessenger.of(context)
-                ..hideCurrentSnackBar()
-                ..showSnackBar(
-                  const SnackBar(
-                    content: Text(
-                      'Editar tareas que se repiten estará disponible pronto.',
-                    ),
-                  ),
-                );
+          onEditar: (t, ocurrencia) async {
+            if (t.recurrenceType == null) {
+              context.push('/tareas/editar', extra: t);
               return;
             }
-            context.push('/tareas/editar', extra: t);
+            // Recurrente: primero el alcance (solo esta / esta y las
+            // siguientes); el formulario nunca edita su patrón en sitio.
+            if (ocurrencia == null) return;
+            final peticion = await pedirAlcanceDeEdicion(
+              context,
+              tarea: t,
+              ocurrencia: ocurrencia,
+              hoy: ref.read(todayProvider)(),
+            );
+            if (peticion != null && context.mounted) {
+              context.push('/tareas/editar', extra: peticion);
+            }
           },
         ),
         routes: [
@@ -96,9 +99,22 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: 'editar',
             redirect: (_, state) =>
-                state.extra is LocalTask ? null : '/tareas',
-            builder: (_, state) =>
-                TaskFormScreen(tarea: state.extra! as LocalTask),
+                (state.extra is LocalTask &&
+                        (state.extra! as LocalTask).recurrenceType == null) ||
+                    state.extra is TaskEditRequest
+                ? null
+                : '/tareas',
+            builder: (_, state) {
+              final extra = state.extra;
+              if (extra is TaskEditRequest) {
+                return TaskFormScreen(
+                  tarea: extra.tarea,
+                  ocurrencia: extra.ocurrencia,
+                  alcance: extra.alcance,
+                );
+              }
+              return TaskFormScreen(tarea: extra! as LocalTask);
+            },
           ),
         ],
       ),
@@ -117,8 +133,8 @@ class _Cargando extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => const Scaffold(
-        body: Center(
-          child: CircularProgressIndicator(semanticsLabel: 'Abriendo Taskillo'),
-        ),
-      );
+    body: Center(
+      child: CircularProgressIndicator(semanticsLabel: 'Abriendo Taskillo'),
+    ),
+  );
 }

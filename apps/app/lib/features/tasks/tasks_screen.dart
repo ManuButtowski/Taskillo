@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/data/local/database.dart';
+import 'package:taskillo/domain/occurrences/engine.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
 import 'package:taskillo/features/groups/groups_providers.dart';
 import 'package:taskillo/sync/sync_indicator.dart';
@@ -51,8 +52,8 @@ String etiquetaDeDia(LocalDate d, LocalDate hoy) {
 class TasksScreen extends ConsumerStatefulWidget {
   const TasksScreen({super.key, this.onEditar, this.onNueva});
 
-  /// Tarea y, si es una ocurrencia de una recurrente, su fecha original.
-  final void Function(LocalTask tarea, LocalDate? ocurrencia)? onEditar;
+  /// Tarea y, si es una ocurrencia de una recurrente, la ocurrencia.
+  final void Function(LocalTask tarea, Occurrence? ocurrencia)? onEditar;
 
   /// Abre el formulario de una tarea nueva, con el título del alta rápida si
   /// ya se ha escrito.
@@ -130,12 +131,14 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
     if (ok == true) await _escribir(() => repo.delete(t.id));
   }
 
-  AccionesDeTarea _acciones(LocalTask t, {LocalDate? ocurrencia}) {
+  AccionesDeTarea _acciones(
+    LocalTask t, {
+    LocalDate? ocurrencia,
+    Occurrence? occ,
+  }) {
     final repo = ref.read(tasksRepositoryProvider);
     return AccionesDeTarea(
-      onEditar: widget.onEditar == null
-          ? null
-          : () => widget.onEditar!(t, ocurrencia),
+      onEditar: widget.onEditar == null ? null : () => widget.onEditar!(t, occ),
       onSaltar: (t.recurrenceType != null && ocurrencia != null)
           ? () => _escribir(() async {
               await repo.skip(t.id, ocurrencia);
@@ -144,9 +147,8 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                 'Ocurrencia saltada.',
                 accion: SnackBarAction(
                   label: 'Deshacer',
-                  onPressed: () => _escribir(
-                    () => repo.restoreOccurrence(t.id, ocurrencia),
-                  ),
+                  onPressed: () =>
+                      _escribir(() => repo.restoreOccurrence(t.id, ocurrencia)),
                 ),
               );
             })
@@ -261,7 +263,11 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                       ? repo.uncomplete(t.id, occurrenceDate: od)
                       : repo.complete(t.id, occurrenceDate: od),
                 ),
-                acciones: _acciones(t, ocurrencia: od),
+                acciones: _acciones(
+                  t,
+                  ocurrencia: od,
+                  occ: recurrente ? o.occurrence : null,
+                ),
               ),
             );
           }
