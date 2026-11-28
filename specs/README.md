@@ -11,7 +11,7 @@ Se implementan **en este orden**, porque cada una se apoya en la anterior.
 | Spec | Módulos | Estado | Depende de |
 | :--- | :--- | :--- | :--- |
 | [001-cuenta-y-sesiones](001-cuenta-y-sesiones/spec.md) | M01 (correo y contraseña) + base del monorepo | cerrada (PASS de QA; ver `.claude/informes/001-cuenta-y-sesiones/cierre.md`) | — |
-| [002-grupos-y-sincronizacion](002-grupos-y-sincronizacion/spec.md) | M02 + M05 | planificada (plan.md y tasks.md) | 001 |
+| [002-grupos-y-sincronizacion](002-grupos-y-sincronizacion/spec.md) | M02 + M05 | cerrada (PASS de QA; CI pendiente de push; ver `.claude/informes/002-grupos-y-sincronizacion/cierre.md`) | 001 |
 | [003-tareas-recurrencias-alarmas](003-tareas-recurrencias-alarmas/spec.md) | M03 | spec escrita | 002 |
 | [004-lista-calendario-cuadrante](004-lista-calendario-cuadrante/spec.md) | M04 | spec escrita | 003 |
 
@@ -27,6 +27,17 @@ los pendientes de la 001 (`.claude/informes/001-cuenta-y-sesiones/cierre.md`):
 - Deuda 10: diseño de las pantallas de cuenta (Cambiar correo, campos editables al enviar,
   tabulación, texto "Enviando"), junto con una revisión `/impeccable` de las pantallas de
   las specs 001–004.
+
+Y los de la 002 (`.claude/informes/002-grupos-y-sincronizacion/cierre.md`):
+
+- D1: test del controlador de sesión (arranque con refresh 5xx y login de otra cuenta; carrera
+  de un refresh lento que acaba en 401) y arreglo de `_renovar` en `api_client.dart`.
+  **Primera tarea de la pasada**; pasa a la 003 si A1 se repite.
+- D2, D3: `/auth/refresh` con 503 sin PostgreSQL; singular en el aviso de cierre de sesión.
+- D7, D8: validar `batchSize` de la purga y tests que faltan de la purga.
+- D11 a D15: `Retry-After`, ciclo inmediato al arrancar sin red, indicador desde el arranque,
+  `_reordenar`, `_color` duplicado.
+- D17: diseño P3 de `impeccable-t019.md`.
 
 **Cambio respecto a §6.1 de la especificación:** la sincronización sube del puesto 004 al
 002, junto a los grupos. En un diseño local-first todas las escrituras pasan por la cola
