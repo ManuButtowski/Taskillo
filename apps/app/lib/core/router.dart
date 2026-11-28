@@ -10,6 +10,8 @@ import 'package:taskillo/features/groups/group_form.dart';
 import 'package:taskillo/features/groups/groups_screen.dart';
 import 'package:taskillo/features/home/home_screen.dart';
 import 'package:taskillo/features/profile/profile_screen.dart';
+import 'package:taskillo/features/tasks/task_form.dart';
+import 'package:taskillo/features/tasks/tasks_repository.dart';
 import 'package:taskillo/features/tasks/tasks_screen.dart';
 
 const _publicas = {'/entrar', '/registro', '/olvide'};
@@ -57,7 +59,49 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
         ],
       ),
-      GoRoute(path: '/tareas', builder: (_, _) => const TasksScreen()),
+      GoRoute(
+        path: '/tareas',
+        builder: (context, _) => TasksScreen(
+          onNueva: (titulo) => context.push(
+            '/tareas/nueva',
+            extra: titulo.isEmpty ? null : TaskValues(title: titulo),
+          ),
+          onEditar: (t, ocurrencia) {
+            // Editar una recurrente (solo esta / esta y las siguientes) es de
+            // T015: hasta entonces no se abre el formulario con ella.
+            if (t.recurrenceType != null) {
+              ScaffoldMessenger.of(context)
+                ..hideCurrentSnackBar()
+                ..showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                      'Editar tareas que se repiten estará disponible pronto.',
+                    ),
+                  ),
+                );
+              return;
+            }
+            context.push('/tareas/editar', extra: t);
+          },
+        ),
+        routes: [
+          GoRoute(
+            path: 'nueva',
+            builder: (_, state) => TaskFormScreen(
+              inicial: state.extra is TaskValues
+                  ? state.extra! as TaskValues
+                  : null,
+            ),
+          ),
+          GoRoute(
+            path: 'editar',
+            redirect: (_, state) =>
+                state.extra is LocalTask ? null : '/tareas',
+            builder: (_, state) =>
+                TaskFormScreen(tarea: state.extra! as LocalTask),
+          ),
+        ],
+      ),
       GoRoute(path: '/perfil', builder: (_, _) => const ProfileScreen()),
     ],
   );

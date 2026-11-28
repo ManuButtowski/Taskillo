@@ -1,0 +1,663 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:taskillo/data/local/database.dart';
+import 'package:taskillo/domain/clock_time.dart';
+import 'package:taskillo/domain/occurrences/engine.dart';
+import 'package:taskillo/domain/occurrences/local_date.dart';
+import 'package:taskillo/features/groups/groups_providers.dart';
+
+import 'tasks_providers.dart';
+import 'tasks_repository.dart';
+
+/// Minutos de aviso que ofrece la interfaz (research R12).
+const opcionesAvisoMinutos = [0, 5, 10, 15, 30, 60, 120, 1440];
+
+/// Duraciones que ofrece la interfaz, en minutos.
+const opcionesDuracion = [15, 30, 45, 60, 90, 120, 180, 240, 480];
+
+const _nombresDias = [
+  'Lunes',
+  'Martes',
+  'Miércoles',
+  'Jueves',
+  'Viernes',
+  'Sábado',
+  'Domingo',
+];
+const _letrasDias = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
+
+enum _Repeticion { no, diaria, semanal, mensual }
+
+String _etiquetaAviso(int m) => switch (m) {
+  0 => 'A la hora de inicio',
+  60 => '1 hora antes',
+  120 => '2 horas antes',
+  1440 => '1 día antes',
+  _ => '$m minutos antes',
+};
+
+String _etiquetaDuracion(int m) {
+  if (m < 60) return '$m minutos';
+  final h = m ~/ 60, r = m % 60;
+  final horas = h == 1 ? '1 hora' : '$h horas';
+  return r == 0 ? horas : '$horas $r min';
+}
+
+String _dmy(LocalDate d) =>
+    '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/'
+    '${d.year.toString().padLeft(4, '0')}';
+
+/// `dd/mm/aaaa` (también `d/m/aaaa`); `null` si no es una fecha real.
+LocalDate? _leerFecha(String s) {
+  final m = RegExp(r'^(\d{1,2})/(\d{1,2})/(\d{4})$').firstMatch(s.trim());
+  if (m == null) return null;
+  try {
+    return LocalDate(int.parse(m[3]!), int.parse(m[2]!), int.parse(m[1]!));
+  } on ArgumentError {
+    return null;
+  }
+}
+
+/// `HH:MM` (también `H:MM`); `null` si no es una hora.
+int? _leerHora(String s) {
+  final m = RegExp(r'^(\d{1,2}):(\d{2})$').firstMatch(s.trim());
+  if (m == null) return null;
+  try {
+    return parseClockTime('${m[1]!.padLeft(2, '0')}:${m[2]}');
+  } on FormatException {
+    return null;
+  }
+}
+
+/// Formulario de crear (sin [tarea]) y editar una tarea. Guarda en la base
+/// local y cierra sin esperar a la red. En escritorio, Intro en el título
+/// guarda y Esc cancela.
+///
+/// Las reglas de validación son las del repositorio (research R12): el
+/// formulario solo impide combinaciones que no puede construir y muestra el
+/// mensaje del repositorio si este rechaza algo.
+class TaskFormScreen extends ConsumerStatefulWidget {
+  const TaskFormScreen({super.key, this.tarea, this.inicial});
+
+  /// Tarea que se edita; `null` para crear.
+  final LocalTask? tarea;
+
+  /// Valores de partida al crear (p. ej. el título del alta rápida).
+  final TaskValues? inicial;
+
+  @override
+  ConsumerState<TaskFormScreen> createState() => _TaskFormScreenState();
+}
+
+class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
+  late final TextEditingController _titulo;
+  late final TextEditingController _fecha;
+  late final TextEditingController _fin;
+  late final TextEditingController _hora;
+  late final TextEditingController _horaAlarma;
+  late final TextEditingController _notas;
+  String? _grupoId;
+  _Repeticion _rep = _Repeticion.no;
+  final Set<int> _dias = {};
+  int _diaMes = 1;
+  int? _duracion;
+  int? _aviso;
+  bool _alarmaFija = false;
+  String? _error;
+  bool _guardando = false;
+
+  LocalDate get _hoy => ref.read(todayProvider)();
+  bool get _editando => widget.tarea != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final t = widget.tarea;
+    final v = t != null ? TaskValues.fromLocal(t) : widget.inicial;
+    _titulo = TextEditingController(text: v?.title ?? '');
+    _notas = TextEditingController(text: v?.notes ?? '');
+    _grupoId = v?.groupId;
+    final tipo = v?.recurrenceType;
+    _rep = switch (tipo) {
+      null => _Repeticion.no,
+      RecurrenceType.daily => _Repeticion.diaria,
+      RecurrenceType.weekly => _Repeticion.semanal,
+      RecurrenceType.monthly => _Repeticion.mensual,
+    };
+    final fecha = tipo == null ? v?.scheduledDate : v?.recurrenceStartDate;
+    _fecha = TextEditingController(text: fecha == null ? '' : _dmy(fecha));
+    final fin = v?.recurrenceEndDate;
+    _fin = TextEditingController(text: fin == null ? '' : _dmy(fin));
+    final dias = v?.recurrenceDays;
+    if (dias != null) {
+      if (_rep == _Repeticion.semanal) _dias.addAll(dias);
+      if (_rep == _Repeticion.mensual && dias.isNotEmpty) _diaMes = dias.first;
+    }
+    final hora = v?.startTime;
+    _hora = TextEditingController(
+      text: hora == null ? '' : formatClockTime(hora),
+    );
+    _duracion = v?.durationMinutes;
+    _aviso = v?.alarmOffsetMinutes;
+    final fija = v?.alarmTime;
+    _alarmaFija = fija != null;
+    _horaAlarma = TextEditingController(
+      text: fija == null ? '' : formatClockTime(fija),
+    );
+  }
+
+  @override
+  void dispose() {
+    for (final c in [_titulo, _fecha, _fin, _hora, _horaAlarma, _notas]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  // --- Lectura del estado --------------------------------------------------
+
+  int get _largoTitulo => _titulo.text.trim().length;
+  bool get _repite => _rep != _Repeticion.no;
+
+  String? _errorFecha(TextEditingController c) =>
+      c.text.trim().isNotEmpty && _leerFecha(c.text) == null
+      ? 'Escribe la fecha como dd/mm/aaaa'
+      : null;
+
+  String? _errorHora(TextEditingController c) =>
+      c.text.trim().isNotEmpty && _leerHora(c.text) == null
+      ? 'Escribe la hora como HH:MM'
+      : null;
+
+  /// Fecha de la tarea o, si se repite, de su inicio (hoy si no hay).
+  LocalDate? get _fechaElegida => _leerFecha(_fecha.text);
+
+  /// Hay una fecha o una repetición: hora y alarma tienen sentido.
+  bool get _hayCuando => _repite || _fechaElegida != null;
+
+  int? get _horaInicio => _hayCuando ? _leerHora(_hora.text) : null;
+
+  bool get _valido {
+    if (_largoTitulo < 1 || _largoTitulo > maxTituloTarea) return false;
+    if (_notas.text.length > maxNotasTarea) return false;
+    if (_errorFecha(_fecha) != null || _errorFecha(_fin) != null) return false;
+    if (_errorHora(_hora) != null) return false;
+    if (_horaInicio == null && _alarmaFija && _hayCuando) {
+      if (_leerHora(_horaAlarma.text) == null) return false;
+    }
+    if (_rep == _Repeticion.semanal && _dias.isEmpty) return false;
+    return true;
+  }
+
+  /// Aviso de fin al día siguiente, o `null`.
+  String? get _avisoFin {
+    final inicio = _horaInicio, dur = _duracion;
+    if (inicio == null || dur == null) return null;
+    final fin = inicio + dur;
+    if (fin < 1440) return null;
+    return 'Termina a las ${formatClockTime(fin - 1440)} del día siguiente';
+  }
+
+  TaskValues _valores() {
+    final hora = _horaInicio;
+    final fecha = _fechaElegida;
+    final inicio = _repite ? (fecha ?? _hoy) : null;
+    final tipo = switch (_rep) {
+      _Repeticion.no => null,
+      _Repeticion.diaria => RecurrenceType.daily,
+      _Repeticion.semanal => RecurrenceType.weekly,
+      _Repeticion.mensual => RecurrenceType.monthly,
+    };
+    final notas = _notas.text;
+    return TaskValues(
+      title: _titulo.text,
+      groupId: _grupoId,
+      notes: notas.trim().isEmpty ? null : notas,
+      scheduledDate: _repite ? null : fecha,
+      startTime: hora,
+      durationMinutes: hora == null ? null : _duracion,
+      alarmOffsetMinutes: hora == null ? null : _aviso,
+      alarmTime: hora == null && _hayCuando && _alarmaFija
+          ? _leerHora(_horaAlarma.text)
+          : null,
+      recurrenceType: tipo,
+      recurrenceDays: switch (_rep) {
+        _Repeticion.semanal => (_dias.toList()..sort()),
+        _Repeticion.mensual => [_diaMes],
+        _ => null,
+      },
+      recurrenceStartDate: inicio,
+      recurrenceEndDate: _repite ? _leerFecha(_fin.text) : null,
+    );
+  }
+
+  // --- Acciones ------------------------------------------------------------
+
+  void _cancelar() => Navigator.of(context).maybePop();
+
+  Future<void> _guardar() async {
+    if (!_valido || _guardando) return;
+    setState(() {
+      _guardando = true;
+      _error = null;
+    });
+    final repo = ref.read(tasksRepositoryProvider);
+    final navigator = Navigator.of(context);
+    try {
+      final t = widget.tarea;
+      if (t == null) {
+        await repo.create(_valores());
+      } else {
+        await repo.update(t.id, _valores());
+      }
+      if (mounted) navigator.pop();
+    } on TaskValidationException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _guardando = false;
+        _error = e.message;
+      });
+    } on StateError {
+      if (!mounted) return;
+      setState(() {
+        _guardando = false;
+        _error = 'Esa tarea ya no existe.';
+      });
+    }
+  }
+
+  void _cambio(VoidCallback f) => setState(() {
+    f();
+    _error = null;
+  });
+
+  void _elegirRepeticion(_Repeticion r) => _cambio(() {
+    _rep = r;
+    if (r == _Repeticion.no) return;
+    if (_fecha.text.trim().isEmpty) _fecha.text = _dmy(_hoy);
+    final inicio = _fechaElegida ?? _hoy;
+    if (r == _Repeticion.semanal && _dias.isEmpty) {
+      _dias.add(inicio.isoWeekday);
+    }
+    if (r == _Repeticion.mensual) _diaMes = inicio.day;
+  });
+
+  // --- Construcción --------------------------------------------------------
+
+  Widget _campoTexto({
+    required Key clave,
+    required TextEditingController controlador,
+    required String etiqueta,
+    String? ayuda,
+    String? error,
+    bool habilitado = true,
+    TextInputType? teclado,
+    List<TextInputFormatter>? formateadores,
+  }) => TextField(
+    key: clave,
+    controller: controlador,
+    enabled: habilitado,
+    keyboardType: teclado,
+    inputFormatters: formateadores,
+    onChanged: (_) => _cambio(() {}),
+    decoration: InputDecoration(
+      labelText: etiqueta,
+      helperText: ayuda,
+      errorText: error,
+      border: const OutlineInputBorder(),
+    ),
+  );
+
+  static final _soloFechaHora = [
+    FilteringTextInputFormatter.allow(RegExp(r'[0-9/:]')),
+  ];
+
+  Widget _seccion(String texto) => Padding(
+    padding: const EdgeInsets.only(top: 24, bottom: 8),
+    child: Semantics(
+      header: true,
+      child: Text(texto, style: Theme.of(context).textTheme.titleSmall),
+    ),
+  );
+
+  Widget _repeticion() {
+    final inicio = _fechaElegida ?? _hoy;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DropdownButtonFormField<_Repeticion>(
+          key: const Key('tarea-form-repeticion'),
+          initialValue: _rep,
+          decoration: const InputDecoration(
+            labelText: 'Repetir',
+            border: OutlineInputBorder(),
+          ),
+          items: const [
+            DropdownMenuItem(value: _Repeticion.no, child: Text('No se repite')),
+            DropdownMenuItem(value: _Repeticion.diaria, child: Text('Cada día')),
+            DropdownMenuItem(
+              value: _Repeticion.semanal,
+              child: Text('Días de la semana'),
+            ),
+            DropdownMenuItem(value: _Repeticion.mensual, child: Text('Cada mes')),
+          ],
+          onChanged: (r) => _elegirRepeticion(r ?? _Repeticion.no),
+        ),
+        if (_rep == _Repeticion.semanal) ...[
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (var i = 0; i < 7; i++)
+                Semantics(
+                  label: _nombresDias[i],
+                  excludeSemantics: true,
+                  child: FilterChip(
+                    key: Key('tarea-form-dia-${i + 1}'),
+                    label: Text(_letrasDias[i]),
+                    selected: _dias.contains(i + 1),
+                    onSelected: (s) => _cambio(
+                      () => s ? _dias.add(i + 1) : _dias.remove(i + 1),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            children: [
+              TextButton(
+                key: const Key('tarea-form-lv'),
+                onPressed: () => _cambio(() {
+                  _dias
+                    ..clear()
+                    ..addAll([1, 2, 3, 4, 5]);
+                }),
+                child: const Text('L–V'),
+              ),
+              TextButton(
+                key: const Key('tarea-form-sd'),
+                onPressed: () => _cambio(() {
+                  _dias
+                    ..clear()
+                    ..addAll([6, 7]);
+                }),
+                child: const Text('S–D'),
+              ),
+            ],
+          ),
+          if (_dias.isEmpty)
+            Text(
+              'Elige al menos un día',
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+        ],
+        if (_rep == _Repeticion.mensual) ...[
+          const SizedBox(height: 12),
+          DropdownButtonFormField<int>(
+            key: const Key('tarea-form-dia-mes'),
+            initialValue: _diaMes,
+            decoration: const InputDecoration(
+              labelText: 'Día del mes',
+              border: OutlineInputBorder(),
+            ),
+            items: [
+              for (var d = 1; d <= 31; d++)
+                DropdownMenuItem(value: d, child: Text('Día $d')),
+            ],
+            onChanged: (d) => _cambio(() => _diaMes = d ?? inicio.day),
+          ),
+        ],
+        if (_repite) ...[
+          const SizedBox(height: 12),
+          _campoTexto(
+            clave: const Key('tarea-form-fin'),
+            controlador: _fin,
+            etiqueta: 'Termina (opcional)',
+            ayuda: 'dd/mm/aaaa',
+            error: _errorFecha(_fin),
+            teclado: TextInputType.datetime,
+            formateadores: _soloFechaHora,
+          ),
+        ],
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final grupos = ref.watch(groupsProvider).value ?? const [];
+    final demasiado = _largoTitulo > maxTituloTarea;
+    final hayHora = _horaInicio != null;
+    final tema = Theme.of(context);
+    final duraciones = {
+      ...opcionesDuracion,
+      ?_duracion,
+    }.toList()..sort();
+    final avisos = {...opcionesAvisoMinutos, ?_aviso}.toList()..sort();
+
+    return CallbackShortcuts(
+      bindings: {const SingleActivator(LogicalKeyboardKey.escape): _cancelar},
+      child: Scaffold(
+        appBar: AppBar(title: Text(_editando ? 'Editar tarea' : 'Nueva tarea')),
+        body: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                TextField(
+                  key: const Key('tarea-form-titulo'),
+                  controller: _titulo,
+                  autofocus: true,
+                  textInputAction: TextInputAction.done,
+                  onChanged: (_) => _cambio(() {}),
+                  onSubmitted: (_) => _guardar(),
+                  decoration: InputDecoration(
+                    labelText: 'Título',
+                    border: const OutlineInputBorder(),
+                    counterText: '$_largoTitulo/$maxTituloTarea',
+                    counterStyle: demasiado
+                        ? TextStyle(color: tema.colorScheme.error)
+                        : null,
+                    errorText: demasiado
+                        ? 'Máximo $maxTituloTarea caracteres'
+                        : _error,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                DropdownButtonFormField<String?>(
+                  key: const Key('tarea-form-grupo'),
+                  initialValue: grupos.any((g) => g.id == _grupoId)
+                      ? _grupoId
+                      : null,
+                  decoration: const InputDecoration(
+                    labelText: 'Grupo (opcional)',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: [
+                    const DropdownMenuItem<String?>(
+                      value: null,
+                      child: Text('Sin grupo'),
+                    ),
+                    for (final g in grupos)
+                      DropdownMenuItem<String?>(
+                        value: g.id,
+                        child: Text(g.name),
+                      ),
+                  ],
+                  onChanged: (g) => _cambio(() => _grupoId = g),
+                ),
+                _seccion('Cuándo'),
+                _campoTexto(
+                  clave: const Key('tarea-form-fecha'),
+                  controlador: _fecha,
+                  etiqueta: _repite ? 'Empieza' : 'Fecha (opcional)',
+                  ayuda: 'dd/mm/aaaa',
+                  error: _errorFecha(_fecha),
+                  teclado: TextInputType.datetime,
+                  formateadores: _soloFechaHora,
+                ),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    TextButton(
+                      key: const Key('tarea-form-hoy'),
+                      onPressed: () => _cambio(() => _fecha.text = _dmy(_hoy)),
+                      child: const Text('Hoy'),
+                    ),
+                    TextButton(
+                      key: const Key('tarea-form-manana'),
+                      onPressed: () =>
+                          _cambio(() => _fecha.text = _dmy(_hoy.addDays(1))),
+                      child: const Text('Mañana'),
+                    ),
+                    if (!_repite && _fecha.text.isNotEmpty)
+                      TextButton(
+                        key: const Key('tarea-form-sin-fecha'),
+                        onPressed: () => _cambio(_fecha.clear),
+                        child: const Text('Sin fecha'),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                _repeticion(),
+                const SizedBox(height: 16),
+                _campoTexto(
+                  clave: const Key('tarea-form-hora'),
+                  controlador: _hora,
+                  etiqueta: 'Hora de inicio (opcional)',
+                  ayuda: _hayCuando
+                      ? 'HH:MM'
+                      : 'Elige una fecha o una repetición para poner hora',
+                  error: _errorHora(_hora),
+                  habilitado: _hayCuando,
+                  teclado: TextInputType.datetime,
+                  formateadores: _soloFechaHora,
+                ),
+                if (hayHora) ...[
+                  const SizedBox(height: 16),
+                  DropdownButtonFormField<int?>(
+                    key: const Key('tarea-form-duracion'),
+                    initialValue: _duracion,
+                    decoration: const InputDecoration(
+                      labelText: 'Duración',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: [
+                      const DropdownMenuItem<int?>(
+                        value: null,
+                        child: Text('Sin duración'),
+                      ),
+                      for (final m in duraciones)
+                        DropdownMenuItem<int?>(
+                          value: m,
+                          child: Text(_etiquetaDuracion(m)),
+                        ),
+                    ],
+                    onChanged: (m) => _cambio(() => _duracion = m),
+                  ),
+                  if (_avisoFin != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          _avisoFin!,
+                          key: const Key('tarea-form-aviso-fin'),
+                          style: tema.textTheme.bodySmall,
+                        ),
+                      ),
+                    ),
+                ],
+                _seccion('Alarma'),
+                if (hayHora)
+                  DropdownButtonFormField<int?>(
+                    key: const Key('tarea-form-aviso'),
+                    initialValue: _aviso,
+                    decoration: const InputDecoration(
+                      labelText: 'Avisarme',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: [
+                      const DropdownMenuItem<int?>(
+                        value: null,
+                        child: Text('Sin alarma'),
+                      ),
+                      for (final m in avisos)
+                        DropdownMenuItem<int?>(
+                          value: m,
+                          child: Text(_etiquetaAviso(m)),
+                        ),
+                    ],
+                    onChanged: (m) => _cambio(() => _aviso = m),
+                  )
+                else if (_hayCuando) ...[
+                  SwitchListTile(
+                    key: const Key('tarea-form-alarma-fija'),
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Avisarme a una hora'),
+                    value: _alarmaFija,
+                    onChanged: (v) => _cambio(() => _alarmaFija = v),
+                  ),
+                  if (_alarmaFija)
+                    _campoTexto(
+                      clave: const Key('tarea-form-hora-alarma'),
+                      controlador: _horaAlarma,
+                      etiqueta: 'A las',
+                      ayuda: 'HH:MM',
+                      error: _errorHora(_horaAlarma),
+                      teclado: TextInputType.datetime,
+                      formateadores: _soloFechaHora,
+                    ),
+                ] else
+                  Text(
+                    'Sin fecha ni repetición la tarea no puede avisar. '
+                    'Elige una fecha o una repetición para poner alarma.',
+                    key: const Key('tarea-form-alarma-desactivada'),
+                    style: tema.textTheme.bodyMedium,
+                  ),
+                _seccion('Notas'),
+                TextField(
+                  key: const Key('tarea-form-notas'),
+                  controller: _notas,
+                  minLines: 3,
+                  maxLines: 8,
+                  onChanged: (_) => _cambio(() {}),
+                  decoration: InputDecoration(
+                    labelText: 'Notas (opcional)',
+                    border: const OutlineInputBorder(),
+                    counterText: '${_notas.text.length}/$maxNotasTarea',
+                    errorText: _notas.text.length > maxNotasTarea
+                        ? 'Máximo $maxNotasTarea caracteres'
+                        : null,
+                  ),
+                ),
+                const SizedBox(height: 32),
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    TextButton(
+                      onPressed: _cancelar,
+                      child: const Text('Cancelar'),
+                    ),
+                    FilledButton(
+                      onPressed: _valido && !_guardando ? _guardar : null,
+                      child: const Text('Guardar'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

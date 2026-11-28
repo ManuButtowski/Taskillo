@@ -45,14 +45,18 @@ String etiquetaDeDia(LocalDate d, LocalDate hoy) {
 /// Pantalla de tareas, mínima (la 004 la sustituye reutilizando [TaskTile]):
 /// alta rápida, "Sin fecha" y "Próximas" (hoy + 60 días, agrupadas por día).
 ///
-/// [onEditar] lo conecta el formulario (T014); mientras no esté, "Editar"
-/// queda desactivado. El borrado usa un diálogo provisional hasta T016
+/// [onEditar] y [onNueva] abren el formulario (T014); sin ellos, "Editar" queda
+/// desactivado y no hay botón de nueva tarea. El borrado usa un diálogo provisional hasta T016
 /// (escritura diferida con "Deshacer").
 class TasksScreen extends ConsumerStatefulWidget {
-  const TasksScreen({super.key, this.onEditar});
+  const TasksScreen({super.key, this.onEditar, this.onNueva});
 
   /// Tarea y, si es una ocurrencia de una recurrente, su fecha original.
   final void Function(LocalTask tarea, LocalDate? ocurrencia)? onEditar;
+
+  /// Abre el formulario de una tarea nueva, con el título del alta rápida si
+  /// ya se ha escrito.
+  final void Function(String titulo)? onNueva;
 
   @override
   ConsumerState<TasksScreen> createState() => _TasksScreenState();
@@ -272,7 +276,20 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Tareas'),
-        actions: const [SyncIndicator()],
+        actions: [
+          if (widget.onNueva != null)
+            IconButton(
+              key: const Key('tareas-nueva-detalle'),
+              icon: const Icon(Icons.edit_calendar_outlined),
+              tooltip: 'Nueva tarea con detalles',
+              onPressed: () {
+                final titulo = _campo.text.trim();
+                _campo.clear();
+                widget.onNueva!(titulo);
+              },
+            ),
+          const SyncIndicator(),
+        ],
       ),
       body: ListView(children: hijos),
     );
