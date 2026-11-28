@@ -12,6 +12,9 @@ Map<String, Object?> _paginaVacia() => {
   'cursor': 0,
   'hasMore': false,
   'taskGroups': <Object?>[],
+  'tasks': <Object?>[],
+  'taskExceptions': <Object?>[],
+  'taskCompletions': <Object?>[],
 };
 
 void main() {

@@ -2,13 +2,19 @@
 
 import 'push_result_error.dart';
 import 'push_status.dart';
+import 'task_completion_row.dart';
+import 'task_exception_row.dart';
 import 'task_group_row.dart';
+import 'task_row.dart';
 
 class PushResult {
   const PushResult({
     required this.changeId,
     required this.status,
     this.taskGroup,
+    this.task,
+    this.taskException,
+    this.taskCompletion,
     this.error,
     this.additionalProperties = const {},
   });
@@ -20,6 +26,25 @@ class PushResult {
         ? json["taskGroup"] == null
               ? null
               : TaskGroupRow.fromJson(json["taskGroup"] as Map<String, Object?>)
+        : null,
+    task: json.containsKey("task")
+        ? json["task"] == null
+              ? null
+              : TaskRow.fromJson(json["task"] as Map<String, Object?>)
+        : null,
+    taskException: json.containsKey("taskException")
+        ? json["taskException"] == null
+              ? null
+              : TaskExceptionRow.fromJson(
+                  json["taskException"] as Map<String, Object?>,
+                )
+        : null,
+    taskCompletion: json.containsKey("taskCompletion")
+        ? json["taskCompletion"] == null
+              ? null
+              : TaskCompletionRow.fromJson(
+                  json["taskCompletion"] as Map<String, Object?>,
+                )
         : null,
     error: json.containsKey("error")
         ? PushResultError.fromJson(json["error"] as Map<String, Object?>)
@@ -36,12 +61,21 @@ class PushResult {
 
   final TaskGroupRow? taskGroup;
 
+  final TaskRow? task;
+
+  final TaskExceptionRow? taskException;
+
+  final TaskCompletionRow? taskCompletion;
+
   final PushResultError? error;
 
   static const _knownKeys = <String>{
     "changeId",
     "status",
     "taskGroup",
+    "task",
+    "taskException",
+    "taskCompletion",
     "error",
   };
 
@@ -53,6 +87,11 @@ class PushResult {
     "changeId": this.changeId,
     "status": this.status.toJson(),
     if (this.taskGroup != null) "taskGroup": this.taskGroup?.toJson(),
+    if (this.task != null) "task": this.task?.toJson(),
+    if (this.taskException != null)
+      "taskException": this.taskException?.toJson(),
+    if (this.taskCompletion != null)
+      "taskCompletion": this.taskCompletion?.toJson(),
     if (this.error != null) "error": this.error?.toJson(),
   };
 }

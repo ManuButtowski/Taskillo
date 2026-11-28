@@ -115,7 +115,14 @@ Map<String, Object?> pagina(
   List<Map<String, Object?>> rows, {
   required int cursor,
   bool hasMore = false,
-}) => {'cursor': cursor, 'hasMore': hasMore, 'taskGroups': rows};
+}) => {
+  'cursor': cursor,
+  'hasMore': hasMore,
+  'taskGroups': rows,
+  'tasks': <Object?>[],
+  'taskExceptions': <Object?>[],
+  'taskCompletions': <Object?>[],
+};
 
 Map<String, Object?> resultado(
   String changeId,
@@ -664,75 +671,66 @@ void main() {
       },
     );
 
-    test(
-      'cierre y nueva entrada del MISMO usuario con el pull en vuelo: no '
-      'guarda la página ni el cursor en la base nueva',
-      () async {
-        final puerta = Completer<void>();
-        final enVuelo = Completer<void>();
-        servidor.onPull = (since, _) async {
-          enVuelo.complete();
-          await puerta.future;
-          return json(200, pagina([fila('a', seq: 10)], cursor: 10));
-        };
+    test('cierre y nueva entrada del MISMO usuario con el pull en vuelo: no '
+        'guarda la página ni el cursor en la base nueva', () async {
+      final puerta = Completer<void>();
+      final enVuelo = Completer<void>();
+      servidor.onPull = (since, _) async {
+        enVuelo.complete();
+        await puerta.future;
+        return json(200, pagina([fila('a', seq: 10)], cursor: 10));
+      };
 
-        final ciclo = motor().sync();
-        await enVuelo.future;
-        // Cierre de sesión y nueva entrada del mismo usuario (u1).
+      final ciclo = motor().sync();
+      await enVuelo.future;
+      // Cierre de sesión y nueva entrada del mismo usuario (u1).
+      final sesion = LocalSession(db);
+      await sesion.wipeAll();
+      await sesion.ensureOwner('u1');
+      puerta.complete();
+
+      await expectLater(ciclo, throwsA(isA<StateError>()));
+      expect(await grupo('a'), isNull);
+      final st = await leerEstado();
+      expect(st.ownerUserId, 'u1');
+      expect(st.cursor, 0);
+      expect(st.lastSyncAt, isNull);
+    });
+
+    test('cierre y nueva entrada del MISMO usuario durante el push: no aplica '
+        'las respuestas ni baja nada', () async {
+      await sembrar('x');
+      await editar('x', 'Casa');
+      servidor.onPush = (body, _) async {
         final sesion = LocalSession(db);
         await sesion.wipeAll();
         await sesion.ensureOwner('u1');
-        puerta.complete();
+        return json(200, servidor.aplicarTodo(body));
+      };
 
-        await expectLater(ciclo, throwsA(isA<StateError>()));
-        expect(await grupo('a'), isNull);
-        final st = await leerEstado();
-        expect(st.ownerUserId, 'u1');
-        expect(st.cursor, 0);
-        expect(st.lastSyncAt, isNull);
-      },
-    );
+      await expectLater(motor().sync(), throwsA(isA<StateError>()));
 
-    test(
-      'cierre y nueva entrada del MISMO usuario durante el push: no aplica '
-      'las respuestas ni baja nada',
-      () async {
-        await sembrar('x');
-        await editar('x', 'Casa');
-        servidor.onPush = (body, _) async {
-          final sesion = LocalSession(db);
-          await sesion.wipeAll();
-          await sesion.ensureOwner('u1');
-          return json(200, servidor.aplicarTodo(body));
-        };
+      expect(await grupo('x'), isNull);
+      expect(servidor.pullSince, isEmpty);
+    });
 
-        await expectLater(motor().sync(), throwsA(isA<StateError>()));
+    test('un cambio de versión del esquema con el pull en vuelo descarta la '
+        'página (la base se ha vaciado)', () async {
+      await db.delete(db.syncState).go();
+      await LocalSession(db).ensureOwner('u1');
+      servidor.onPull = (since, _) async {
+        await LocalSession(
+          db,
+          schemaVersion: kSyncSchemaVersion + 1,
+        ).ensureOwner('u1');
+        return json(200, pagina([fila('a', seq: 10)], cursor: 10));
+      };
 
-        expect(await grupo('x'), isNull);
-        expect(servidor.pullSince, isEmpty);
-      },
-    );
+      await expectLater(motor().sync(), throwsA(isA<StateError>()));
 
-    test(
-      'un cambio de versión del esquema con el pull en vuelo descarta la '
-      'página (la base se ha vaciado)',
-      () async {
-        await db.delete(db.syncState).go();
-        await LocalSession(db).ensureOwner('u1');
-        servidor.onPull = (since, _) async {
-          await LocalSession(
-            db,
-            schemaVersion: kSyncSchemaVersion + 1,
-          ).ensureOwner('u1');
-          return json(200, pagina([fila('a', seq: 10)], cursor: 10));
-        };
-
-        await expectLater(motor().sync(), throwsA(isA<StateError>()));
-
-        expect(await grupo('a'), isNull);
-        expect((await leerEstado()).cursor, 0);
-      },
-    );
+      expect(await grupo('a'), isNull);
+      expect((await leerEstado()).cursor, 0);
+    });
   });
 
   group('410 resync_required', () {

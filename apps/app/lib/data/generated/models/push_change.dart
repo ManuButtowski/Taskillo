@@ -2,7 +2,10 @@
 
 import 'sync_entity.dart';
 import 'sync_op.dart';
+import 'task_completion_input.dart';
+import 'task_exception_input.dart';
 import 'task_group_input.dart';
+import 'task_input.dart';
 
 class PushChange {
   const PushChange({
@@ -12,6 +15,9 @@ class PushChange {
     required this.id,
     required this.baseVersion,
     this.taskGroup,
+    this.task,
+    this.taskException,
+    this.taskCompletion,
     this.additionalProperties = const {},
   });
 
@@ -27,6 +33,19 @@ class PushChange {
       baseVersion: json["baseVersion"] as int?,
       taskGroup: json.containsKey("taskGroup")
           ? TaskGroupInput.fromJson(json["taskGroup"] as Map<String, Object?>)
+          : null,
+      task: json.containsKey("task")
+          ? TaskInput.fromJson(json["task"] as Map<String, Object?>)
+          : null,
+      taskException: json.containsKey("taskException")
+          ? TaskExceptionInput.fromJson(
+              json["taskException"] as Map<String, Object?>,
+            )
+          : null,
+      taskCompletion: json.containsKey("taskCompletion")
+          ? TaskCompletionInput.fromJson(
+              json["taskCompletion"] as Map<String, Object?>,
+            )
           : null,
       additionalProperties: {
         for (final entry in json.entries)
@@ -47,6 +66,12 @@ class PushChange {
 
   final TaskGroupInput? taskGroup;
 
+  final TaskInput? task;
+
+  final TaskExceptionInput? taskException;
+
+  final TaskCompletionInput? taskCompletion;
+
   static const _knownKeys = <String>{
     "changeId",
     "entity",
@@ -54,6 +79,9 @@ class PushChange {
     "id",
     "baseVersion",
     "taskGroup",
+    "task",
+    "taskException",
+    "taskCompletion",
   };
 
   final Map<String, Object?> additionalProperties;
@@ -67,5 +95,10 @@ class PushChange {
     "id": this.id,
     "baseVersion": this.baseVersion,
     if (this.taskGroup != null) "taskGroup": this.taskGroup?.toJson(),
+    if (this.task != null) "task": this.task?.toJson(),
+    if (this.taskException != null)
+      "taskException": this.taskException?.toJson(),
+    if (this.taskCompletion != null)
+      "taskCompletion": this.taskCompletion?.toJson(),
   };
 }

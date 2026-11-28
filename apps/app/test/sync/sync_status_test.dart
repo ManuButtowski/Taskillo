@@ -204,16 +204,19 @@ void main() {
       });
     });
 
-    test('sin conexión cuando connectivity no da red y vuelve al recuperarla', () {
-      fakeAsync((t) {
-        montar();
-        red.add([ConnectivityResult.none]);
-        expect(estado().kind, SyncKind.offline);
-        red.add([ConnectivityResult.wifi]);
-        expect(estado().kind, SyncKind.synced);
-        cerrar();
-      });
-    });
+    test(
+      'sin conexión cuando connectivity no da red y vuelve al recuperarla',
+      () {
+        fakeAsync((t) {
+          montar();
+          red.add([ConnectivityResult.none]);
+          expect(estado().kind, SyncKind.offline);
+          red.add([ConnectivityResult.wifi]);
+          expect(estado().kind, SyncKind.synced);
+          cerrar();
+        });
+      },
+    );
 
     test('al empezar sin red (comprobación inicial) está sin conexión', () {
       fakeAsync((t) {
@@ -224,23 +227,26 @@ void main() {
       });
     });
 
-    test('fallo con red y sin respuesta: error hasta el próximo ciclo bueno', () {
-      fakeAsync((t) {
-        montar();
-        ciclos.add(const SyncCycleEvent.started());
-        ciclos.add(
-          SyncCycleEvent.failed(_dio(DioExceptionType.receiveTimeout)),
-        );
-        t.flushMicrotasks();
-        expect(estado().kind, SyncKind.error);
-        expect(estado().fallo, FalloDeRed.sinRespuesta);
-        ciclos.add(const SyncCycleEvent.started());
-        ciclos.add(const SyncCycleEvent.succeeded());
-        expect(estado().kind, SyncKind.synced);
-        expect(estado().fallo, isNull);
-        cerrar();
-      });
-    });
+    test(
+      'fallo con red y sin respuesta: error hasta el próximo ciclo bueno',
+      () {
+        fakeAsync((t) {
+          montar();
+          ciclos.add(const SyncCycleEvent.started());
+          ciclos.add(
+            SyncCycleEvent.failed(_dio(DioExceptionType.receiveTimeout)),
+          );
+          t.flushMicrotasks();
+          expect(estado().kind, SyncKind.error);
+          expect(estado().fallo, FalloDeRed.sinRespuesta);
+          ciclos.add(const SyncCycleEvent.started());
+          ciclos.add(const SyncCycleEvent.succeeded());
+          expect(estado().kind, SyncKind.synced);
+          expect(estado().fallo, isNull);
+          cerrar();
+        });
+      },
+    );
 
     test('fallo sin respuesta y sin red: sin conexión, no error', () {
       fakeAsync((t) {
