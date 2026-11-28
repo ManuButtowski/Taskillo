@@ -352,15 +352,70 @@ describe('tasks: restricciones', () => {
     await expectViolation(insertTask(userId, { ...R, recurrence_type: 'MONTHLY', recurrence_days: '{32}' }), 'tasks_recurrence_days_chk');
   });
 
+  // T001b: un CHECK que da NULL acepta la fila; la expresión va en COALESCE(..., false) y exige
+  // arrays de una dimensión, con límite inferior 1 y sin elementos NULL.
+  it('días de recurrencia: WEEKLY sin días, vacío, con NULL, multidimensional o con otro límite', async () => {
+    const userId = await insertUser();
+    const R = { recurrence_start_date: '2027-01-01', recurrence_type: 'WEEKLY' };
+    for (const days of [null, '{}', '{NULL}', '{1,NULL}', '{{1,2},{3,4}}', '[2:3]={1,2}']) {
+      await expectViolation(insertTask(userId, { ...R, recurrence_days: days }), 'tasks_recurrence_days_chk');
+    }
+  });
+
+  it('días de recurrencia: MONTHLY sin días, vacío, con NULL, multidimensional o con otro límite', async () => {
+    const userId = await insertUser();
+    const R = { recurrence_start_date: '2027-01-01', recurrence_type: 'MONTHLY' };
+    for (const days of [null, '{}', '{NULL}', '{{5}}', '[0:0]={5}']) {
+      await expectViolation(insertTask(userId, { ...R, recurrence_days: days }), 'tasks_recurrence_days_chk');
+    }
+  });
+
+  it('días de recurrencia válidos se aceptan', async () => {
+    const userId = await insertUser();
+    const R = { recurrence_start_date: '2027-01-01' };
+    const valid: Fields[] = [
+      { ...R, recurrence_type: 'DAILY', recurrence_days: null },
+      { ...R, recurrence_type: 'WEEKLY', recurrence_days: '{1,4}' },
+      { ...R, recurrence_type: 'WEEKLY', recurrence_days: '{1,2,3,4,5,6,7}' },
+      { ...R, recurrence_type: 'MONTHLY', recurrence_days: '{1}' },
+      { ...R, recurrence_type: 'MONTHLY', recurrence_days: '{31}' },
+      {},
+    ];
+    for (const fields of valid) {
+      const [task] = await insertTask(userId, fields);
+      expect(task).toBeDefined();
+    }
+  });
+
   it('tipo de recurrencia desconocido', async () => {
     const userId = await insertUser();
     await expect(
       insertTask(userId, { recurrence_type: 'YEARLY', recurrence_start_date: '2027-01-01' }),
     ).rejects.toMatchObject({ code: '23514' });
-    // Con un día válido para MONTHLY tampoco pasa: lo para el CHECK del tipo.
+    // Con un día válido para MONTHLY tampoco pasa.
     await expect(
       insertTask(userId, { recurrence_type: 'YEARLY', recurrence_days: '{1}', recurrence_start_date: '2027-01-01' }),
     ).rejects.toMatchObject({ code: '23514' });
+  });
+
+  it('tipo de recurrencia desconocido: lo para tasks_recurrence_type_chk por sí solo', async () => {
+    // PostgreSQL evalúa los CHECK por orden de nombre y tasks_recurrence_days_chk (que también
+    // rechaza cualquier tipo desconocido) va antes; se quita dentro de una transacción que se deshace.
+    const userId = await insertUser();
+    const attempt = sql.begin(async (tx) => {
+      await tx`ALTER TABLE tasks DROP CONSTRAINT tasks_recurrence_days_chk`;
+      await tx`INSERT INTO tasks ${tx({
+        id: randomUUID(),
+        user_id: userId,
+        title: 'Comprar pan',
+        recurrence_type: 'YEARLY',
+        recurrence_days: '{1}',
+        recurrence_start_date: '2027-01-01',
+      })}`;
+    });
+    await expect(attempt).rejects.toMatchObject({ code: '23514', constraint_name: 'tasks_recurrence_type_chk' });
+    const [kept] = await sql`SELECT count(*)::int AS n FROM pg_constraint WHERE conname = 'tasks_recurrence_days_chk'`;
+    expect(kept!.n).toBe(1);
   });
 
   it('horas con segundos distintos de 0', async () => {

@@ -316,7 +316,7 @@ export const tasks = pgTable(
     check('tasks_recurrence_type_chk', sql`recurrence_type IN ('DAILY','WEEKLY','MONTHLY')`),
     check(
       'tasks_recurrence_days_chk',
-      sql`(recurrence_type IS NULL) OR (recurrence_type = 'DAILY' AND recurrence_days IS NULL) OR (recurrence_type = 'WEEKLY' AND cardinality(recurrence_days) BETWEEN 1 AND 7 AND recurrence_days <@ ARRAY[1,2,3,4,5,6,7]::smallint[]) OR (recurrence_type = 'MONTHLY' AND cardinality(recurrence_days) = 1 AND recurrence_days[1] BETWEEN 1 AND 31)`,
+      sql`COALESCE((recurrence_type IS NULL) OR (recurrence_type = 'DAILY' AND recurrence_days IS NULL) OR (recurrence_type IN ('WEEKLY','MONTHLY') AND recurrence_days IS NOT NULL AND array_ndims(recurrence_days) = 1 AND array_lower(recurrence_days, 1) = 1 AND array_position(recurrence_days, NULL) IS NULL AND ((recurrence_type = 'WEEKLY' AND cardinality(recurrence_days) BETWEEN 1 AND 7 AND recurrence_days <@ ARRAY[1,2,3,4,5,6,7]::smallint[]) OR (recurrence_type = 'MONTHLY' AND cardinality(recurrence_days) = 1 AND recurrence_days[1] BETWEEN 1 AND 31))), false)`,
     ),
     check('tasks_version_chk', sql`version >= 1`),
     index('idx_tasks_sync').on(t.userId, t.serverSeq),

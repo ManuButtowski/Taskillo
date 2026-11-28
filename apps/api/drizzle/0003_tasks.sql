@@ -65,7 +65,7 @@ CREATE TABLE "tasks" (
 	CONSTRAINT "tasks_when_chk" CHECK ((start_time IS NULL AND alarm_time IS NULL AND alarm_offset_minutes IS NULL) OR scheduled_date IS NOT NULL OR recurrence_type IS NOT NULL),
 	CONSTRAINT "tasks_recurrence_chk" CHECK ((recurrence_type IS NULL AND recurrence_days IS NULL AND recurrence_start_date IS NULL AND recurrence_end_date IS NULL) OR (recurrence_type IS NOT NULL AND scheduled_date IS NULL AND recurrence_start_date IS NOT NULL AND (recurrence_end_date IS NULL OR recurrence_end_date >= recurrence_start_date))),
 	CONSTRAINT "tasks_recurrence_type_chk" CHECK (recurrence_type IN ('DAILY','WEEKLY','MONTHLY')),
-	CONSTRAINT "tasks_recurrence_days_chk" CHECK ((recurrence_type IS NULL) OR (recurrence_type = 'DAILY' AND recurrence_days IS NULL) OR (recurrence_type = 'WEEKLY' AND cardinality(recurrence_days) BETWEEN 1 AND 7 AND recurrence_days <@ ARRAY[1,2,3,4,5,6,7]::smallint[]) OR (recurrence_type = 'MONTHLY' AND cardinality(recurrence_days) = 1 AND recurrence_days[1] BETWEEN 1 AND 31)),
+	CONSTRAINT "tasks_recurrence_days_chk" CHECK (COALESCE((recurrence_type IS NULL) OR (recurrence_type = 'DAILY' AND recurrence_days IS NULL) OR (recurrence_type IN ('WEEKLY','MONTHLY') AND recurrence_days IS NOT NULL AND array_ndims(recurrence_days) = 1 AND array_lower(recurrence_days, 1) = 1 AND array_position(recurrence_days, NULL) IS NULL AND ((recurrence_type = 'WEEKLY' AND cardinality(recurrence_days) BETWEEN 1 AND 7 AND recurrence_days <@ ARRAY[1,2,3,4,5,6,7]::smallint[]) OR (recurrence_type = 'MONTHLY' AND cardinality(recurrence_days) = 1 AND recurrence_days[1] BETWEEN 1 AND 31))), false)),
 	CONSTRAINT "tasks_version_chk" CHECK (version >= 1)
 );
 --> statement-breakpoint
