@@ -2,7 +2,7 @@
 
 ## Veredicto
 
-**CERRADA (PASS), condicionada a ver la CI de GitHub en verde tras el push.** Bloques 1 a 6 en PASS de QA (bloques 2, 4 y 5 tras re-revisión; último: `qa-2026-11-28-bloque-6.md`), 22 tareas de `tasks.md` en [x], batería local completa (`t022-bateria-y-deuda.md`: API 429/429, app 288/288, typecheck, build, analyze, contrato y modelos al día, actionlint limpio) y verificación de extremo a extremo en Windows y Android (`verificacion-2026-11-28.md`, escenarios 1 a 8). La CI no se ha podido ver porque la rama no está subida: si falla, se corrige antes del PR.
+**CERRADA (PASS), condicionada a ver la CI de GitHub en verde tras el push. **Condición cumplida el 2026-11-28:** CI en verde en el PR ManuButtowski/Taskillo#3 (API y app; el primer intento del job de la app falló al descargar una dependencia de Gradle de Maven Central y pasó al relanzarlo sin cambios).** Bloques 1 a 6 en PASS de QA (bloques 2, 4 y 5 tras re-revisión; último: `qa-2026-11-28-bloque-6.md`), 22 tareas de `tasks.md` en [x], batería local completa (`t022-bateria-y-deuda.md`: API 429/429, app 288/288, typecheck, build, analyze, contrato y modelos al día, actionlint limpio) y verificación de extremo a extremo en Windows y Android (`verificacion-2026-11-28.md`, escenarios 1 a 8). La CI no se ha podido ver porque la rama no está subida: si falla, se corrige antes del PR.
 
 ## Qué se entregó
 
@@ -47,7 +47,7 @@ Ninguna bloquea. Origen y detalle en `t022-bateria-y-deuda.md` y los informes de
 | D2 | A2: `/auth/refresh` responde 500 y no 503 sin PostgreSQL | Pasada de pulido |
 | D3 | A3: "se perderán" con 1 cambio (singular) | Pasada de pulido |
 | D4 | Margen de SC-001: 27,4 s con sondeo de 25 s. **La 003 no debe alargar el sondeo ni añadir pasos al ciclo**; si se toca, volver a medir | Restricción para la 003 |
-| D5 | CI pendiente, incluida SQLite en memoria en el runner Linux | Antes del PR |
+| D5 | CI pendiente, incluida SQLite en memoria en el runner Linux | Cerrada: CI en verde en el PR #3 (2026-11-28), con los tests de la app en Linux |
 | D6 | La purga no toma `lockUserSync` (informativo, coherente con `data-model.md`) | Registrado; revisar si la purga pasa a un proceso aparte |
 | D7 | `runSyncMaintenance` con `batchSize <= 0` entra en bucle (solo en tests) | Pasada de pulido (validar el parámetro) |
 | D8 | Faltan tests: dos usuarios en un lote de purga, `scheduleSyncMaintenance`, el log de la purga sin datos de filas | Pasada de pulido |
