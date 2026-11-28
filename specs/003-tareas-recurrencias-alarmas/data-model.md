@@ -58,13 +58,20 @@ CREATE TABLE tasks (
     OR (recurrence_type IS NOT NULL AND scheduled_date IS NULL
        AND recurrence_start_date IS NOT NULL
        AND (recurrence_end_date IS NULL OR recurrence_end_date >= recurrence_start_date))),
-  CONSTRAINT tasks_recurrence_days_chk CHECK (
+  CONSTRAINT tasks_recurrence_type_chk CHECK (recurrence_type IN ('DAILY','WEEKLY','MONTHLY')),
+  CONSTRAINT tasks_recurrence_days_chk CHECK (COALESCE(
     (recurrence_type IS NULL)
     OR (recurrence_type = 'DAILY' AND recurrence_days IS NULL)
-    OR (recurrence_type = 'WEEKLY' AND cardinality(recurrence_days) BETWEEN 1 AND 7
-        AND recurrence_days <@ ARRAY[1,2,3,4,5,6,7]::smallint[])
-    OR (recurrence_type = 'MONTHLY' AND cardinality(recurrence_days) = 1
-        AND recurrence_days[1] BETWEEN 1 AND 31)),
+    OR (recurrence_type IN ('WEEKLY','MONTHLY')
+        AND recurrence_days IS NOT NULL
+        AND array_ndims(recurrence_days) = 1
+        AND array_lower(recurrence_days, 1) = 1
+        AND array_position(recurrence_days, NULL) IS NULL
+        AND ((recurrence_type = 'WEEKLY' AND cardinality(recurrence_days) BETWEEN 1 AND 7
+              AND recurrence_days <@ ARRAY[1,2,3,4,5,6,7]::smallint[])
+          OR (recurrence_type = 'MONTHLY' AND cardinality(recurrence_days) = 1
+              AND recurrence_days[1] BETWEEN 1 AND 31))),
+    false)),
   CONSTRAINT tasks_version_chk CHECK (version >= 1)
 );
 CREATE INDEX idx_tasks_sync  ON tasks (user_id, server_seq);
@@ -122,8 +129,18 @@ CREATE INDEX idx_task_completions_sync  ON task_completions (user_id, server_seq
 CREATE INDEX idx_task_completions_purge ON task_completions (deleted_at) WHERE deleted_at IS NOT NULL;
 ```
 
-`recurrence_type` admite `DAILY`, `WEEKLY` y `MONTHLY` (`CHECK` `tasks_recurrence_type_chk`
-con `IN (...)`, además de los de arriba). En Drizzle: `date(..., { mode: 'string' })`,
+`recurrence_type` admite `DAILY`, `WEEKLY` y `MONTHLY` (`tasks_recurrence_type_chk`; con
+`NULL` el `IN` da `NULL` y deja pasar la fila, que es lo buscado: sin recurrencia).
+
+`tasks_recurrence_days_chk` va envuelto en `COALESCE(..., false)` porque un `CHECK` que da
+`NULL` **acepta** la fila: sin él pasaban `WEEKLY`/`MONTHLY` con `recurrence_days` `NULL` y
+`MONTHLY` con `'{NULL}'`. Las condiciones de forma cierran además los arrays que
+`cardinality` y `<@` no ven: multidimensionales (`'{{1,2},{3,4}}'` pasaba como semanal),
+con límite inferior distinto de 1 (`'[2:3]={1,2}'`, `'[0:0]={5}'`) y con elementos `NULL`.
+La base **no** exige días distintos ni ordenados en `WEEKLY` (`'{1,1}'` es válido aquí): eso
+lo garantiza la normalización de la API (research R12) y no hace falta para la integridad.
+
+En Drizzle: `date(..., { mode: 'string' })`,
 `time(...)`, `smallint().array()`. Si `drizzle-kit` no sabe expresar alguna restricción
 (p. ej. `extract`, `cardinality`), va con `check(name, sql\`...\`)`; el texto final de la
 migración debe ser equivalente al de aquí.
