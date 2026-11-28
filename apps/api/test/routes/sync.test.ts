@@ -201,6 +201,9 @@ describe('GET /sync/pull', () => {
       taskGroups: [
         expect.objectContaining({ id: change.id, name: 'Gimnasio', colorHex: '#22C55E', version: 1, deletedAt: null }),
       ],
+      tasks: [],
+      taskExceptions: [],
+      taskCompletions: [],
     });
   });
 

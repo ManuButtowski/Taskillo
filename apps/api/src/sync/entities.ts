@@ -1,9 +1,29 @@
 // Registro de entidades sincronizables (plan.md, data-model.md "Cómo añadir una entidad").
-// push.ts, pull.ts y la purga recorren este registro: la 003 solo añade entradas (FR-012).
+// push.ts, pull.ts y la purga recorren este registro: la 003 solo añade entradas (FR-012) y los
+// ganchos de research R2 (`normalize`, `validate` con id, `onDeleted`).
+//
+// Privacidad (principio II): todo gancho filtra por el `user_id` del token y no distingue "no
+// existe" de "es de otra cuenta" (grupo → sin grupo; tarea → `task_gone`).
+import { sql, type SQL } from 'drizzle-orm';
 import type { AnyPgTable } from 'drizzle-orm/pg-core';
-import { taskGroups } from '../db/schema.js';
+import { taskCompletions, taskExceptions, taskGroups, tasks } from '../db/schema.js';
+import { completionId, exceptionId } from './ids.js';
 import type { SqlExecutor } from './lock.js';
-import { TaskGroupInput, type SyncEntityName, type TaskGroupInputValue, type TaskGroupRowValue } from './schemas.js';
+import {
+  TaskCompletionInput,
+  TaskExceptionInput,
+  TaskGroupInput,
+  TaskInput,
+  type SyncEntityName,
+  type TaskCompletionInputValue,
+  type TaskCompletionRowValue,
+  type TaskExceptionInputValue,
+  type TaskExceptionRowValue,
+  type TaskGroupInputValue,
+  type TaskGroupRowValue,
+  type TaskInputValue,
+  type TaskRowValue,
+} from './schemas.js';
 import type { z } from '@hono/zod-openapi';
 
 /** `tombstone`: una fila borrada no vuelve a vivir. `revive`: una edición posterior la revive. */
@@ -11,6 +31,11 @@ export type DeletionPolicy = 'tombstone' | 'revive';
 
 /** Valores de columna que escribe la API (nunca version, server_seq ni marcas de tiempo). */
 export type EntityValues = Record<string, unknown>;
+
+export interface RowProblem {
+  code: string;
+  message: string;
+}
 
 export interface SyncEntityDef<Row = unknown, Input = unknown, Db = Record<string, unknown>> {
   /** Nombre de la entidad en `SyncEntity` y en `PushChange.entity`. */
@@ -29,9 +54,36 @@ export interface SyncEntityDef<Row = unknown, Input = unknown, Db = Record<strin
   toValues(input: Input): EntityValues;
   /** ¿La fila de la BD ya tiene este contenido? Si sí, el cambio es `unchanged` y no se escribe. */
   sameContent(db: Db, input: Input): boolean;
-  /** Validación opcional contra la BD (referencias a otras filas del usuario). */
-  validate?(tx: SqlExecutor, userId: string, input: Input): Promise<{ code: string; message: string } | null>;
+  /**
+   * Ajustes con la BD o el reloj del servidor, tras el `safeParse` y antes de `validate`. La
+   * comparación `sameContent` usa la entrada ya normalizada (research R2).
+   */
+  normalize?(tx: SqlExecutor, userId: string, id: string, input: Input): Promise<Input>;
+  /** Validación contra la BD (id derivado, referencias a otras filas del usuario). */
+  validate?(tx: SqlExecutor, userId: string, id: string, input: Input): Promise<RowProblem | null>;
+  /** Efectos de un `delete` aplicado, en su mismo SAVEPOINT (cascadas lógicas, research R2). */
+  onDeleted?(tx: SqlExecutor, userId: string, id: string): Promise<void>;
 }
+
+/** Código de `rejected`: la tarea no existe para el usuario o está borrada (contracts/api.md). */
+export const TASK_GONE = 'task_gone';
+const VALIDATION = 'validation_error';
+
+/** Filas de una consulta SQL (postgres-js devuelve un array). */
+async function selectRows<T>(tx: SqlExecutor, query: SQL): Promise<T[]> {
+  return (await tx.execute(query)) as unknown as T[];
+}
+
+const iso = (d: Date) => d.toISOString();
+const isoOrNull = (d: Date | null) => (d ? d.toISOString() : null);
+/** `time` de PostgreSQL (`HH:MM:SS`) → hora de reloj del contrato (`HH:MM`). */
+const hhmm = (t: string | null) => (t === null ? null : t.slice(0, 5));
+const sameDays = (a: readonly number[] | null, b: readonly number[] | null) =>
+  a === null || b === null ? a === b : a.length === b.length && a.every((v, i) => v === b[i]);
+
+// ---------------------------------------------------------------------------------------------
+// Grupo (002)
+// ---------------------------------------------------------------------------------------------
 
 type TaskGroupDb = typeof taskGroups.$inferSelect;
 
@@ -48,19 +100,233 @@ const taskGroupDef: SyncEntityDef<TaskGroupRowValue, TaskGroupInputValue, TaskGr
     colorHex: r.colorHex,
     icon: r.icon,
     sortOrder: r.sortOrder,
-    createdAt: r.createdAt.toISOString(),
-    updatedAt: r.updatedAt.toISOString(),
-    deletedAt: r.deletedAt ? r.deletedAt.toISOString() : null,
+    createdAt: iso(r.createdAt),
+    updatedAt: iso(r.updatedAt),
+    deletedAt: isoOrNull(r.deletedAt),
     version: r.version,
     serverSeq: Number(r.serverSeq),
   }),
   toValues: (i) => ({ name: i.name, colorHex: i.colorHex, icon: i.icon, sortOrder: i.sortOrder }),
   sameContent: (r, i) =>
     r.name === i.name && r.colorHex === i.colorHex && r.icon === i.icon && r.sortOrder === i.sortOrder,
+  // Las tareas vivas del grupo pasan a "sin grupo", también las que el dispositivo que borra no
+  // conocía. Pasan por sync_touch() (nueva version y server_seq) y llegan por el pull.
+  onDeleted: async (tx, userId, id) => {
+    await tx.execute(sql`
+      UPDATE tasks SET group_id = NULL
+      WHERE group_id = ${id} AND user_id = ${userId} AND deleted_at IS NULL`);
+  },
 };
 
-/** Registro de la 002: solo `taskGroup`. */
-export const SYNC_ENTITY_REGISTRY: readonly SyncEntityDef<any, any, any>[] = [taskGroupDef];
+// ---------------------------------------------------------------------------------------------
+// Tarea (003)
+// ---------------------------------------------------------------------------------------------
+
+type TaskDb = typeof tasks.$inferSelect;
+
+const taskDef: SyncEntityDef<TaskRowValue, TaskInputValue, TaskDb> = {
+  name: 'task',
+  pullKey: 'tasks',
+  pushField: 'task',
+  table: tasks,
+  inputSchema: TaskInput,
+  policy: 'tombstone',
+  toRow: (r) => ({
+    id: r.id,
+    groupId: r.groupId,
+    title: r.title,
+    notes: r.notes,
+    scheduledDate: r.scheduledDate,
+    startTime: hhmm(r.startTime),
+    durationMinutes: r.durationMinutes,
+    alarmOffsetMinutes: r.alarmOffsetMinutes,
+    alarmTime: hhmm(r.alarmTime),
+    recurrenceType: r.recurrenceType,
+    recurrenceDays: r.recurrenceDays,
+    recurrenceStartDate: r.recurrenceStartDate,
+    recurrenceEndDate: r.recurrenceEndDate,
+    createdAt: iso(r.createdAt),
+    updatedAt: iso(r.updatedAt),
+    deletedAt: isoOrNull(r.deletedAt),
+    version: r.version,
+    serverSeq: Number(r.serverSeq),
+  }),
+  toValues: (i) => ({
+    groupId: i.groupId,
+    title: i.title,
+    notes: i.notes,
+    scheduledDate: i.scheduledDate,
+    startTime: i.startTime,
+    durationMinutes: i.durationMinutes,
+    alarmOffsetMinutes: i.alarmOffsetMinutes,
+    alarmTime: i.alarmTime,
+    recurrenceType: i.recurrenceType,
+    recurrenceDays: i.recurrenceDays,
+    recurrenceStartDate: i.recurrenceStartDate,
+    recurrenceEndDate: i.recurrenceEndDate,
+  }),
+  sameContent: (r, i) =>
+    r.groupId === i.groupId &&
+    r.title === i.title &&
+    r.notes === i.notes &&
+    r.scheduledDate === i.scheduledDate &&
+    hhmm(r.startTime) === i.startTime &&
+    r.durationMinutes === i.durationMinutes &&
+    r.alarmOffsetMinutes === i.alarmOffsetMinutes &&
+    hhmm(r.alarmTime) === i.alarmTime &&
+    r.recurrenceType === i.recurrenceType &&
+    sameDays(r.recurrenceDays, i.recurrenceDays) &&
+    r.recurrenceStartDate === i.recurrenceStartDate &&
+    r.recurrenceEndDate === i.recurrenceEndDate,
+  // Un grupo que no es un grupo vivo del usuario se guarda como "sin grupo" (D18 de la 002). El
+  // resultado es el mismo si no existe, está borrado o es de otra cuenta. Con grupo vivo se usa
+  // el id de la BD (forma canónica), para que `sameContent` no dependa de mayúsculas.
+  normalize: async (tx, userId, _id, input) => {
+    if (input.groupId === null) return input;
+    const [group] = await selectRows<{ id: string }>(
+      tx,
+      sql`SELECT id FROM task_groups
+          WHERE id = ${input.groupId} AND user_id = ${userId} AND deleted_at IS NULL`,
+    );
+    return { ...input, groupId: group ? group.id : null };
+  },
+  // Borrar una tarea borra sus excepciones vivas. Sus completados no se tocan: quedan ocultos
+  // porque su tarea no existe en ningún cliente (el historial servirá a la Fase 3).
+  onDeleted: async (tx, userId, id) => {
+    await tx.execute(sql`
+      UPDATE task_exceptions SET deleted_at = now()
+      WHERE task_id = ${id} AND user_id = ${userId} AND deleted_at IS NULL`);
+  },
+};
+
+// ---------------------------------------------------------------------------------------------
+// Excepción y completado (003): id derivado (research R1) y tarea viva del usuario
+// ---------------------------------------------------------------------------------------------
+
+interface ParentTask {
+  recurrence_type: string | null;
+  start_time: string | null;
+}
+
+/** Tarea viva del usuario, o `null` si no existe, es de otra cuenta o está borrada (sin distinguir). */
+async function liveOwnTask(tx: SqlExecutor, userId: string, taskId: string): Promise<ParentTask | null> {
+  const [task] = await selectRows<ParentTask>(
+    tx,
+    sql`SELECT recurrence_type, start_time FROM tasks
+        WHERE id = ${taskId} AND user_id = ${userId} AND deleted_at IS NULL`,
+  );
+  return task ?? null;
+}
+
+const NOT_DERIVED: RowProblem = { code: VALIDATION, message: 'el id no es el derivado de la tarea y la fecha' };
+const GONE: RowProblem = { code: TASK_GONE, message: 'la tarea no existe o está borrada' };
+
+type TaskExceptionDb = typeof taskExceptions.$inferSelect;
+
+const taskExceptionDef: SyncEntityDef<TaskExceptionRowValue, TaskExceptionInputValue, TaskExceptionDb> = {
+  name: 'taskException',
+  pullKey: 'taskExceptions',
+  pushField: 'taskException',
+  table: taskExceptions,
+  inputSchema: TaskExceptionInput,
+  policy: 'revive',
+  toRow: (r) => ({
+    id: r.id,
+    taskId: r.taskId,
+    occurrenceDate: r.occurrenceDate,
+    kind: r.kind,
+    newDate: r.newDate,
+    newStartTime: hhmm(r.newStartTime),
+    newDurationMinutes: r.newDurationMinutes,
+    createdAt: iso(r.createdAt),
+    updatedAt: iso(r.updatedAt),
+    deletedAt: isoOrNull(r.deletedAt),
+    version: r.version,
+    serverSeq: Number(r.serverSeq),
+  }),
+  // taskId y occurrenceDate no cambian nunca: el id es el derivado de los dos.
+  toValues: (i) => ({
+    taskId: i.taskId,
+    occurrenceDate: i.occurrenceDate,
+    kind: i.kind,
+    newDate: i.newDate,
+    newStartTime: i.newStartTime,
+    newDurationMinutes: i.newDurationMinutes,
+  }),
+  sameContent: (r, i) =>
+    r.kind === i.kind &&
+    r.newDate === i.newDate &&
+    hhmm(r.newStartTime) === i.newStartTime &&
+    r.newDurationMinutes === i.newDurationMinutes,
+  validate: async (tx, userId, id, i) => {
+    if (id.toLowerCase() !== exceptionId(i.taskId, i.occurrenceDate)) return NOT_DERIVED;
+    const task = await liveOwnTask(tx, userId, i.taskId);
+    if (!task) return GONE;
+    if (task.recurrence_type === null) {
+      return { code: VALIDATION, message: 'solo las tareas recurrentes admiten excepciones' };
+    }
+    // Una duración efectiva exige hora de inicio efectiva (la de la excepción o la de la tarea).
+    if (i.kind === 'MOVE' && i.newDurationMinutes !== null && i.newStartTime === null && task.start_time === null) {
+      return { code: VALIDATION, message: 'la duración exige hora de inicio' };
+    }
+    return null;
+  },
+};
+
+type TaskCompletionDb = typeof taskCompletions.$inferSelect;
+
+const taskCompletionDef: SyncEntityDef<TaskCompletionRowValue, TaskCompletionInputValue, TaskCompletionDb> = {
+  name: 'taskCompletion',
+  pullKey: 'taskCompletions',
+  pushField: 'taskCompletion',
+  table: taskCompletions,
+  inputSchema: TaskCompletionInput,
+  policy: 'revive',
+  toRow: (r) => ({
+    id: r.id,
+    taskId: r.taskId,
+    occurrenceDate: r.occurrenceDate,
+    completedAt: iso(r.completedAt),
+    createdAt: iso(r.createdAt),
+    updatedAt: iso(r.updatedAt),
+    deletedAt: isoOrNull(r.deletedAt),
+    version: r.version,
+    serverSeq: Number(r.serverSeq),
+  }),
+  toValues: (i) => ({
+    taskId: i.taskId,
+    occurrenceDate: i.occurrenceDate,
+    completedAt: new Date(i.completedAt),
+  }),
+  // Sin completedAt: completar dos veces la misma ocurrencia es `unchanged` y conserva la
+  // primera hora (SC-005).
+  sameContent: (r, i) => r.taskId === i.taskId.toLowerCase() && r.occurrenceDate === i.occurrenceDate,
+  // completedAt = min(completedAt, now()) con el reloj del servidor, en milisegundos como la API.
+  normalize: async (tx, _userId, _id, input) => {
+    const [row] = await selectRows<{ at: string }>(
+      tx,
+      sql`SELECT to_char(LEAST(${input.completedAt}::timestamptz, now()) AT TIME ZONE 'UTC',
+                         'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at`,
+    );
+    return { ...input, completedAt: row!.at };
+  },
+  validate: async (tx, userId, id, i) => {
+    if (id.toLowerCase() !== completionId(i.taskId, i.occurrenceDate)) return NOT_DERIVED;
+    if (!(await liveOwnTask(tx, userId, i.taskId))) return GONE;
+    return null;
+  },
+};
+
+/**
+ * Registro de la 003. Orden de la purga (purgar una tarea arrastra por la FK sus excepciones y
+ * completados); el `pull` ordena por `serverSeq` y no depende de él.
+ */
+export const SYNC_ENTITY_REGISTRY: readonly SyncEntityDef<any, any, any>[] = [
+  taskGroupDef,
+  taskDef,
+  taskExceptionDef,
+  taskCompletionDef,
+];
 
 export function getSyncEntity(name: string): SyncEntityDef<any, any, any> | undefined {
   return SYNC_ENTITY_REGISTRY.find((e) => e.name === name);

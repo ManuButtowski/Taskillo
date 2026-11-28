@@ -3,7 +3,7 @@
 // Una sola transacción por petición: primero el cerrojo del usuario (antes de leer nada) y
 // después cada cambio, en orden, dentro de su propio SAVEPOINT. Un cambio que falla deshace solo
 // su SAVEPOINT y da `rejected`; el resto del lote se aplica. Genérico sobre el registro de
-// entidades: la 003 no tiene que tocar este fichero.
+// entidades: la 003 solo añade la llamada a sus ganchos (normalize, validate con id, onDeleted).
 //
 // Privacidad (principio II): el `user_id` sale siempre del token; toda lectura filtra por él y
 // un id ajeno se detecta con `INSERT ... ON CONFLICT (id) DO NOTHING RETURNING` vacío, sin leer
@@ -84,9 +84,10 @@ async function applyUpsert(
 ): Promise<Outcome> {
   const parsed = def.inputSchema.safeParse(change[def.pushField]);
   if (!parsed.success) return rejected(VALIDATION, 'datos de la fila no válidos', current);
-  const input = parsed.data;
+  // Orden de los ganchos (research R2): parse → normalize → validate → sameContent → escribir.
+  const input = def.normalize ? await def.normalize(tx, userId, change.id, parsed.data) : parsed.data;
   if (def.validate) {
-    const problem = await def.validate(tx, userId, input);
+    const problem = await def.validate(tx, userId, change.id, input);
     if (problem) return rejected(problem.code, problem.message, current);
   }
   const t = def.table as unknown as SyncColumns;
@@ -131,6 +132,8 @@ async function applyDelete(
     .set({ deletedAt: sql`now()` })
     .where(and(eq(t.id, change.id), eq(t.userId, userId)))
     .returning();
+  // Cascadas lógicas de la entidad en el mismo SAVEPOINT; el resultado solo lleva la fila principal.
+  if (def.onDeleted) await def.onDeleted(tx, userId, change.id);
   return { status: 'applied', row: row as DbRow };
 }
 

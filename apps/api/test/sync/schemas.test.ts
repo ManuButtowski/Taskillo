@@ -6,6 +6,7 @@ import {
   PushChange,
   PushRequest,
   PushResult,
+  SYNC_ENTITIES,
   TaskCompletionInput,
   TaskCompletionInputBody,
   TaskExceptionInput,
@@ -158,13 +159,16 @@ describe('respuestas', () => {
 });
 
 describe('registro de entidades', () => {
-  it('solo contiene taskGroup, con política tombstone', () => {
-    expect(SYNC_ENTITY_REGISTRY.map((e) => e.name)).toEqual(['taskGroup']);
-    const def = getSyncEntity('taskGroup')!;
-    expect(def.policy).toBe('tombstone');
-    expect(def.pullKey).toBe('taskGroups');
-    expect(def.pushField).toBe('taskGroup');
-    expect(getSyncEntity('task')).toBeUndefined();
+  it('contiene las cuatro entidades de la 003 con su política (research R2)', () => {
+    expect(SYNC_ENTITY_REGISTRY.map((e) => [e.name, e.pullKey, e.pushField, e.policy])).toEqual([
+      ['taskGroup', 'taskGroups', 'taskGroup', 'tombstone'],
+      ['task', 'tasks', 'task', 'tombstone'],
+      ['taskException', 'taskExceptions', 'taskException', 'revive'],
+      ['taskCompletion', 'taskCompletions', 'taskCompletion', 'revive'],
+    ]);
+    // Cada entidad del contrato está en el registro y no hay otras.
+    expect(SYNC_ENTITY_REGISTRY.map((e) => e.name).sort()).toEqual([...SYNC_ENTITIES].sort());
+    expect(getSyncEntity('note')).toBeUndefined();
   });
 
   it('toRow, toValues y sameContent', () => {
