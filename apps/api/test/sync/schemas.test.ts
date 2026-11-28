@@ -1,7 +1,19 @@
 // Esquemas del protocolo de sincronización (T002): normalización, límites y combinaciones de PushChange.
 import { describe, expect, it } from 'vitest';
 import { getSyncEntity, SYNC_ENTITY_REGISTRY } from '../../src/sync/entities.js';
-import { PullResponse, PushChange, PushRequest, PushResult, TaskGroupInput } from '../../src/sync/schemas.js';
+import {
+  PullResponse,
+  PushChange,
+  PushRequest,
+  PushResult,
+  TaskCompletionInput,
+  TaskCompletionInputBody,
+  TaskExceptionInput,
+  TaskExceptionInputBody,
+  TaskGroupInput,
+  TaskInput,
+  TaskInputBody,
+} from '../../src/sync/schemas.js';
 
 const U1 = '0193a000-0000-7000-8000-000000000001';
 const U2 = '0193a000-0000-7000-8000-000000000002';
@@ -74,7 +86,7 @@ describe('PushChange', () => {
   });
 
   it('rechaza entidad u operación desconocidas y uuid mal formados', () => {
-    expect(PushChange.safeParse({ ...base, entity: 'task', op: 'delete', baseVersion: 1 }).success).toBe(false);
+    expect(PushChange.safeParse({ ...base, entity: 'nota', op: 'delete', baseVersion: 1 }).success).toBe(false);
     expect(PushChange.safeParse({ ...base, op: 'merge', baseVersion: 1 }).success).toBe(false);
     expect(PushChange.safeParse({ ...base, id: 'no-uuid', op: 'delete', baseVersion: 1 }).success).toBe(false);
     expect(PushChange.safeParse({ ...base, changeId: 'x', op: 'delete', baseVersion: 1 }).success).toBe(false);
@@ -135,11 +147,13 @@ describe('respuestas', () => {
     expect(PushResult.safeParse({ changeId: U1, status: 'raro' }).success).toBe(false);
   });
 
-  it('PullResponse exige cursor, hasMore y taskGroups', () => {
-    expect(PullResponse.safeParse({ cursor: 0, hasMore: false, taskGroups: [] }).success).toBe(true);
-    expect(PullResponse.safeParse({ cursor: 120, hasMore: true, taskGroups: [row] }).success).toBe(true);
-    expect(PullResponse.safeParse({ cursor: -1, hasMore: false, taskGroups: [] }).success).toBe(false);
+  it('PullResponse exige cursor, hasMore y los cuatro arrays', () => {
+    const vacio = { taskGroups: [], tasks: [], taskExceptions: [], taskCompletions: [] };
+    expect(PullResponse.safeParse({ cursor: 0, hasMore: false, ...vacio }).success).toBe(true);
+    expect(PullResponse.safeParse({ cursor: 120, hasMore: true, ...vacio, taskGroups: [row] }).success).toBe(true);
+    expect(PullResponse.safeParse({ cursor: -1, hasMore: false, ...vacio }).success).toBe(false);
     expect(PullResponse.safeParse({ cursor: 0, hasMore: false }).success).toBe(false);
+    expect(PullResponse.safeParse({ cursor: 0, hasMore: false, taskGroups: [] }).success).toBe(false);
   });
 });
 
@@ -192,5 +206,292 @@ describe('registro de entidades', () => {
     expect(def.sameContent(db, { ...input, name: 'Otro' })).toBe(false);
     expect(def.sameContent(db, { ...input, icon: null })).toBe(false);
     expect(def.sameContent(db, { ...input, sortOrder: 3 })).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// 003 · tareas, excepciones y completados (T002)
+// ---------------------------------------------------------------------------------------------
+
+const task = {
+  groupId: null,
+  title: 'Pagar el alquiler',
+  notes: null,
+  scheduledDate: '2026-12-07',
+  startTime: null,
+  durationMinutes: null,
+  alarmOffsetMinutes: null,
+  alarmTime: null,
+  recurrenceType: null,
+  recurrenceDays: null,
+  recurrenceStartDate: null,
+  recurrenceEndDate: null,
+};
+const weekly = {
+  ...task,
+  scheduledDate: null,
+  recurrenceType: 'WEEKLY',
+  recurrenceDays: [1, 3],
+  recurrenceStartDate: '2026-12-01',
+};
+const ok = (v: unknown) => TaskInput.safeParse(v).success;
+
+describe('TaskInput', () => {
+  it('acepta una tarea "Sin fecha", una puntual y las tres recurrencias', () => {
+    expect(ok({ ...task, scheduledDate: null })).toBe(true);
+    expect(ok({ ...task, startTime: '18:30', durationMinutes: 45, alarmOffsetMinutes: 10 })).toBe(true);
+    expect(ok({ ...weekly, recurrenceType: 'DAILY', recurrenceDays: null })).toBe(true);
+    expect(ok(weekly)).toBe(true);
+    expect(ok({ ...weekly, recurrenceType: 'MONTHLY', recurrenceDays: [31], recurrenceEndDate: '2027-01-01' })).toBe(true);
+  });
+
+  it('normaliza: recorta el título, notes vacía a null, días ordenados y sin repetidos', () => {
+    const r = TaskInput.parse({ ...weekly, title: '  Correr  ', notes: '', recurrenceDays: [5, 1, 5, 3, 1] });
+    expect(r.title).toBe('Correr');
+    expect(r.notes).toBeNull();
+    expect(r.recurrenceDays).toEqual([1, 3, 5]);
+    expect(TaskInput.parse({ ...task, notes: 'algo' }).notes).toBe('algo');
+  });
+
+  it('título: 1 a 200 tras recortar', () => {
+    expect(ok({ ...task, title: '' })).toBe(false);
+    expect(ok({ ...task, title: '   ' })).toBe(false);
+    expect(ok({ ...task, title: 'a'.repeat(200) })).toBe(true);
+    expect(ok({ ...task, title: 'a'.repeat(201) })).toBe(false);
+    expect(ok({ ...task, title: ` ${'a'.repeat(200)} ` })).toBe(true);
+  });
+
+  it('notas: hasta 2000 caracteres', () => {
+    expect(ok({ ...task, notes: 'a'.repeat(2000) })).toBe(true);
+    expect(ok({ ...task, notes: 'a'.repeat(2001) })).toBe(false);
+  });
+
+  it('fechas y horas con formato válido', () => {
+    expect(ok({ ...task, scheduledDate: '2026-02-30' })).toBe(false);
+    expect(ok({ ...task, scheduledDate: '2026-2-3' })).toBe(false);
+    expect(ok({ ...task, scheduledDate: '2028-02-29' })).toBe(true);
+    for (const bad of ['24:00', '7:30', '18:60', '18:30:00', '']) {
+      expect(ok({ ...task, startTime: bad })).toBe(false);
+    }
+    expect(ok({ ...task, startTime: '00:00' })).toBe(true);
+    expect(ok({ ...task, startTime: '23:59' })).toBe(true);
+  });
+
+  it('duración: 1..1440 y exige startTime', () => {
+    expect(ok({ ...task, startTime: '10:00', durationMinutes: 0 })).toBe(false);
+    expect(ok({ ...task, startTime: '10:00', durationMinutes: 1441 })).toBe(false);
+    expect(ok({ ...task, startTime: '10:00', durationMinutes: 1440 })).toBe(true);
+    expect(ok({ ...task, startTime: '10:00', durationMinutes: 1.5 })).toBe(false);
+    expect(ok({ ...task, durationMinutes: 30 })).toBe(false);
+  });
+
+  it('alarma relativa: 0..1440 y exige startTime', () => {
+    expect(ok({ ...task, startTime: '10:00', alarmOffsetMinutes: 0 })).toBe(true);
+    expect(ok({ ...task, startTime: '10:00', alarmOffsetMinutes: 1440 })).toBe(true);
+    expect(ok({ ...task, startTime: '10:00', alarmOffsetMinutes: -1 })).toBe(false);
+    expect(ok({ ...task, startTime: '10:00', alarmOffsetMinutes: 1441 })).toBe(false);
+    expect(ok({ ...task, alarmOffsetMinutes: 10 })).toBe(false);
+  });
+
+  it('alarma a hora fija: exige no tener startTime ni offset', () => {
+    expect(ok({ ...task, alarmTime: '07:30' })).toBe(true);
+    expect(ok({ ...task, alarmTime: '07:30', startTime: '10:00' })).toBe(false);
+    expect(ok({ ...task, alarmTime: '07:30', alarmOffsetMinutes: 5 })).toBe(false);
+    expect(ok({ ...task, alarmTime: '7:30' })).toBe(false);
+  });
+
+  it('la hora y la alarma exigen fecha o recurrencia', () => {
+    const sinFecha = { ...task, scheduledDate: null };
+    expect(ok({ ...sinFecha, startTime: '10:00' })).toBe(false);
+    expect(ok({ ...sinFecha, alarmTime: '07:30' })).toBe(false);
+    expect(ok({ ...weekly, startTime: '10:00', alarmOffsetMinutes: 5 })).toBe(true);
+    expect(ok({ ...weekly, alarmTime: '07:30' })).toBe(true);
+  });
+
+  it('con recurrencia: scheduledDate null y fecha de inicio obligatoria', () => {
+    expect(ok({ ...weekly, scheduledDate: '2026-12-07' })).toBe(false);
+    expect(ok({ ...weekly, recurrenceStartDate: null })).toBe(false);
+  });
+
+  it('sin recurrencia no hay días ni fechas de recurrencia', () => {
+    expect(ok({ ...task, recurrenceDays: [1] })).toBe(false);
+    expect(ok({ ...task, recurrenceStartDate: '2026-12-01' })).toBe(false);
+    expect(ok({ ...task, recurrenceEndDate: '2026-12-31' })).toBe(false);
+  });
+
+  it('el fin de recurrencia no puede ser anterior al inicio', () => {
+    expect(ok({ ...weekly, recurrenceEndDate: '2026-11-30' })).toBe(false);
+    expect(ok({ ...weekly, recurrenceEndDate: '2026-12-01' })).toBe(true);
+  });
+
+  it('DAILY: sin días', () => {
+    const daily = { ...weekly, recurrenceType: 'DAILY' };
+    expect(ok({ ...daily, recurrenceDays: null })).toBe(true);
+    expect(ok({ ...daily, recurrenceDays: [1] })).toBe(false);
+    expect(ok({ ...daily, recurrenceDays: [] })).toBe(false);
+  });
+
+  it('WEEKLY: de 1 a 7 días entre 1 y 7', () => {
+    expect(ok({ ...weekly, recurrenceDays: null })).toBe(false);
+    expect(ok({ ...weekly, recurrenceDays: [] })).toBe(false);
+    expect(ok({ ...weekly, recurrenceDays: [0] })).toBe(false);
+    expect(ok({ ...weekly, recurrenceDays: [8] })).toBe(false);
+    expect(ok({ ...weekly, recurrenceDays: [1, 2, 3, 4, 5, 6, 7] })).toBe(true);
+    expect(ok({ ...weekly, recurrenceDays: [1.5] })).toBe(false);
+  });
+
+  it('MONTHLY: exactamente un día entre 1 y 31', () => {
+    const monthly = { ...weekly, recurrenceType: 'MONTHLY' };
+    expect(ok({ ...monthly, recurrenceDays: [1] })).toBe(true);
+    expect(ok({ ...monthly, recurrenceDays: [31] })).toBe(true);
+    expect(ok({ ...monthly, recurrenceDays: [0] })).toBe(false);
+    expect(ok({ ...monthly, recurrenceDays: [32] })).toBe(false);
+    expect(ok({ ...monthly, recurrenceDays: [1, 15] })).toBe(false);
+    expect(ok({ ...monthly, recurrenceDays: [15, 15] })).toBe(true); // tras quitar repetidos queda uno
+    expect(ok({ ...monthly, recurrenceDays: null })).toBe(false);
+  });
+
+  it('recurrenceType desconocido, groupId no uuid y campos ausentes', () => {
+    expect(ok({ ...weekly, recurrenceType: 'YEARLY' })).toBe(false);
+    expect(ok({ ...task, groupId: 'no-uuid' })).toBe(false);
+    expect(ok({ ...task, groupId: U1 })).toBe(true);
+    const { notes: _n, ...sinNotes } = task;
+    expect(ok(sinNotes)).toBe(false);
+  });
+});
+
+describe('TaskInputBody (forma)', () => {
+  it('no valida las reglas, solo campos y tipos', () => {
+    expect(TaskInputBody.safeParse({ ...task, title: '', startTime: '99', recurrenceDays: [99] }).success).toBe(true);
+    expect(TaskInputBody.safeParse({ ...task, title: 5 }).success).toBe(false);
+    expect(TaskInputBody.safeParse({ ...task, recurrenceType: 'YEARLY' }).success).toBe(false);
+    expect(TaskInputBody.safeParse({ ...task, recurrenceDays: 'lunes' }).success).toBe(false);
+    expect(TaskInputBody.safeParse({ ...task, durationMinutes: 1.5 }).success).toBe(false);
+    const { alarmTime: _a, ...sinAlarma } = task;
+    expect(TaskInputBody.safeParse(sinAlarma).success).toBe(false);
+  });
+});
+
+const exc = {
+  taskId: U1,
+  occurrenceDate: '2026-12-10',
+  kind: 'MOVE',
+  newDate: null,
+  newStartTime: '20:00',
+  newDurationMinutes: null,
+};
+
+describe('TaskExceptionInput', () => {
+  it('SKIP sin valores nuevos; MOVE con al menos uno', () => {
+    const skip = { ...exc, kind: 'SKIP', newStartTime: null };
+    expect(TaskExceptionInput.safeParse(skip).success).toBe(true);
+    expect(TaskExceptionInput.safeParse({ ...skip, newDate: '2026-12-11' }).success).toBe(false);
+    expect(TaskExceptionInput.safeParse({ ...skip, newDurationMinutes: 30 }).success).toBe(false);
+    expect(TaskExceptionInput.safeParse(exc).success).toBe(true);
+    expect(TaskExceptionInput.safeParse({ ...exc, newStartTime: null }).success).toBe(false);
+    expect(TaskExceptionInput.safeParse({ ...exc, newStartTime: null, newDate: '2026-12-11' }).success).toBe(true);
+    expect(TaskExceptionInput.safeParse({ ...exc, newStartTime: null, newDurationMinutes: 60 }).success).toBe(true);
+  });
+
+  it('formatos y rangos', () => {
+    expect(TaskExceptionInput.safeParse({ ...exc, newStartTime: '25:00' }).success).toBe(false);
+    expect(TaskExceptionInput.safeParse({ ...exc, occurrenceDate: '2026-13-01' }).success).toBe(false);
+    expect(TaskExceptionInput.safeParse({ ...exc, newDurationMinutes: 0 }).success).toBe(false);
+    expect(TaskExceptionInput.safeParse({ ...exc, newDurationMinutes: 1441 }).success).toBe(false);
+    expect(TaskExceptionInput.safeParse({ ...exc, kind: 'COPY' }).success).toBe(false);
+    expect(TaskExceptionInput.safeParse({ ...exc, taskId: 'x' }).success).toBe(false);
+  });
+
+  it('la forma del sobre solo exige campos, tipos y el enum', () => {
+    expect(TaskExceptionInputBody.safeParse({ ...exc, kind: 'SKIP', newDate: '2026-12-11' }).success).toBe(true);
+    expect(TaskExceptionInputBody.safeParse({ ...exc, kind: 'COPY' }).success).toBe(false);
+    expect(TaskExceptionInputBody.safeParse({ ...exc, newDate: 5 }).success).toBe(false);
+  });
+});
+
+describe('TaskCompletionInput', () => {
+  const comp = { taskId: U1, occurrenceDate: '2026-12-07', completedAt: '2026-12-07T17:10:00.000Z' };
+
+  it('valida fecha y marca de tiempo', () => {
+    expect(TaskCompletionInput.safeParse(comp).success).toBe(true);
+    expect(TaskCompletionInput.safeParse({ ...comp, occurrenceDate: '2026-12-32' }).success).toBe(false);
+    expect(TaskCompletionInput.safeParse({ ...comp, completedAt: 'ayer' }).success).toBe(false);
+    expect(TaskCompletionInput.safeParse({ ...comp, taskId: 'x' }).success).toBe(false);
+  });
+
+  it('la forma del sobre no valida reglas', () => {
+    expect(TaskCompletionInputBody.safeParse({ ...comp, completedAt: 'ayer' }).success).toBe(true);
+    expect(TaskCompletionInputBody.safeParse({ ...comp, completedAt: 5 }).success).toBe(false);
+  });
+});
+
+describe('PushChange con las entidades nuevas', () => {
+  const comp = { taskId: U1, occurrenceDate: '2026-12-07', completedAt: '2026-12-07T17:10:00.000Z' };
+  const payload: Record<string, unknown> = { task, taskException: exc, taskCompletion: comp };
+
+  for (const entity of ['task', 'taskException', 'taskCompletion'] as const) {
+    describe(entity, () => {
+      const base = { changeId: U1, entity, id: U2 };
+
+      it('upsert con su campo es válido; sin él o con el de otra entidad, no', () => {
+        expect(PushChange.safeParse({ ...base, op: 'upsert', baseVersion: null, [entity]: payload[entity] }).success).toBe(true);
+        expect(PushChange.safeParse({ ...base, op: 'upsert', baseVersion: null }).success).toBe(false);
+        const otro = entity === 'task' ? 'taskCompletion' : 'task';
+        expect(PushChange.safeParse({ ...base, op: 'upsert', baseVersion: null, [otro]: payload[otro] }).success).toBe(false);
+        expect(
+          PushChange.safeParse({ ...base, op: 'upsert', baseVersion: null, [entity]: payload[entity], [otro]: payload[otro] })
+            .success,
+        ).toBe(false);
+      });
+
+      it('delete sin campo es válido; con campo, no', () => {
+        expect(PushChange.safeParse({ ...base, op: 'delete', baseVersion: 2 }).success).toBe(true);
+        expect(PushChange.safeParse({ ...base, op: 'delete', baseVersion: 2, [entity]: payload[entity] }).success).toBe(false);
+      });
+    });
+  }
+
+  it('taskGroup no admite el campo de otra entidad', () => {
+    const c = { changeId: U1, entity: 'taskGroup', id: U2, op: 'upsert', baseVersion: null, taskGroup: group };
+    expect(PushChange.safeParse(c).success).toBe(true);
+    expect(PushChange.safeParse({ ...c, task }).success).toBe(false);
+  });
+
+  it('en el sobre una tarea con reglas rotas pasa (será rejected), pero un tipo equivocado no', () => {
+    const c = { changeId: U1, entity: 'task', id: U2, op: 'upsert', baseVersion: null };
+    expect(PushChange.safeParse({ ...c, task: { ...task, title: '' } }).success).toBe(true);
+    expect(PushChange.safeParse({ ...c, task: { ...task, recurrenceType: 'YEARLY' } }).success).toBe(false);
+    expect(PushChange.safeParse({ ...c, task: { ...task, title: 7 } }).success).toBe(false);
+  });
+});
+
+describe('respuestas con las entidades nuevas', () => {
+  const meta = {
+    createdAt: '2026-12-01T10:00:00.000Z',
+    updatedAt: '2026-12-01T10:00:00.000Z',
+    deletedAt: null,
+    version: 1,
+    serverSeq: 130,
+  };
+
+  it('PushResult y PullResponse admiten task, taskException y taskCompletion', () => {
+    const t = { id: U1, ...task, ...meta };
+    const e = { id: U2, ...exc, ...meta };
+    const c = { id: U3, taskId: U1, occurrenceDate: '2026-12-07', completedAt: '2026-12-07T17:10:00.000Z', ...meta };
+    expect(PushResult.safeParse({ changeId: U1, status: 'applied', task: t }).success).toBe(true);
+    expect(PushResult.safeParse({ changeId: U1, status: 'applied', taskException: e }).success).toBe(true);
+    expect(PushResult.safeParse({ changeId: U1, status: 'applied', taskCompletion: c }).success).toBe(true);
+    expect(PushResult.safeParse({ changeId: U1, status: 'gone', task: null }).success).toBe(true);
+    expect(PushResult.safeParse({ changeId: U1, status: 'applied', task: { ...t, version: 0 } }).success).toBe(false);
+    expect(
+      PullResponse.safeParse({
+        cursor: 130,
+        hasMore: false,
+        taskGroups: [],
+        tasks: [t],
+        taskExceptions: [e],
+        taskCompletions: [c],
+      }).success,
+    ).toBe(true);
   });
 });

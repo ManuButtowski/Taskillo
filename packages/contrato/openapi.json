@@ -398,6 +398,15 @@
           "taskGroup": {
             "$ref": "#/components/schemas/TaskGroupRow"
           },
+          "task": {
+            "$ref": "#/components/schemas/TaskRow"
+          },
+          "taskException": {
+            "$ref": "#/components/schemas/TaskExceptionRow"
+          },
+          "taskCompletion": {
+            "$ref": "#/components/schemas/TaskCompletionRow"
+          },
           "error": {
             "type": "object",
             "properties": {
@@ -492,6 +501,284 @@
           "serverSeq"
         ]
       },
+      "TaskRow": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "groupId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scheduledDate": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "startTime": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "durationMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "alarmOffsetMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "alarmTime": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recurrenceType": {
+            "$ref": "#/components/schemas/RecurrenceType"
+          },
+          "recurrenceDays": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "integer"
+            }
+          },
+          "recurrenceStartDate": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recurrenceEndDate": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deletedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "serverSeq": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "id",
+          "groupId",
+          "title",
+          "notes",
+          "scheduledDate",
+          "startTime",
+          "durationMinutes",
+          "alarmOffsetMinutes",
+          "alarmTime",
+          "recurrenceType",
+          "recurrenceDays",
+          "recurrenceStartDate",
+          "recurrenceEndDate",
+          "createdAt",
+          "updatedAt",
+          "deletedAt",
+          "version",
+          "serverSeq"
+        ]
+      },
+      "RecurrenceType": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "enum": [
+          "DAILY",
+          "WEEKLY",
+          "MONTHLY",
+          null
+        ]
+      },
+      "TaskExceptionRow": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "taskId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "occurrenceDate": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ExceptionKind"
+          },
+          "newDate": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "newStartTime": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "newDurationMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deletedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "serverSeq": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "id",
+          "taskId",
+          "occurrenceDate",
+          "kind",
+          "newDate",
+          "newStartTime",
+          "newDurationMinutes",
+          "createdAt",
+          "updatedAt",
+          "deletedAt",
+          "version",
+          "serverSeq"
+        ]
+      },
+      "ExceptionKind": {
+        "type": "string",
+        "enum": [
+          "SKIP",
+          "MOVE"
+        ]
+      },
+      "TaskCompletionRow": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "taskId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "occurrenceDate": {
+            "type": "string"
+          },
+          "completedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "deletedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "serverSeq": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "id",
+          "taskId",
+          "occurrenceDate",
+          "completedAt",
+          "createdAt",
+          "updatedAt",
+          "deletedAt",
+          "version",
+          "serverSeq"
+        ]
+      },
       "PushRequest": {
         "type": "object",
         "properties": {
@@ -534,6 +821,15 @@
           },
           "taskGroup": {
             "$ref": "#/components/schemas/TaskGroupInput"
+          },
+          "task": {
+            "$ref": "#/components/schemas/TaskInput"
+          },
+          "taskException": {
+            "$ref": "#/components/schemas/TaskExceptionInput"
+          },
+          "taskCompletion": {
+            "$ref": "#/components/schemas/TaskCompletionInput"
           }
         },
         "required": [
@@ -547,7 +843,10 @@
       "SyncEntity": {
         "type": "string",
         "enum": [
-          "taskGroup"
+          "taskGroup",
+          "task",
+          "taskException",
+          "taskCompletion"
         ]
       },
       "SyncOp": {
@@ -591,6 +890,180 @@
           "sortOrder"
         ]
       },
+      "TaskInput": {
+        "type": "object",
+        "properties": {
+          "groupId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "De 1 a 200 caracteres tras recortar."
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2000,
+            "description": "Vacía equivale a null."
+          },
+          "scheduledDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "example": "2026-12-07"
+          },
+          "startTime": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "example": "18:30"
+          },
+          "durationMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 1440
+          },
+          "alarmOffsetMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1440
+          },
+          "alarmTime": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "recurrenceType": {
+            "$ref": "#/components/schemas/RecurrenceType"
+          },
+          "recurrenceDays": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "integer"
+            },
+            "description": "WEEKLY: 1..7 (1 = lunes). MONTHLY: un día 1..31. DAILY: null."
+          },
+          "recurrenceStartDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "recurrenceEndDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          }
+        },
+        "required": [
+          "groupId",
+          "title",
+          "notes",
+          "scheduledDate",
+          "startTime",
+          "durationMinutes",
+          "alarmOffsetMinutes",
+          "alarmTime",
+          "recurrenceType",
+          "recurrenceDays",
+          "recurrenceStartDate",
+          "recurrenceEndDate"
+        ]
+      },
+      "TaskExceptionInput": {
+        "type": "object",
+        "properties": {
+          "taskId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "occurrenceDate": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ExceptionKind"
+          },
+          "newDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "newStartTime": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "newDurationMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 1440
+          }
+        },
+        "required": [
+          "taskId",
+          "occurrenceDate",
+          "kind",
+          "newDate",
+          "newStartTime",
+          "newDurationMinutes"
+        ]
+      },
+      "TaskCompletionInput": {
+        "type": "object",
+        "properties": {
+          "taskId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "occurrenceDate": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "completedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "taskId",
+          "occurrenceDate",
+          "completedAt"
+        ]
+      },
       "PullResponse": {
         "type": "object",
         "properties": {
@@ -606,12 +1079,33 @@
             "items": {
               "$ref": "#/components/schemas/TaskGroupRow"
             }
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskRow"
+            }
+          },
+          "taskExceptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskExceptionRow"
+            }
+          },
+          "taskCompletions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskCompletionRow"
+            }
           }
         },
         "required": [
           "cursor",
           "hasMore",
-          "taskGroups"
+          "taskGroups",
+          "tasks",
+          "taskExceptions",
+          "taskCompletions"
         ]
       }
     },

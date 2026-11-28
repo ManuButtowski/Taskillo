@@ -3,7 +3,7 @@
 // y un array en PullResponse (FR-012).
 import { z } from '@hono/zod-openapi';
 
-export const SYNC_ENTITIES = ['taskGroup'] as const;
+export const SYNC_ENTITIES = ['taskGroup', 'task', 'taskException', 'taskCompletion'] as const;
 export const SyncEntity = z.enum(SYNC_ENTITIES).openapi('SyncEntity');
 export type SyncEntityName = z.infer<typeof SyncEntity>;
 
@@ -20,6 +20,24 @@ export const MAX_PULL_LIMIT = 1000;
 
 const Uuid = z.string().uuid();
 const IsoDateTime = z.string().datetime();
+
+export const RecurrenceType = z.enum(['DAILY', 'WEEKLY', 'MONTHLY']).openapi('RecurrenceType');
+export type RecurrenceTypeName = z.infer<typeof RecurrenceType>;
+export const ExceptionKind = z.enum(['SKIP', 'MOVE']).openapi('ExceptionKind');
+export type ExceptionKindName = z.infer<typeof ExceptionKind>;
+
+/** Fecha de calendario YYYY-MM-DD existente (rechaza 2026-02-30). */
+const DateOnly = z.string().refine(
+  (v) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+    if (!m) return false;
+    const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+    return d.toISOString().slice(0, 10) === v;
+  },
+  { message: 'fecha no válida (YYYY-MM-DD)' },
+);
+/** Hora de reloj HH:MM. */
+const TimeOfDay = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 
 /**
  * Forma de un grupo en el sobre del push (contracts/api.md, "Dos niveles de validación del push"):
@@ -68,6 +86,196 @@ export const TaskGroupRow = z
   .openapi('TaskGroupRow');
 export type TaskGroupRowValue = z.infer<typeof TaskGroupRow>;
 
+// ---------------------------------------------------------------------------------------------
+// Tareas, excepciones y completados (003; contracts/api.md, data-model.md, research R12)
+// ---------------------------------------------------------------------------------------------
+
+const DATE_PATTERN = '^\\d{4}-\\d{2}-\\d{2}$';
+const TIME_PATTERN = '^([01]\\d|2[0-3]):[0-5]\\d$';
+
+/** Forma de una tarea en el sobre del push (publicada como `TaskInput`): solo campos y tipos JSON. */
+export const TaskInputBody = z
+  .object({
+    groupId: z.string().nullable().openapi({ format: 'uuid' }),
+    title: z.string().openapi({ minLength: 1, maxLength: 200, description: 'De 1 a 200 caracteres tras recortar.' }),
+    notes: z.string().nullable().openapi({ maxLength: 2000, description: 'Vacía equivale a null.' }),
+    scheduledDate: z.string().nullable().openapi({ pattern: DATE_PATTERN, example: '2026-12-07' }),
+    startTime: z.string().nullable().openapi({ pattern: TIME_PATTERN, example: '18:30' }),
+    durationMinutes: z.number().int().nullable().openapi({ minimum: 1, maximum: 1440 }),
+    alarmOffsetMinutes: z.number().int().nullable().openapi({ minimum: 0, maximum: 1440 }),
+    alarmTime: z.string().nullable().openapi({ pattern: TIME_PATTERN }),
+    recurrenceType: RecurrenceType.nullable(),
+    recurrenceDays: z
+      .array(z.number().int())
+      .nullable()
+      .openapi({ description: 'WEEKLY: 1..7 (1 = lunes). MONTHLY: un día 1..31. DAILY: null.' }),
+    recurrenceStartDate: z.string().nullable().openapi({ pattern: DATE_PATTERN }),
+    recurrenceEndDate: z.string().nullable().openapi({ pattern: DATE_PATTERN }),
+  })
+  .openapi('TaskInput');
+
+/** Lo que valida el servicio para una tarea (fila completa): reglas de R12 y normalización. */
+export const TaskInput = z
+  .object({
+    groupId: Uuid.nullable(),
+    title: z.string().trim().min(1).max(200),
+    notes: z
+      .string()
+      .max(2000)
+      .nullable()
+      .transform((v) => (v === '' ? null : v)),
+    scheduledDate: DateOnly.nullable(),
+    startTime: TimeOfDay.nullable(),
+    durationMinutes: z.number().int().min(1).max(1440).nullable(),
+    alarmOffsetMinutes: z.number().int().min(0).max(1440).nullable(),
+    alarmTime: TimeOfDay.nullable(),
+    recurrenceType: RecurrenceType.nullable(),
+    recurrenceDays: z
+      .array(z.number().int())
+      .nullable()
+      .transform((v) => (v === null ? null : [...new Set(v)].sort((a, b) => a - b))),
+    recurrenceStartDate: DateOnly.nullable(),
+    recurrenceEndDate: DateOnly.nullable(),
+  })
+  .superRefine((t, ctx) => {
+    const bad = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message });
+    if (t.durationMinutes !== null && t.startTime === null) bad('durationMinutes', 'exige startTime');
+    if (t.alarmOffsetMinutes !== null && t.startTime === null) bad('alarmOffsetMinutes', 'exige startTime');
+    if (t.alarmTime !== null && (t.startTime !== null || t.alarmOffsetMinutes !== null)) {
+      bad('alarmTime', 'no se admite con startTime ni alarmOffsetMinutes');
+    }
+    const hasClock = t.startTime !== null || t.alarmTime !== null || t.alarmOffsetMinutes !== null;
+    if (hasClock && t.scheduledDate === null && t.recurrenceType === null) {
+      bad('scheduledDate', 'la hora y la alarma exigen fecha o recurrencia');
+    }
+    if (t.recurrenceType === null) {
+      if (t.recurrenceDays !== null) bad('recurrenceDays', 'sin recurrenceType debe ser null');
+      if (t.recurrenceStartDate !== null) bad('recurrenceStartDate', 'sin recurrenceType debe ser null');
+      if (t.recurrenceEndDate !== null) bad('recurrenceEndDate', 'sin recurrenceType debe ser null');
+      return;
+    }
+    if (t.scheduledDate !== null) bad('scheduledDate', 'debe ser null con recurrencia');
+    if (t.recurrenceStartDate === null) bad('recurrenceStartDate', 'obligatoria con recurrencia');
+    if (t.recurrenceEndDate !== null && t.recurrenceStartDate !== null && t.recurrenceEndDate < t.recurrenceStartDate) {
+      bad('recurrenceEndDate', 'no puede ser anterior a recurrenceStartDate');
+    }
+    const days = t.recurrenceDays;
+    if (t.recurrenceType === 'DAILY') {
+      if (days !== null) bad('recurrenceDays', 'DAILY no lleva días');
+    } else if (days === null || days.length === 0) {
+      bad('recurrenceDays', 'obligatorio con WEEKLY y MONTHLY');
+    } else if (t.recurrenceType === 'WEEKLY') {
+      if (days.some((d) => d < 1 || d > 7)) bad('recurrenceDays', 'WEEKLY: días entre 1 y 7');
+    } else if (days.length !== 1 || days[0]! < 1 || days[0]! > 31) {
+      bad('recurrenceDays', 'MONTHLY: exactamente un día entre 1 y 31');
+    }
+  });
+export type TaskInputValue = z.infer<typeof TaskInput>;
+
+const RowMeta = {
+  createdAt: IsoDateTime,
+  updatedAt: IsoDateTime,
+  deletedAt: IsoDateTime.nullable(),
+  version: z.number().int().min(1),
+  serverSeq: z.number().int().min(1),
+};
+
+/** Lo que devuelve el servidor para una tarea. */
+export const TaskRow = z
+  .object({
+    id: Uuid,
+    groupId: Uuid.nullable(),
+    title: z.string(),
+    notes: z.string().nullable(),
+    scheduledDate: z.string().nullable(),
+    startTime: z.string().nullable(),
+    durationMinutes: z.number().int().nullable(),
+    alarmOffsetMinutes: z.number().int().nullable(),
+    alarmTime: z.string().nullable(),
+    recurrenceType: RecurrenceType.nullable(),
+    recurrenceDays: z.array(z.number().int()).nullable(),
+    recurrenceStartDate: z.string().nullable(),
+    recurrenceEndDate: z.string().nullable(),
+    ...RowMeta,
+  })
+  .openapi('TaskRow');
+export type TaskRowValue = z.infer<typeof TaskRow>;
+
+/** Forma de una excepción en el sobre del push (publicada como `TaskExceptionInput`). */
+export const TaskExceptionInputBody = z
+  .object({
+    taskId: z.string().openapi({ format: 'uuid' }),
+    occurrenceDate: z.string().openapi({ pattern: DATE_PATTERN }),
+    kind: ExceptionKind,
+    newDate: z.string().nullable().openapi({ pattern: DATE_PATTERN }),
+    newStartTime: z.string().nullable().openapi({ pattern: TIME_PATTERN }),
+    newDurationMinutes: z.number().int().nullable().openapi({ minimum: 1, maximum: 1440 }),
+  })
+  .openapi('TaskExceptionInput');
+
+/** Lo que valida el servicio para una excepción. Las reglas con la tarea (recurrente, duración) van en `validate`. */
+export const TaskExceptionInput = z
+  .object({
+    taskId: Uuid,
+    occurrenceDate: DateOnly,
+    kind: ExceptionKind,
+    newDate: DateOnly.nullable(),
+    newStartTime: TimeOfDay.nullable(),
+    newDurationMinutes: z.number().int().min(1).max(1440).nullable(),
+  })
+  .superRefine((e, ctx) => {
+    const anyNew = e.newDate !== null || e.newStartTime !== null || e.newDurationMinutes !== null;
+    if (e.kind === 'SKIP' && anyNew) {
+      ctx.addIssue({ code: 'custom', path: ['kind'], message: 'SKIP no lleva valores nuevos' });
+    }
+    if (e.kind === 'MOVE' && !anyNew) {
+      ctx.addIssue({ code: 'custom', path: ['kind'], message: 'MOVE exige al menos un valor nuevo' });
+    }
+  });
+export type TaskExceptionInputValue = z.infer<typeof TaskExceptionInput>;
+
+export const TaskExceptionRow = z
+  .object({
+    id: Uuid,
+    taskId: Uuid,
+    occurrenceDate: z.string(),
+    kind: ExceptionKind,
+    newDate: z.string().nullable(),
+    newStartTime: z.string().nullable(),
+    newDurationMinutes: z.number().int().nullable(),
+    ...RowMeta,
+  })
+  .openapi('TaskExceptionRow');
+export type TaskExceptionRowValue = z.infer<typeof TaskExceptionRow>;
+
+/** Forma de un completado en el sobre del push (publicada como `TaskCompletionInput`). */
+export const TaskCompletionInputBody = z
+  .object({
+    taskId: z.string().openapi({ format: 'uuid' }),
+    occurrenceDate: z.string().openapi({ pattern: DATE_PATTERN }),
+    completedAt: z.string().openapi({ format: 'date-time' }),
+  })
+  .openapi('TaskCompletionInput');
+
+/** Lo que valida el servicio para un completado (el servidor guarda min(completedAt, now())). */
+export const TaskCompletionInput = z.object({
+  taskId: Uuid,
+  occurrenceDate: DateOnly,
+  completedAt: IsoDateTime,
+});
+export type TaskCompletionInputValue = z.infer<typeof TaskCompletionInput>;
+
+export const TaskCompletionRow = z
+  .object({
+    id: Uuid,
+    taskId: Uuid,
+    occurrenceDate: z.string(),
+    completedAt: IsoDateTime,
+    ...RowMeta,
+  })
+  .openapi('TaskCompletionRow');
+export type TaskCompletionRowValue = z.infer<typeof TaskCompletionRow>;
+
 export const PushChange = z
   .object({
     changeId: Uuid,
@@ -76,16 +284,20 @@ export const PushChange = z
     id: Uuid,
     baseVersion: z.number().int().min(1).nullable(),
     taskGroup: TaskGroupInputBody.optional(),
+    task: TaskInputBody.optional(),
+    taskException: TaskExceptionInputBody.optional(),
+    taskCompletion: TaskCompletionInputBody.optional(),
   })
   .superRefine((change, ctx) => {
-    // El campo de la entidad es obligatorio solo con entity = taskGroup y op = upsert,
-    // y está prohibido en cualquier otro caso.
-    const required = change.entity === 'taskGroup' && change.op === 'upsert';
-    const present = change.taskGroup !== undefined;
-    if (required && !present) {
-      ctx.addIssue({ code: 'custom', path: ['taskGroup'], message: 'taskGroup es obligatorio con op=upsert' });
-    } else if (!required && present) {
-      ctx.addIssue({ code: 'custom', path: ['taskGroup'], message: 'taskGroup no se admite en este cambio' });
+    // Exactamente el campo de su entidad con op = upsert; ninguno con op = delete.
+    for (const field of ['taskGroup', 'task', 'taskException', 'taskCompletion'] as const) {
+      const required = change.entity === field && change.op === 'upsert';
+      const present = change[field] !== undefined;
+      if (required && !present) {
+        ctx.addIssue({ code: 'custom', path: [field], message: `${field} es obligatorio con op=upsert` });
+      } else if (!required && present) {
+        ctx.addIssue({ code: 'custom', path: [field], message: `${field} no se admite en este cambio` });
+      }
     }
   })
   .openapi('PushChange');
@@ -109,6 +321,9 @@ export const PushResult = z
     changeId: Uuid,
     status: PushStatus,
     taskGroup: TaskGroupRow.nullable().optional(),
+    task: TaskRow.nullable().optional(),
+    taskException: TaskExceptionRow.nullable().optional(),
+    taskCompletion: TaskCompletionRow.nullable().optional(),
     error: z.object({ code: z.string(), message: z.string() }).optional(),
   })
   .openapi('PushResult');
@@ -139,6 +354,9 @@ export const PullResponse = z
     cursor: z.number().int().min(0),
     hasMore: z.boolean(),
     taskGroups: z.array(TaskGroupRow),
+    tasks: z.array(TaskRow),
+    taskExceptions: z.array(TaskExceptionRow),
+    taskCompletions: z.array(TaskCompletionRow),
   })
   .openapi('PullResponse');
 export type PullResponseValue = z.infer<typeof PullResponse>;
