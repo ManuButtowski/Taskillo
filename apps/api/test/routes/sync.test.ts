@@ -2,6 +2,7 @@
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Database } from '../../src/db/client.js';
+import { completionId, exceptionId } from '../../src/sync/ids.js';
 import { registerAccount, type Account } from '../support/accounts.js';
 import { buildTestApp, type TestApp } from '../support/app.js';
 import { setupTestDb, truncateAll } from '../support/db.js';
@@ -151,6 +152,141 @@ describe('POST /sync/push: reglas de la fila', () => {
         },
       ],
     });
+  });
+});
+
+const TASK = {
+  groupId: null,
+  title: 'Comprar pan',
+  notes: null,
+  scheduledDate: null,
+  startTime: null,
+  durationMinutes: null,
+  alarmOffsetMinutes: null,
+  alarmTime: null,
+  recurrenceType: null,
+  recurrenceDays: null,
+  recurrenceStartDate: null,
+  recurrenceEndDate: null,
+};
+const taskChange = (task: unknown, overrides: Record<string, unknown> = {}) => ({
+  changeId: uuidv7(),
+  entity: 'task',
+  op: 'upsert',
+  id: uuidv7(),
+  baseVersion: null,
+  task,
+  ...overrides,
+});
+
+describe('POST /sync/push: tareas (422 de sobre y rejected de fila)', () => {
+  const expect422 = async (t: TestApp, a: Account, change: unknown) => {
+    const res = await push(t, a, [change]);
+    expect(res.status).toBe(422);
+    expect(((await res.json()) as any).error.code).toBe('validation_error');
+  };
+
+  it('422 con task en un delete', async () => {
+    const { t, ana } = await twoUsers();
+    await expect422(t, ana, { changeId: uuidv7(), entity: 'task', op: 'delete', id: uuidv7(), baseVersion: 1, task: TASK });
+  });
+
+  it('422 con taskCompletion en una entidad task', async () => {
+    const { t, ana } = await twoUsers();
+    const completion = { taskId: uuidv7(), occurrenceDate: '2026-11-01', completedAt: '2026-11-02T10:00:00.000Z' };
+    await expect422(t, ana, taskChange(TASK, { taskCompletion: completion }));
+  });
+
+  it('422 con recurrenceType YEARLY', async () => {
+    const { t, ana } = await twoUsers();
+    await expect422(t, ana, taskChange({ ...TASK, recurrenceType: 'YEARLY' }));
+  });
+
+  it('422 con un campo de tipo equivocado', async () => {
+    const { t, ana } = await twoUsers();
+    await expect422(t, ana, taskChange({ ...TASK, title: 42 }));
+    await expect422(t, ana, taskChange({ ...TASK, durationMinutes: '60' }));
+  });
+
+  it('una tarea de título vacío entre cambios válidos da 200 y solo esa rejected', async () => {
+    const { t, ana } = await twoUsers();
+    const changes = [
+      taskChange(TASK),
+      taskChange({ ...TASK, title: '' }),
+      taskChange({ ...TASK, title: 'Otra', scheduledDate: '2026-12-01' }),
+    ];
+    const res = await push(t, ana, changes);
+    expect(res.status).toBe(200);
+    const { results } = (await res.json()) as { results: { status: string; error?: { code: string } }[] };
+    expect(results.map((r) => r.status)).toEqual(['applied', 'rejected', 'applied']);
+    expect(results[1]!.error!.code).toBe('validation_error');
+    expect(await sql`SELECT 1 FROM tasks`).toHaveLength(2);
+  });
+});
+
+describe('privacidad de tareas (principio II)', () => {
+  it('el cuerpo JSON de pull y push no contiene tareas, excepciones ni completados de otro usuario', async () => {
+    const { t, ana, ben } = await twoUsers();
+    const taskId = uuidv7();
+    const secretTask = {
+      ...TASK,
+      title: 'Secreto-oncologo',
+      notes: 'Notas-privadas-Ana',
+      startTime: '09:00',
+      recurrenceType: 'DAILY',
+      recurrenceStartDate: '2026-12-01',
+    };
+    const exc = {
+      changeId: uuidv7(),
+      entity: 'taskException',
+      op: 'upsert',
+      id: exceptionId(taskId, '2026-12-02'),
+      baseVersion: null,
+      taskException: {
+        taskId,
+        occurrenceDate: '2026-12-02',
+        kind: 'MOVE',
+        newDate: '2026-12-09',
+        newStartTime: null,
+        newDurationMinutes: null,
+      },
+    };
+    const comp = {
+      changeId: uuidv7(),
+      entity: 'taskCompletion',
+      op: 'upsert',
+      id: completionId(taskId, '2026-12-01'),
+      baseVersion: null,
+      taskCompletion: { taskId, occurrenceDate: '2026-12-01', completedAt: '2026-11-27T10:00:00.000Z' },
+    };
+    const res = await push(t, ana, [taskChange(secretTask, { id: taskId }), exc, comp]);
+    expect(((await res.json()) as any).results.map((r: any) => r.status)).toEqual(['applied', 'applied', 'applied']);
+
+    const leaks = ['Secreto-oncologo', 'Notas-privadas-Ana', taskId, '2026-12-09', exc.id, comp.id];
+    const benPull = JSON.stringify(await (await pull(t, ben)).json());
+    for (const leak of leaks) expect(benPull).not.toContain(leak);
+    expect(JSON.parse(benPull)).toMatchObject({ tasks: [], taskExceptions: [], taskCompletions: [], taskGroups: [] });
+
+    // Ben intenta escribir una excepción y un completado sobre la tarea de Ana: task_gone sin datos.
+    const benPush = JSON.stringify(
+      await (await push(t, ben, [{ ...exc, changeId: uuidv7() }, { ...comp, changeId: uuidv7() }])).json(),
+    );
+    expect(benPush).toContain('task_gone');
+    for (const leak of ['Secreto-oncologo', 'Notas-privadas-Ana', taskId, '2026-12-09']) {
+      expect(benPush).not.toContain(leak);
+    }
+    expect(await sql`SELECT 1 FROM task_exceptions WHERE user_id = ${ben.userId}`).toHaveLength(0);
+    expect(await sql`SELECT 1 FROM task_completions WHERE user_id = ${ben.userId}`).toHaveLength(0);
+  });
+
+  it('el log de la petición no contiene títulos ni notas de tareas', async () => {
+    const { t, ana } = await twoUsers();
+    await push(t, ana, [taskChange({ ...TASK, title: 'Titulo-muy-privado', notes: 'Nota-muy-privada' })]);
+    await pull(t, ana);
+    const log = t.logs.join('\n');
+    expect(log).toContain('/api/v1/sync/push');
+    expect(log).not.toContain('Titulo-muy-privado');
+    expect(log).not.toContain('Nota-muy-privada');
   });
 });
 

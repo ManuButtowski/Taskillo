@@ -4,6 +4,7 @@ import { eq, sql } from 'drizzle-orm';
 import type { AppContext } from '../app.js';
 import { requireAuth, type AuthVariables } from '../auth/middleware.js';
 import { changePassword } from '../auth/password-reset.js';
+import { canonicalTimezone } from '../auth/registration.js';
 import { users } from '../db/schema.js';
 import { errorBody, jsonError, validationHook } from '../lib/errors.js';
 import { LIMITS } from '../lib/rate-limit.js';
@@ -29,14 +30,28 @@ const patchMeRoute = createRoute({
   method: 'patch',
   path: '/me',
   tags: ['Perfil'],
-  summary: 'Cambia el nombre visible',
+  summary: 'Cambia el nombre visible y/o la zona horaria',
   security,
   request: {
     body: {
       content: {
         'application/json': {
           schema: z
-            .object({ displayName: z.string().max(1000).transform((v) => v.trim()).pipe(z.string().min(1).max(100)) })
+            .object({
+              displayName: z.string().max(1000).transform((v) => v.trim()).pipe(z.string().min(1).max(100)).optional(),
+              timezone: z
+                .string()
+                .max(1000)
+                .transform((v, ctx) => {
+                  const tz = canonicalTimezone(v);
+                  if (!tz) ctx.addIssue({ code: 'custom', message: 'La zona horaria no es un identificador IANA válido.' });
+                  return tz ?? v;
+                })
+                .optional(),
+            })
+            .refine((v) => v.displayName !== undefined || v.timezone !== undefined, {
+              message: 'Indica al menos displayName o timezone.',
+            })
             .openapi('UpdateMeRequest'),
         },
       },
@@ -45,7 +60,9 @@ const patchMeRoute = createRoute({
   responses: {
     200: { description: 'Usuario actualizado', content: { 'application/json': { schema: UserResponseSchema } } },
     401: unauthorized,
-    422: errorResponse('Nombre visible no válido (de 1 a 100 caracteres)'),
+    422: errorResponse(
+      'validation_error: cuerpo vacío, nombre no válido (de 1 a 100 caracteres) o zona que no es un identificador IANA',
+    ),
   },
 });
 
@@ -118,10 +135,14 @@ export function meRoutes(ctx: AppContext) {
   });
 
   r.openapi(patchMeRoute, async (c) => {
-    const { displayName } = c.req.valid('json');
+    const { displayName, timezone } = c.req.valid('json');
     const [user] = await ctx.db
       .update(users)
-      .set({ displayName, updatedAt: sql`now()` })
+      .set({
+        ...(displayName !== undefined ? { displayName } : {}),
+        ...(timezone !== undefined ? { timezone } : {}),
+        updatedAt: sql`now()`,
+      })
       .where(eq(users.id, c.get('userId')))
       .returning(columns);
     if (!user) return c.json(errorBody('unauthorized', 'Sesión no válida o caducada.'), 401);

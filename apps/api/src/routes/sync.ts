@@ -31,7 +31,7 @@ const pushRoute = createRoute({
     401: unauthorizedResponse(),
     413: errorResponse('payload_too_large: cuerpo de más de 1 MiB'),
     422: errorResponse(
-      'validation_error: sobre no válido (0 o más de 200 cambios, changeId repetido, campos que faltan o sobran)',
+      'validation_error: sobre no válido (0 o más de 200 cambios, changeId repetido, campos que faltan o sobran, payload de otra entidad o en un delete, valor fuera de un enum)',
     ),
     429: rateLimitedResponse('Más de 60 peticiones por minuto del mismo usuario'),
   },
