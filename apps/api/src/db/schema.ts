@@ -10,6 +10,7 @@ import {
   char,
   check,
   customType,
+  date,
   foreignKey,
   index,
   integer,
@@ -17,6 +18,7 @@ import {
   pgTable,
   smallint,
   text,
+  time,
   timestamp,
   unique,
   uniqueIndex,
@@ -204,6 +206,7 @@ export const taskGroups = pgTable(
     check('task_groups_icon_chk', sql`icon IS NULL OR icon ~ '^[a-z0-9_]{1,50}$'`),
     check('task_groups_sort_order_chk', sql`sort_order >= 0`),
     check('task_groups_version_chk', sql`version >= 1`),
+    unique('task_groups_id_user_id_key').on(t.id, t.userId), // destino de tasks_group_fkey (spec 003)
     index('idx_task_groups_sync').on(t.userId, t.serverSeq),
     index('idx_task_groups_purge').on(t.deletedAt).where(sql`deleted_at IS NOT NULL`),
   ],
@@ -243,5 +246,156 @@ export const syncPurgeMarks = pgTable(
       foreignColumns: [users.id],
     }).onDelete('cascade'),
     check('sync_purge_marks_seq_chk', sql`purged_seq > 0`),
+  ],
+);
+
+// ---------------------------------------------------------------------------------------------
+// Spec 003 (data-model.md, "Migración 0003"). Hora de reloj: DATE + TIME en la zona del usuario
+// (users.timezone); TIMESTAMPTZ solo en las columnas de servidor y en completed_at.
+// Sin las columnas de FR-014 (points_awarded, comment, photo_key, published_at).
+
+export const RECURRENCE_TYPES = ['DAILY', 'WEEKLY', 'MONTHLY'] as const;
+export type RecurrenceType = (typeof RECURRENCE_TYPES)[number];
+
+export const EXCEPTION_KINDS = ['SKIP', 'MOVE'] as const;
+export type ExceptionKind = (typeof EXCEPTION_KINDS)[number];
+
+// 8. TAREAS
+// La FK (group_id, user_id) → task_groups(id, user_id) ON DELETE SET NULL (group_id) NO se
+// declara aquí: Drizzle no sabe expresar SET NULL de una sola columna. Va en la migración
+// personalizada 0004_tasks_sync.sql con el nombre tasks_group_fkey.
+export const tasks = pgTable(
+  'tasks',
+  {
+    id: uuid('id').primaryKey(), // UUIDv7 del cliente, sin DEFAULT
+    userId: uuid('user_id').notNull(),
+    groupId: uuid('group_id'), // FK compuesta en la migración 0004 (tasks_group_fkey)
+    title: varchar('title', { length: 200 }).notNull(),
+    notes: text('notes'),
+    startTime: time('start_time'), // hora de reloj, zona = users.timezone
+    durationMinutes: integer('duration_minutes'),
+    alarmOffsetMinutes: integer('alarm_offset_minutes'),
+    alarmTime: time('alarm_time'),
+    scheduledDate: date('scheduled_date', { mode: 'string' }), // puntual; NULL sin recurrencia = "Sin fecha"
+    recurrenceType: varchar('recurrence_type', { length: 7 }).$type<RecurrenceType>(),
+    recurrenceDays: smallint('recurrence_days').array(),
+    recurrenceStartDate: date('recurrence_start_date', { mode: 'string' }),
+    recurrenceEndDate: date('recurrence_end_date', { mode: 'string' }),
+    createdAt: timestamptz('created_at').notNull().defaultNow(),
+    updatedAt: timestamptz('updated_at').notNull().defaultNow(),
+    deletedAt: timestamptz('deleted_at'),
+    version: integer('version').notNull().default(1),
+    serverSeq: serverSeq(),
+  },
+  (t) => [
+    foreignKey({ name: 'tasks_user_id_fkey', columns: [t.userId], foreignColumns: [users.id] }).onDelete(
+      'cascade',
+    ),
+    unique('tasks_id_user_id_key').on(t.id, t.userId), // destino de las FK de excepciones y completados
+    check('tasks_title_chk', sql`char_length(title) BETWEEN 1 AND 200 AND title = btrim(title)`),
+    check('tasks_notes_chk', sql`notes IS NULL OR char_length(notes) BETWEEN 1 AND 2000`),
+    check('tasks_start_time_chk', sql`start_time IS NULL OR extract(second FROM start_time) = 0`),
+    check('tasks_alarm_time_chk', sql`alarm_time IS NULL OR extract(second FROM alarm_time) = 0`),
+    check(
+      'tasks_duration_chk',
+      sql`duration_minutes IS NULL OR (duration_minutes BETWEEN 1 AND 1440 AND start_time IS NOT NULL)`,
+    ),
+    check(
+      'tasks_alarm_offset_chk',
+      sql`alarm_offset_minutes IS NULL OR (alarm_offset_minutes BETWEEN 0 AND 1440 AND start_time IS NOT NULL)`,
+    ),
+    check('tasks_alarm_one_chk', sql`alarm_time IS NULL OR (alarm_offset_minutes IS NULL AND start_time IS NULL)`),
+    check(
+      'tasks_when_chk',
+      sql`(start_time IS NULL AND alarm_time IS NULL AND alarm_offset_minutes IS NULL) OR scheduled_date IS NOT NULL OR recurrence_type IS NOT NULL`,
+    ),
+    check(
+      'tasks_recurrence_chk',
+      sql`(recurrence_type IS NULL AND recurrence_days IS NULL AND recurrence_start_date IS NULL AND recurrence_end_date IS NULL) OR (recurrence_type IS NOT NULL AND scheduled_date IS NULL AND recurrence_start_date IS NOT NULL AND (recurrence_end_date IS NULL OR recurrence_end_date >= recurrence_start_date))`,
+    ),
+    check('tasks_recurrence_type_chk', sql`recurrence_type IN ('DAILY','WEEKLY','MONTHLY')`),
+    check(
+      'tasks_recurrence_days_chk',
+      sql`(recurrence_type IS NULL) OR (recurrence_type = 'DAILY' AND recurrence_days IS NULL) OR (recurrence_type = 'WEEKLY' AND cardinality(recurrence_days) BETWEEN 1 AND 7 AND recurrence_days <@ ARRAY[1,2,3,4,5,6,7]::smallint[]) OR (recurrence_type = 'MONTHLY' AND cardinality(recurrence_days) = 1 AND recurrence_days[1] BETWEEN 1 AND 31)`,
+    ),
+    check('tasks_version_chk', sql`version >= 1`),
+    index('idx_tasks_sync').on(t.userId, t.serverSeq),
+    index('idx_tasks_purge').on(t.deletedAt).where(sql`deleted_at IS NOT NULL`),
+    index('idx_tasks_group').on(t.groupId).where(sql`group_id IS NOT NULL AND deleted_at IS NULL`),
+  ],
+);
+
+// 9. EXCEPCIONES DE OCURRENCIA (id = UUIDv5 derivado, research R1)
+export const taskExceptions = pgTable(
+  'task_exceptions',
+  {
+    id: uuid('id').primaryKey(),
+    taskId: uuid('task_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    occurrenceDate: date('occurrence_date', { mode: 'string' }).notNull(), // fecha original
+    kind: varchar('kind', { length: 4 }).$type<ExceptionKind>().notNull(),
+    newDate: date('new_date', { mode: 'string' }),
+    newStartTime: time('new_start_time'),
+    newDurationMinutes: integer('new_duration_minutes'),
+    createdAt: timestamptz('created_at').notNull().defaultNow(),
+    updatedAt: timestamptz('updated_at').notNull().defaultNow(),
+    deletedAt: timestamptz('deleted_at'),
+    version: integer('version').notNull().default(1),
+    serverSeq: serverSeq(),
+  },
+  (t) => [
+    foreignKey({
+      name: 'task_exceptions_user_id_fkey',
+      columns: [t.userId],
+      foreignColumns: [users.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'task_exceptions_task_fkey',
+      columns: [t.taskId, t.userId],
+      foreignColumns: [tasks.id, tasks.userId],
+    }).onDelete('cascade'),
+    unique('task_exceptions_task_date_key').on(t.taskId, t.occurrenceDate),
+    check(
+      'task_exceptions_kind_chk',
+      sql`(kind = 'SKIP' AND new_date IS NULL AND new_start_time IS NULL AND new_duration_minutes IS NULL) OR (kind = 'MOVE' AND (new_date IS NOT NULL OR new_start_time IS NOT NULL OR new_duration_minutes IS NOT NULL))`,
+    ),
+    check('task_exceptions_time_chk', sql`new_start_time IS NULL OR extract(second FROM new_start_time) = 0`),
+    check('task_exceptions_duration_chk', sql`new_duration_minutes IS NULL OR new_duration_minutes BETWEEN 1 AND 1440`),
+    check('task_exceptions_version_chk', sql`version >= 1`),
+    index('idx_task_exceptions_sync').on(t.userId, t.serverSeq),
+    index('idx_task_exceptions_purge').on(t.deletedAt).where(sql`deleted_at IS NOT NULL`),
+  ],
+);
+
+// 10. COMPLETADOS (id = UUIDv5 derivado; desmarcar = borrado lógico)
+export const taskCompletions = pgTable(
+  'task_completions',
+  {
+    id: uuid('id').primaryKey(),
+    taskId: uuid('task_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    occurrenceDate: date('occurrence_date', { mode: 'string' }).notNull(), // fecha original
+    completedAt: timestamptz('completed_at').notNull(), // del cliente, nunca posterior a now() (R2)
+    createdAt: timestamptz('created_at').notNull().defaultNow(),
+    updatedAt: timestamptz('updated_at').notNull().defaultNow(),
+    deletedAt: timestamptz('deleted_at'),
+    version: integer('version').notNull().default(1),
+    serverSeq: serverSeq(),
+  },
+  (t) => [
+    foreignKey({
+      name: 'task_completions_user_id_fkey',
+      columns: [t.userId],
+      foreignColumns: [users.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'task_completions_task_fkey',
+      columns: [t.taskId, t.userId],
+      foreignColumns: [tasks.id, tasks.userId],
+    }).onDelete('cascade'),
+    unique('task_completions_task_date_key').on(t.taskId, t.occurrenceDate),
+    check('task_completions_version_chk', sql`version >= 1`),
+    index('idx_task_completions_sync').on(t.userId, t.serverSeq),
+    index('idx_task_completions_purge').on(t.deletedAt).where(sql`deleted_at IS NOT NULL`),
   ],
 );
