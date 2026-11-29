@@ -155,12 +155,12 @@ describe('paginación', () => {
     const { userId, auth } = await account();
     const last = await insertGroup(userId);
     const page = await pull(auth, last.seq);
-    expect(page).toEqual({ cursor: last.seq, hasMore: false, taskGroups: [] });
+    expect(page).toEqual({ cursor: last.seq, hasMore: false, taskGroups: [], tasks: [], taskExceptions: [], taskCompletions: [] });
   });
 
   it('sin ninguna fila y since = 0, cursor 0', async () => {
     const { auth } = await account();
-    expect(await pull(auth)).toEqual({ cursor: 0, hasMore: false, taskGroups: [] });
+    expect(await pull(auth)).toEqual({ cursor: 0, hasMore: false, taskGroups: [], tasks: [], taskExceptions: [], taskCompletions: [] });
   });
 
   it('limit por defecto es 500', async () => {

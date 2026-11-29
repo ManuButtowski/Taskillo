@@ -248,6 +248,8 @@ void main() {
     });
   });
 
+  _pruebasBorradoConTareas();
+
   test('si falla la cola, la fila tampoco se escribe', () async {
     final roto = GroupsRepository(
       db,
@@ -274,4 +276,140 @@ class _OutboxRoto extends Outbox {
     required int? localVersion,
     required Map<String, Object?> payload,
   }) => throw UnimplementedError();
+}
+
+/// Borrado de un grupo con tareas (T016, research R7, D18).
+void _pruebasBorradoConTareas() {
+  late AppDatabase db;
+  late GroupsRepository repo;
+  late int cambios;
+
+  setUp(() {
+    db = AppDatabase(NativeDatabase.memory());
+    cambios = 0;
+    repo = GroupsRepository(db, Outbox(db), onLocalChange: () => cambios++);
+  });
+  tearDown(() => db.close());
+
+  Future<void> sembrarTarea(String id, {String? grupo, int? version = 2}) => db
+      .into(db.tasks)
+      .insert(
+        TasksCompanion.insert(
+          id: id,
+          title: 'Tarea $id',
+          groupId: Value(grupo),
+          version: Value(version),
+        ),
+      );
+
+  Future<void> sembrarExcepcion(String tarea) => db
+      .into(db.taskExceptions)
+      .insert(
+        TaskExceptionsCompanion.insert(
+          id: 'e-$tarea',
+          taskId: tarea,
+          occurrenceDate: '2027-03-10',
+          kind: 'SKIP',
+          version: const Value(1),
+        ),
+      );
+
+  String resumen(SyncOutboxData e) => '${e.entity}:${e.op}:${e.rowId}';
+
+  group('delete con tareas', () {
+    test('dejarSinGrupo: las tareas van antes que el grupo, en una '
+        'transacción, con groupId nulo', () async {
+      await _sembrar(db, 'g', 0, version: 4);
+      await sembrarTarea('t1', grupo: 'g');
+      await sembrarTarea('t2', grupo: 'g');
+      await sembrarTarea('otra', grupo: 'h');
+      await sembrarTarea('libre');
+
+      await repo.delete('g', tasks: TareasDelGrupo.dejarSinGrupo);
+
+      expect(await db.select(db.taskGroups).get(), isEmpty);
+      final tareas = {
+        for (final t in await db.select(db.tasks).get()) t.id: t.groupId,
+      };
+      expect(tareas, {'t1': null, 't2': null, 'otra': 'h', 'libre': null});
+
+      final cola = await _cola(db);
+      expect(cola.map(resumen).toList(), [
+        'task:upsert:t1',
+        'task:upsert:t2',
+        'taskGroup:delete:g',
+      ]);
+      for (final e in cola.take(2)) {
+        expect(jsonDecode(e.payload!)['groupId'], isNull);
+        expect(e.baseVersion, 2);
+      }
+      expect(cola.last.baseVersion, 4);
+      expect(cambios, 1);
+    });
+
+    test('borrar: borra las tareas y sus excepciones antes que el grupo',
+        () async {
+      await _sembrar(db, 'g', 0, version: 4);
+      await sembrarTarea('t1', grupo: 'g');
+      await sembrarTarea('t2', grupo: 'g');
+      await sembrarTarea('otra', grupo: 'h');
+      await sembrarExcepcion('t1');
+
+      await repo.delete('g', tasks: TareasDelGrupo.borrar);
+
+      expect(await db.select(db.taskGroups).get(), isEmpty);
+      expect((await db.select(db.tasks).get()).map((t) => t.id), ['otra']);
+      expect(await db.select(db.taskExceptions).get(), isEmpty);
+      expect((await _cola(db)).map(resumen).toList(), [
+        'taskException:delete:e-t1',
+        'task:delete:t1',
+        'task:delete:t2',
+        'taskGroup:delete:g',
+      ]);
+      expect(cambios, 1);
+    });
+
+    test('si falla el borrado del grupo, las tareas tampoco cambian', () async {
+      await _sembrar(db, 'g', 0);
+      await sembrarTarea('t1', grupo: 'g');
+      final roto = GroupsRepository(
+        db,
+        _OutboxSoloTareas(db),
+        onLocalChange: () => cambios++,
+      );
+      await expectLater(
+        roto.delete('g', tasks: TareasDelGrupo.dejarSinGrupo),
+        throwsA(isA<UnimplementedError>()),
+      );
+      expect((await db.select(db.tasks).get()).single.groupId, 'g');
+      expect(await db.select(db.taskGroups).get(), hasLength(1));
+      expect(await _cola(db), isEmpty);
+      expect(cambios, 0);
+    });
+
+    test('un grupo sin tareas solo escribe su delete', () async {
+      await _sembrar(db, 'g', 0);
+      await repo.delete('g');
+      expect((await _cola(db)).map(resumen).toList(), ['taskGroup:delete:g']);
+    });
+  });
+}
+
+/// Cola que deja pasar los cambios de tareas y falla con el borrado del grupo.
+class _OutboxSoloTareas extends Outbox {
+  _OutboxSoloTareas(super.db);
+
+  @override
+  Future<void> enqueueDelete({
+    required SyncEntity entity,
+    required String rowId,
+    required int? localVersion,
+  }) {
+    if (entity == SyncEntity.taskGroup) throw UnimplementedError();
+    return super.enqueueDelete(
+      entity: entity,
+      rowId: rowId,
+      localVersion: localVersion,
+    );
+  }
 }

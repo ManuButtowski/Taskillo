@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'alarms/alarm_providers.dart';
 import 'core/router.dart';
 import 'core/theme.dart';
 import 'features/auth/auth_providers.dart';
@@ -10,10 +11,16 @@ class TaskilloApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(alarmZoneWatcherProvider);
     return MaterialApp.router(
       title: 'Taskillo',
       theme: temaClaro(),
       darkTheme: temaOscuro(),
+      // Textos del sistema (selector de fecha y hora, menús, "Atrás"...) en
+      // español; las traducciones de Material vienen con `material_ui`.
+      locale: const Locale('es'),
+      supportedLocales: const [Locale('es')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       routerConfig: ref.watch(routerProvider),
       builder: (context, child) => Stack(
         children: [

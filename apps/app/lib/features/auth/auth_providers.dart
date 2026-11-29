@@ -6,10 +6,13 @@ import 'package:taskillo/core/api_client.dart';
 import 'package:taskillo/core/config.dart';
 import 'package:taskillo/core/fallo_de_red.dart';
 import 'package:taskillo/core/token_store.dart';
+import 'package:taskillo/alarms/alarm_providers.dart';
 import 'package:taskillo/data/generated/exports.dart';
 import 'package:taskillo/data/local/local_session.dart';
+import 'package:taskillo/features/tasks/pending_deletions.dart';
 import 'package:taskillo/sync/outbox.dart';
 import 'package:taskillo/sync/sync_engine.dart';
+import 'package:taskillo/sync/sync_rejections.dart';
 import 'package:taskillo/sync/sync_scheduler.dart';
 
 import 'auth_repository.dart';
@@ -134,6 +137,11 @@ class SessionController extends Notifier<SessionState> {
   /// se cierra en el servidor la sesión recién abierta (hay red); al
   /// [restaurada] no se toca la red, para salir de la carga al momento.
   Future<void> _activar(User user, {bool restaurada = false}) async {
+    // Red de seguridad: nada pendiente de otra sesión debe escribirse en la
+    // base de esta (pasa por `descartar` al cerrar; aquí por si acaso).
+    await ref.read(pendingDeletionsProvider.notifier).descartar();
+    // Los rechazos de sincronización (con títulos) son de la cuenta anterior.
+    ref.read(syncRejectionsProvider.notifier).clear();
     try {
       await ref.read(localSessionProvider).ensureOwner(user.id);
     } catch (e) {
@@ -153,11 +161,30 @@ class SessionController extends Notifier<SessionState> {
     }
     state = SessionActive(user);
     ref.read(syncSchedulerProvider).start();
+    // Alarmas: tras fijar el dueño, nunca antes (research R9, punto 6).
+    await ref.read(alarmServiceProvider).start();
+    // Renovación diaria en Android; si el sistema la rechaza, el temporizador de
+    // 6 h con la app abierta sigue cubriendo la ventana.
+    try {
+      await ref.read(alarmRenewalProvider).register();
+    } catch (e) {
+      debugPrint('alarmas: no se pudo registrar la renovación (${e.runtimeType})');
+    }
   }
 
   /// Borra la base local y deja la sesión anónima. Los tokens y el perfil ya
   /// los ha limpiado el repositorio.
   Future<void> _terminar() async {
+    // La base se vacía: un borrado diferido no se escribe (research R7).
+    await ref.read(pendingDeletionsProvider.notifier).descartar();
+    ref.read(syncRejectionsProvider.notifier).clear();
+    // Para el temporizador y la escucha; `wipeAll` cancela las notificaciones.
+    await ref.read(alarmServiceProvider).stop();
+    try {
+      await ref.read(alarmRenewalProvider).cancel();
+    } catch (e) {
+      debugPrint('alarmas: no se pudo cancelar la renovación (${e.runtimeType})');
+    }
     await ref.read(localSessionProvider).wipeAll();
     state = const SessionAnonymous();
   }
@@ -168,6 +195,9 @@ class SessionController extends Notifier<SessionState> {
   Future<int> sincronizarAntesDeCerrar({
     Duration limite = kCierreSyncLimite,
   }) async {
+    // Un borrado dentro de su ventana de "Deshacer" se escribe ya, para que
+    // suba en este ciclo (research R7).
+    await ref.read(pendingDeletionsProvider.notifier).confirmar();
     try {
       await ref.read(syncEngineProvider).sync().timeout(limite);
     } catch (_) {
@@ -216,6 +246,13 @@ class SessionController extends Notifier<SessionState> {
     state = SessionActive(user);
   }
 
+  /// Cambia la zona horaria. Si falla, la sesión y la copia del perfil no
+  /// cambian; si va bien, las alarmas se reprograman (`alarmZoneWatcherProvider`).
+  Future<void> cambiarZonaHoraria(String timezone) async {
+    final user = await _repo.updateTimezone(timezone);
+    state = SessionActive(user);
+  }
+
   /// Cierra la sesión en todos los dispositivos. Si no hay red, falla y la
   /// sesión local sigue abierta.
   Future<void> cerrarSesionEnTodos() async {
@@ -233,6 +270,15 @@ class SessionController extends Notifier<SessionState> {
   Future<void> sesionCaducada() async {
     if (state is SessionAnonymous) return;
     ref.read(syncSchedulerProvider).stop();
+    // Sin sesión no debe sonar nada: en un PC compartido saldrían títulos de la
+    // cuenta anterior. Se para el temporizador de Windows (las alarmas y los
+    // datos se conservan: si vuelve a entrar el mismo usuario, `_activar` lo
+    // arranca de nuevo).
+    await ref.read(alarmServiceProvider).stop();
+    // La base se conserva (mismo usuario: la cola sube al volver a entrar):
+    // el borrado pendiente se escribe ahora, no se pierde ni se escribe luego
+    // en la base de otra cuenta.
+    await ref.read(pendingDeletionsProvider.notifier).confirmar();
     await _repo.clearLocal();
     state = const SessionAnonymous(caducada: true);
   }

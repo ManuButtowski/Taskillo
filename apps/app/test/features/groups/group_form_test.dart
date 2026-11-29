@@ -6,18 +6,27 @@ import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/features/groups/catalogo.dart';
 import 'package:taskillo/features/groups/group_form.dart';
 import 'package:taskillo/features/groups/groups_providers.dart';
+import 'package:taskillo/features/groups/delete_group.dart';
 import 'package:taskillo/features/groups/groups_repository.dart';
+import 'package:taskillo/features/tasks/tasks_providers.dart';
+import 'package:taskillo/features/tasks/tasks_repository.dart';
 
 /// Repositorio simulado: registra las escrituras sin tocar drift.
 class _Repo implements GroupsRepository {
   final creados = <({String name, String colorHex, String? icon})>[];
   final editados =
       <({String id, String name, String colorHex, String? icon})>[];
-  final borrados = <String>[];
+  final borrados = <(String, TareasDelGrupo)>[];
+
+  /// Ids de las tareas vivas del grupo que se borra.
+  var tareasDelGrupo = <String>[];
   GroupValidationException? fallo;
 
   @override
-  Future<void> delete(String id) async => borrados.add(id);
+  Future<void> delete(
+    String id, {
+    TareasDelGrupo tasks = TareasDelGrupo.dejarSinGrupo,
+  }) async => borrados.add((id, tasks));
 
   @override
   Future<LocalTaskGroup> create({
@@ -50,14 +59,34 @@ class _Repo implements GroupsRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-Future<_Repo> _abrir(WidgetTester tester, {LocalTaskGroup? grupo}) async {
+/// Solo responde a lo que pide el borrado de un grupo: sus tareas.
+class _TareasRepo implements TasksRepository {
+  _TareasRepo(this.grupos);
+
+  final _Repo grupos;
+
+  @override
+  Future<List<String>> idsOfGroup(String groupId) async => grupos.tareasDelGrupo;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+Future<_Repo> _abrir(
+  WidgetTester tester, {
+  LocalTaskGroup? grupo,
+  List<String> tareas = const [],
+}) async {
   tester.view.physicalSize = const Size(1000, 1600);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final repo = _Repo();
+  final repo = _Repo()..tareasDelGrupo = tareas;
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [groupsRepositoryProvider.overrideWithValue(repo)],
+      overrides: [
+        groupsRepositoryProvider.overrideWithValue(repo),
+        tasksRepositoryProvider.overrideWithValue(_TareasRepo(repo)),
+      ],
       child: MaterialApp(
         home: Builder(
           builder: (context) => Scaffold(
@@ -269,20 +298,92 @@ void main() {
     expect(find.text('Borrar grupo'), findsNothing);
   });
 
-  _prueba('editar: Borrar grupo pide confirmación con el nombre', (
-    tester,
-  ) async {
+  _prueba('sin tareas: borra sin diálogo, cierra y avisa con "Deshacer"; '
+      'escribe a los 6 s', (tester) async {
     final repo = await _abrir(tester, grupo: _g());
     await tester.tap(find.text('Borrar grupo'));
     await tester.pumpAndSettle();
-    expect(find.text('¿Borrar el grupo «Casa»?'), findsOneWidget);
+
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Editar grupo'), findsNothing);
+    expect(find.text('Grupo «Casa» borrado.'), findsOneWidget);
+    expect(find.text('Deshacer'), findsOneWidget);
+    expect(repo.borrados, isEmpty, reason: 'nada se escribe dentro de la ventana');
+
+    await tester.pump(const Duration(seconds: 5));
+    expect(repo.borrados, isEmpty);
+    await tester.pump(const Duration(seconds: 2));
+    expect(repo.borrados, [('g1', TareasDelGrupo.dejarSinGrupo)]);
+  });
+
+  _prueba('"Deshacer" no escribe nada ni al vencer la ventana', (tester) async {
+    final repo = await _abrir(tester, grupo: _g());
+    await tester.tap(find.text('Borrar grupo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Deshacer'));
+    await tester.pump(const Duration(seconds: 10));
     expect(repo.borrados, isEmpty);
   });
 
-  _prueba('cancelar la confirmación no borra y deja el formulario', (
+  _prueba('con tareas: pregunta qué hacer, con "Dejarlas sin grupo" '
+      'preseleccionada', (tester) async {
+    final repo = await _abrir(tester, grupo: _g(), tareas: ['a', 'b', 'c']);
+    await tester.tap(find.text('Borrar grupo'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('¿Qué hacemos con sus 3 tareas?'), findsOneWidget);
+    expect(find.textContaining('Vas a borrar el grupo «'), findsOneWidget);
+    expect(find.text('Dejarlas sin grupo'), findsOneWidget);
+    expect(find.text('Borrarlas también'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Cancelar'),
+      ),
+      findsOneWidget,
+    );
+    expect(kOpcionPorDefectoAlBorrarGrupo, OpcionBorrarGrupo.dejarSinGrupo);
+    final sin = tester.widget<RadioListTile<OpcionBorrarGrupo>>(
+      find.widgetWithText(RadioListTile<OpcionBorrarGrupo>, 'Dejarlas sin grupo'),
+    );
+    expect(sin.value, OpcionBorrarGrupo.dejarSinGrupo);
+    expect(
+      RadioGroup.maybeOf<OpcionBorrarGrupo>(
+        tester.element(find.text('Dejarlas sin grupo')),
+      )?.groupValue,
+      OpcionBorrarGrupo.dejarSinGrupo,
+    );
+    expect(repo.borrados, isEmpty);
+
+    // Confirmar con lo preseleccionado deja las tareas sin grupo.
+    await tester.tap(find.widgetWithText(FilledButton, 'Borrar grupo'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Grupo «Casa» borrado; sus 3 tareas quedan sin grupo.'),
+      findsOneWidget,
+    );
+    await tester.pump(const Duration(seconds: 7));
+    expect(repo.borrados, [('g1', TareasDelGrupo.dejarSinGrupo)]);
+  });
+
+  _prueba('"Borrarlas también" borra el grupo con sus tareas', (tester) async {
+    final repo = await _abrir(tester, grupo: _g(), tareas: ['a']);
+    await tester.tap(find.text('Borrar grupo'));
+    await tester.pumpAndSettle();
+    expect(find.text('¿Qué hacemos con su tarea?'), findsOneWidget);
+    await tester.tap(find.text('Borrarlas también'));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Borrar grupo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Grupo «Casa» y su tarea borrados.'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 7));
+    expect(repo.borrados, [('g1', TareasDelGrupo.borrar)]);
+  });
+
+  _prueba('cancelar el diálogo no borra, no avisa y deja el formulario', (
     tester,
   ) async {
-    final repo = await _abrir(tester, grupo: _g());
+    final repo = await _abrir(tester, grupo: _g(), tareas: ['a']);
     await tester.tap(find.text('Borrar grupo'));
     await tester.pumpAndSettle();
     await tester.tap(
@@ -294,22 +395,36 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsNothing);
     expect(find.text('Editar grupo'), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+    await tester.pump(const Duration(seconds: 10));
     expect(repo.borrados, isEmpty);
   });
 
-  _prueba('confirmar borra el grupo y cierra el formulario', (tester) async {
-    final repo = await _abrir(tester, grupo: _g());
-    await tester.tap(find.text('Borrar grupo'));
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(
-        of: find.byType(AlertDialog),
-        matching: find.widgetWithText(FilledButton, 'Borrar'),
+  _prueba('con la opción por defecto "ninguna", confirmar está desactivado '
+      'hasta elegir', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => pedirDestinoDeTareas(
+              context,
+              n: 2,
+              porDefecto: OpcionBorrarGrupo.ninguna,
+            ),
+            child: const Text('abrir'),
+          ),
+        ),
       ),
     );
+    await tester.tap(find.text('abrir'));
     await tester.pumpAndSettle();
-    expect(repo.borrados, ['g1']);
-    expect(find.text('Editar grupo'), findsNothing);
+    FilledButton confirmar() => tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Borrar grupo'),
+    );
+    expect(confirmar().onPressed, isNull);
+    await tester.tap(find.text('Borrarlas también'));
+    await tester.pump();
+    expect(confirmar().onPressed, isNotNull);
   });
 
   _prueba('editar a 360 dp con letra al 150 %: la fila de acciones no desborda',
@@ -322,16 +437,6 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('Borrar grupo', skipOffstage: false), findsOneWidget);
     expect(find.text('Guardar'), findsOneWidget);
-  });
-
-  _prueba('la confirmación explica el alcance del borrado', (tester) async {
-    await _abrir(tester, grupo: _g());
-    await tester.tap(find.text('Borrar grupo'));
-    await tester.pumpAndSettle();
-    expect(
-      find.text('Se borrará también en tus otros dispositivos.'),
-      findsOneWidget,
-    );
   });
 
   _prueba('Windows: el color enfocado con el teclado muestra un aro de foco '

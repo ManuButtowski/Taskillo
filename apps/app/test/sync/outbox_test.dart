@@ -248,8 +248,8 @@ void main() {
       expect(cola[1].attempts, 0);
     });
 
-    test('un upsert tras un delete pendiente no resucita la entrada: '
-        'añade otra', () async {
+    test('grupos (tombstone): un upsert tras un delete pendiente no resucita '
+        'la entrada: añade otra', () async {
       await outbox.enqueueDelete(entity: _g, rowId: 'a', localVersion: 2);
       await outbox.enqueueUpsert(
         entity: _g,
@@ -284,6 +284,193 @@ void main() {
       expect(despues[0].attempts, 2);
       expect(despues[1].attempts, 0);
     });
+  });
+
+  group('upsert sobre P.op = delete (entidades revive, data-model.md)', () {
+    const c = SyncEntity.taskCompletion;
+    const x = SyncEntity.taskException;
+
+    Map<String, Object?> completado(String at) => {
+      'taskId': 't1',
+      'occurrenceDate': '2026-12-07',
+      'completedAt': at,
+    };
+
+    test(
+      'completar → desmarcar → completar sin enviar (fila del servidor): '
+      'una sola entrada upsert con base_version, change_id y seq de P',
+      () async {
+        await outbox.enqueueUpsert(
+          entity: c,
+          rowId: 'k',
+          localVersion: 3,
+          payload: completado('2026-12-07T10:00:00.000Z'),
+        );
+        final antes = (await _cola(db)).single;
+        await outbox.enqueueDelete(entity: c, rowId: 'k', localVersion: 3);
+        expect((await _cola(db)).single.op, 'delete');
+
+        await outbox.enqueueUpsert(
+          entity: c,
+          rowId: 'k',
+          localVersion: null,
+          payload: completado('2026-12-07T11:00:00.000Z'),
+        );
+
+        final e = (await _cola(db)).single;
+        expect(e.op, 'upsert');
+        expect(e.seq, antes.seq);
+        expect(e.changeId, antes.changeId);
+        expect(e.baseVersion, 3);
+        expect(_payload(e), completado('2026-12-07T11:00:00.000Z'));
+      },
+    );
+
+    test('completar → desmarcar → completar sin enviar (fila nueva): una '
+        'sola entrada upsert', () async {
+      await outbox.enqueueUpsert(
+        entity: c,
+        rowId: 'k',
+        localVersion: null,
+        payload: completado('2026-12-07T10:00:00.000Z'),
+      );
+      await outbox.enqueueDelete(entity: c, rowId: 'k', localVersion: null);
+      await outbox.enqueueUpsert(
+        entity: c,
+        rowId: 'k',
+        localVersion: null,
+        payload: completado('2026-12-07T11:00:00.000Z'),
+      );
+
+      final e = (await _cola(db)).single;
+      expect(e.op, 'upsert');
+      expect(e.baseVersion, isNull);
+      expect(_payload(e), completado('2026-12-07T11:00:00.000Z'));
+    });
+
+    test('completar y desmarcar sin enviar deja la cola vacía', () async {
+      await outbox.enqueueUpsert(
+        entity: c,
+        rowId: 'k',
+        localVersion: null,
+        payload: completado('2026-12-07T10:00:00.000Z'),
+      );
+      await outbox.enqueueDelete(entity: c, rowId: 'k', localVersion: null);
+
+      expect(await _cola(db), isEmpty);
+    });
+
+    test('desmarcar (delete) sin enviar y volver a completar sobre una fila '
+        'del servidor: el delete pasa a upsert', () async {
+      await outbox.enqueueDelete(entity: c, rowId: 'k', localVersion: 5);
+      final antes = (await _cola(db)).single;
+
+      await outbox.enqueueUpsert(
+        entity: c,
+        rowId: 'k',
+        localVersion: null,
+        payload: completado('2026-12-07T11:00:00.000Z'),
+      );
+
+      final e = (await _cola(db)).single;
+      expect(e.op, 'upsert');
+      expect(e.changeId, antes.changeId);
+      expect(e.baseVersion, 5);
+    });
+
+    test(
+      'con el delete ya enviado, volver a completar añade otra entrada',
+      () async {
+        await outbox.enqueueDelete(entity: c, rowId: 'k', localVersion: 5);
+        await outbox.markSent([(await _cola(db)).single.seq]);
+
+        await outbox.enqueueUpsert(
+          entity: c,
+          rowId: 'k',
+          localVersion: null,
+          payload: completado('2026-12-07T11:00:00.000Z'),
+        );
+
+        final cola = await _cola(db);
+        expect(cola.map((e) => e.op), ['delete', 'upsert']);
+        expect(cola[0].attempts, 1);
+        expect(cola[0].payload, isNull, reason: 'la enviada no cambia');
+        expect(cola[1].attempts, 0);
+        expect(cola[1].baseVersion, isNull);
+      },
+    );
+
+    test('upsert enviado, después desmarcar y completar sin enviar: queda la '
+        'enviada y una sola entrada upsert nueva', () async {
+      await outbox.enqueueUpsert(
+        entity: c,
+        rowId: 'k',
+        localVersion: null,
+        payload: completado('2026-12-07T10:00:00.000Z'),
+      );
+      await outbox.markSent([(await _cola(db)).single.seq]);
+      await outbox.enqueueDelete(entity: c, rowId: 'k', localVersion: null);
+      await outbox.enqueueUpsert(
+        entity: c,
+        rowId: 'k',
+        localVersion: null,
+        payload: completado('2026-12-07T11:00:00.000Z'),
+      );
+
+      final cola = await _cola(db);
+      expect(cola.map((e) => e.op), ['upsert', 'upsert']);
+      expect(cola[0].attempts, 1);
+      expect(_payload(cola[0]), completado('2026-12-07T10:00:00.000Z'));
+      expect(_payload(cola[1]), completado('2026-12-07T11:00:00.000Z'));
+    });
+
+    test('saltar → deshacer → saltar una excepción sin enviar: una sola '
+        'entrada upsert', () async {
+      const skip = {
+        'taskId': 't1',
+        'occurrenceDate': '2026-12-10',
+        'kind': 'SKIP',
+        'newDate': null,
+        'newStartTime': null,
+        'newDurationMinutes': null,
+      };
+      await outbox.enqueueUpsert(
+        entity: x,
+        rowId: 'e',
+        localVersion: 2,
+        payload: skip,
+      );
+      await outbox.enqueueDelete(entity: x, rowId: 'e', localVersion: 2);
+      await outbox.enqueueUpsert(
+        entity: x,
+        rowId: 'e',
+        localVersion: null,
+        payload: skip,
+      );
+
+      final e = (await _cola(db)).single;
+      expect(e.op, 'upsert');
+      expect(e.baseVersion, 2);
+    });
+
+    test(
+      'tareas (tombstone): un upsert tras un delete pendiente añade otra',
+      () async {
+        await outbox.enqueueDelete(
+          entity: SyncEntity.task,
+          rowId: 't',
+          localVersion: 2,
+        );
+        await outbox.enqueueUpsert(
+          entity: SyncEntity.task,
+          rowId: 't',
+          localVersion: 2,
+          payload: const {'title': 'X'},
+        );
+
+        expect((await _cola(db)).map((e) => e.op), ['delete', 'upsert']);
+      },
+    );
   });
 
   group('orden y consultas', () {

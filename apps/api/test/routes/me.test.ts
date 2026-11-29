@@ -77,6 +77,41 @@ describe('PATCH /me', () => {
   });
 });
 
+describe('PATCH /me: timezone', () => {
+  it('guarda la zona en forma canónica y conserva el nombre', async () => {
+    const t = buildTestApp({ db });
+    const ana = await registerAccount(t, 'ana@example.com');
+    const res = await patchJson(t.app, '/me', { timezone: 'america/new_york' }, bearer(ana.accessToken));
+    expect(res.status).toBe(200);
+    const { user } = (await res.json()) as any;
+    expect(user.timezone).toBe('America/New_York');
+    expect(user.displayName).toBe('Nombre Visible');
+    const both = await patchJson(t.app, '/me', { displayName: 'Ana', timezone: 'Europe/Madrid' }, bearer(ana.accessToken));
+    expect(((await both.json()) as any).user).toMatchObject({ displayName: 'Ana', timezone: 'Europe/Madrid' });
+  });
+
+  it('una zona no válida o un cuerpo vacío dan 422 y no cambian nada', async () => {
+    const t = buildTestApp({ db });
+    const ana = await registerAccount(t, 'ana@example.com');
+    for (const body of [{ timezone: 'Marte/Olimpo' }, { timezone: '+01:00' }, { timezone: '' }, { timezone: 5 }, {}]) {
+      const res = await patchJson(t.app, '/me', body, bearer(ana.accessToken));
+      expect(res.status, JSON.stringify(body)).toBe(422);
+      expect(((await res.json()) as any).error.code).toBe('validation_error');
+    }
+    const me = (await (await getJson(t.app, '/me', bearer(ana.accessToken))).json()) as any;
+    expect(me.user.timezone).toBe('Europe/Madrid');
+  });
+
+  it('solo cambia la zona del usuario del token', async () => {
+    const t = buildTestApp({ db });
+    const ana = await registerAccount(t, 'ana@example.com');
+    const luis = await registerAccount(t, 'luis@example.com');
+    await patchJson(t.app, '/me', { timezone: 'Asia/Tokyo' }, bearer(ana.accessToken));
+    const other = (await (await getJson(t.app, '/me', bearer(luis.accessToken))).json()) as any;
+    expect(other.user.timezone).toBe('Europe/Madrid');
+  });
+});
+
 describe('POST /me/password', () => {
   it('cambia la contraseña, revoca las demás sesiones y conserva la actual', async () => {
     const t = buildTestApp({ db });

@@ -304,7 +304,7 @@ describe('tabla de resultados (research R5)', () => {
 
   it('entidad desconocida → rejected/validation_error', async () => {
     const u = await insertUser();
-    const [res] = await push(u, [{ changeId: uuidv7(), entity: 'task', op: 'delete', id: uuidv7(), baseVersion: 1 }]);
+    const [res] = await push(u, [{ changeId: uuidv7(), entity: 'note', op: 'delete', id: uuidv7(), baseVersion: 1 }]);
     expect(res).toMatchObject({ status: 'rejected', error: { code: 'validation_error' } });
   });
 });

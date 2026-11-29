@@ -104,29 +104,32 @@ void main() {
     expect(s.ownerUserId, 'u1');
   });
 
-  test('un cambio de versión avisa a los watch() de las filas borradas',
-      () async {
-    await LocalSession(db).ensureOwner('u1');
-    await _grupo(db, 'con-cola');
-    await _grupo(db, 'sin-cola');
-    await _enCola(db, 'con-cola');
+  test(
+    'un cambio de versión avisa a los watch() de las filas borradas',
+    () async {
+      await LocalSession(db).ensureOwner('u1');
+      await _grupo(db, 'con-cola');
+      await _grupo(db, 'sin-cola');
+      await _enCola(db, 'con-cola');
 
-    final emisiones = <List<String>>[];
-    final sub = db.select(db.taskGroups).watch().listen(
-      (l) => emisiones.add(l.map((g) => g.id).toList()..sort()),
-    );
-    addTearDown(sub.cancel);
-    await pumpEventQueue();
-    expect(emisiones.last, ['con-cola', 'sin-cola']);
+      final emisiones = <List<String>>[];
+      final sub = db
+          .select(db.taskGroups)
+          .watch()
+          .listen((l) => emisiones.add(l.map((g) => g.id).toList()..sort()));
+      addTearDown(sub.cancel);
+      await pumpEventQueue();
+      expect(emisiones.last, ['con-cola', 'sin-cola']);
 
-    await LocalSession(
-      db,
-      schemaVersion: kSyncSchemaVersion + 1,
-    ).ensureOwner('u1');
-    await pumpEventQueue();
+      await LocalSession(
+        db,
+        schemaVersion: kSyncSchemaVersion + 1,
+      ).ensureOwner('u1');
+      await pumpEventQueue();
 
-    expect(emisiones.last, ['con-cola']);
-  });
+      expect(emisiones.last, ['con-cola']);
+    },
+  );
 
   test('wipeAll borra las tres tablas y también el estado', () async {
     final sesion = LocalSession(db);
@@ -141,30 +144,142 @@ void main() {
     expect(await db.select(db.syncState).get(), isEmpty);
   });
 
+  group('las cuatro entidades sincronizables', () {
+    Future<void> filas(String sufijo) async {
+      await db
+          .into(db.tasks)
+          .insert(TasksCompanion.insert(id: 't-$sufijo', title: 'T $sufijo'));
+      await db
+          .into(db.taskExceptions)
+          .insert(
+            TaskExceptionsCompanion.insert(
+              id: 'e-$sufijo',
+              taskId: 't-$sufijo',
+              occurrenceDate: '2026-12-01',
+              kind: 'SKIP',
+            ),
+          );
+      await db
+          .into(db.taskCompletions)
+          .insert(
+            TaskCompletionsCompanion.insert(
+              id: 'c-$sufijo',
+              taskId: 't-$sufijo',
+              occurrenceDate: '2026-12-01',
+              completedAt: 1,
+            ),
+          );
+    }
+
+    Future<void> cola(String entidad, String rowId) => db
+        .into(db.syncOutbox)
+        .insert(
+          SyncOutboxCompanion.insert(
+            changeId: 'cambio-$entidad-$rowId',
+            entity: entidad,
+            rowId: rowId,
+            op: 'upsert',
+            createdAt: 1,
+          ),
+        );
+
+    Future<void> alarma(String taskId) => db
+        .into(db.scheduledAlarms)
+        .insert(
+          ScheduledAlarmsCompanion.insert(
+            taskId: taskId,
+            occurrenceDate: '2026-12-01',
+            fireAt: 1,
+            title: 'x',
+            body: 'y',
+          ),
+        );
+
+    test('un cambio de versión conserva las filas con cola pendiente de '
+        'las cuatro entidades, borra el resto y no toca las alarmas', () async {
+      await LocalSession(db).ensureOwner('u1');
+      await _grupo(db, 'g-con');
+      await _grupo(db, 'g-sin');
+      await filas('con');
+      await filas('sin');
+      await _enCola(db, 'g-con');
+      await cola('task', 't-con');
+      await cola('taskException', 'e-con');
+      await cola('taskCompletion', 'c-con');
+      await alarma('t-con');
+
+      await LocalSession(
+        db,
+        schemaVersion: kSyncSchemaVersion + 1,
+      ).ensureOwner('u1');
+
+      expect(await _ids(db), ['g-con']);
+      expect((await db.select(db.tasks).get()).map((t) => t.id), ['t-con']);
+      expect((await db.select(db.taskExceptions).get()).map((t) => t.id), [
+        'e-con',
+      ]);
+      expect((await db.select(db.taskCompletions).get()).map((t) => t.id), [
+        'c-con',
+      ]);
+      expect(await db.select(db.syncOutbox).get(), hasLength(4));
+      expect(await db.select(db.scheduledAlarms).get(), hasLength(1));
+    });
+
+    test('wipeAll vacía también las cuatro tablas nuevas', () async {
+      final sesion = LocalSession(db);
+      await sesion.ensureOwner('u1');
+      await filas('a');
+      await alarma('t-a');
+      await sesion.wipeAll();
+
+      expect(await db.select(db.tasks).get(), isEmpty);
+      expect(await db.select(db.taskExceptions).get(), isEmpty);
+      expect(await db.select(db.taskCompletions).get(), isEmpty);
+      expect(await db.select(db.scheduledAlarms).get(), isEmpty);
+    });
+
+    test('otro dueño vacía las tablas nuevas', () async {
+      final sesion = LocalSession(db);
+      await sesion.ensureOwner('u1');
+      await filas('a');
+      await alarma('t-a');
+      await sesion.ensureOwner('u2');
+
+      expect(await db.select(db.tasks).get(), isEmpty);
+      expect(await db.select(db.taskExceptions).get(), isEmpty);
+      expect(await db.select(db.taskCompletions).get(), isEmpty);
+      expect(await db.select(db.scheduledAlarms).get(), isEmpty);
+    });
+  });
+
   group('generación de la base local', () {
     test('la primera vez fija una generación', () async {
       await LocalSession(db).ensureOwner('u1');
       expect((await _estado(db)).generation, isNotEmpty);
     });
 
-    test('el mismo dueño sin cambio de versión conserva la generación',
-        () async {
-      final sesion = LocalSession(db);
-      await sesion.ensureOwner('u1');
-      final antes = (await _estado(db)).generation;
-      await sesion.ensureOwner('u1');
-      expect((await _estado(db)).generation, antes);
-    });
+    test(
+      'el mismo dueño sin cambio de versión conserva la generación',
+      () async {
+        final sesion = LocalSession(db);
+        await sesion.ensureOwner('u1');
+        final antes = (await _estado(db)).generation;
+        await sesion.ensureOwner('u1');
+        expect((await _estado(db)).generation, antes);
+      },
+    );
 
-    test('borrar y volver a entrar con el mismo usuario cambia la generación',
-        () async {
-      final sesion = LocalSession(db);
-      await sesion.ensureOwner('u1');
-      final antes = (await _estado(db)).generation;
-      await sesion.wipeAll();
-      await sesion.ensureOwner('u1');
-      expect((await _estado(db)).generation, isNot(antes));
-    });
+    test(
+      'borrar y volver a entrar con el mismo usuario cambia la generación',
+      () async {
+        final sesion = LocalSession(db);
+        await sesion.ensureOwner('u1');
+        final antes = (await _estado(db)).generation;
+        await sesion.wipeAll();
+        await sesion.ensureOwner('u1');
+        expect((await _estado(db)).generation, isNot(antes));
+      },
+    );
 
     test('otro dueño cambia la generación', () async {
       final sesion = LocalSession(db);
@@ -186,14 +301,54 @@ void main() {
 
     test('una base v1 sin generación recibe una al fijar el dueño', () async {
       // Fila heredada de la versión 1 del esquema drift (columna a NULL).
-      await db.into(db.syncState).insert(SyncStateCompanion.insert(
-            id: const Value(1),
-            ownerUserId: const Value('u1'),
-            schemaVersion: kSyncSchemaVersion,
-          ));
+      await db
+          .into(db.syncState)
+          .insert(
+            SyncStateCompanion.insert(
+              id: const Value(1),
+              ownerUserId: const Value('u1'),
+              schemaVersion: kSyncSchemaVersion,
+            ),
+          );
       expect((await _estado(db)).generation, isNull);
       await LocalSession(db).ensureOwner('u1');
       expect((await _estado(db)).generation, isNotEmpty);
+    });
+  });
+
+  group('cancelación de alarmas (T019)', () {
+    test('otro dueño y wipeAll cancelan; el mismo dueño no', () async {
+      var cancelaciones = 0;
+      final sesion = LocalSession(db, cancelAlarms: () async => cancelaciones++);
+
+      await sesion.ensureOwner('u1'); // primera vez: no había dueño
+      expect(cancelaciones, 1);
+      await sesion.ensureOwner('u1'); // mismo dueño
+      expect(cancelaciones, 1);
+      await sesion.ensureOwner('u2'); // otro dueño
+      expect(cancelaciones, 2);
+      await sesion.wipeAll();
+      expect(cancelaciones, 3);
+    });
+
+    test('si cancelar falla, no se borra nada y se puede reintentar', () async {
+      await LocalSession(db).ensureOwner('u1');
+      await _grupo(db, 'a');
+      var falla = true;
+      final sesion = LocalSession(
+        db,
+        cancelAlarms: () async {
+          if (falla) throw StateError('sistema');
+        },
+      );
+
+      await expectLater(sesion.ensureOwner('u2'), throwsStateError);
+      expect(await _ids(db), ['a']);
+      expect((await _estado(db)).ownerUserId, 'u1');
+
+      falla = false;
+      await sesion.ensureOwner('u2');
+      expect(await _ids(db), isEmpty);
     });
   });
 }

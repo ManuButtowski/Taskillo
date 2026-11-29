@@ -89,11 +89,7 @@ void main() {
     test('PushResponse lee resultados con la fila del servidor', () {
       final r = PushResponse.fromJson({
         'results': [
-          {
-            'changeId': '0193a1',
-            'status': 'applied',
-            'taskGroup': _fila(),
-          },
+          {'changeId': '0193a1', 'status': 'applied', 'taskGroup': _fila()},
           {
             'changeId': '0193a2',
             'status': 'applied',
@@ -125,6 +121,9 @@ void main() {
         'cursor': 121,
         'hasMore': false,
         'taskGroups': [_fila()],
+        'tasks': [],
+        'taskExceptions': [],
+        'taskCompletions': [],
         'entidadFutura': [1],
       });
       expect(r.cursor, 121);
@@ -132,6 +131,142 @@ void main() {
       expect(r.taskGroups.single!.id, '019310');
       // Un array de una entidad futura se ignora sin fallar.
       expect(r.additionalProperties.containsKey('entidadFutura'), isTrue);
+    });
+  });
+
+  group('tareas (ejemplos de contracts/api.md de la 003)', () {
+    const meta = {
+      'createdAt': '2026-12-01T10:00:00.000Z',
+      'updatedAt': '2026-12-01T10:00:00.000Z',
+      'deletedAt': null,
+      'version': 1,
+      'serverSeq': 200,
+    };
+
+    test('PushRequest lee completado, excepción y tarea', () {
+      final r = PushRequest.fromJson({
+        'changes': [
+          {
+            'changeId': '0193b1',
+            'entity': 'taskCompletion',
+            'op': 'upsert',
+            'id': 'c1',
+            'baseVersion': null,
+            'taskCompletion': {
+              'taskId': '0193x20',
+              'occurrenceDate': '2026-12-07',
+              'completedAt': '2026-12-07T17:10:00.000Z',
+            },
+          },
+          {
+            'changeId': '0193b2',
+            'entity': 'taskException',
+            'op': 'upsert',
+            'id': 'e1',
+            'baseVersion': null,
+            'taskException': {
+              'taskId': '0193x20',
+              'occurrenceDate': '2026-12-10',
+              'kind': 'MOVE',
+              'newDate': null,
+              'newStartTime': '20:00',
+              'newDurationMinutes': null,
+            },
+          },
+          {
+            'changeId': '0193b3',
+            'entity': 'task',
+            'op': 'upsert',
+            'id': '0193x20',
+            'baseVersion': null,
+            'task': {
+              'groupId': null,
+              'title': 'Correr',
+              'notes': null,
+              'scheduledDate': null,
+              'startTime': '09:30',
+              'durationMinutes': 45,
+              'alarmOffsetMinutes': 10,
+              'alarmTime': null,
+              'recurrenceType': 'WEEKLY',
+              'recurrenceDays': [1, 4],
+              'recurrenceStartDate': '2026-12-01',
+              'recurrenceEndDate': null,
+            },
+          },
+        ],
+      });
+      expect(
+        r.changes[0].taskCompletion!.completedAt,
+        DateTime.utc(2026, 12, 7, 17, 10),
+      );
+      expect(r.changes[1].taskException!.kind, ExceptionKind.move);
+      expect(r.changes[1].taskException!.newStartTime, '20:00');
+      final t = r.changes[2].task!;
+      expect(t.recurrenceType, RecurrenceType.weekly);
+      expect(t.recurrenceDays, [1, 4]);
+      expect(t.startTime, '09:30');
+      expect(t.durationMinutes, 45);
+      expect(t.scheduledDate, isNull);
+    });
+
+    test('PullResponse lee tareas, excepciones y completados', () {
+      final r = PullResponse.fromJson({
+        'cursor': 210,
+        'hasMore': false,
+        'taskGroups': [],
+        'tasks': [
+          {
+            'id': 't1',
+            'groupId': null,
+            'title': 'Pagar el alquiler',
+            'notes': 'Transferencia',
+            'scheduledDate': '2026-12-31',
+            'startTime': null,
+            'durationMinutes': null,
+            'alarmOffsetMinutes': null,
+            'alarmTime': '08:00',
+            'recurrenceType': null,
+            'recurrenceDays': null,
+            'recurrenceStartDate': null,
+            'recurrenceEndDate': null,
+            ...meta,
+          },
+        ],
+        'taskExceptions': [
+          {
+            'id': 'e1',
+            'taskId': 't1',
+            'occurrenceDate': '2026-12-10',
+            'kind': 'SKIP',
+            'newDate': null,
+            'newStartTime': null,
+            'newDurationMinutes': null,
+            ...meta,
+          },
+        ],
+        'taskCompletions': [
+          {
+            'id': 'c1',
+            'taskId': 't1',
+            'occurrenceDate': '2026-12-31',
+            'completedAt': '2026-12-31T09:00:00.000Z',
+            ...meta,
+          },
+        ],
+      });
+      expect(r.tasks.single!.title, 'Pagar el alquiler');
+      expect(r.tasks.single!.alarmTime, '08:00');
+      expect(r.tasks.single!.serverSeq, 200);
+      expect(r.taskExceptions.single!.kind, ExceptionKind.skip);
+      expect(r.taskCompletions.single!.occurrenceDate, '2026-12-31');
+    });
+
+    test('UpdateMeRequest admite la zona horaria', () {
+      final r = UpdateMeRequest.fromJson({'timezone': 'America/Bogota'});
+      expect(r.timezone, 'America/Bogota');
+      expect(r.displayName, isNull);
+      expect(r.toJson()['timezone'], 'America/Bogota');
     });
   });
 

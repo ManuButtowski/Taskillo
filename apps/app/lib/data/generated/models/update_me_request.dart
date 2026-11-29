@@ -2,28 +2,37 @@
 
 class UpdateMeRequest {
   const UpdateMeRequest({
-    required this.displayName,
+    this.displayName,
+    this.timezone,
     this.additionalProperties = const {},
   });
 
   factory UpdateMeRequest.fromJson(Map<String, Object?> json) =>
       UpdateMeRequest(
-        displayName: json["displayName"] as String,
+        displayName: json.containsKey("displayName")
+            ? json["displayName"] as String
+            : null,
+        timezone: json.containsKey("timezone")
+            ? json["timezone"] as String
+            : null,
         additionalProperties: {
           for (final entry in json.entries)
             if (!_knownKeys.contains(entry.key)) entry.key: entry.value,
         },
       );
 
-  final String displayName;
+  final String? displayName;
 
-  static const _knownKeys = <String>{"displayName"};
+  final String? timezone;
+
+  static const _knownKeys = <String>{"displayName", "timezone"};
 
   final Map<String, Object?> additionalProperties;
 
   Map<String, Object?> toJson() => {
     for (final entry in additionalProperties.entries)
       if (!_knownKeys.contains(entry.key)) entry.key: entry.value,
-    "displayName": this.displayName,
+    if (this.displayName != null) "displayName": this.displayName,
+    if (this.timezone != null) "timezone": this.timezone,
   };
 }

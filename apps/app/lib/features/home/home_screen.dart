@@ -18,6 +18,11 @@ class HomeScreen extends ConsumerWidget {
         actions: [
           const SyncIndicator(),
           IconButton(
+            tooltip: 'Tareas',
+            icon: const Icon(Icons.checklist),
+            onPressed: () => context.push('/tareas'),
+          ),
+          IconButton(
             tooltip: 'Grupos',
             icon: const Icon(Icons.folder_outlined),
             onPressed: () => context.push('/grupos'),

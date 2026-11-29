@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/core/theme.dart';
 import 'package:taskillo/data/local/database.dart';
+import 'package:taskillo/features/tasks/pending_deletions.dart';
 import 'package:taskillo/sync/sync_indicator.dart';
 
 import 'catalogo.dart';
@@ -57,9 +58,9 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final grupos = ref.watch(groupsProvider);
+    final grupos = ref.watch(visibleGroupsProvider);
     // Un nuevo dato de la base sustituye al orden provisional.
-    ref.listen(groupsProvider, (_, _) {
+    ref.listen(visibleGroupsProvider, (_, _) {
       if (_provisional != null) setState(() => _provisional = null);
     });
     return Scaffold(

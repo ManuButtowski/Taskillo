@@ -1,0 +1,348 @@
+// Servicio de alarmas (research R9, puntos 2, 4, 5 y 6): compara las alarmas deseadas del
+// planificador con la tabla local `scheduled_alarms` y solo cancela o programa las diferencias.
+// Corre fuera del ciclo de sincronización (D4): escucha la base local.
+import 'dart:async';
+
+import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../data/local/database.dart';
+import '../features/tasks/engine_rows.dart';
+import 'alarm_planner.dart';
+import 'alarm_scheduler.dart';
+
+/// Preferencia local: ya se pidieron los permisos de avisos y alarmas (una sola vez).
+const kAlarmPermissionsAskedKey = 'alarm_permissions_asked';
+
+/// Preferencia local: hay alarmas programadas sin el permiso de alarmas exactas
+/// (inexactas); al concederse, se reprograman todas en modo exacto.
+const kAlarmInexactPendingKey = 'alarm_inexact_pending';
+
+/// Agrupa los cambios de la base antes de reconciliar.
+const kAlarmReconcileDebounce = Duration(seconds: 1);
+
+/// La ventana de 14 días avanza: se reconcilia aunque no cambie nada.
+const kAlarmRenewEvery = Duration(hours: 6);
+
+class AlarmService {
+  AlarmService({
+    required this._db,
+    required this._scheduler,
+    required this._prefs,
+    required this._now,
+    required this._zone,
+    this.askPermissions = true,
+    this.debounce = kAlarmReconcileDebounce,
+    this.renewEvery = kAlarmRenewEvery,
+  });
+
+  final AppDatabase _db;
+  final AlarmScheduler _scheduler;
+  final SharedPreferences Function() _prefs;
+  final DateTime Function() _now;
+  final String Function() _zone;
+
+  /// Falso en segundo plano (T020): no hay pantalla donde pedir permisos.
+  final bool askPermissions;
+  final Duration debounce;
+  final Duration renewEvery;
+
+  StreamSubscription<Object?>? _cambios;
+  Timer? _espera;
+  Timer? _renovacion;
+  bool _iniciado = false;
+  bool _cerrado = false;
+  Future<void> _cola = Future.value();
+
+  Future<T> _enCola<T>(Future<T> Function() tarea) {
+    final r = _cola.then((_) => tarea());
+    _cola = r.then<void>((_) {}, onError: (_) {});
+    return r;
+  }
+
+  /// Arranca con la sesión: temporizador de escritorio, escucha de las tres
+  /// tablas, renovación cada 6 h y una primera reconciliación. Idempotente.
+  Future<void> start() async {
+    if (_iniciado || _cerrado) return;
+    _iniciado = true;
+    try {
+      await _scheduler.start();
+    } on Object catch (e) {
+      debugPrint('alarmas: no se pudo arrancar el programador (${e.runtimeType})');
+    }
+    _cambios = _db
+        .tableUpdates(
+          TableUpdateQuery.onAllTables([
+            _db.tasks,
+            _db.taskExceptions,
+            _db.taskCompletions,
+          ]),
+        )
+        .listen((_) => requestReconcile());
+    _renovacion = Timer.periodic(renewEvery, (_) => requestReconcile());
+    unawaited(reconcile());
+  }
+
+  /// Fin de sesión: deja de escuchar y para el temporizador. No cancela las
+  /// alarmas (de eso se encarga [cancelAll]).
+  Future<void> stop() async {
+    _iniciado = false;
+    _espera?.cancel();
+    _espera = null;
+    _renovacion?.cancel();
+    _renovacion = null;
+    final c = _cambios;
+    _cambios = null;
+    if (c != null) unawaited(c.cancel());
+    try {
+      await _scheduler.stop();
+    } on Object catch (e) {
+      debugPrint('alarmas: no se pudo parar el programador (${e.runtimeType})');
+    }
+  }
+
+  /// Cierra el servicio para siempre (fin del contenedor de providers).
+  void dispose() {
+    _cerrado = true;
+    unawaited(stop());
+  }
+
+  /// Pide una reconciliación tras [debounce] sin más peticiones: cambios de la
+  /// base, cambio de zona horaria.
+  void requestReconcile() {
+    // Parado (sin sesión, sesión caducada o cuenta cambiando): la base puede ser
+    // de otro dueño y no debe programarse nada hasta que `start` la dé por buena.
+    if (_cerrado || !_iniciado) return;
+    _espera?.cancel();
+    _espera = Timer(debounce, () {
+      _espera = null;
+      unawaited(reconcile());
+    });
+  }
+
+  /// Cancela todas las notificaciones y vacía `scheduled_alarms` (cierre de
+  /// sesión o cambio de cuenta; nunca con la sesión caducada). Lanza si el
+  /// sistema no consigue cancelarlas: quien llama no debe seguir adelante.
+  ///
+  /// Antes de cancelar **para** el servicio (escucha, renovación y temporizador):
+  /// entre este borrado y el cambio de dueño de la base no puede colarse una
+  /// reconciliación que vuelva a programar las alarmas de la cuenta anterior.
+  /// Quien abre la siguiente sesión lo arranca con [start].
+  Future<void> cancelAll() async {
+    await stop();
+    await _enCola(() async {
+      await _scheduler.cancelAll();
+      if (!_cerrado) await _db.delete(_db.scheduledAlarms).go();
+    });
+  }
+
+  /// Deja `scheduled_alarms` y las notificaciones como pide el planificador.
+  /// Las reconciliaciones se encadenan; un fallo se registra y no se propaga.
+  Future<void> reconcile() => _enCola(() async {
+    if (_cerrado) return;
+    try {
+      await _reconcile();
+    } on Object catch (e) {
+      debugPrint('alarmas: no se pudo reconciliar (${e.runtimeType})');
+    }
+  });
+
+  Future<void> _reconcile() async {
+    final tareas = await _db.select(_db.tasks).get();
+    final excepciones = await _db.select(_db.taskExceptions).get();
+    final completados = await _db.select(_db.taskCompletions).get();
+    final filas = await _db.select(_db.scheduledAlarms).get();
+
+    final deseadas = planAlarms(
+      tasks: [
+        for (final t in tareas)
+          AlarmTask(
+            task: engineTaskOf(t),
+            title: t.title,
+            alarmOffsetMinutes: t.alarmOffsetMinutes,
+            alarmTime: t.alarmTime,
+          ),
+      ],
+      exceptions: [for (final e in excepciones) engineExceptionOf(e)],
+      completions: [for (final c in completados) engineCompletionOf(c)],
+      // En escritorio las vencidas hace poco aún se muestran.
+      now: _now().subtract(_scheduler.catchUpWindow),
+      userZone: _zone(),
+    );
+
+    String clave(String taskId, String fecha) => '$taskId|$fecha';
+    final porClave = {
+      for (final f in filas) clave(f.taskId, f.occurrenceDate): f,
+    };
+    var programadas = 0;
+    final claves = {
+      for (final a in deseadas) clave(a.taskId, a.occurrenceDate.toString()),
+    };
+
+    for (final f in filas) {
+      if (claves.contains(clave(f.taskId, f.occurrenceDate))) continue;
+      await _quitar(f.notificationId);
+    }
+
+    for (final a in deseadas) {
+      final k = clave(a.taskId, a.occurrenceDate.toString());
+      final f = porClave[k];
+      final ms = a.fireAt.millisecondsSinceEpoch;
+      if (f == null) {
+        final id = await _db
+            .into(_db.scheduledAlarms)
+            .insert(
+              ScheduledAlarmsCompanion.insert(
+                taskId: a.taskId,
+                occurrenceDate: a.occurrenceDate.toString(),
+                fireAt: ms,
+                title: a.title,
+                body: a.body,
+              ),
+            );
+        programadas++;
+        await _programar(ScheduledAlarm(
+          notificationId: id,
+          fireAt: a.fireAt,
+          title: a.title,
+          body: a.body,
+        ));
+      } else if (f.fireAt != ms || f.title != a.title || f.body != a.body) {
+        // Mismo id; vuelve a quedar pendiente de mostrar en escritorio.
+        await (_db.update(_db.scheduledAlarms)
+              ..where((r) => r.notificationId.equals(f.notificationId)))
+            .write(
+              ScheduledAlarmsCompanion(
+                fireAt: Value(ms),
+                title: Value(a.title),
+                body: Value(a.body),
+                firedAt: const Value(null),
+              ),
+            );
+        programadas++;
+        await _programar(ScheduledAlarm(
+          notificationId: f.notificationId,
+          fireAt: a.fireAt,
+          title: a.title,
+          body: a.body,
+        ));
+      }
+    }
+
+    await _ajustarExactas(programadas);
+    if (askPermissions && deseadas.isNotEmpty) _pedirPermisosUnaVez();
+  }
+
+  /// Vuelve a comprobar el permiso de alarmas exactas y, si se concedió tras
+  /// programar alarmas inexactas, las reprograma. Barato si no hay nada
+  /// pendiente: se llama al volver la app a primer plano (los ajustes del
+  /// sistema donde se concede el permiso no avisan).
+  Future<void> recheckExactAlarms() => _enCola(() async {
+    if (_cerrado || !_iniciado) return;
+    try {
+      await _ajustarExactas(0);
+    } on Object catch (e) {
+      debugPrint('alarmas: no se pudo comprobar el permiso exacto (${e.runtimeType})');
+    }
+  });
+
+  /// Se relee del almacén antes de mirar: el isolate de segundo plano de
+  /// workmanager escribe esta marca con su propia instancia y la caché en
+  /// memoria de la del isolate principal no se entera.
+  Future<bool> _inexactasPendientes() async {
+    try {
+      final prefs = _prefs();
+      await prefs.reload();
+      return prefs.getBool(kAlarmInexactPendingKey) ?? false;
+    } on Object {
+      return false;
+    }
+  }
+
+  Future<void> _marcarInexactas(bool valor) async {
+    try {
+      await _prefs().setBool(kAlarmInexactPendingKey, valor);
+    } on Object catch (e) {
+      debugPrint('alarmas: sin preferencias locales (${e.runtimeType})');
+    }
+  }
+
+  /// [programadas]: alarmas programadas en esta pasada. Sin permiso exacto las
+  /// que se programen quedan inexactas y se anota; con permiso y alarmas
+  /// anotadas, se reprograman todas las vigentes (la reconciliación por
+  /// diferencias no tocaría las filas que no han cambiado).
+  Future<void> _ajustarExactas(int programadas) async {
+    final bool exacta;
+    try {
+      exacta = await _scheduler.canScheduleExact();
+    } on Object catch (e) {
+      debugPrint('alarmas: no se pudo leer el permiso exacto (${e.runtimeType})');
+      return;
+    }
+    final pendiente = await _inexactasPendientes();
+    if (!exacta) {
+      if (programadas > 0 && !pendiente) await _marcarInexactas(true);
+      return;
+    }
+    if (!pendiente) return;
+    final ahora = _now().millisecondsSinceEpoch;
+    final filas = await (_db.select(
+      _db.scheduledAlarms,
+    )..where((r) => r.fireAt.isBiggerThanValue(ahora))).get();
+    for (final f in filas) {
+      await _programar(ScheduledAlarm(
+        notificationId: f.notificationId,
+        fireAt: DateTime.fromMillisecondsSinceEpoch(f.fireAt, isUtc: true),
+        title: f.title,
+        body: f.body,
+      ));
+    }
+    await _marcarInexactas(false);
+  }
+
+  Future<void> _quitar(int id) async {
+    try {
+      await _scheduler.cancel(id);
+    } on Object catch (e) {
+      debugPrint('alarmas: no se pudo cancelar (${e.runtimeType})');
+    }
+    await (_db.delete(_db.scheduledAlarms)
+          ..where((r) => r.notificationId.equals(id)))
+        .go();
+  }
+
+  /// Si el sistema no acepta la alarma, se borra su fila: la siguiente pasada la
+  /// vuelve a intentar en lugar de darla por programada.
+  Future<void> _programar(ScheduledAlarm alarma) async {
+    try {
+      await _scheduler.schedule(alarma);
+    } on Object catch (e) {
+      debugPrint('alarmas: no se pudo programar (${e.runtimeType})');
+      await (_db.delete(_db.scheduledAlarms)
+            ..where((r) => r.notificationId.equals(alarma.notificationId)))
+          .go();
+    }
+  }
+
+  /// US5-3 (research R9, punto 5): se piden al haber la primera alarma y nunca
+  /// más. Sin esperar: negarlo o no contestar no bloquea nada.
+  void _pedirPermisosUnaVez() {
+    try {
+      final prefs = _prefs();
+      if (prefs.getBool(kAlarmPermissionsAskedKey) ?? false) return;
+      unawaited(prefs.setBool(kAlarmPermissionsAskedKey, true));
+    } on Object catch (e) {
+      debugPrint('alarmas: sin preferencias locales (${e.runtimeType})');
+      return;
+    }
+    unawaited(
+      _scheduler
+          .requestPermissions()
+          .catchError((Object e) {
+            debugPrint('alarmas: permisos no concedidos (${e.runtimeType})');
+          })
+          .then((_) => recheckExactAlarms()),
+    );
+  }
+}

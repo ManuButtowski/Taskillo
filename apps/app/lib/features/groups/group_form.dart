@@ -5,6 +5,7 @@ import 'package:taskillo/core/theme.dart';
 import 'package:taskillo/data/local/database.dart';
 
 import 'catalogo.dart';
+import 'delete_group.dart';
 import 'groups_providers.dart';
 import 'groups_repository.dart';
 
@@ -89,37 +90,21 @@ class _GroupFormScreenState extends ConsumerState<GroupFormScreen> {
     }
   }
 
-  /// Pide confirmación y borra el grupo. En la 002 no hay tareas: la elección
-  /// "borrar sus tareas o dejarlas sin grupo" llega en la 003.
+  /// Borra el grupo con "Deshacer" (research R7): sin diálogo si no tiene
+  /// tareas; con tareas, pregunta qué hacer con ellas. La escritura se difiere
+  /// 6 s (`PendingDeletions`) y el aviso sobrevive al cierre del formulario.
   Future<void> _borrar() async {
     final g = widget.grupo;
     if (g == null || _guardando) return;
-    final confirmado = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('¿Borrar el grupo «${g.name}»?'),
-        content: const Text('Se borrará también en tus otros dispositivos.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-              foregroundColor: Theme.of(context).colorScheme.onError,
-            ),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Borrar'),
-          ),
-        ],
-      ),
-    );
-    if (confirmado != true || !mounted) return;
     final navigator = Navigator.of(context);
     setState(() => _guardando = true);
-    await ref.read(groupsRepositoryProvider).delete(g.id);
-    if (mounted) navigator.pop();
+    final programado = await borrarGrupoConDeshacer(context, ref, g);
+    if (!mounted) return;
+    if (programado) {
+      navigator.pop();
+    } else {
+      setState(() => _guardando = false);
+    }
   }
 
   @override

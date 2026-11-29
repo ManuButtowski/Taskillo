@@ -45,10 +45,15 @@ dependencies:
   drift: ^2.35.4
   drift_flutter: ^0.3.1
   connectivity_plus: ^7.3.2
+  flutter_local_notifications: ^23.0.4
+  timezone: ^0.11.2
+  workmanager: ^0.10.10
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  # Para simular, en el test de alarmas, la escritura de otro isolate (ya es dependencia transitiva).
+  shared_preferences_platform_interface: ^2.4.1
 
   # The "flutter_lints" package below contains a set of recommended lints to
   # encourage good coding practices. The lint set provided by the package is

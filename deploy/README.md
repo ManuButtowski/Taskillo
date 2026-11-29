@@ -89,6 +89,16 @@ sincronización no necesita configuración ni cron: corre dentro de la API. El p
 o se hace público, o el VPS hace `docker login ghcr.io` una vez con un token de solo lectura
 de paquetes.
 
+Spec 003 (tareas, recurrencias y alarmas): las migraciones `0003_tasks` y `0004_tasks_sync`
+entran con ese mismo paso de migraciones, sin pasos manuales. `0004` es una migración escrita a
+mano (`ON DELETE SET NULL (group_id)`, que Drizzle no genera), pero va en el mismo journal.
+Requisitos:
+
+- **PostgreSQL 15 o superior** (`ON DELETE SET NULL` con lista de columnas). Comprueba la
+  versión de Neon antes de desplegar con `SHOW server_version;`.
+- **API y app a la vez.** Un cliente de la 002 trata como error de formato el `pull` de la API
+  003, así que la API 003 y la app 003 se despliegan a la vez.
+
 Comprobación: `curl https://<API_DOMAIN>/health`.
 
 El workflow escribe la imagen desplegada (`API_IMAGE=ghcr.io/<owner>/taskillo-api:sha-<sha>`) en el

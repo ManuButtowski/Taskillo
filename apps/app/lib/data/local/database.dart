@@ -26,6 +26,114 @@ class TaskGroups extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// Espejo local de las tareas vivas. Mismos campos que `TaskRow` con los tipos
+/// locales de data-model.md: `HH:MM` en minutos del día, días como JSON.
+@DataClassName('LocalTask')
+@TableIndex(name: 'idx_tasks_scheduled_date', columns: {#scheduledDate})
+@TableIndex(name: 'idx_tasks_recurrence_type', columns: {#recurrenceType})
+@TableIndex(name: 'idx_tasks_group_id', columns: {#groupId})
+class Tasks extends Table {
+  TextColumn get id => text()();
+  TextColumn get groupId => text().nullable()();
+  TextColumn get title => text()();
+  TextColumn get notes => text().nullable()();
+
+  /// `YYYY-MM-DD`.
+  TextColumn get scheduledDate => text().nullable()();
+
+  /// Minutos del día, 0-1439.
+  IntColumn get startTime => integer().nullable()();
+  IntColumn get durationMinutes => integer().nullable()();
+  IntColumn get alarmOffsetMinutes => integer().nullable()();
+
+  /// Minutos del día, 0-1439.
+  IntColumn get alarmTime => integer().nullable()();
+
+  /// `DAILY` | `WEEKLY` | `MONTHLY`.
+  TextColumn get recurrenceType => text().nullable()();
+
+  /// JSON, por ejemplo `[1,4]`.
+  TextColumn get recurrenceDays => text().nullable()();
+  TextColumn get recurrenceStartDate => text().nullable()();
+  TextColumn get recurrenceEndDate => text().nullable()();
+
+  /// Del servidor; null = nunca la devolvió.
+  IntColumn get version => integer().nullable()();
+  IntColumn get serverSeq => integer().nullable()();
+
+  /// Del servidor, ms desde epoch UTC.
+  IntColumn get updatedAt => integer().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Excepciones (saltar o mover una ocurrencia) de tareas recurrentes.
+@DataClassName('LocalTaskException')
+@TableIndex(name: 'idx_task_exceptions_task', columns: {#taskId})
+class TaskExceptions extends Table {
+  TextColumn get id => text()();
+  TextColumn get taskId => text()();
+  TextColumn get occurrenceDate => text()();
+
+  /// `SKIP` | `MOVE`.
+  TextColumn get kind => text()();
+  TextColumn get newDate => text().nullable()();
+  IntColumn get newStartTime => integer().nullable()();
+  IntColumn get newDurationMinutes => integer().nullable()();
+
+  IntColumn get version => integer().nullable()();
+  IntColumn get serverSeq => integer().nullable()();
+  IntColumn get updatedAt => integer().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Completados de ocurrencias (una fila por tarea y fecha original).
+@DataClassName('LocalTaskCompletion')
+@TableIndex(
+  name: 'idx_task_completions_occurrence',
+  columns: {#taskId, #occurrenceDate},
+)
+class TaskCompletions extends Table {
+  TextColumn get id => text()();
+  TextColumn get taskId => text()();
+  TextColumn get occurrenceDate => text()();
+
+  /// ms desde epoch UTC.
+  IntColumn get completedAt => integer()();
+
+  IntColumn get version => integer().nullable()();
+  IntColumn get serverSeq => integer().nullable()();
+  IntColumn get updatedAt => integer().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Alarmas programadas en el sistema. Solo local: no se sincroniza.
+@DataClassName('LocalScheduledAlarm')
+class ScheduledAlarms extends Table {
+  /// Id de la notificación del sistema.
+  IntColumn get notificationId => integer().autoIncrement()();
+  TextColumn get taskId => text()();
+  TextColumn get occurrenceDate => text()();
+
+  /// ms desde epoch UTC.
+  IntColumn get fireAt => integer()();
+  TextColumn get title => text()();
+  TextColumn get body => text()();
+
+  /// Escritorio: ms UTC en que ya se mostró; null = pendiente.
+  IntColumn get firedAt => integer().nullable()();
+
+  @override
+  List<Set<Column>> get uniqueKeys => [
+    {taskId, occurrenceDate},
+  ];
+}
+
 /// Cola de cambios pendientes de subir. Solo existe en el cliente.
 @TableIndex(name: 'idx_sync_outbox_row', columns: {#entity, #rowId})
 class SyncOutbox extends Table {
@@ -66,24 +174,74 @@ class SyncState extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-@DriftDatabase(tables: [TaskGroups, SyncOutbox, SyncState])
+@DriftDatabase(
+  tables: [
+    TaskGroups,
+    Tasks,
+    TaskExceptions,
+    TaskCompletions,
+    ScheduledAlarms,
+    SyncOutbox,
+    SyncState,
+  ],
+)
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   /// Fichero `taskillo.sqlite` en el directorio de soporte de la app.
-  AppDatabase.abierta() : super(driftDatabase(name: 'taskillo'));
+  AppDatabase.abierta()
+    : super(
+        driftDatabase(
+          name: 'taskillo',
+          native: const DriftNativeOptions(setup: _esperarSiOcupada),
+        ),
+      );
 
-  /// 1: tablas iniciales. 2: `sync_state.generation`.
+  /// Apertura desde el segundo plano de Android (T020, research R9-b): misma
+  /// base, con `shareAcrossIsolates` y espera ante bloqueos. Ojo: drift avisa de
+  /// que `shareAcrossIsolates` no enlaza bases abiertas desde motores de Flutter
+  /// independientes (como el de `workmanager`); la protección real frente al
+  /// proceso principal es la espera de [_esperarSiOcupada].
+  AppDatabase.enSegundoPlano()
+    : super(
+        driftDatabase(
+          name: 'taskillo',
+          native: const DriftNativeOptions(
+            shareAcrossIsolates: true,
+            setup: _esperarSiOcupada,
+          ),
+        ),
+      );
+
+  /// 1: tablas iniciales. 2: `sync_state.generation`. 3: tareas, excepciones,
+  /// completados y alarmas programadas.
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onUpgrade: (m, from, to) async {
       if (from < 2) await m.addColumn(syncState, syncState.generation);
+      if (from < 3) {
+        await m.createTable(tasks);
+        await m.createTable(taskExceptions);
+        await m.createTable(taskCompletions);
+        await m.createTable(scheduledAlarms);
+        await m.createIndex(idxTasksScheduledDate);
+        await m.createIndex(idxTasksRecurrenceType);
+        await m.createIndex(idxTasksGroupId);
+        await m.createIndex(idxTaskExceptionsTask);
+        await m.createIndex(idxTaskCompletionsOccurrence);
+      }
     },
   );
 }
+
+/// Con dos conexiones al mismo fichero (app y segundo plano), un escritor espera
+/// hasta 5 s a que se libere el bloqueo en lugar de fallar al instante. Recibe
+/// la base de `sqlite3` (`CommonDatabase`).
+// ignore: avoid_dynamic_calls
+void _esperarSiOcupada(dynamic db) => db.execute('PRAGMA busy_timeout = 5000');
 
 /// Se cierra con el contenedor de providers.
 final appDatabaseProvider = Provider<AppDatabase>((ref) {

@@ -24,25 +24,169 @@ const _esquemaV1 = [
   'PRAGMA user_version = 1',
 ];
 
-void main() {
-  test('de la versión 1 a la 2 añade la generación y conserva los datos',
-      () async {
-    final db = AppDatabase(NativeDatabase.memory(setup: (raw) {
-      for (final sql in _esquemaV1) {
-        raw.execute(sql);
+/// Esquema 2: el 1 más `sync_state.generation`, con un cambio en la cola.
+final _esquemaV2 = [
+  ..._esquemaV1.where((s) => !s.startsWith('PRAGMA')),
+  'ALTER TABLE sync_state ADD COLUMN generation TEXT NULL',
+  "UPDATE sync_state SET generation = 'g0'",
+  "INSERT INTO sync_outbox (change_id, entity, row_id, op, created_at) "
+      "VALUES ('c1', 'taskGroup', 'a', 'upsert', 1)",
+  'PRAGMA user_version = 2',
+];
+
+AppDatabase _abrir(List<String> sql) => AppDatabase(
+  NativeDatabase.memory(
+    setup: (raw) {
+      for (final s in sql) {
+        raw.execute(s);
       }
-    }));
-    addTearDown(db.close);
+    },
+  ),
+);
 
-    final estado = await db.select(db.syncState).getSingle();
-    expect(estado.ownerUserId, 'u1');
-    expect(estado.cursor, 7);
-    expect(estado.generation, isNull);
-    expect((await db.select(db.taskGroups).get()).single.id, 'a');
+void main() {
+  test(
+    'de la versión 1 a la 2 añade la generación y conserva los datos',
+    () async {
+      final db = _abrir(_esquemaV1);
+      addTearDown(db.close);
 
-    await db.update(db.syncState).write(
-          const SyncStateCompanion(generation: Value('g1')),
-        );
-    expect((await db.select(db.syncState).getSingle()).generation, 'g1');
+      final estado = await db.select(db.syncState).getSingle();
+      expect(estado.ownerUserId, 'u1');
+      expect(estado.cursor, 7);
+      expect(estado.generation, isNull);
+      expect((await db.select(db.taskGroups).get()).single.id, 'a');
+
+      await db
+          .update(db.syncState)
+          .write(const SyncStateCompanion(generation: Value('g1')));
+      expect((await db.select(db.syncState).getSingle()).generation, 'g1');
+    },
+  );
+
+  group('de la versión 2 a la 3', () {
+    test('conserva grupos, cola y estado, y crea las tablas nuevas', () async {
+      final db = _abrir(_esquemaV2);
+      addTearDown(db.close);
+
+      expect((await db.select(db.taskGroups).get()).single.id, 'a');
+      expect((await db.select(db.syncOutbox).get()).single.changeId, 'c1');
+      final estado = await db.select(db.syncState).getSingle();
+      expect(estado.cursor, 7);
+      expect(estado.generation, 'g0');
+
+      expect(await db.select(db.tasks).get(), isEmpty);
+      expect(await db.select(db.taskExceptions).get(), isEmpty);
+      expect(await db.select(db.taskCompletions).get(), isEmpty);
+      expect(await db.select(db.scheduledAlarms).get(), isEmpty);
+    });
+
+    test('las tablas nuevas aceptan filas con los tipos locales', () async {
+      final db = _abrir(_esquemaV2);
+      addTearDown(db.close);
+
+      await db
+          .into(db.tasks)
+          .insert(
+            TasksCompanion.insert(
+              id: 't1',
+              title: 'Correr',
+              startTime: const Value(9 * 60 + 30),
+              recurrenceType: const Value('WEEKLY'),
+              recurrenceDays: const Value('[1,4]'),
+              recurrenceStartDate: const Value('2026-12-01'),
+            ),
+          );
+      await db
+          .into(db.taskExceptions)
+          .insert(
+            TaskExceptionsCompanion.insert(
+              id: 'e1',
+              taskId: 't1',
+              occurrenceDate: '2026-12-04',
+              kind: 'SKIP',
+            ),
+          );
+      await db
+          .into(db.taskCompletions)
+          .insert(
+            TaskCompletionsCompanion.insert(
+              id: 'c1',
+              taskId: 't1',
+              occurrenceDate: '2026-12-01',
+              completedAt: 1796000000000,
+            ),
+          );
+      final id = await db
+          .into(db.scheduledAlarms)
+          .insert(
+            ScheduledAlarmsCompanion.insert(
+              taskId: 't1',
+              occurrenceDate: '2026-12-01',
+              fireAt: 1796000000000,
+              title: 'Correr',
+              body: 'A las 09:30',
+            ),
+          );
+      expect(id, 1);
+
+      final t = await db.select(db.tasks).getSingle();
+      expect(t.startTime, 570);
+      expect(t.recurrenceDays, '[1,4]');
+      expect(t.version, isNull);
+
+      // (task_id, occurrence_date) es único en las alarmas.
+      await expectLater(
+        db
+            .into(db.scheduledAlarms)
+            .insert(
+              ScheduledAlarmsCompanion.insert(
+                taskId: 't1',
+                occurrenceDate: '2026-12-01',
+                fireAt: 1,
+                title: 'x',
+                body: 'y',
+              ),
+            ),
+        throwsA(anything),
+      );
+    });
+
+    test('la migración crea los índices de data-model.md', () async {
+      final db = _abrir(_esquemaV2);
+      addTearDown(db.close);
+      final filas = await db
+          .customSelect(
+            "SELECT name FROM sqlite_master WHERE type = 'index' "
+            "AND name LIKE 'idx_task%'",
+          )
+          .get();
+      final nombres = filas.map((f) => f.read<String>('name')).toSet();
+      expect(
+        nombres,
+        containsAll([
+          'idx_tasks_scheduled_date',
+          'idx_tasks_recurrence_type',
+          'idx_tasks_group_id',
+          'idx_task_exceptions_task',
+          'idx_task_completions_occurrence',
+        ]),
+      );
+    });
+
+    test('desde la versión 1 también llega a la 3', () async {
+      final db = _abrir(_esquemaV1);
+      addTearDown(db.close);
+      expect(await db.select(db.tasks).get(), isEmpty);
+      expect((await db.select(db.syncState).getSingle()).generation, isNull);
+    });
+
+    test('una base nueva se crea ya en la versión 3', () async {
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      expect(db.schemaVersion, 3);
+      expect(await db.select(db.tasks).get(), isEmpty);
+      expect(await db.select(db.scheduledAlarms).get(), isEmpty);
+    });
   });
 }

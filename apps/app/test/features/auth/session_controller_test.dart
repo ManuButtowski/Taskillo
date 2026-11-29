@@ -5,43 +5,84 @@ import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:taskillo/alarms/alarm_providers.dart';
+import 'package:taskillo/alarms/background.dart';
+import 'package:taskillo/alarms/time_zones.dart';
 import 'package:taskillo/core/token_store.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/data/local/local_session.dart';
 import 'package:taskillo/features/auth/auth_providers.dart';
 import 'package:taskillo/features/auth/auth_repository.dart';
+import 'package:taskillo/features/tasks/pending_deletions.dart';
+import 'package:taskillo/data/generated/models/sync_entity.dart';
 import 'package:taskillo/sync/sync_engine.dart';
+import 'package:taskillo/sync/sync_rejections.dart';
 import 'package:taskillo/sync/sync_scheduler.dart';
 
 import '../../support/fake_adapter.dart';
+import '../../support/fake_alarm_scheduler.dart';
 import '../../support/fakes.dart';
 
+class _RenovacionFalsa implements AlarmRenewal {
+  final llamadas = <String>[];
+  bool falla = false;
+
+  @override
+  Future<void> register() async {
+    llamadas.add('register');
+    if (falla) throw StateError('sin workmanager');
+  }
+
+  @override
+  Future<void> cancel() async {
+    llamadas.add('cancel');
+    if (falla) throw StateError('sin workmanager');
+  }
+}
+
 void main() {
+  // El borrado diferido registra un observador del ciclo de vida de la app.
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   late MemoryRefreshStorage storage;
   late MemoryProfileCache cache;
   late FakeAdapter adapter;
   late ProviderContainer container;
   late AppDatabase db;
   late SchedulerDePrueba programador;
+  late FakeScheduler alarmas;
+  late _RenovacionFalsa renovacion;
+  late SharedPreferences prefs;
 
   void montar(Handler handler, {LocalSession? local}) {
     adapter = FakeAdapter(handler);
-    container = ProviderContainer(overrides: [
-      tokenStoreProvider.overrideWithValue(TokenStore(storage)),
-      profileCacheProvider.overrideWithValue(cache),
-      deviceInfoProvider.overrideWithValue(FakeDeviceInfo()),
-      httpAdapterProvider.overrideWithValue(adapter),
-      appDatabaseProvider.overrideWithValue(db),
-      if (local != null) localSessionProvider.overrideWithValue(local),
-      syncSchedulerProvider.overrideWithValue(programador.scheduler),
-    ]);
+    container = ProviderContainer(
+      overrides: [
+        tokenStoreProvider.overrideWithValue(TokenStore(storage)),
+        profileCacheProvider.overrideWithValue(cache),
+        deviceInfoProvider.overrideWithValue(FakeDeviceInfo()),
+        httpAdapterProvider.overrideWithValue(adapter),
+        appDatabaseProvider.overrideWithValue(db),
+        if (local != null) localSessionProvider.overrideWithValue(local),
+        syncSchedulerProvider.overrideWithValue(programador.scheduler),
+        alarmSchedulerProvider.overrideWithValue(alarmas),
+        alarmRenewalProvider.overrideWithValue(renovacion),
+        sharedPreferencesProvider.overrideWithValue(prefs),
+      ],
+    );
     addTearDown(container.dispose);
   }
 
   SessionState estado() => container.read(sessionProvider);
   SessionController ctl() => container.read(sessionProvider.notifier);
 
-  setUp(() {
+  setUp(() async {
+    initTimeZones();
+    SharedPreferences.setMockInitialValues({});
+    prefs = await SharedPreferences.getInstance();
+    alarmas = FakeScheduler();
+    renovacion = _RenovacionFalsa();
     storage = MemoryRefreshStorage();
     cache = MemoryProfileCache();
     db = AppDatabase(NativeDatabase.memory());
@@ -61,12 +102,15 @@ void main() {
     expect(estado(), isA<SessionAnonymous>());
   });
 
-  test('arranque con sesión guardada y sin conexión: activa sin esperar al servidor',
-      () async {
+  test('arranque con sesión guardada y sin conexión: activa sin esperar al servidor', () async {
     storage.value = 'R1';
     cache.user = usuarioEjemplo();
-    montar((o) async => throw DioException.connectionError(
-        requestOptions: o, reason: 'sin red'));
+    montar(
+      (o) async => throw DioException.connectionError(
+        requestOptions: o,
+        reason: 'sin red',
+      ),
+    );
     await ctl().iniciar();
     final s = estado();
     expect(s, isA<SessionActive>());
@@ -75,8 +119,10 @@ void main() {
   });
 
   test('login correcto deja la sesión activa', () async {
-    montar((o) async =>
-        json(200, {'user': userJson(), 'tokens': tokensJson('A1', 'R1')}));
+    montar(
+      (o) async =>
+          json(200, {'user': userJson(), 'tokens': tokensJson('A1', 'R1')}),
+    );
     await ctl().iniciarSesion('ana@ejemplo.com', 'x');
     expect(estado(), isA<SessionActive>());
     expect(storage.value, 'R1');
@@ -85,15 +131,19 @@ void main() {
   test('login fallido deja anónimo y propaga el error', () async {
     montar((o) async => json(401, errorJson('invalid_credentials')));
     await ctl().iniciar();
-    await expectLater(ctl().iniciarSesion('a@b.com', 'mal'),
-        throwsA(isA<AuthException>()));
+    await expectLater(
+      ctl().iniciarSesion('a@b.com', 'mal'),
+      throwsA(isA<AuthException>()),
+    );
     expect(estado(), isA<SessionAnonymous>());
   });
 
   test('completar el registro inicia la sesión', () async {
-    montar((o) async => o.path.endsWith('/auth/register')
-        ? json(202, {})
-        : json(201, {'user': userJson(), 'tokens': tokensJson('A1', 'R1')}));
+    montar(
+      (o) async => o.path.endsWith('/auth/register')
+          ? json(202, {})
+          : json(201, {'user': userJson(), 'tokens': tokensJson('A1', 'R1')}),
+    );
     await ctl().pedirCodigo('ana@ejemplo.com');
     expect(estado(), isNot(isA<SessionActive>()));
     await ctl().completarRegistro(
@@ -118,52 +168,73 @@ void main() {
     expect(cache.user, isNull);
   });
 
-  test('si la renovación falla definitivamente, la sesión pasa a anónima',
-      () async {
-    storage.value = 'R1';
-    cache.user = usuarioEjemplo();
-    montar((o) async => o.path.endsWith('/auth/refresh')
-        ? json(401, errorJson('invalid_refresh_token'))
-        : json(401, errorJson('unauthorized')));
-    await ctl().iniciar();
-    await expectLater(
+  test(
+    'si la renovación falla definitivamente, la sesión pasa a anónima',
+    () async {
+      storage.value = 'R1';
+      cache.user = usuarioEjemplo();
+      montar(
+        (o) async => o.path.endsWith('/auth/refresh')
+            ? json(401, errorJson('invalid_refresh_token'))
+            : json(401, errorJson('unauthorized')),
+      );
+      await ctl().iniciar();
+      await expectLater(
         container.read(dioProvider).get<Object>('/me'),
-        throwsA(isA<DioException>()));
-    // La notificación es asíncrona (borra el perfil cacheado).
-    await Future<void>.delayed(const Duration(milliseconds: 20));
-    expect(estado(), isA<SessionAnonymous>());
-    expect(cache.user, isNull);
-    expect(storage.value, isNull);
-  });
+        throwsA(isA<DioException>()),
+      );
+      // La notificación es asíncrona (borra el perfil cacheado).
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(estado(), isA<SessionAnonymous>());
+      expect(cache.user, isNull);
+      expect(storage.value, isNull);
+    },
+  );
 
   test('un fallo de red al renovar no cierra la sesión', () async {
     storage.value = 'R1';
     cache.user = usuarioEjemplo();
-    montar((o) async => o.path.endsWith('/auth/refresh')
-        ? throw DioException.connectionError(
-            requestOptions: o, reason: 'sin red')
-        : json(401, errorJson('unauthorized')));
+    montar(
+      (o) async => o.path.endsWith('/auth/refresh')
+          ? throw DioException.connectionError(
+              requestOptions: o,
+              reason: 'sin red',
+            )
+          : json(401, errorJson('unauthorized')),
+    );
     await ctl().iniciar();
     await expectLater(
-        container.read(dioProvider).get<Object>('/me'),
-        throwsA(isA<DioException>()));
+      container.read(dioProvider).get<Object>('/me'),
+      throwsA(isA<DioException>()),
+    );
     await Future<void>.delayed(const Duration(milliseconds: 20));
     expect(estado(), isA<SessionActive>());
     expect(storage.value, 'R1');
   });
 
-  Future<void> grupo(String id) => db.into(db.taskGroups).insert(
-      TaskGroupsCompanion.insert(
-          id: id, name: id, colorHex: '#3B82F6', sortOrder: 0));
+  Future<void> grupo(String id) => db
+      .into(db.taskGroups)
+      .insert(
+        TaskGroupsCompanion.insert(
+          id: id,
+          name: id,
+          colorHex: '#3B82F6',
+          sortOrder: 0,
+        ),
+      );
 
-  Future<void> enCola(String rowId) => db.into(db.syncOutbox).insert(
-      SyncOutboxCompanion.insert(
+  Future<void> enCola(String rowId) => db
+      .into(db.syncOutbox)
+      .insert(
+        SyncOutboxCompanion.insert(
           changeId: 'c-$rowId',
           entity: 'taskGroup',
           rowId: rowId,
           op: 'delete',
           baseVersion: const Value(1),
-          createdAt: 1));
+          createdAt: 1,
+        ),
+      );
 
   Future<List<String>> ids() async =>
       (await db.select(db.taskGroups).get()).map((g) => g.id).toList();
@@ -178,31 +249,34 @@ void main() {
       throw DioException.connectionError(requestOptions: o, reason: 'sin red');
 
   group('base local y sincronización ligadas a la sesión', () {
-    test('iniciar sesión como otro usuario borra los datos del anterior',
-        () async {
-      montar(loginOk);
-      await LocalSession(db).ensureOwner('otro');
-      await grupo('a');
-      await enCola('a');
-      await ctl().iniciarSesion('ana@ejemplo.com', 'x');
-      expect(await ids(), isEmpty);
-      expect(await db.select(db.syncOutbox).get(), isEmpty);
-      expect(await dueno(), 'u1');
-    });
+    test(
+      'iniciar sesión como otro usuario borra los datos del anterior',
+      () async {
+        montar(loginOk);
+        await LocalSession(db).ensureOwner('otro');
+        await grupo('a');
+        await enCola('a');
+        await ctl().iniciarSesion('ana@ejemplo.com', 'x');
+        expect(await ids(), isEmpty);
+        expect(await db.select(db.syncOutbox).get(), isEmpty);
+        expect(await dueno(), 'u1');
+      },
+    );
 
-    test('iniciar sesión como el mismo usuario conserva filas y cola',
-        () async {
-      montar(loginOk);
-      await LocalSession(db).ensureOwner('u1');
-      await grupo('a');
-      await enCola('a');
-      await ctl().iniciarSesion('ana@ejemplo.com', 'x');
-      expect(await ids(), ['a']);
-      expect(await db.select(db.syncOutbox).get(), hasLength(1));
-    });
+    test(
+      'iniciar sesión como el mismo usuario conserva filas y cola',
+      () async {
+        montar(loginOk);
+        await LocalSession(db).ensureOwner('u1');
+        await grupo('a');
+        await enCola('a');
+        await ctl().iniciarSesion('ana@ejemplo.com', 'x');
+        expect(await ids(), ['a']);
+        expect(await db.select(db.syncOutbox).get(), hasLength(1));
+      },
+    );
 
-    test('el dueño queda fijado antes de que la sesión esté activa',
-        () async {
+    test('el dueño queda fijado antes de que la sesión esté activa', () async {
       montar(loginOk);
       await LocalSession(db).ensureOwner('otro');
       await grupo('a');
@@ -212,8 +286,11 @@ void main() {
       });
       await ctl().iniciarSesion('ana@ejemplo.com', 'x');
       expect(lecturas, hasLength(1));
-      expect(await lecturas.single, isEmpty,
-          reason: 'al activarse la sesión ya no había datos del otro usuario');
+      expect(
+        await lecturas.single,
+        isEmpty,
+        reason: 'al activarse la sesión ya no había datos del otro usuario',
+      );
     });
 
     test('restaurar la sesión guardada también comprueba el dueño', () async {
@@ -228,20 +305,24 @@ void main() {
       expect(await dueno(), 'u1');
     });
 
-    test('el programador arranca al quedar la sesión activa y no antes',
-        () async {
-      montar(loginOk);
-      await ctl().iniciar();
-      expect(programador.enMarcha, isFalse);
-      await ctl().iniciarSesion('ana@ejemplo.com', 'x');
-      expect(programador.enMarcha, isTrue);
-      expect(programador.ciclos, 1);
-    });
+    test(
+      'el programador arranca al quedar la sesión activa y no antes',
+      () async {
+        montar(loginOk);
+        await ctl().iniciar();
+        expect(programador.enMarcha, isFalse);
+        await ctl().iniciarSesion('ana@ejemplo.com', 'x');
+        expect(programador.enMarcha, isTrue);
+        expect(programador.ciclos, 1);
+      },
+    );
 
     test('un inicio de sesión fallido no arranca el programador', () async {
       montar((o) async => json(401, errorJson('invalid_credentials')));
-      await expectLater(ctl().iniciarSesion('a@b.com', 'mal'),
-          throwsA(isA<AuthException>()));
+      await expectLater(
+        ctl().iniciarSesion('a@b.com', 'mal'),
+        throwsA(isA<AuthException>()),
+      );
       expect(programador.enMarcha, isFalse);
     });
 
@@ -253,10 +334,34 @@ void main() {
       expect(programador.enMarcha, isTrue);
     });
 
+    test('iniciar o restaurar sesión registra la renovación diaria; cerrar la cancela',
+        () async {
+      montar(
+        (o) async => o.path.endsWith('/auth/login')
+            ? loginOk(o)
+            : ResponseBody.fromString('', 204),
+      );
+      await ctl().iniciarSesion('ana@ejemplo.com', 'x');
+      expect(renovacion.llamadas, ['register']);
+      await ctl().cerrarSesion();
+      expect(renovacion.llamadas, ['register', 'cancel']);
+    });
+
+    test('si la renovación diaria falla, la sesión se activa igualmente', () async {
+      renovacion.falla = true;
+      storage.value = 'R1';
+      cache.user = usuarioEjemplo();
+      montar((o) async => ResponseBody.fromString('', 204));
+      await ctl().iniciar();
+      expect(estado(), isA<SessionActive>());
+    });
+
     test('cerrar sesión para el programador y borra la base local', () async {
-      montar((o) async => o.path.endsWith('/auth/login')
-          ? loginOk(o)
-          : ResponseBody.fromString('', 204));
+      montar(
+        (o) async => o.path.endsWith('/auth/login')
+            ? loginOk(o)
+            : ResponseBody.fromString('', 204),
+      );
       await ctl().iniciarSesion('ana@ejemplo.com', 'x');
       await grupo('a');
       await enCola('a');
@@ -268,96 +373,120 @@ void main() {
       expect(await db.select(db.syncState).get(), isEmpty);
     });
 
-    test('cerrar en todos con red para el programador y borra la base',
-        () async {
-      storage.value = 'R1';
-      cache.user = usuarioEjemplo();
-      montar((o) async => ResponseBody.fromString('', 204));
-      await ctl().iniciar();
-      await grupo('a');
-      await ctl().cerrarSesionEnTodos();
-      expect(estado(), isA<SessionAnonymous>());
-      expect(programador.enMarcha, isFalse);
-      expect(await ids(), isEmpty);
-    });
+    test(
+      'cerrar en todos con red para el programador y borra la base',
+      () async {
+        storage.value = 'R1';
+        cache.user = usuarioEjemplo();
+        montar((o) async => ResponseBody.fromString('', 204));
+        await ctl().iniciar();
+        await grupo('a');
+        await ctl().cerrarSesionEnTodos();
+        expect(estado(), isA<SessionAnonymous>());
+        expect(programador.enMarcha, isFalse);
+        expect(await ids(), isEmpty);
+      },
+    );
 
-    test('cerrar en todos sin red falla y no toca ni la sesión ni la base',
-        () async {
-      storage.value = 'R1';
-      cache.user = usuarioEjemplo();
-      montar(sinRed);
-      await ctl().iniciar();
-      await grupo('a');
-      await expectLater(
-          ctl().cerrarSesionEnTodos(), throwsA(isA<AuthException>()));
-      expect(estado(), isA<SessionActive>());
-      expect(programador.enMarcha, isTrue);
-      expect(await ids(), ['a']);
-    });
+    test(
+      'cerrar en todos sin red falla y no toca ni la sesión ni la base',
+      () async {
+        storage.value = 'R1';
+        cache.user = usuarioEjemplo();
+        montar(sinRed);
+        await ctl().iniciar();
+        await grupo('a');
+        await expectLater(
+          ctl().cerrarSesionEnTodos(),
+          throwsA(isA<AuthException>()),
+        );
+        expect(estado(), isA<SessionActive>());
+        expect(programador.enMarcha, isTrue);
+        expect(await ids(), ['a']);
+      },
+    );
 
-    test('sesión caducada: para el programador y conserva la base local',
-        () async {
-      storage.value = 'R1';
-      cache.user = usuarioEjemplo();
-      montar((o) async => ResponseBody.fromString('', 204));
-      await ctl().iniciar();
-      await grupo('a');
-      await enCola('a');
-      await ctl().sesionCaducada();
-      final s = estado();
-      expect(s, isA<SessionAnonymous>());
-      expect((s as SessionAnonymous).caducada, isTrue);
-      expect(programador.enMarcha, isFalse);
-      expect(await ids(), ['a']);
-      expect(await db.select(db.syncOutbox).get(), hasLength(1));
-      expect(await dueno(), 'u1');
-    });
+    test(
+      'sesión caducada: para el programador y conserva la base local',
+      () async {
+        storage.value = 'R1';
+        cache.user = usuarioEjemplo();
+        montar((o) async => ResponseBody.fromString('', 204));
+        await ctl().iniciar();
+        await grupo('a');
+        await enCola('a');
+        await ctl().sesionCaducada();
+        final s = estado();
+        expect(s, isA<SessionAnonymous>());
+        expect((s as SessionAnonymous).caducada, isTrue);
+        expect(programador.enMarcha, isFalse);
+        expect(await ids(), ['a']);
+        expect(await db.select(db.syncOutbox).get(), hasLength(1));
+        expect(await dueno(), 'u1');
+      },
+    );
 
-    test('volver a entrar tras caducar con el mismo usuario conserva la cola',
-        () async {
-      storage.value = 'R1';
-      cache.user = usuarioEjemplo();
-      montar(loginOk);
-      await ctl().iniciar();
-      await enCola('a');
-      await ctl().sesionCaducada();
-      await ctl().iniciarSesion('ana@ejemplo.com', 'x');
-      expect(await db.select(db.syncOutbox).get(), hasLength(1));
-    });
+    test(
+      'volver a entrar tras caducar con el mismo usuario conserva la cola',
+      () async {
+        storage.value = 'R1';
+        cache.user = usuarioEjemplo();
+        montar(loginOk);
+        await ctl().iniciar();
+        await enCola('a');
+        await ctl().sesionCaducada();
+        await ctl().iniciarSesion('ana@ejemplo.com', 'x');
+        expect(await db.select(db.syncOutbox).get(), hasLength(1));
+      },
+    );
 
-    test('una caducidad tardía tras cerrar sesión no la marca como caducada',
-        () async {
-      storage.value = 'R1';
-      cache.user = usuarioEjemplo();
-      montar((o) async => ResponseBody.fromString('', 204));
-      await ctl().iniciar();
-      await ctl().cerrarSesion();
-      await ctl().sesionCaducada();
-      expect((estado() as SessionAnonymous).caducada, isFalse);
-    });
+    test(
+      'una caducidad tardía tras cerrar sesión no la marca como caducada',
+      () async {
+        storage.value = 'R1';
+        cache.user = usuarioEjemplo();
+        montar((o) async => ResponseBody.fromString('', 204));
+        await ctl().iniciar();
+        await ctl().cerrarSesion();
+        await ctl().sesionCaducada();
+        expect((estado() as SessionAnonymous).caducada, isFalse);
+      },
+    );
 
-    test('sincronizarAntesDeCerrar devuelve 0 si el ciclo vacía la cola',
-        () async {
-      storage.value = 'R1';
-      cache.user = usuarioEjemplo();
-      montar((o) async => json(
-          200, {'cursor': 0, 'hasMore': false, 'taskGroups': <Object>[]}));
-      await ctl().iniciar();
-      expect(await ctl().sincronizarAntesDeCerrar(), 0);
-      expect(adapter.to('/sync/pull'), isNotEmpty);
-    });
+    test(
+      'sincronizarAntesDeCerrar devuelve 0 si el ciclo vacía la cola',
+      () async {
+        storage.value = 'R1';
+        cache.user = usuarioEjemplo();
+        montar(
+          (o) async => json(200, {
+            'cursor': 0,
+            'hasMore': false,
+            'taskGroups': <Object>[],
+            'tasks': <Object>[],
+            'taskExceptions': <Object>[],
+            'taskCompletions': <Object>[],
+          }),
+        );
+        await ctl().iniciar();
+        expect(await ctl().sincronizarAntesDeCerrar(), 0);
+        expect(adapter.to('/sync/pull'), isNotEmpty);
+      },
+    );
 
-    test('sincronizarAntesDeCerrar devuelve cuántos cambios quedan sin subir',
-        () async {
-      storage.value = 'R1';
-      cache.user = usuarioEjemplo();
-      montar(sinRed);
-      await ctl().iniciar();
-      await enCola('a');
-      await enCola('b');
-      expect(await ctl().sincronizarAntesDeCerrar(), 2);
-      expect(await db.select(db.syncOutbox).get(), hasLength(2));
-    });
+    test(
+      'sincronizarAntesDeCerrar devuelve cuántos cambios quedan sin subir',
+      () async {
+        storage.value = 'R1';
+        cache.user = usuarioEjemplo();
+        montar(sinRed);
+        await ctl().iniciar();
+        await enCola('a');
+        await enCola('b');
+        expect(await ctl().sincronizarAntesDeCerrar(), 2);
+        expect(await db.select(db.syncOutbox).get(), hasLength(2));
+      },
+    );
 
     test('sincronizarAntesDeCerrar no espera más del límite', () async {
       storage.value = 'R1';
@@ -366,15 +495,102 @@ void main() {
       await ctl().iniciar();
       await enCola('a');
       final t = Stopwatch()..start();
-      final n = await ctl()
-          .sincronizarAntesDeCerrar(limite: const Duration(milliseconds: 100));
+      final n = await ctl().sincronizarAntesDeCerrar(
+        limite: const Duration(milliseconds: 100),
+      );
       expect(n, 1);
       expect(t.elapsedMilliseconds, lessThan(2000));
     });
   });
 
-  test(
-      'un ciclo en vuelo no escribe en la base de una sesión nueva del mismo '
+  group('borrado diferido con "Deshacer" (T016, research R7)', () {
+    PendingDeletions pendientes() =>
+        container.read(pendingDeletionsProvider.notifier);
+
+    test('sincronizarAntesDeCerrar lo escribe antes de su ciclo', () async {
+      storage.value = 'R1';
+      cache.user = usuarioEjemplo();
+      final orden = <String>[];
+      montar((o) async {
+        orden.add('red');
+        throw DioException.connectionError(requestOptions: o, reason: 'sin red');
+      });
+      await ctl().iniciar();
+      orden.clear();
+      await pendientes().programar(
+        grupos: {'a'},
+        escribir: () async => orden.add('escritura'),
+      );
+      await ctl().sincronizarAntesDeCerrar();
+      expect(orden.first, 'escritura');
+      expect(orden, contains('red'));
+      expect(pendientes().hayPendiente, isFalse);
+    });
+
+    test('cerrar sesión descarta lo pendiente sin escribirlo', () async {
+      storage.value = 'R1';
+      cache.user = usuarioEjemplo();
+      montar((o) async => ResponseBody.fromString('', 204));
+      await ctl().iniciar();
+      var escrito = false;
+      await pendientes().programar(
+        grupos: {'a'},
+        tareas: {'t'},
+        escribir: () async => escrito = true,
+      );
+      await ctl().cerrarSesion();
+      expect(escrito, isFalse);
+      expect(pendientes().hayPendiente, isFalse);
+      expect(container.read(pendingDeletionsProvider).vacio, isTrue);
+    });
+
+    test('cerrar en todos los dispositivos también lo descarta', () async {
+      storage.value = 'R1';
+      cache.user = usuarioEjemplo();
+      montar((o) async => ResponseBody.fromString('', 204));
+      await ctl().iniciar();
+      var escrito = false;
+      await pendientes().programar(
+        grupos: {'a'},
+        escribir: () async => escrito = true,
+      );
+      await ctl().cerrarSesionEnTodos();
+      expect(escrito, isFalse);
+      expect(container.read(pendingDeletionsProvider).vacio, isTrue);
+    });
+
+    test('al entrar otra cuenta no queda nada pendiente ni oculto de la '
+        'anterior', () async {
+      montar(loginOk);
+      await LocalSession(db).ensureOwner('otro');
+      var escrito = false;
+      await pendientes().programar(
+        grupos: {'a'},
+        escribir: () async => escrito = true,
+      );
+      await ctl().iniciarSesion('ana@ejemplo.com', 'x');
+      expect(escrito, isFalse);
+      expect(pendientes().hayPendiente, isFalse);
+      expect(container.read(pendingDeletionsProvider).vacio, isTrue);
+    });
+
+    test('sesión caducada: lo escribe (la base se conserva)', () async {
+      storage.value = 'R1';
+      cache.user = usuarioEjemplo();
+      montar((o) async => ResponseBody.fromString('', 204));
+      await ctl().iniciar();
+      var escrito = false;
+      await pendientes().programar(
+        grupos: {'a'},
+        escribir: () async => escrito = true,
+      );
+      await ctl().sesionCaducada();
+      expect(escrito, isTrue);
+      expect(pendientes().hayPendiente, isFalse);
+    });
+  });
+
+  test('un ciclo en vuelo no escribe en la base de una sesión nueva del mismo '
       'usuario (cerrar sesión y volver a entrar)', () async {
     final puerta = Completer<void>();
     final enVuelo = Completer<void>();
@@ -386,6 +602,9 @@ void main() {
         return json(200, {
           'cursor': 10,
           'hasMore': false,
+          'tasks': <Object>[],
+          'taskExceptions': <Object>[],
+          'taskCompletions': <Object>[],
           'taskGroups': [
             {
               'id': 'a',
@@ -420,78 +639,237 @@ void main() {
   });
 
   group('la base local no se puede preparar (ensureOwner falla)', () {
-    final errorBaseLocal = isA<AuthException>()
-        .having((e) => e.code, 'code', 'local_db');
+    final errorBaseLocal = isA<AuthException>().having(
+      (e) => e.code,
+      'code',
+      'local_db',
+    );
 
-    test('al restaurar: iniciar no lanza, la sesión queda anónima y sin tokens',
-        () async {
-      storage.value = 'R1';
-      cache.user = usuarioEjemplo();
-      final local = LocalSessionQueFalla(db);
-      montar((o) async => ResponseBody.fromString('', 204), local: local);
-      final activas = <SessionState>[];
-      container.listen(sessionProvider, (_, s) {
-        if (s is SessionActive) activas.add(s);
-      });
-      await ctl().iniciar();
-      expect(local.intentos, 1);
-      expect(estado(), isA<SessionAnonymous>());
-      expect(activas, isEmpty, reason: 'nunca se activa sin dueño fijado');
-      expect(storage.value, isNull, reason: 'el siguiente arranque no repite');
-      expect(cache.user, isNull);
-      expect(programador.enMarcha, isFalse);
-    });
+    test(
+      'al restaurar: iniciar no lanza, la sesión queda anónima y sin tokens',
+      () async {
+        storage.value = 'R1';
+        cache.user = usuarioEjemplo();
+        final local = LocalSessionQueFalla(db);
+        montar((o) async => ResponseBody.fromString('', 204), local: local);
+        final activas = <SessionState>[];
+        container.listen(sessionProvider, (_, s) {
+          if (s is SessionActive) activas.add(s);
+        });
+        await ctl().iniciar();
+        expect(local.intentos, 1);
+        expect(estado(), isA<SessionAnonymous>());
+        expect(activas, isEmpty, reason: 'nunca se activa sin dueño fijado');
+        expect(
+          storage.value,
+          isNull,
+          reason: 'el siguiente arranque no repite',
+        );
+        expect(cache.user, isNull);
+        expect(programador.enMarcha, isFalse);
+      },
+    );
 
-    test('al iniciar sesión: error local_db, sin activar y sin tokens',
-        () async {
-      montar(
+    test(
+      'al iniciar sesión: error local_db, sin activar y sin tokens',
+      () async {
+        montar(
           (o) async => o.path.endsWith('/auth/login')
               ? loginOk(o)
               : ResponseBody.fromString('', 204),
-          local: LocalSessionQueFalla(db));
-      await ctl().iniciar();
-      await expectLater(
-          ctl().iniciarSesion('ana@ejemplo.com', 'x'), throwsA(errorBaseLocal));
-      expect(estado(), isA<SessionAnonymous>());
-      expect(storage.value, isNull);
-      expect(cache.user, isNull);
-      expect(programador.enMarcha, isFalse);
-      expect(adapter.to('/auth/logout'), hasLength(1),
-          reason: 'la sesión recién abierta en el servidor se cierra');
-    });
+          local: LocalSessionQueFalla(db),
+        );
+        await ctl().iniciar();
+        await expectLater(
+          ctl().iniciarSesion('ana@ejemplo.com', 'x'),
+          throwsA(errorBaseLocal),
+        );
+        expect(estado(), isA<SessionAnonymous>());
+        expect(storage.value, isNull);
+        expect(cache.user, isNull);
+        expect(programador.enMarcha, isFalse);
+        expect(
+          adapter.to('/auth/logout'),
+          hasLength(1),
+          reason: 'la sesión recién abierta en el servidor se cierra',
+        );
+      },
+    );
 
-    test('al iniciar sesión sin poder avisar al servidor: igualmente limpia',
-        () async {
-      montar(
-          (o) async => o.path.endsWith('/auth/login')
-              ? loginOk(o)
-              : sinRed(o),
-          local: LocalSessionQueFalla(db));
-      await ctl().iniciar();
-      await expectLater(
-          ctl().iniciarSesion('ana@ejemplo.com', 'x'), throwsA(errorBaseLocal));
-      expect(estado(), isA<SessionAnonymous>());
-      expect(storage.value, isNull);
-    });
+    test(
+      'al iniciar sesión sin poder avisar al servidor: igualmente limpia',
+      () async {
+        montar(
+          (o) async => o.path.endsWith('/auth/login') ? loginOk(o) : sinRed(o),
+          local: LocalSessionQueFalla(db),
+        );
+        await ctl().iniciar();
+        await expectLater(
+          ctl().iniciarSesion('ana@ejemplo.com', 'x'),
+          throwsA(errorBaseLocal),
+        );
+        expect(estado(), isA<SessionAnonymous>());
+        expect(storage.value, isNull);
+      },
+    );
 
     test('al completar el registro: error local_db y sin activar', () async {
       montar(
-          (o) async => o.path.endsWith('/auth/register/complete')
-              ? json(201, {'user': userJson(), 'tokens': tokensJson('A1', 'R1')})
-              : ResponseBody.fromString('', 204),
-          local: LocalSessionQueFalla(db));
+        (o) async => o.path.endsWith('/auth/register/complete')
+            ? json(201, {'user': userJson(), 'tokens': tokensJson('A1', 'R1')})
+            : ResponseBody.fromString('', 204),
+        local: LocalSessionQueFalla(db),
+      );
       await ctl().iniciar();
       await expectLater(
-          ctl().completarRegistro(
-            email: 'ana@ejemplo.com',
-            code: 'ABCD-EFGH',
-            username: 'ana',
-            displayName: 'Ana',
-            password: 'una-clave-larga-1',
-          ),
-          throwsA(errorBaseLocal));
+        ctl().completarRegistro(
+          email: 'ana@ejemplo.com',
+          code: 'ABCD-EFGH',
+          username: 'ana',
+          displayName: 'Ana',
+          password: 'una-clave-larga-1',
+        ),
+        throwsA(errorBaseLocal),
+      );
       expect(estado(), isA<SessionAnonymous>());
       expect(storage.value, isNull);
+    });
+  });
+
+  group('alarmas y rechazos al cambiar de cuenta (T019, privacidad)', () {
+    Map<String, Object> usuario(String id) => {
+      ...userJson(),
+      'id': id,
+      'email': '$id@ejemplo.com',
+      'username': id,
+    };
+
+    Future<ResponseBody> como(String id, RequestOptions o) async =>
+        o.path.endsWith('/auth/login')
+        ? json(200, {'user': usuario(id), 'tokens': tokensJson('A1', 'R1')})
+        : ResponseBody.fromString('', 204);
+
+    const rechazo = SyncRejection(
+      entity: SyncEntity.task,
+      code: 'validation_error',
+      label: 'Cita médica de A',
+    );
+
+    Future<void> tareaConAlarma(String id) =>
+        db.into(db.tasks).insert(
+          TasksCompanion.insert(
+            id: id,
+            title: 'Cita médica de A',
+            scheduledDate: Value(
+              localDateIn('Europe/Madrid', DateTime.now()).addDays(2).toString(),
+            ),
+            startTime: const Value(600),
+            alarmOffsetMinutes: const Value(10),
+          ),
+        );
+
+    test('cuenta A con un rechazo pendiente cierra sesión, entra B y no ve nada de A', () async {
+      var quien = 'ua';
+      montar((o) => como(quien, o));
+      await ctl().iniciarSesion('ua@ejemplo.com', 'x');
+      container.read(syncRejectionsProvider.notifier).add(rechazo);
+      expect(container.read(syncRejectionsProvider), hasLength(1));
+
+      await ctl().cerrarSesion();
+      expect(container.read(syncRejectionsProvider), isEmpty);
+
+      quien = 'ub';
+      await ctl().iniciarSesion('ub@ejemplo.com', 'x');
+      expect(container.read(syncRejectionsProvider), isEmpty);
+    });
+
+    test('entrar con otra cuenta sin cerrar sesión (caducada) también vacía los rechazos', () async {
+      var quien = 'ua';
+      montar((o) => como(quien, o));
+      await ctl().iniciarSesion('ua@ejemplo.com', 'x');
+      container.read(syncRejectionsProvider.notifier).add(rechazo);
+      await ctl().sesionCaducada();
+
+      quien = 'ub';
+      await ctl().iniciarSesion('ub@ejemplo.com', 'x');
+
+      expect(container.read(syncRejectionsProvider), isEmpty);
+    });
+
+    test('cerrar sesión cancela las alarmas de A y vacía scheduled_alarms', () async {
+      montar((o) => como('ua', o));
+      await ctl().iniciarSesion('ua@ejemplo.com', 'x');
+      await tareaConAlarma('t-a');
+      await container.read(alarmServiceProvider).reconcile();
+      expect(alarmas.scheduled, hasLength(1));
+      alarmas.calls.clear();
+
+      await ctl().cerrarSesion();
+
+      expect(alarmas.calls, contains('cancelAll'));
+      expect(alarmas.scheduled, isEmpty);
+      expect(await db.select(db.scheduledAlarms).get(), isEmpty);
+      expect(alarmas.started, isFalse);
+    });
+
+    test('entrar como B cancela las alarmas de A aunque A no cerrara sesión', () async {
+      var quien = 'ua';
+      montar((o) => como(quien, o));
+      await ctl().iniciarSesion('ua@ejemplo.com', 'x');
+      await tareaConAlarma('t-a');
+      await container.read(alarmServiceProvider).reconcile();
+      expect(alarmas.scheduled, hasLength(1));
+      await ctl().sesionCaducada();
+      // La sesión caducada no toca las alarmas (los datos se conservan).
+      expect(alarmas.scheduled, hasLength(1));
+
+      quien = 'ub';
+      await ctl().iniciarSesion('ub@ejemplo.com', 'x');
+      await container.read(alarmServiceProvider).reconcile();
+
+      expect(alarmas.scheduled, isEmpty);
+      expect(await db.select(db.scheduledAlarms).get(), isEmpty);
+      expect(await db.select(db.tasks).get(), isEmpty);
+    });
+
+    test('volver a entrar tras caducar con el mismo usuario no cancela sus alarmas', () async {
+      montar((o) => como('ua', o));
+      await ctl().iniciarSesion('ua@ejemplo.com', 'x');
+      await tareaConAlarma('t-a');
+      await container.read(alarmServiceProvider).reconcile();
+      await ctl().sesionCaducada();
+      alarmas.calls.clear();
+
+      await ctl().iniciarSesion('ua@ejemplo.com', 'x');
+      await container.read(alarmServiceProvider).reconcile();
+
+      expect(alarmas.calls, isNot(contains('cancelAll')));
+      expect(alarmas.scheduled, hasLength(1));
+    });
+
+    test('la sesión caducada para el servicio de alarmas hasta que vuelve a entrar alguien', () async {
+      montar((o) => como('ua', o));
+      await ctl().iniciarSesion('ua@ejemplo.com', 'x');
+      await tareaConAlarma('t-a');
+      await container.read(alarmServiceProvider).reconcile();
+      expect(alarmas.started, isTrue);
+
+      await ctl().sesionCaducada();
+
+      // Sin temporizador: en un PC compartido no saldrían títulos de A. Las
+      // alarmas y los datos se conservan.
+      expect(alarmas.started, isFalse);
+      expect(alarmas.scheduled, hasLength(1));
+      expect(await db.select(db.tasks).get(), hasLength(1));
+
+      await ctl().iniciarSesion('ua@ejemplo.com', 'x');
+      expect(alarmas.started, isTrue);
+    });
+
+    test('la sesión activa arranca el servicio de alarmas', () async {
+      montar((o) => como('ua', o));
+      await ctl().iniciarSesion('ua@ejemplo.com', 'x');
+      expect(alarmas.started, isTrue);
     });
   });
 }

@@ -1,0 +1,442 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:taskillo/data/local/database.dart';
+import 'package:taskillo/domain/occurrences/engine.dart';
+import 'package:taskillo/domain/occurrences/local_date.dart';
+import 'package:taskillo/features/groups/groups_providers.dart';
+import 'package:taskillo/features/tasks/task_form.dart';
+import 'package:taskillo/features/tasks/tasks_providers.dart';
+import 'package:taskillo/features/tasks/tasks_repository.dart';
+
+// "Hoy" fijo: miércoles 10 de marzo de 2027.
+final hoy = LocalDate(2027, 3, 10);
+
+/// Repositorio simulado: registra las escrituras sin tocar drift (la
+/// validación real se prueba en `tasks_repository_test.dart`).
+class _Repo implements TasksRepository {
+  final creados = <TaskValues>[];
+  final editados = <(String, TaskValues)>[];
+  TaskValidationException? fallo;
+
+  @override
+  Future<LocalTask> create(TaskValues values) async {
+    if (fallo != null) throw fallo!;
+    creados.add(values);
+    return LocalTask(id: 'nueva', title: values.title);
+  }
+
+  @override
+  Future<void> update(String id, TaskValues values) async {
+    editados.add((id, values));
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+final _grupos = [
+  const LocalTaskGroup(
+    id: 'g1',
+    name: 'Casa',
+    colorHex: '#16A34A',
+    icon: null,
+    sortOrder: 0,
+  ),
+];
+
+Future<_Repo> _abrir(WidgetTester tester, {LocalTask? tarea}) async {
+  tester.view.physicalSize = const Size(1000, 2400);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final repo = _Repo();
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        tasksRepositoryProvider.overrideWithValue(repo),
+        todayProvider.overrideWithValue(() => hoy),
+        groupsProvider.overrideWith((_) => Stream.value(_grupos)),
+      ],
+      child: MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => TaskFormScreen(tarea: tarea),
+                ),
+              ),
+              child: const Text('abrir'),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('abrir'));
+  await tester.pumpAndSettle();
+  return repo;
+}
+
+Finder _k(String clave) => find.byKey(Key(clave));
+Finder get _guardar => find.widgetWithText(FilledButton, 'Guardar');
+
+bool _guardarActivo(WidgetTester tester) =>
+    tester.widget<FilledButton>(_guardar).onPressed != null;
+
+Future<void> _escribir(WidgetTester tester, String clave, String texto) async {
+  await tester.ensureVisible(_k(clave));
+  await tester.enterText(_k(clave), texto);
+  await tester.pump();
+}
+
+/// Abre un desplegable y elige la opción con ese texto.
+Future<void> _elegir(WidgetTester tester, String clave, String opcion) async {
+  await tester.ensureVisible(_k(clave));
+  await tester.tap(_k(clave));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(opcion).last);
+  await tester.pumpAndSettle();
+}
+
+void _prueba(String d, Future<void> Function(WidgetTester) cuerpo) {
+  testWidgets(d, (tester) async {
+    await cuerpo(tester);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+  });
+}
+
+bool _diaMarcado(WidgetTester tester, int d) =>
+    tester.widget<FilterChip>(_k('tarea-form-dia-$d')).selected;
+
+void main() {
+  _prueba('textos en español, contador de 200 y Guardar desactivado', (
+    tester,
+  ) async {
+    await _abrir(tester);
+    expect(find.text('Nueva tarea'), findsOneWidget);
+    expect(find.text('Título'), findsOneWidget);
+    expect(find.text('0/200'), findsOneWidget);
+    expect(find.text('Cancelar'), findsOneWidget);
+    expect(find.text('Notas (opcional)'), findsOneWidget);
+    expect(_guardarActivo(tester), isFalse);
+    await tester.enterText(_k('tarea-form-titulo'), 'a' * 201);
+    await tester.pump();
+    expect(find.text('Máximo 200 caracteres'), findsOneWidget);
+    expect(_guardarActivo(tester), isFalse);
+    await tester.enterText(_k('tarea-form-titulo'), 'a' * 200);
+    await tester.pump();
+    expect(_guardarActivo(tester), isTrue);
+  });
+
+  _prueba('solo título: guarda una tarea sin fecha y cierra', (tester) async {
+    final repo = await _abrir(tester);
+    await tester.enterText(_k('tarea-form-titulo'), '  Comprar pan ');
+    await tester.pump();
+    await tester.tap(_guardar);
+    await tester.pumpAndSettle();
+    expect(repo.creados, hasLength(1));
+    final v = repo.creados.single;
+    expect(v.title.trim(), 'Comprar pan');
+    expect(v.groupId, isNull);
+    expect(v.scheduledDate, isNull);
+    expect(v.startTime, isNull);
+    expect(v.durationMinutes, isNull);
+    expect(v.alarmOffsetMinutes, isNull);
+    expect(v.alarmTime, isNull);
+    expect(v.recurrenceType, isNull);
+    expect(v.notes, isNull);
+    expect(find.text('Nueva tarea'), findsNothing);
+  });
+
+  _prueba('Intro en el título guarda', (tester) async {
+    final repo = await _abrir(tester);
+    await tester.enterText(_k('tarea-form-titulo'), 'Llamar');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(repo.creados, hasLength(1));
+  });
+
+  _prueba('Esc cancela sin guardar', (tester) async {
+    final repo = await _abrir(tester);
+    await tester.enterText(_k('tarea-form-titulo'), 'Algo');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('Nueva tarea'), findsNothing);
+    expect(repo.creados, isEmpty);
+  });
+
+  _prueba('tarea completa: grupo, fecha, hora, duración, aviso y notas', (
+    tester,
+  ) async {
+    final repo = await _abrir(tester);
+    await tester.enterText(_k('tarea-form-titulo'), 'Dentista');
+    await _elegir(tester, 'tarea-form-grupo', 'Casa');
+    await tester.ensureVisible(_k('tarea-form-manana'));
+    await tester.tap(_k('tarea-form-manana'));
+    await tester.pump();
+    await _escribir(tester, 'tarea-form-hora', '9:30');
+    await _elegir(tester, 'tarea-form-duracion', '1 hora');
+    await _elegir(tester, 'tarea-form-aviso', '10 minutos antes');
+    await _escribir(tester, 'tarea-form-notas', 'Llevar la tarjeta');
+    await tester.ensureVisible(_guardar);
+    await tester.tap(_guardar);
+    await tester.pumpAndSettle();
+    final v = repo.creados.single;
+    expect(v.title, 'Dentista');
+    expect(v.groupId, 'g1');
+    expect(v.scheduledDate, LocalDate(2027, 3, 11));
+    expect(v.startTime, 9 * 60 + 30);
+    expect(v.durationMinutes, 60);
+    expect(v.alarmOffsetMinutes, 10);
+    expect(v.alarmTime, isNull);
+    expect(v.notes, 'Llevar la tarjeta');
+    expect(v.recurrenceType, isNull);
+  });
+
+  _prueba('repetición semanal con inicio por defecto hoy, días y fin', (
+    tester,
+  ) async {
+    final repo = await _abrir(tester);
+    await tester.enterText(_k('tarea-form-titulo'), 'Gimnasio');
+    await _elegir(tester, 'tarea-form-repeticion', 'Días de la semana');
+    // Inicio por defecto: hoy; el día de hoy (miércoles) viene marcado.
+    expect(find.text('Empieza'), findsOneWidget);
+    expect(_diaMarcado(tester, 3), isTrue);
+    await tester.tap(_k('tarea-form-lv'));
+    await tester.pump();
+    await _escribir(tester, 'tarea-form-fin', '30/06/2027');
+    await tester.ensureVisible(_guardar);
+    await tester.tap(_guardar);
+    await tester.pumpAndSettle();
+    final v = repo.creados.single;
+    expect(v.recurrenceType, RecurrenceType.weekly);
+    expect(v.recurrenceDays, [1, 2, 3, 4, 5]);
+    expect(v.recurrenceStartDate, hoy);
+    expect(v.recurrenceEndDate, LocalDate(2027, 6, 30));
+    expect(v.scheduledDate, isNull);
+  });
+
+  _prueba('mensual lleva el día del inicio', (tester) async {
+    final repo = await _abrir(tester);
+    await tester.enterText(_k('tarea-form-titulo'), 'Alquiler');
+    await _escribir(tester, 'tarea-form-fecha', '15/03/2027');
+    await _elegir(tester, 'tarea-form-repeticion', 'Cada mes');
+    await tester.ensureVisible(_guardar);
+    await tester.tap(_guardar);
+    await tester.pumpAndSettle();
+    final v = repo.creados.single;
+    expect(v.recurrenceType, RecurrenceType.monthly);
+    expect(v.recurrenceDays, [15]);
+    expect(v.recurrenceStartDate, LocalDate(2027, 3, 15));
+  });
+
+  _prueba('sin hora no hay duración ni "minutos antes" (US1-5)', (
+    tester,
+  ) async {
+    await _abrir(tester);
+    // Sin fecha ni repetición: hora desactivada y alarma explicada.
+    expect(tester.widget<TextField>(_k('tarea-form-hora')).enabled, isFalse);
+    expect(_k('tarea-form-alarma-desactivada'), findsOneWidget);
+    expect(_k('tarea-form-duracion'), findsNothing);
+    expect(_k('tarea-form-aviso'), findsNothing);
+
+    // Con fecha pero sin hora: alarma a una hora fija, sin "minutos antes".
+    await tester.ensureVisible(_k('tarea-form-hoy'));
+    await tester.tap(_k('tarea-form-hoy'));
+    await tester.pump();
+    expect(_k('tarea-form-duracion'), findsNothing);
+    expect(_k('tarea-form-aviso'), findsNothing);
+    expect(find.textContaining('minutos antes'), findsNothing);
+    expect(_k('tarea-form-alarma-fija'), findsOneWidget);
+    expect(_k('tarea-form-alarma-desactivada'), findsNothing);
+
+    // Con hora aparecen duración y "minutos antes".
+    await _escribir(tester, 'tarea-form-hora', '08:00');
+    expect(_k('tarea-form-duracion'), findsOneWidget);
+    expect(_k('tarea-form-aviso'), findsOneWidget);
+    expect(_k('tarea-form-alarma-fija'), findsNothing);
+  });
+
+  _prueba('alarma a una hora fija en una tarea sin hora', (tester) async {
+    final repo = await _abrir(tester);
+    await tester.enterText(_k('tarea-form-titulo'), 'Pagar');
+    await tester.ensureVisible(_k('tarea-form-hoy'));
+    await tester.tap(_k('tarea-form-hoy'));
+    await tester.pump();
+    await tester.ensureVisible(_k('tarea-form-alarma-fija'));
+    await tester.tap(_k('tarea-form-alarma-fija'));
+    await tester.pump();
+    // Hora de la alarma sin escribir: no se puede guardar.
+    expect(_guardarActivo(tester), isFalse);
+    await _escribir(tester, 'tarea-form-hora-alarma', '18:15');
+    await tester.ensureVisible(_guardar);
+    await tester.tap(_guardar);
+    await tester.pumpAndSettle();
+    final v = repo.creados.single;
+    expect(v.startTime, isNull);
+    expect(v.alarmOffsetMinutes, isNull);
+    expect(v.alarmTime, 18 * 60 + 15);
+  });
+
+  _prueba('23:00 + 120 min avisa de que termina a las 01:00 del día siguiente', (
+    tester,
+  ) async {
+    await _abrir(tester);
+    await tester.ensureVisible(_k('tarea-form-hoy'));
+    await tester.tap(_k('tarea-form-hoy'));
+    await tester.pump();
+    await _escribir(tester, 'tarea-form-hora', '23:00');
+    expect(_k('tarea-form-aviso-fin'), findsNothing);
+    await _elegir(tester, 'tarea-form-duracion', '2 horas');
+    expect(
+      find.text('Termina a las 01:00 del día siguiente'),
+      findsOneWidget,
+    );
+    // Con 60 minutos acaba a las 00:00 del día siguiente; con 30, el mismo día.
+    await _elegir(tester, 'tarea-form-duracion', '30 minutos');
+    expect(_k('tarea-form-aviso-fin'), findsNothing);
+  });
+
+  _prueba('atajos L–V y S–D marcan los días', (tester) async {
+    await _abrir(tester);
+    await _elegir(tester, 'tarea-form-repeticion', 'Días de la semana');
+    await tester.tap(_k('tarea-form-lv'));
+    await tester.pump();
+    expect([for (var d = 1; d <= 7; d++) _diaMarcado(tester, d)], [
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+    ]);
+    await tester.tap(_k('tarea-form-sd'));
+    await tester.pump();
+    expect([for (var d = 1; d <= 7; d++) _diaMarcado(tester, d)], [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+    ]);
+    // Sin ningún día no se puede guardar.
+    await tester.enterText(_k('tarea-form-titulo'), 'x');
+    await tester.tap(_k('tarea-form-dia-6'));
+    await tester.tap(_k('tarea-form-dia-7'));
+    await tester.pump();
+    expect(find.text('Elige al menos un día'), findsOneWidget);
+    expect(_guardarActivo(tester), isFalse);
+  });
+
+  _prueba('una fecha mal escrita desactiva Guardar y lo explica', (
+    tester,
+  ) async {
+    await _abrir(tester);
+    await tester.enterText(_k('tarea-form-titulo'), 'x');
+    await _escribir(tester, 'tarea-form-fecha', '31/02/2027');
+    expect(find.text('Escribe la fecha como dd/mm/aaaa'), findsOneWidget);
+    expect(_guardarActivo(tester), isFalse);
+  });
+
+  _prueba('el mensaje del repositorio se muestra y no se cierra', (
+    tester,
+  ) async {
+    final repo = await _abrir(tester);
+    repo.fallo = TaskValidationException('title', 'Título rechazado');
+    await tester.enterText(_k('tarea-form-titulo'), 'x');
+    await tester.pump();
+    await tester.tap(_guardar);
+    await tester.pumpAndSettle();
+    expect(find.text('Título rechazado'), findsOneWidget);
+    expect(find.text('Nueva tarea'), findsOneWidget);
+  });
+
+  _prueba('el error de guardar sale junto a Guardar, no solo bajo el título', (
+    tester,
+  ) async {
+    final repo = await _abrir(tester);
+    repo.fallo = TaskValidationException('title', 'Título rechazado');
+    await tester.enterText(_k('tarea-form-titulo'), 'x');
+    await tester.pump();
+    await tester.tap(_guardar);
+    await tester.pumpAndSettle();
+    final error = find.byKey(const Key('tarea-form-error'));
+    expect(error, findsOneWidget);
+    expect(
+      tester.getTopLeft(error).dy,
+      lessThan(tester.getTopLeft(_guardar).dy),
+    );
+    expect(
+      tester.getTopLeft(find.byKey(const Key('tarea-form-notas'))).dy,
+      lessThan(tester.getTopLeft(error).dy),
+    );
+  });
+
+  _prueba('el selector de fecha rellena el campo con dd/mm/aaaa', (
+    tester,
+  ) async {
+    await _abrir(tester);
+    await tester.tap(find.byTooltip('Elegir la fecha'));
+    await tester.pumpAndSettle();
+    expect(find.byType(DatePickerDialog), findsOneWidget);
+    // Parte de hoy (10/03/2027); se acepta tal cual.
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(find.text('10/03/2027'), findsOneWidget);
+  });
+
+  _prueba('el selector de hora rellena el campo con HH:MM en 24 horas', (
+    tester,
+  ) async {
+    await _abrir(tester);
+    await tester.tap(find.byKey(const Key('tarea-form-hoy')));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Elegir la hora de inicio'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TimePickerDialog), findsOneWidget);
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(find.text('09:00'), findsOneWidget);
+  });
+
+  _prueba('editar: prellena los valores y guarda con update', (tester) async {
+    final repo = await _abrir(
+      tester,
+      tarea: LocalTask(
+        id: 't1',
+        title: 'Reunión',
+        groupId: 'g1',
+        scheduledDate: '2027-03-12',
+        startTime: 10 * 60,
+        durationMinutes: 60,
+        alarmOffsetMinutes: 15,
+        notes: 'Sala 2',
+      ),
+    );
+    expect(find.text('Editar tarea'), findsOneWidget);
+    expect(find.text('Reunión'), findsOneWidget);
+    expect(find.text('12/03/2027'), findsOneWidget);
+    expect(find.text('10:00'), findsOneWidget);
+    expect(find.text('15 minutos antes'), findsOneWidget);
+    expect(find.text('Sala 2'), findsOneWidget);
+    await tester.enterText(_k('tarea-form-titulo'), 'Reunión con Ana');
+    await tester.ensureVisible(_guardar);
+    await tester.tap(_guardar);
+    await tester.pumpAndSettle();
+    final (id, v) = repo.editados.single;
+    expect(id, 't1');
+    expect(v.title, 'Reunión con Ana');
+    expect(v.scheduledDate, LocalDate(2027, 3, 12));
+    expect(v.startTime, 600);
+    expect(v.durationMinutes, 60);
+    expect(v.alarmOffsetMinutes, 15);
+    expect(v.groupId, 'g1');
+    expect(repo.creados, isEmpty);
+  });
+}

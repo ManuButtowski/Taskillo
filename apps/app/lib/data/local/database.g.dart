@@ -517,6 +517,2562 @@ class TaskGroupsCompanion extends UpdateCompanion<LocalTaskGroup> {
   }
 }
 
+class $TasksTable extends Tasks with TableInfo<$TasksTable, LocalTask> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $TasksTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _groupIdMeta = const VerificationMeta(
+    'groupId',
+  );
+  @override
+  late final GeneratedColumn<String> groupId = GeneratedColumn<String>(
+    'group_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _titleMeta = const VerificationMeta('title');
+  @override
+  late final GeneratedColumn<String> title = GeneratedColumn<String>(
+    'title',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _notesMeta = const VerificationMeta('notes');
+  @override
+  late final GeneratedColumn<String> notes = GeneratedColumn<String>(
+    'notes',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _scheduledDateMeta = const VerificationMeta(
+    'scheduledDate',
+  );
+  @override
+  late final GeneratedColumn<String> scheduledDate = GeneratedColumn<String>(
+    'scheduled_date',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _startTimeMeta = const VerificationMeta(
+    'startTime',
+  );
+  @override
+  late final GeneratedColumn<int> startTime = GeneratedColumn<int>(
+    'start_time',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _durationMinutesMeta = const VerificationMeta(
+    'durationMinutes',
+  );
+  @override
+  late final GeneratedColumn<int> durationMinutes = GeneratedColumn<int>(
+    'duration_minutes',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _alarmOffsetMinutesMeta =
+      const VerificationMeta('alarmOffsetMinutes');
+  @override
+  late final GeneratedColumn<int> alarmOffsetMinutes = GeneratedColumn<int>(
+    'alarm_offset_minutes',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _alarmTimeMeta = const VerificationMeta(
+    'alarmTime',
+  );
+  @override
+  late final GeneratedColumn<int> alarmTime = GeneratedColumn<int>(
+    'alarm_time',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _recurrenceTypeMeta = const VerificationMeta(
+    'recurrenceType',
+  );
+  @override
+  late final GeneratedColumn<String> recurrenceType = GeneratedColumn<String>(
+    'recurrence_type',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _recurrenceDaysMeta = const VerificationMeta(
+    'recurrenceDays',
+  );
+  @override
+  late final GeneratedColumn<String> recurrenceDays = GeneratedColumn<String>(
+    'recurrence_days',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _recurrenceStartDateMeta =
+      const VerificationMeta('recurrenceStartDate');
+  @override
+  late final GeneratedColumn<String> recurrenceStartDate =
+      GeneratedColumn<String>(
+        'recurrence_start_date',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _recurrenceEndDateMeta = const VerificationMeta(
+    'recurrenceEndDate',
+  );
+  @override
+  late final GeneratedColumn<String> recurrenceEndDate =
+      GeneratedColumn<String>(
+        'recurrence_end_date',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _versionMeta = const VerificationMeta(
+    'version',
+  );
+  @override
+  late final GeneratedColumn<int> version = GeneratedColumn<int>(
+    'version',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _serverSeqMeta = const VerificationMeta(
+    'serverSeq',
+  );
+  @override
+  late final GeneratedColumn<int> serverSeq = GeneratedColumn<int>(
+    'server_seq',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<int> updatedAt = GeneratedColumn<int>(
+    'updated_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    groupId,
+    title,
+    notes,
+    scheduledDate,
+    startTime,
+    durationMinutes,
+    alarmOffsetMinutes,
+    alarmTime,
+    recurrenceType,
+    recurrenceDays,
+    recurrenceStartDate,
+    recurrenceEndDate,
+    version,
+    serverSeq,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'tasks';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<LocalTask> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('group_id')) {
+      context.handle(
+        _groupIdMeta,
+        groupId.isAcceptableOrUnknown(data['group_id']!, _groupIdMeta),
+      );
+    }
+    if (data.containsKey('title')) {
+      context.handle(
+        _titleMeta,
+        title.isAcceptableOrUnknown(data['title']!, _titleMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_titleMeta);
+    }
+    if (data.containsKey('notes')) {
+      context.handle(
+        _notesMeta,
+        notes.isAcceptableOrUnknown(data['notes']!, _notesMeta),
+      );
+    }
+    if (data.containsKey('scheduled_date')) {
+      context.handle(
+        _scheduledDateMeta,
+        scheduledDate.isAcceptableOrUnknown(
+          data['scheduled_date']!,
+          _scheduledDateMeta,
+        ),
+      );
+    }
+    if (data.containsKey('start_time')) {
+      context.handle(
+        _startTimeMeta,
+        startTime.isAcceptableOrUnknown(data['start_time']!, _startTimeMeta),
+      );
+    }
+    if (data.containsKey('duration_minutes')) {
+      context.handle(
+        _durationMinutesMeta,
+        durationMinutes.isAcceptableOrUnknown(
+          data['duration_minutes']!,
+          _durationMinutesMeta,
+        ),
+      );
+    }
+    if (data.containsKey('alarm_offset_minutes')) {
+      context.handle(
+        _alarmOffsetMinutesMeta,
+        alarmOffsetMinutes.isAcceptableOrUnknown(
+          data['alarm_offset_minutes']!,
+          _alarmOffsetMinutesMeta,
+        ),
+      );
+    }
+    if (data.containsKey('alarm_time')) {
+      context.handle(
+        _alarmTimeMeta,
+        alarmTime.isAcceptableOrUnknown(data['alarm_time']!, _alarmTimeMeta),
+      );
+    }
+    if (data.containsKey('recurrence_type')) {
+      context.handle(
+        _recurrenceTypeMeta,
+        recurrenceType.isAcceptableOrUnknown(
+          data['recurrence_type']!,
+          _recurrenceTypeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('recurrence_days')) {
+      context.handle(
+        _recurrenceDaysMeta,
+        recurrenceDays.isAcceptableOrUnknown(
+          data['recurrence_days']!,
+          _recurrenceDaysMeta,
+        ),
+      );
+    }
+    if (data.containsKey('recurrence_start_date')) {
+      context.handle(
+        _recurrenceStartDateMeta,
+        recurrenceStartDate.isAcceptableOrUnknown(
+          data['recurrence_start_date']!,
+          _recurrenceStartDateMeta,
+        ),
+      );
+    }
+    if (data.containsKey('recurrence_end_date')) {
+      context.handle(
+        _recurrenceEndDateMeta,
+        recurrenceEndDate.isAcceptableOrUnknown(
+          data['recurrence_end_date']!,
+          _recurrenceEndDateMeta,
+        ),
+      );
+    }
+    if (data.containsKey('version')) {
+      context.handle(
+        _versionMeta,
+        version.isAcceptableOrUnknown(data['version']!, _versionMeta),
+      );
+    }
+    if (data.containsKey('server_seq')) {
+      context.handle(
+        _serverSeqMeta,
+        serverSeq.isAcceptableOrUnknown(data['server_seq']!, _serverSeqMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  LocalTask map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return LocalTask(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      groupId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}group_id'],
+      ),
+      title: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}title'],
+      )!,
+      notes: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}notes'],
+      ),
+      scheduledDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}scheduled_date'],
+      ),
+      startTime: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}start_time'],
+      ),
+      durationMinutes: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}duration_minutes'],
+      ),
+      alarmOffsetMinutes: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}alarm_offset_minutes'],
+      ),
+      alarmTime: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}alarm_time'],
+      ),
+      recurrenceType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}recurrence_type'],
+      ),
+      recurrenceDays: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}recurrence_days'],
+      ),
+      recurrenceStartDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}recurrence_start_date'],
+      ),
+      recurrenceEndDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}recurrence_end_date'],
+      ),
+      version: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}version'],
+      ),
+      serverSeq: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}server_seq'],
+      ),
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at'],
+      ),
+    );
+  }
+
+  @override
+  $TasksTable createAlias(String alias) {
+    return $TasksTable(attachedDatabase, alias);
+  }
+}
+
+class LocalTask extends DataClass implements Insertable<LocalTask> {
+  final String id;
+  final String? groupId;
+  final String title;
+  final String? notes;
+
+  /// `YYYY-MM-DD`.
+  final String? scheduledDate;
+
+  /// Minutos del día, 0-1439.
+  final int? startTime;
+  final int? durationMinutes;
+  final int? alarmOffsetMinutes;
+
+  /// Minutos del día, 0-1439.
+  final int? alarmTime;
+
+  /// `DAILY` | `WEEKLY` | `MONTHLY`.
+  final String? recurrenceType;
+
+  /// JSON, por ejemplo `[1,4]`.
+  final String? recurrenceDays;
+  final String? recurrenceStartDate;
+  final String? recurrenceEndDate;
+
+  /// Del servidor; null = nunca la devolvió.
+  final int? version;
+  final int? serverSeq;
+
+  /// Del servidor, ms desde epoch UTC.
+  final int? updatedAt;
+  const LocalTask({
+    required this.id,
+    this.groupId,
+    required this.title,
+    this.notes,
+    this.scheduledDate,
+    this.startTime,
+    this.durationMinutes,
+    this.alarmOffsetMinutes,
+    this.alarmTime,
+    this.recurrenceType,
+    this.recurrenceDays,
+    this.recurrenceStartDate,
+    this.recurrenceEndDate,
+    this.version,
+    this.serverSeq,
+    this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    if (!nullToAbsent || groupId != null) {
+      map['group_id'] = Variable<String>(groupId);
+    }
+    map['title'] = Variable<String>(title);
+    if (!nullToAbsent || notes != null) {
+      map['notes'] = Variable<String>(notes);
+    }
+    if (!nullToAbsent || scheduledDate != null) {
+      map['scheduled_date'] = Variable<String>(scheduledDate);
+    }
+    if (!nullToAbsent || startTime != null) {
+      map['start_time'] = Variable<int>(startTime);
+    }
+    if (!nullToAbsent || durationMinutes != null) {
+      map['duration_minutes'] = Variable<int>(durationMinutes);
+    }
+    if (!nullToAbsent || alarmOffsetMinutes != null) {
+      map['alarm_offset_minutes'] = Variable<int>(alarmOffsetMinutes);
+    }
+    if (!nullToAbsent || alarmTime != null) {
+      map['alarm_time'] = Variable<int>(alarmTime);
+    }
+    if (!nullToAbsent || recurrenceType != null) {
+      map['recurrence_type'] = Variable<String>(recurrenceType);
+    }
+    if (!nullToAbsent || recurrenceDays != null) {
+      map['recurrence_days'] = Variable<String>(recurrenceDays);
+    }
+    if (!nullToAbsent || recurrenceStartDate != null) {
+      map['recurrence_start_date'] = Variable<String>(recurrenceStartDate);
+    }
+    if (!nullToAbsent || recurrenceEndDate != null) {
+      map['recurrence_end_date'] = Variable<String>(recurrenceEndDate);
+    }
+    if (!nullToAbsent || version != null) {
+      map['version'] = Variable<int>(version);
+    }
+    if (!nullToAbsent || serverSeq != null) {
+      map['server_seq'] = Variable<int>(serverSeq);
+    }
+    if (!nullToAbsent || updatedAt != null) {
+      map['updated_at'] = Variable<int>(updatedAt);
+    }
+    return map;
+  }
+
+  TasksCompanion toCompanion(bool nullToAbsent) {
+    return TasksCompanion(
+      id: Value(id),
+      groupId: groupId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(groupId),
+      title: Value(title),
+      notes: notes == null && nullToAbsent
+          ? const Value.absent()
+          : Value(notes),
+      scheduledDate: scheduledDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(scheduledDate),
+      startTime: startTime == null && nullToAbsent
+          ? const Value.absent()
+          : Value(startTime),
+      durationMinutes: durationMinutes == null && nullToAbsent
+          ? const Value.absent()
+          : Value(durationMinutes),
+      alarmOffsetMinutes: alarmOffsetMinutes == null && nullToAbsent
+          ? const Value.absent()
+          : Value(alarmOffsetMinutes),
+      alarmTime: alarmTime == null && nullToAbsent
+          ? const Value.absent()
+          : Value(alarmTime),
+      recurrenceType: recurrenceType == null && nullToAbsent
+          ? const Value.absent()
+          : Value(recurrenceType),
+      recurrenceDays: recurrenceDays == null && nullToAbsent
+          ? const Value.absent()
+          : Value(recurrenceDays),
+      recurrenceStartDate: recurrenceStartDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(recurrenceStartDate),
+      recurrenceEndDate: recurrenceEndDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(recurrenceEndDate),
+      version: version == null && nullToAbsent
+          ? const Value.absent()
+          : Value(version),
+      serverSeq: serverSeq == null && nullToAbsent
+          ? const Value.absent()
+          : Value(serverSeq),
+      updatedAt: updatedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(updatedAt),
+    );
+  }
+
+  factory LocalTask.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return LocalTask(
+      id: serializer.fromJson<String>(json['id']),
+      groupId: serializer.fromJson<String?>(json['groupId']),
+      title: serializer.fromJson<String>(json['title']),
+      notes: serializer.fromJson<String?>(json['notes']),
+      scheduledDate: serializer.fromJson<String?>(json['scheduledDate']),
+      startTime: serializer.fromJson<int?>(json['startTime']),
+      durationMinutes: serializer.fromJson<int?>(json['durationMinutes']),
+      alarmOffsetMinutes: serializer.fromJson<int?>(json['alarmOffsetMinutes']),
+      alarmTime: serializer.fromJson<int?>(json['alarmTime']),
+      recurrenceType: serializer.fromJson<String?>(json['recurrenceType']),
+      recurrenceDays: serializer.fromJson<String?>(json['recurrenceDays']),
+      recurrenceStartDate: serializer.fromJson<String?>(
+        json['recurrenceStartDate'],
+      ),
+      recurrenceEndDate: serializer.fromJson<String?>(
+        json['recurrenceEndDate'],
+      ),
+      version: serializer.fromJson<int?>(json['version']),
+      serverSeq: serializer.fromJson<int?>(json['serverSeq']),
+      updatedAt: serializer.fromJson<int?>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'groupId': serializer.toJson<String?>(groupId),
+      'title': serializer.toJson<String>(title),
+      'notes': serializer.toJson<String?>(notes),
+      'scheduledDate': serializer.toJson<String?>(scheduledDate),
+      'startTime': serializer.toJson<int?>(startTime),
+      'durationMinutes': serializer.toJson<int?>(durationMinutes),
+      'alarmOffsetMinutes': serializer.toJson<int?>(alarmOffsetMinutes),
+      'alarmTime': serializer.toJson<int?>(alarmTime),
+      'recurrenceType': serializer.toJson<String?>(recurrenceType),
+      'recurrenceDays': serializer.toJson<String?>(recurrenceDays),
+      'recurrenceStartDate': serializer.toJson<String?>(recurrenceStartDate),
+      'recurrenceEndDate': serializer.toJson<String?>(recurrenceEndDate),
+      'version': serializer.toJson<int?>(version),
+      'serverSeq': serializer.toJson<int?>(serverSeq),
+      'updatedAt': serializer.toJson<int?>(updatedAt),
+    };
+  }
+
+  LocalTask copyWith({
+    String? id,
+    Value<String?> groupId = const Value.absent(),
+    String? title,
+    Value<String?> notes = const Value.absent(),
+    Value<String?> scheduledDate = const Value.absent(),
+    Value<int?> startTime = const Value.absent(),
+    Value<int?> durationMinutes = const Value.absent(),
+    Value<int?> alarmOffsetMinutes = const Value.absent(),
+    Value<int?> alarmTime = const Value.absent(),
+    Value<String?> recurrenceType = const Value.absent(),
+    Value<String?> recurrenceDays = const Value.absent(),
+    Value<String?> recurrenceStartDate = const Value.absent(),
+    Value<String?> recurrenceEndDate = const Value.absent(),
+    Value<int?> version = const Value.absent(),
+    Value<int?> serverSeq = const Value.absent(),
+    Value<int?> updatedAt = const Value.absent(),
+  }) => LocalTask(
+    id: id ?? this.id,
+    groupId: groupId.present ? groupId.value : this.groupId,
+    title: title ?? this.title,
+    notes: notes.present ? notes.value : this.notes,
+    scheduledDate: scheduledDate.present
+        ? scheduledDate.value
+        : this.scheduledDate,
+    startTime: startTime.present ? startTime.value : this.startTime,
+    durationMinutes: durationMinutes.present
+        ? durationMinutes.value
+        : this.durationMinutes,
+    alarmOffsetMinutes: alarmOffsetMinutes.present
+        ? alarmOffsetMinutes.value
+        : this.alarmOffsetMinutes,
+    alarmTime: alarmTime.present ? alarmTime.value : this.alarmTime,
+    recurrenceType: recurrenceType.present
+        ? recurrenceType.value
+        : this.recurrenceType,
+    recurrenceDays: recurrenceDays.present
+        ? recurrenceDays.value
+        : this.recurrenceDays,
+    recurrenceStartDate: recurrenceStartDate.present
+        ? recurrenceStartDate.value
+        : this.recurrenceStartDate,
+    recurrenceEndDate: recurrenceEndDate.present
+        ? recurrenceEndDate.value
+        : this.recurrenceEndDate,
+    version: version.present ? version.value : this.version,
+    serverSeq: serverSeq.present ? serverSeq.value : this.serverSeq,
+    updatedAt: updatedAt.present ? updatedAt.value : this.updatedAt,
+  );
+  LocalTask copyWithCompanion(TasksCompanion data) {
+    return LocalTask(
+      id: data.id.present ? data.id.value : this.id,
+      groupId: data.groupId.present ? data.groupId.value : this.groupId,
+      title: data.title.present ? data.title.value : this.title,
+      notes: data.notes.present ? data.notes.value : this.notes,
+      scheduledDate: data.scheduledDate.present
+          ? data.scheduledDate.value
+          : this.scheduledDate,
+      startTime: data.startTime.present ? data.startTime.value : this.startTime,
+      durationMinutes: data.durationMinutes.present
+          ? data.durationMinutes.value
+          : this.durationMinutes,
+      alarmOffsetMinutes: data.alarmOffsetMinutes.present
+          ? data.alarmOffsetMinutes.value
+          : this.alarmOffsetMinutes,
+      alarmTime: data.alarmTime.present ? data.alarmTime.value : this.alarmTime,
+      recurrenceType: data.recurrenceType.present
+          ? data.recurrenceType.value
+          : this.recurrenceType,
+      recurrenceDays: data.recurrenceDays.present
+          ? data.recurrenceDays.value
+          : this.recurrenceDays,
+      recurrenceStartDate: data.recurrenceStartDate.present
+          ? data.recurrenceStartDate.value
+          : this.recurrenceStartDate,
+      recurrenceEndDate: data.recurrenceEndDate.present
+          ? data.recurrenceEndDate.value
+          : this.recurrenceEndDate,
+      version: data.version.present ? data.version.value : this.version,
+      serverSeq: data.serverSeq.present ? data.serverSeq.value : this.serverSeq,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalTask(')
+          ..write('id: $id, ')
+          ..write('groupId: $groupId, ')
+          ..write('title: $title, ')
+          ..write('notes: $notes, ')
+          ..write('scheduledDate: $scheduledDate, ')
+          ..write('startTime: $startTime, ')
+          ..write('durationMinutes: $durationMinutes, ')
+          ..write('alarmOffsetMinutes: $alarmOffsetMinutes, ')
+          ..write('alarmTime: $alarmTime, ')
+          ..write('recurrenceType: $recurrenceType, ')
+          ..write('recurrenceDays: $recurrenceDays, ')
+          ..write('recurrenceStartDate: $recurrenceStartDate, ')
+          ..write('recurrenceEndDate: $recurrenceEndDate, ')
+          ..write('version: $version, ')
+          ..write('serverSeq: $serverSeq, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    groupId,
+    title,
+    notes,
+    scheduledDate,
+    startTime,
+    durationMinutes,
+    alarmOffsetMinutes,
+    alarmTime,
+    recurrenceType,
+    recurrenceDays,
+    recurrenceStartDate,
+    recurrenceEndDate,
+    version,
+    serverSeq,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LocalTask &&
+          other.id == this.id &&
+          other.groupId == this.groupId &&
+          other.title == this.title &&
+          other.notes == this.notes &&
+          other.scheduledDate == this.scheduledDate &&
+          other.startTime == this.startTime &&
+          other.durationMinutes == this.durationMinutes &&
+          other.alarmOffsetMinutes == this.alarmOffsetMinutes &&
+          other.alarmTime == this.alarmTime &&
+          other.recurrenceType == this.recurrenceType &&
+          other.recurrenceDays == this.recurrenceDays &&
+          other.recurrenceStartDate == this.recurrenceStartDate &&
+          other.recurrenceEndDate == this.recurrenceEndDate &&
+          other.version == this.version &&
+          other.serverSeq == this.serverSeq &&
+          other.updatedAt == this.updatedAt);
+}
+
+class TasksCompanion extends UpdateCompanion<LocalTask> {
+  final Value<String> id;
+  final Value<String?> groupId;
+  final Value<String> title;
+  final Value<String?> notes;
+  final Value<String?> scheduledDate;
+  final Value<int?> startTime;
+  final Value<int?> durationMinutes;
+  final Value<int?> alarmOffsetMinutes;
+  final Value<int?> alarmTime;
+  final Value<String?> recurrenceType;
+  final Value<String?> recurrenceDays;
+  final Value<String?> recurrenceStartDate;
+  final Value<String?> recurrenceEndDate;
+  final Value<int?> version;
+  final Value<int?> serverSeq;
+  final Value<int?> updatedAt;
+  final Value<int> rowid;
+  const TasksCompanion({
+    this.id = const Value.absent(),
+    this.groupId = const Value.absent(),
+    this.title = const Value.absent(),
+    this.notes = const Value.absent(),
+    this.scheduledDate = const Value.absent(),
+    this.startTime = const Value.absent(),
+    this.durationMinutes = const Value.absent(),
+    this.alarmOffsetMinutes = const Value.absent(),
+    this.alarmTime = const Value.absent(),
+    this.recurrenceType = const Value.absent(),
+    this.recurrenceDays = const Value.absent(),
+    this.recurrenceStartDate = const Value.absent(),
+    this.recurrenceEndDate = const Value.absent(),
+    this.version = const Value.absent(),
+    this.serverSeq = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  TasksCompanion.insert({
+    required String id,
+    this.groupId = const Value.absent(),
+    required String title,
+    this.notes = const Value.absent(),
+    this.scheduledDate = const Value.absent(),
+    this.startTime = const Value.absent(),
+    this.durationMinutes = const Value.absent(),
+    this.alarmOffsetMinutes = const Value.absent(),
+    this.alarmTime = const Value.absent(),
+    this.recurrenceType = const Value.absent(),
+    this.recurrenceDays = const Value.absent(),
+    this.recurrenceStartDate = const Value.absent(),
+    this.recurrenceEndDate = const Value.absent(),
+    this.version = const Value.absent(),
+    this.serverSeq = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       title = Value(title);
+  static Insertable<LocalTask> custom({
+    Expression<String>? id,
+    Expression<String>? groupId,
+    Expression<String>? title,
+    Expression<String>? notes,
+    Expression<String>? scheduledDate,
+    Expression<int>? startTime,
+    Expression<int>? durationMinutes,
+    Expression<int>? alarmOffsetMinutes,
+    Expression<int>? alarmTime,
+    Expression<String>? recurrenceType,
+    Expression<String>? recurrenceDays,
+    Expression<String>? recurrenceStartDate,
+    Expression<String>? recurrenceEndDate,
+    Expression<int>? version,
+    Expression<int>? serverSeq,
+    Expression<int>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (groupId != null) 'group_id': groupId,
+      if (title != null) 'title': title,
+      if (notes != null) 'notes': notes,
+      if (scheduledDate != null) 'scheduled_date': scheduledDate,
+      if (startTime != null) 'start_time': startTime,
+      if (durationMinutes != null) 'duration_minutes': durationMinutes,
+      if (alarmOffsetMinutes != null)
+        'alarm_offset_minutes': alarmOffsetMinutes,
+      if (alarmTime != null) 'alarm_time': alarmTime,
+      if (recurrenceType != null) 'recurrence_type': recurrenceType,
+      if (recurrenceDays != null) 'recurrence_days': recurrenceDays,
+      if (recurrenceStartDate != null)
+        'recurrence_start_date': recurrenceStartDate,
+      if (recurrenceEndDate != null) 'recurrence_end_date': recurrenceEndDate,
+      if (version != null) 'version': version,
+      if (serverSeq != null) 'server_seq': serverSeq,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  TasksCompanion copyWith({
+    Value<String>? id,
+    Value<String?>? groupId,
+    Value<String>? title,
+    Value<String?>? notes,
+    Value<String?>? scheduledDate,
+    Value<int?>? startTime,
+    Value<int?>? durationMinutes,
+    Value<int?>? alarmOffsetMinutes,
+    Value<int?>? alarmTime,
+    Value<String?>? recurrenceType,
+    Value<String?>? recurrenceDays,
+    Value<String?>? recurrenceStartDate,
+    Value<String?>? recurrenceEndDate,
+    Value<int?>? version,
+    Value<int?>? serverSeq,
+    Value<int?>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return TasksCompanion(
+      id: id ?? this.id,
+      groupId: groupId ?? this.groupId,
+      title: title ?? this.title,
+      notes: notes ?? this.notes,
+      scheduledDate: scheduledDate ?? this.scheduledDate,
+      startTime: startTime ?? this.startTime,
+      durationMinutes: durationMinutes ?? this.durationMinutes,
+      alarmOffsetMinutes: alarmOffsetMinutes ?? this.alarmOffsetMinutes,
+      alarmTime: alarmTime ?? this.alarmTime,
+      recurrenceType: recurrenceType ?? this.recurrenceType,
+      recurrenceDays: recurrenceDays ?? this.recurrenceDays,
+      recurrenceStartDate: recurrenceStartDate ?? this.recurrenceStartDate,
+      recurrenceEndDate: recurrenceEndDate ?? this.recurrenceEndDate,
+      version: version ?? this.version,
+      serverSeq: serverSeq ?? this.serverSeq,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (groupId.present) {
+      map['group_id'] = Variable<String>(groupId.value);
+    }
+    if (title.present) {
+      map['title'] = Variable<String>(title.value);
+    }
+    if (notes.present) {
+      map['notes'] = Variable<String>(notes.value);
+    }
+    if (scheduledDate.present) {
+      map['scheduled_date'] = Variable<String>(scheduledDate.value);
+    }
+    if (startTime.present) {
+      map['start_time'] = Variable<int>(startTime.value);
+    }
+    if (durationMinutes.present) {
+      map['duration_minutes'] = Variable<int>(durationMinutes.value);
+    }
+    if (alarmOffsetMinutes.present) {
+      map['alarm_offset_minutes'] = Variable<int>(alarmOffsetMinutes.value);
+    }
+    if (alarmTime.present) {
+      map['alarm_time'] = Variable<int>(alarmTime.value);
+    }
+    if (recurrenceType.present) {
+      map['recurrence_type'] = Variable<String>(recurrenceType.value);
+    }
+    if (recurrenceDays.present) {
+      map['recurrence_days'] = Variable<String>(recurrenceDays.value);
+    }
+    if (recurrenceStartDate.present) {
+      map['recurrence_start_date'] = Variable<String>(
+        recurrenceStartDate.value,
+      );
+    }
+    if (recurrenceEndDate.present) {
+      map['recurrence_end_date'] = Variable<String>(recurrenceEndDate.value);
+    }
+    if (version.present) {
+      map['version'] = Variable<int>(version.value);
+    }
+    if (serverSeq.present) {
+      map['server_seq'] = Variable<int>(serverSeq.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TasksCompanion(')
+          ..write('id: $id, ')
+          ..write('groupId: $groupId, ')
+          ..write('title: $title, ')
+          ..write('notes: $notes, ')
+          ..write('scheduledDate: $scheduledDate, ')
+          ..write('startTime: $startTime, ')
+          ..write('durationMinutes: $durationMinutes, ')
+          ..write('alarmOffsetMinutes: $alarmOffsetMinutes, ')
+          ..write('alarmTime: $alarmTime, ')
+          ..write('recurrenceType: $recurrenceType, ')
+          ..write('recurrenceDays: $recurrenceDays, ')
+          ..write('recurrenceStartDate: $recurrenceStartDate, ')
+          ..write('recurrenceEndDate: $recurrenceEndDate, ')
+          ..write('version: $version, ')
+          ..write('serverSeq: $serverSeq, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $TaskExceptionsTable extends TaskExceptions
+    with TableInfo<$TaskExceptionsTable, LocalTaskException> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $TaskExceptionsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _taskIdMeta = const VerificationMeta('taskId');
+  @override
+  late final GeneratedColumn<String> taskId = GeneratedColumn<String>(
+    'task_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _occurrenceDateMeta = const VerificationMeta(
+    'occurrenceDate',
+  );
+  @override
+  late final GeneratedColumn<String> occurrenceDate = GeneratedColumn<String>(
+    'occurrence_date',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
+  @override
+  late final GeneratedColumn<String> kind = GeneratedColumn<String>(
+    'kind',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _newDateMeta = const VerificationMeta(
+    'newDate',
+  );
+  @override
+  late final GeneratedColumn<String> newDate = GeneratedColumn<String>(
+    'new_date',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _newStartTimeMeta = const VerificationMeta(
+    'newStartTime',
+  );
+  @override
+  late final GeneratedColumn<int> newStartTime = GeneratedColumn<int>(
+    'new_start_time',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _newDurationMinutesMeta =
+      const VerificationMeta('newDurationMinutes');
+  @override
+  late final GeneratedColumn<int> newDurationMinutes = GeneratedColumn<int>(
+    'new_duration_minutes',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _versionMeta = const VerificationMeta(
+    'version',
+  );
+  @override
+  late final GeneratedColumn<int> version = GeneratedColumn<int>(
+    'version',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _serverSeqMeta = const VerificationMeta(
+    'serverSeq',
+  );
+  @override
+  late final GeneratedColumn<int> serverSeq = GeneratedColumn<int>(
+    'server_seq',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<int> updatedAt = GeneratedColumn<int>(
+    'updated_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    taskId,
+    occurrenceDate,
+    kind,
+    newDate,
+    newStartTime,
+    newDurationMinutes,
+    version,
+    serverSeq,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'task_exceptions';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<LocalTaskException> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('task_id')) {
+      context.handle(
+        _taskIdMeta,
+        taskId.isAcceptableOrUnknown(data['task_id']!, _taskIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_taskIdMeta);
+    }
+    if (data.containsKey('occurrence_date')) {
+      context.handle(
+        _occurrenceDateMeta,
+        occurrenceDate.isAcceptableOrUnknown(
+          data['occurrence_date']!,
+          _occurrenceDateMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_occurrenceDateMeta);
+    }
+    if (data.containsKey('kind')) {
+      context.handle(
+        _kindMeta,
+        kind.isAcceptableOrUnknown(data['kind']!, _kindMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_kindMeta);
+    }
+    if (data.containsKey('new_date')) {
+      context.handle(
+        _newDateMeta,
+        newDate.isAcceptableOrUnknown(data['new_date']!, _newDateMeta),
+      );
+    }
+    if (data.containsKey('new_start_time')) {
+      context.handle(
+        _newStartTimeMeta,
+        newStartTime.isAcceptableOrUnknown(
+          data['new_start_time']!,
+          _newStartTimeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('new_duration_minutes')) {
+      context.handle(
+        _newDurationMinutesMeta,
+        newDurationMinutes.isAcceptableOrUnknown(
+          data['new_duration_minutes']!,
+          _newDurationMinutesMeta,
+        ),
+      );
+    }
+    if (data.containsKey('version')) {
+      context.handle(
+        _versionMeta,
+        version.isAcceptableOrUnknown(data['version']!, _versionMeta),
+      );
+    }
+    if (data.containsKey('server_seq')) {
+      context.handle(
+        _serverSeqMeta,
+        serverSeq.isAcceptableOrUnknown(data['server_seq']!, _serverSeqMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  LocalTaskException map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return LocalTaskException(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      taskId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}task_id'],
+      )!,
+      occurrenceDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}occurrence_date'],
+      )!,
+      kind: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}kind'],
+      )!,
+      newDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}new_date'],
+      ),
+      newStartTime: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}new_start_time'],
+      ),
+      newDurationMinutes: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}new_duration_minutes'],
+      ),
+      version: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}version'],
+      ),
+      serverSeq: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}server_seq'],
+      ),
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at'],
+      ),
+    );
+  }
+
+  @override
+  $TaskExceptionsTable createAlias(String alias) {
+    return $TaskExceptionsTable(attachedDatabase, alias);
+  }
+}
+
+class LocalTaskException extends DataClass
+    implements Insertable<LocalTaskException> {
+  final String id;
+  final String taskId;
+  final String occurrenceDate;
+
+  /// `SKIP` | `MOVE`.
+  final String kind;
+  final String? newDate;
+  final int? newStartTime;
+  final int? newDurationMinutes;
+  final int? version;
+  final int? serverSeq;
+  final int? updatedAt;
+  const LocalTaskException({
+    required this.id,
+    required this.taskId,
+    required this.occurrenceDate,
+    required this.kind,
+    this.newDate,
+    this.newStartTime,
+    this.newDurationMinutes,
+    this.version,
+    this.serverSeq,
+    this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['task_id'] = Variable<String>(taskId);
+    map['occurrence_date'] = Variable<String>(occurrenceDate);
+    map['kind'] = Variable<String>(kind);
+    if (!nullToAbsent || newDate != null) {
+      map['new_date'] = Variable<String>(newDate);
+    }
+    if (!nullToAbsent || newStartTime != null) {
+      map['new_start_time'] = Variable<int>(newStartTime);
+    }
+    if (!nullToAbsent || newDurationMinutes != null) {
+      map['new_duration_minutes'] = Variable<int>(newDurationMinutes);
+    }
+    if (!nullToAbsent || version != null) {
+      map['version'] = Variable<int>(version);
+    }
+    if (!nullToAbsent || serverSeq != null) {
+      map['server_seq'] = Variable<int>(serverSeq);
+    }
+    if (!nullToAbsent || updatedAt != null) {
+      map['updated_at'] = Variable<int>(updatedAt);
+    }
+    return map;
+  }
+
+  TaskExceptionsCompanion toCompanion(bool nullToAbsent) {
+    return TaskExceptionsCompanion(
+      id: Value(id),
+      taskId: Value(taskId),
+      occurrenceDate: Value(occurrenceDate),
+      kind: Value(kind),
+      newDate: newDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(newDate),
+      newStartTime: newStartTime == null && nullToAbsent
+          ? const Value.absent()
+          : Value(newStartTime),
+      newDurationMinutes: newDurationMinutes == null && nullToAbsent
+          ? const Value.absent()
+          : Value(newDurationMinutes),
+      version: version == null && nullToAbsent
+          ? const Value.absent()
+          : Value(version),
+      serverSeq: serverSeq == null && nullToAbsent
+          ? const Value.absent()
+          : Value(serverSeq),
+      updatedAt: updatedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(updatedAt),
+    );
+  }
+
+  factory LocalTaskException.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return LocalTaskException(
+      id: serializer.fromJson<String>(json['id']),
+      taskId: serializer.fromJson<String>(json['taskId']),
+      occurrenceDate: serializer.fromJson<String>(json['occurrenceDate']),
+      kind: serializer.fromJson<String>(json['kind']),
+      newDate: serializer.fromJson<String?>(json['newDate']),
+      newStartTime: serializer.fromJson<int?>(json['newStartTime']),
+      newDurationMinutes: serializer.fromJson<int?>(json['newDurationMinutes']),
+      version: serializer.fromJson<int?>(json['version']),
+      serverSeq: serializer.fromJson<int?>(json['serverSeq']),
+      updatedAt: serializer.fromJson<int?>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'taskId': serializer.toJson<String>(taskId),
+      'occurrenceDate': serializer.toJson<String>(occurrenceDate),
+      'kind': serializer.toJson<String>(kind),
+      'newDate': serializer.toJson<String?>(newDate),
+      'newStartTime': serializer.toJson<int?>(newStartTime),
+      'newDurationMinutes': serializer.toJson<int?>(newDurationMinutes),
+      'version': serializer.toJson<int?>(version),
+      'serverSeq': serializer.toJson<int?>(serverSeq),
+      'updatedAt': serializer.toJson<int?>(updatedAt),
+    };
+  }
+
+  LocalTaskException copyWith({
+    String? id,
+    String? taskId,
+    String? occurrenceDate,
+    String? kind,
+    Value<String?> newDate = const Value.absent(),
+    Value<int?> newStartTime = const Value.absent(),
+    Value<int?> newDurationMinutes = const Value.absent(),
+    Value<int?> version = const Value.absent(),
+    Value<int?> serverSeq = const Value.absent(),
+    Value<int?> updatedAt = const Value.absent(),
+  }) => LocalTaskException(
+    id: id ?? this.id,
+    taskId: taskId ?? this.taskId,
+    occurrenceDate: occurrenceDate ?? this.occurrenceDate,
+    kind: kind ?? this.kind,
+    newDate: newDate.present ? newDate.value : this.newDate,
+    newStartTime: newStartTime.present ? newStartTime.value : this.newStartTime,
+    newDurationMinutes: newDurationMinutes.present
+        ? newDurationMinutes.value
+        : this.newDurationMinutes,
+    version: version.present ? version.value : this.version,
+    serverSeq: serverSeq.present ? serverSeq.value : this.serverSeq,
+    updatedAt: updatedAt.present ? updatedAt.value : this.updatedAt,
+  );
+  LocalTaskException copyWithCompanion(TaskExceptionsCompanion data) {
+    return LocalTaskException(
+      id: data.id.present ? data.id.value : this.id,
+      taskId: data.taskId.present ? data.taskId.value : this.taskId,
+      occurrenceDate: data.occurrenceDate.present
+          ? data.occurrenceDate.value
+          : this.occurrenceDate,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      newDate: data.newDate.present ? data.newDate.value : this.newDate,
+      newStartTime: data.newStartTime.present
+          ? data.newStartTime.value
+          : this.newStartTime,
+      newDurationMinutes: data.newDurationMinutes.present
+          ? data.newDurationMinutes.value
+          : this.newDurationMinutes,
+      version: data.version.present ? data.version.value : this.version,
+      serverSeq: data.serverSeq.present ? data.serverSeq.value : this.serverSeq,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalTaskException(')
+          ..write('id: $id, ')
+          ..write('taskId: $taskId, ')
+          ..write('occurrenceDate: $occurrenceDate, ')
+          ..write('kind: $kind, ')
+          ..write('newDate: $newDate, ')
+          ..write('newStartTime: $newStartTime, ')
+          ..write('newDurationMinutes: $newDurationMinutes, ')
+          ..write('version: $version, ')
+          ..write('serverSeq: $serverSeq, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    taskId,
+    occurrenceDate,
+    kind,
+    newDate,
+    newStartTime,
+    newDurationMinutes,
+    version,
+    serverSeq,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LocalTaskException &&
+          other.id == this.id &&
+          other.taskId == this.taskId &&
+          other.occurrenceDate == this.occurrenceDate &&
+          other.kind == this.kind &&
+          other.newDate == this.newDate &&
+          other.newStartTime == this.newStartTime &&
+          other.newDurationMinutes == this.newDurationMinutes &&
+          other.version == this.version &&
+          other.serverSeq == this.serverSeq &&
+          other.updatedAt == this.updatedAt);
+}
+
+class TaskExceptionsCompanion extends UpdateCompanion<LocalTaskException> {
+  final Value<String> id;
+  final Value<String> taskId;
+  final Value<String> occurrenceDate;
+  final Value<String> kind;
+  final Value<String?> newDate;
+  final Value<int?> newStartTime;
+  final Value<int?> newDurationMinutes;
+  final Value<int?> version;
+  final Value<int?> serverSeq;
+  final Value<int?> updatedAt;
+  final Value<int> rowid;
+  const TaskExceptionsCompanion({
+    this.id = const Value.absent(),
+    this.taskId = const Value.absent(),
+    this.occurrenceDate = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.newDate = const Value.absent(),
+    this.newStartTime = const Value.absent(),
+    this.newDurationMinutes = const Value.absent(),
+    this.version = const Value.absent(),
+    this.serverSeq = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  TaskExceptionsCompanion.insert({
+    required String id,
+    required String taskId,
+    required String occurrenceDate,
+    required String kind,
+    this.newDate = const Value.absent(),
+    this.newStartTime = const Value.absent(),
+    this.newDurationMinutes = const Value.absent(),
+    this.version = const Value.absent(),
+    this.serverSeq = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       taskId = Value(taskId),
+       occurrenceDate = Value(occurrenceDate),
+       kind = Value(kind);
+  static Insertable<LocalTaskException> custom({
+    Expression<String>? id,
+    Expression<String>? taskId,
+    Expression<String>? occurrenceDate,
+    Expression<String>? kind,
+    Expression<String>? newDate,
+    Expression<int>? newStartTime,
+    Expression<int>? newDurationMinutes,
+    Expression<int>? version,
+    Expression<int>? serverSeq,
+    Expression<int>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (taskId != null) 'task_id': taskId,
+      if (occurrenceDate != null) 'occurrence_date': occurrenceDate,
+      if (kind != null) 'kind': kind,
+      if (newDate != null) 'new_date': newDate,
+      if (newStartTime != null) 'new_start_time': newStartTime,
+      if (newDurationMinutes != null)
+        'new_duration_minutes': newDurationMinutes,
+      if (version != null) 'version': version,
+      if (serverSeq != null) 'server_seq': serverSeq,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  TaskExceptionsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? taskId,
+    Value<String>? occurrenceDate,
+    Value<String>? kind,
+    Value<String?>? newDate,
+    Value<int?>? newStartTime,
+    Value<int?>? newDurationMinutes,
+    Value<int?>? version,
+    Value<int?>? serverSeq,
+    Value<int?>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return TaskExceptionsCompanion(
+      id: id ?? this.id,
+      taskId: taskId ?? this.taskId,
+      occurrenceDate: occurrenceDate ?? this.occurrenceDate,
+      kind: kind ?? this.kind,
+      newDate: newDate ?? this.newDate,
+      newStartTime: newStartTime ?? this.newStartTime,
+      newDurationMinutes: newDurationMinutes ?? this.newDurationMinutes,
+      version: version ?? this.version,
+      serverSeq: serverSeq ?? this.serverSeq,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (taskId.present) {
+      map['task_id'] = Variable<String>(taskId.value);
+    }
+    if (occurrenceDate.present) {
+      map['occurrence_date'] = Variable<String>(occurrenceDate.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<String>(kind.value);
+    }
+    if (newDate.present) {
+      map['new_date'] = Variable<String>(newDate.value);
+    }
+    if (newStartTime.present) {
+      map['new_start_time'] = Variable<int>(newStartTime.value);
+    }
+    if (newDurationMinutes.present) {
+      map['new_duration_minutes'] = Variable<int>(newDurationMinutes.value);
+    }
+    if (version.present) {
+      map['version'] = Variable<int>(version.value);
+    }
+    if (serverSeq.present) {
+      map['server_seq'] = Variable<int>(serverSeq.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TaskExceptionsCompanion(')
+          ..write('id: $id, ')
+          ..write('taskId: $taskId, ')
+          ..write('occurrenceDate: $occurrenceDate, ')
+          ..write('kind: $kind, ')
+          ..write('newDate: $newDate, ')
+          ..write('newStartTime: $newStartTime, ')
+          ..write('newDurationMinutes: $newDurationMinutes, ')
+          ..write('version: $version, ')
+          ..write('serverSeq: $serverSeq, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $TaskCompletionsTable extends TaskCompletions
+    with TableInfo<$TaskCompletionsTable, LocalTaskCompletion> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $TaskCompletionsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _taskIdMeta = const VerificationMeta('taskId');
+  @override
+  late final GeneratedColumn<String> taskId = GeneratedColumn<String>(
+    'task_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _occurrenceDateMeta = const VerificationMeta(
+    'occurrenceDate',
+  );
+  @override
+  late final GeneratedColumn<String> occurrenceDate = GeneratedColumn<String>(
+    'occurrence_date',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _completedAtMeta = const VerificationMeta(
+    'completedAt',
+  );
+  @override
+  late final GeneratedColumn<int> completedAt = GeneratedColumn<int>(
+    'completed_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _versionMeta = const VerificationMeta(
+    'version',
+  );
+  @override
+  late final GeneratedColumn<int> version = GeneratedColumn<int>(
+    'version',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _serverSeqMeta = const VerificationMeta(
+    'serverSeq',
+  );
+  @override
+  late final GeneratedColumn<int> serverSeq = GeneratedColumn<int>(
+    'server_seq',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<int> updatedAt = GeneratedColumn<int>(
+    'updated_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    taskId,
+    occurrenceDate,
+    completedAt,
+    version,
+    serverSeq,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'task_completions';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<LocalTaskCompletion> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('task_id')) {
+      context.handle(
+        _taskIdMeta,
+        taskId.isAcceptableOrUnknown(data['task_id']!, _taskIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_taskIdMeta);
+    }
+    if (data.containsKey('occurrence_date')) {
+      context.handle(
+        _occurrenceDateMeta,
+        occurrenceDate.isAcceptableOrUnknown(
+          data['occurrence_date']!,
+          _occurrenceDateMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_occurrenceDateMeta);
+    }
+    if (data.containsKey('completed_at')) {
+      context.handle(
+        _completedAtMeta,
+        completedAt.isAcceptableOrUnknown(
+          data['completed_at']!,
+          _completedAtMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_completedAtMeta);
+    }
+    if (data.containsKey('version')) {
+      context.handle(
+        _versionMeta,
+        version.isAcceptableOrUnknown(data['version']!, _versionMeta),
+      );
+    }
+    if (data.containsKey('server_seq')) {
+      context.handle(
+        _serverSeqMeta,
+        serverSeq.isAcceptableOrUnknown(data['server_seq']!, _serverSeqMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  LocalTaskCompletion map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return LocalTaskCompletion(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      taskId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}task_id'],
+      )!,
+      occurrenceDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}occurrence_date'],
+      )!,
+      completedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}completed_at'],
+      )!,
+      version: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}version'],
+      ),
+      serverSeq: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}server_seq'],
+      ),
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at'],
+      ),
+    );
+  }
+
+  @override
+  $TaskCompletionsTable createAlias(String alias) {
+    return $TaskCompletionsTable(attachedDatabase, alias);
+  }
+}
+
+class LocalTaskCompletion extends DataClass
+    implements Insertable<LocalTaskCompletion> {
+  final String id;
+  final String taskId;
+  final String occurrenceDate;
+
+  /// ms desde epoch UTC.
+  final int completedAt;
+  final int? version;
+  final int? serverSeq;
+  final int? updatedAt;
+  const LocalTaskCompletion({
+    required this.id,
+    required this.taskId,
+    required this.occurrenceDate,
+    required this.completedAt,
+    this.version,
+    this.serverSeq,
+    this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['task_id'] = Variable<String>(taskId);
+    map['occurrence_date'] = Variable<String>(occurrenceDate);
+    map['completed_at'] = Variable<int>(completedAt);
+    if (!nullToAbsent || version != null) {
+      map['version'] = Variable<int>(version);
+    }
+    if (!nullToAbsent || serverSeq != null) {
+      map['server_seq'] = Variable<int>(serverSeq);
+    }
+    if (!nullToAbsent || updatedAt != null) {
+      map['updated_at'] = Variable<int>(updatedAt);
+    }
+    return map;
+  }
+
+  TaskCompletionsCompanion toCompanion(bool nullToAbsent) {
+    return TaskCompletionsCompanion(
+      id: Value(id),
+      taskId: Value(taskId),
+      occurrenceDate: Value(occurrenceDate),
+      completedAt: Value(completedAt),
+      version: version == null && nullToAbsent
+          ? const Value.absent()
+          : Value(version),
+      serverSeq: serverSeq == null && nullToAbsent
+          ? const Value.absent()
+          : Value(serverSeq),
+      updatedAt: updatedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(updatedAt),
+    );
+  }
+
+  factory LocalTaskCompletion.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return LocalTaskCompletion(
+      id: serializer.fromJson<String>(json['id']),
+      taskId: serializer.fromJson<String>(json['taskId']),
+      occurrenceDate: serializer.fromJson<String>(json['occurrenceDate']),
+      completedAt: serializer.fromJson<int>(json['completedAt']),
+      version: serializer.fromJson<int?>(json['version']),
+      serverSeq: serializer.fromJson<int?>(json['serverSeq']),
+      updatedAt: serializer.fromJson<int?>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'taskId': serializer.toJson<String>(taskId),
+      'occurrenceDate': serializer.toJson<String>(occurrenceDate),
+      'completedAt': serializer.toJson<int>(completedAt),
+      'version': serializer.toJson<int?>(version),
+      'serverSeq': serializer.toJson<int?>(serverSeq),
+      'updatedAt': serializer.toJson<int?>(updatedAt),
+    };
+  }
+
+  LocalTaskCompletion copyWith({
+    String? id,
+    String? taskId,
+    String? occurrenceDate,
+    int? completedAt,
+    Value<int?> version = const Value.absent(),
+    Value<int?> serverSeq = const Value.absent(),
+    Value<int?> updatedAt = const Value.absent(),
+  }) => LocalTaskCompletion(
+    id: id ?? this.id,
+    taskId: taskId ?? this.taskId,
+    occurrenceDate: occurrenceDate ?? this.occurrenceDate,
+    completedAt: completedAt ?? this.completedAt,
+    version: version.present ? version.value : this.version,
+    serverSeq: serverSeq.present ? serverSeq.value : this.serverSeq,
+    updatedAt: updatedAt.present ? updatedAt.value : this.updatedAt,
+  );
+  LocalTaskCompletion copyWithCompanion(TaskCompletionsCompanion data) {
+    return LocalTaskCompletion(
+      id: data.id.present ? data.id.value : this.id,
+      taskId: data.taskId.present ? data.taskId.value : this.taskId,
+      occurrenceDate: data.occurrenceDate.present
+          ? data.occurrenceDate.value
+          : this.occurrenceDate,
+      completedAt: data.completedAt.present
+          ? data.completedAt.value
+          : this.completedAt,
+      version: data.version.present ? data.version.value : this.version,
+      serverSeq: data.serverSeq.present ? data.serverSeq.value : this.serverSeq,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalTaskCompletion(')
+          ..write('id: $id, ')
+          ..write('taskId: $taskId, ')
+          ..write('occurrenceDate: $occurrenceDate, ')
+          ..write('completedAt: $completedAt, ')
+          ..write('version: $version, ')
+          ..write('serverSeq: $serverSeq, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    taskId,
+    occurrenceDate,
+    completedAt,
+    version,
+    serverSeq,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LocalTaskCompletion &&
+          other.id == this.id &&
+          other.taskId == this.taskId &&
+          other.occurrenceDate == this.occurrenceDate &&
+          other.completedAt == this.completedAt &&
+          other.version == this.version &&
+          other.serverSeq == this.serverSeq &&
+          other.updatedAt == this.updatedAt);
+}
+
+class TaskCompletionsCompanion extends UpdateCompanion<LocalTaskCompletion> {
+  final Value<String> id;
+  final Value<String> taskId;
+  final Value<String> occurrenceDate;
+  final Value<int> completedAt;
+  final Value<int?> version;
+  final Value<int?> serverSeq;
+  final Value<int?> updatedAt;
+  final Value<int> rowid;
+  const TaskCompletionsCompanion({
+    this.id = const Value.absent(),
+    this.taskId = const Value.absent(),
+    this.occurrenceDate = const Value.absent(),
+    this.completedAt = const Value.absent(),
+    this.version = const Value.absent(),
+    this.serverSeq = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  TaskCompletionsCompanion.insert({
+    required String id,
+    required String taskId,
+    required String occurrenceDate,
+    required int completedAt,
+    this.version = const Value.absent(),
+    this.serverSeq = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       taskId = Value(taskId),
+       occurrenceDate = Value(occurrenceDate),
+       completedAt = Value(completedAt);
+  static Insertable<LocalTaskCompletion> custom({
+    Expression<String>? id,
+    Expression<String>? taskId,
+    Expression<String>? occurrenceDate,
+    Expression<int>? completedAt,
+    Expression<int>? version,
+    Expression<int>? serverSeq,
+    Expression<int>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (taskId != null) 'task_id': taskId,
+      if (occurrenceDate != null) 'occurrence_date': occurrenceDate,
+      if (completedAt != null) 'completed_at': completedAt,
+      if (version != null) 'version': version,
+      if (serverSeq != null) 'server_seq': serverSeq,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  TaskCompletionsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? taskId,
+    Value<String>? occurrenceDate,
+    Value<int>? completedAt,
+    Value<int?>? version,
+    Value<int?>? serverSeq,
+    Value<int?>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return TaskCompletionsCompanion(
+      id: id ?? this.id,
+      taskId: taskId ?? this.taskId,
+      occurrenceDate: occurrenceDate ?? this.occurrenceDate,
+      completedAt: completedAt ?? this.completedAt,
+      version: version ?? this.version,
+      serverSeq: serverSeq ?? this.serverSeq,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (taskId.present) {
+      map['task_id'] = Variable<String>(taskId.value);
+    }
+    if (occurrenceDate.present) {
+      map['occurrence_date'] = Variable<String>(occurrenceDate.value);
+    }
+    if (completedAt.present) {
+      map['completed_at'] = Variable<int>(completedAt.value);
+    }
+    if (version.present) {
+      map['version'] = Variable<int>(version.value);
+    }
+    if (serverSeq.present) {
+      map['server_seq'] = Variable<int>(serverSeq.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TaskCompletionsCompanion(')
+          ..write('id: $id, ')
+          ..write('taskId: $taskId, ')
+          ..write('occurrenceDate: $occurrenceDate, ')
+          ..write('completedAt: $completedAt, ')
+          ..write('version: $version, ')
+          ..write('serverSeq: $serverSeq, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $ScheduledAlarmsTable extends ScheduledAlarms
+    with TableInfo<$ScheduledAlarmsTable, LocalScheduledAlarm> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ScheduledAlarmsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _notificationIdMeta = const VerificationMeta(
+    'notificationId',
+  );
+  @override
+  late final GeneratedColumn<int> notificationId = GeneratedColumn<int>(
+    'notification_id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _taskIdMeta = const VerificationMeta('taskId');
+  @override
+  late final GeneratedColumn<String> taskId = GeneratedColumn<String>(
+    'task_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _occurrenceDateMeta = const VerificationMeta(
+    'occurrenceDate',
+  );
+  @override
+  late final GeneratedColumn<String> occurrenceDate = GeneratedColumn<String>(
+    'occurrence_date',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _fireAtMeta = const VerificationMeta('fireAt');
+  @override
+  late final GeneratedColumn<int> fireAt = GeneratedColumn<int>(
+    'fire_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _titleMeta = const VerificationMeta('title');
+  @override
+  late final GeneratedColumn<String> title = GeneratedColumn<String>(
+    'title',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _bodyMeta = const VerificationMeta('body');
+  @override
+  late final GeneratedColumn<String> body = GeneratedColumn<String>(
+    'body',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _firedAtMeta = const VerificationMeta(
+    'firedAt',
+  );
+  @override
+  late final GeneratedColumn<int> firedAt = GeneratedColumn<int>(
+    'fired_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    notificationId,
+    taskId,
+    occurrenceDate,
+    fireAt,
+    title,
+    body,
+    firedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'scheduled_alarms';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<LocalScheduledAlarm> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('notification_id')) {
+      context.handle(
+        _notificationIdMeta,
+        notificationId.isAcceptableOrUnknown(
+          data['notification_id']!,
+          _notificationIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('task_id')) {
+      context.handle(
+        _taskIdMeta,
+        taskId.isAcceptableOrUnknown(data['task_id']!, _taskIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_taskIdMeta);
+    }
+    if (data.containsKey('occurrence_date')) {
+      context.handle(
+        _occurrenceDateMeta,
+        occurrenceDate.isAcceptableOrUnknown(
+          data['occurrence_date']!,
+          _occurrenceDateMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_occurrenceDateMeta);
+    }
+    if (data.containsKey('fire_at')) {
+      context.handle(
+        _fireAtMeta,
+        fireAt.isAcceptableOrUnknown(data['fire_at']!, _fireAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_fireAtMeta);
+    }
+    if (data.containsKey('title')) {
+      context.handle(
+        _titleMeta,
+        title.isAcceptableOrUnknown(data['title']!, _titleMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_titleMeta);
+    }
+    if (data.containsKey('body')) {
+      context.handle(
+        _bodyMeta,
+        body.isAcceptableOrUnknown(data['body']!, _bodyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_bodyMeta);
+    }
+    if (data.containsKey('fired_at')) {
+      context.handle(
+        _firedAtMeta,
+        firedAt.isAcceptableOrUnknown(data['fired_at']!, _firedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {notificationId};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {taskId, occurrenceDate},
+  ];
+  @override
+  LocalScheduledAlarm map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return LocalScheduledAlarm(
+      notificationId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}notification_id'],
+      )!,
+      taskId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}task_id'],
+      )!,
+      occurrenceDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}occurrence_date'],
+      )!,
+      fireAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}fire_at'],
+      )!,
+      title: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}title'],
+      )!,
+      body: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}body'],
+      )!,
+      firedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}fired_at'],
+      ),
+    );
+  }
+
+  @override
+  $ScheduledAlarmsTable createAlias(String alias) {
+    return $ScheduledAlarmsTable(attachedDatabase, alias);
+  }
+}
+
+class LocalScheduledAlarm extends DataClass
+    implements Insertable<LocalScheduledAlarm> {
+  /// Id de la notificación del sistema.
+  final int notificationId;
+  final String taskId;
+  final String occurrenceDate;
+
+  /// ms desde epoch UTC.
+  final int fireAt;
+  final String title;
+  final String body;
+
+  /// Escritorio: ms UTC en que ya se mostró; null = pendiente.
+  final int? firedAt;
+  const LocalScheduledAlarm({
+    required this.notificationId,
+    required this.taskId,
+    required this.occurrenceDate,
+    required this.fireAt,
+    required this.title,
+    required this.body,
+    this.firedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['notification_id'] = Variable<int>(notificationId);
+    map['task_id'] = Variable<String>(taskId);
+    map['occurrence_date'] = Variable<String>(occurrenceDate);
+    map['fire_at'] = Variable<int>(fireAt);
+    map['title'] = Variable<String>(title);
+    map['body'] = Variable<String>(body);
+    if (!nullToAbsent || firedAt != null) {
+      map['fired_at'] = Variable<int>(firedAt);
+    }
+    return map;
+  }
+
+  ScheduledAlarmsCompanion toCompanion(bool nullToAbsent) {
+    return ScheduledAlarmsCompanion(
+      notificationId: Value(notificationId),
+      taskId: Value(taskId),
+      occurrenceDate: Value(occurrenceDate),
+      fireAt: Value(fireAt),
+      title: Value(title),
+      body: Value(body),
+      firedAt: firedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(firedAt),
+    );
+  }
+
+  factory LocalScheduledAlarm.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return LocalScheduledAlarm(
+      notificationId: serializer.fromJson<int>(json['notificationId']),
+      taskId: serializer.fromJson<String>(json['taskId']),
+      occurrenceDate: serializer.fromJson<String>(json['occurrenceDate']),
+      fireAt: serializer.fromJson<int>(json['fireAt']),
+      title: serializer.fromJson<String>(json['title']),
+      body: serializer.fromJson<String>(json['body']),
+      firedAt: serializer.fromJson<int?>(json['firedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'notificationId': serializer.toJson<int>(notificationId),
+      'taskId': serializer.toJson<String>(taskId),
+      'occurrenceDate': serializer.toJson<String>(occurrenceDate),
+      'fireAt': serializer.toJson<int>(fireAt),
+      'title': serializer.toJson<String>(title),
+      'body': serializer.toJson<String>(body),
+      'firedAt': serializer.toJson<int?>(firedAt),
+    };
+  }
+
+  LocalScheduledAlarm copyWith({
+    int? notificationId,
+    String? taskId,
+    String? occurrenceDate,
+    int? fireAt,
+    String? title,
+    String? body,
+    Value<int?> firedAt = const Value.absent(),
+  }) => LocalScheduledAlarm(
+    notificationId: notificationId ?? this.notificationId,
+    taskId: taskId ?? this.taskId,
+    occurrenceDate: occurrenceDate ?? this.occurrenceDate,
+    fireAt: fireAt ?? this.fireAt,
+    title: title ?? this.title,
+    body: body ?? this.body,
+    firedAt: firedAt.present ? firedAt.value : this.firedAt,
+  );
+  LocalScheduledAlarm copyWithCompanion(ScheduledAlarmsCompanion data) {
+    return LocalScheduledAlarm(
+      notificationId: data.notificationId.present
+          ? data.notificationId.value
+          : this.notificationId,
+      taskId: data.taskId.present ? data.taskId.value : this.taskId,
+      occurrenceDate: data.occurrenceDate.present
+          ? data.occurrenceDate.value
+          : this.occurrenceDate,
+      fireAt: data.fireAt.present ? data.fireAt.value : this.fireAt,
+      title: data.title.present ? data.title.value : this.title,
+      body: data.body.present ? data.body.value : this.body,
+      firedAt: data.firedAt.present ? data.firedAt.value : this.firedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalScheduledAlarm(')
+          ..write('notificationId: $notificationId, ')
+          ..write('taskId: $taskId, ')
+          ..write('occurrenceDate: $occurrenceDate, ')
+          ..write('fireAt: $fireAt, ')
+          ..write('title: $title, ')
+          ..write('body: $body, ')
+          ..write('firedAt: $firedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    notificationId,
+    taskId,
+    occurrenceDate,
+    fireAt,
+    title,
+    body,
+    firedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LocalScheduledAlarm &&
+          other.notificationId == this.notificationId &&
+          other.taskId == this.taskId &&
+          other.occurrenceDate == this.occurrenceDate &&
+          other.fireAt == this.fireAt &&
+          other.title == this.title &&
+          other.body == this.body &&
+          other.firedAt == this.firedAt);
+}
+
+class ScheduledAlarmsCompanion extends UpdateCompanion<LocalScheduledAlarm> {
+  final Value<int> notificationId;
+  final Value<String> taskId;
+  final Value<String> occurrenceDate;
+  final Value<int> fireAt;
+  final Value<String> title;
+  final Value<String> body;
+  final Value<int?> firedAt;
+  const ScheduledAlarmsCompanion({
+    this.notificationId = const Value.absent(),
+    this.taskId = const Value.absent(),
+    this.occurrenceDate = const Value.absent(),
+    this.fireAt = const Value.absent(),
+    this.title = const Value.absent(),
+    this.body = const Value.absent(),
+    this.firedAt = const Value.absent(),
+  });
+  ScheduledAlarmsCompanion.insert({
+    this.notificationId = const Value.absent(),
+    required String taskId,
+    required String occurrenceDate,
+    required int fireAt,
+    required String title,
+    required String body,
+    this.firedAt = const Value.absent(),
+  }) : taskId = Value(taskId),
+       occurrenceDate = Value(occurrenceDate),
+       fireAt = Value(fireAt),
+       title = Value(title),
+       body = Value(body);
+  static Insertable<LocalScheduledAlarm> custom({
+    Expression<int>? notificationId,
+    Expression<String>? taskId,
+    Expression<String>? occurrenceDate,
+    Expression<int>? fireAt,
+    Expression<String>? title,
+    Expression<String>? body,
+    Expression<int>? firedAt,
+  }) {
+    return RawValuesInsertable({
+      if (notificationId != null) 'notification_id': notificationId,
+      if (taskId != null) 'task_id': taskId,
+      if (occurrenceDate != null) 'occurrence_date': occurrenceDate,
+      if (fireAt != null) 'fire_at': fireAt,
+      if (title != null) 'title': title,
+      if (body != null) 'body': body,
+      if (firedAt != null) 'fired_at': firedAt,
+    });
+  }
+
+  ScheduledAlarmsCompanion copyWith({
+    Value<int>? notificationId,
+    Value<String>? taskId,
+    Value<String>? occurrenceDate,
+    Value<int>? fireAt,
+    Value<String>? title,
+    Value<String>? body,
+    Value<int?>? firedAt,
+  }) {
+    return ScheduledAlarmsCompanion(
+      notificationId: notificationId ?? this.notificationId,
+      taskId: taskId ?? this.taskId,
+      occurrenceDate: occurrenceDate ?? this.occurrenceDate,
+      fireAt: fireAt ?? this.fireAt,
+      title: title ?? this.title,
+      body: body ?? this.body,
+      firedAt: firedAt ?? this.firedAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (notificationId.present) {
+      map['notification_id'] = Variable<int>(notificationId.value);
+    }
+    if (taskId.present) {
+      map['task_id'] = Variable<String>(taskId.value);
+    }
+    if (occurrenceDate.present) {
+      map['occurrence_date'] = Variable<String>(occurrenceDate.value);
+    }
+    if (fireAt.present) {
+      map['fire_at'] = Variable<int>(fireAt.value);
+    }
+    if (title.present) {
+      map['title'] = Variable<String>(title.value);
+    }
+    if (body.present) {
+      map['body'] = Variable<String>(body.value);
+    }
+    if (firedAt.present) {
+      map['fired_at'] = Variable<int>(firedAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ScheduledAlarmsCompanion(')
+          ..write('notificationId: $notificationId, ')
+          ..write('taskId: $taskId, ')
+          ..write('occurrenceDate: $occurrenceDate, ')
+          ..write('fireAt: $fireAt, ')
+          ..write('title: $title, ')
+          ..write('body: $body, ')
+          ..write('firedAt: $firedAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $SyncOutboxTable extends SyncOutbox
     with TableInfo<$SyncOutboxTable, SyncOutboxData> {
   @override
@@ -1550,11 +4106,39 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
   late final $TaskGroupsTable taskGroups = $TaskGroupsTable(this);
+  late final $TasksTable tasks = $TasksTable(this);
+  late final $TaskExceptionsTable taskExceptions = $TaskExceptionsTable(this);
+  late final $TaskCompletionsTable taskCompletions = $TaskCompletionsTable(
+    this,
+  );
+  late final $ScheduledAlarmsTable scheduledAlarms = $ScheduledAlarmsTable(
+    this,
+  );
   late final $SyncOutboxTable syncOutbox = $SyncOutboxTable(this);
   late final $SyncStateTable syncState = $SyncStateTable(this);
   late final Index idxTaskGroupsOrder = Index(
     'idx_task_groups_order',
     'CREATE INDEX idx_task_groups_order ON task_groups (sort_order, id)',
+  );
+  late final Index idxTasksScheduledDate = Index(
+    'idx_tasks_scheduled_date',
+    'CREATE INDEX idx_tasks_scheduled_date ON tasks (scheduled_date)',
+  );
+  late final Index idxTasksRecurrenceType = Index(
+    'idx_tasks_recurrence_type',
+    'CREATE INDEX idx_tasks_recurrence_type ON tasks (recurrence_type)',
+  );
+  late final Index idxTasksGroupId = Index(
+    'idx_tasks_group_id',
+    'CREATE INDEX idx_tasks_group_id ON tasks (group_id)',
+  );
+  late final Index idxTaskExceptionsTask = Index(
+    'idx_task_exceptions_task',
+    'CREATE INDEX idx_task_exceptions_task ON task_exceptions (task_id)',
+  );
+  late final Index idxTaskCompletionsOccurrence = Index(
+    'idx_task_completions_occurrence',
+    'CREATE INDEX idx_task_completions_occurrence ON task_completions (task_id, occurrence_date)',
   );
   late final Index idxSyncOutboxRow = Index(
     'idx_sync_outbox_row',
@@ -1566,9 +4150,18 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   @override
   List<DatabaseSchemaEntity> get allSchemaEntities => [
     taskGroups,
+    tasks,
+    taskExceptions,
+    taskCompletions,
+    scheduledAlarms,
     syncOutbox,
     syncState,
     idxTaskGroupsOrder,
+    idxTasksScheduledDate,
+    idxTasksRecurrenceType,
+    idxTasksGroupId,
+    idxTaskExceptionsTask,
+    idxTaskCompletionsOccurrence,
     idxSyncOutboxRow,
   ];
 }
@@ -1835,6 +4428,1265 @@ typedef $$TaskGroupsTableProcessedTableManager =
         BaseReferences<_$AppDatabase, $TaskGroupsTable, LocalTaskGroup>,
       ),
       LocalTaskGroup,
+      PrefetchHooks Function()
+    >;
+typedef $$TasksTableCreateCompanionBuilder = TasksCompanion Function({
+  required String id,
+  Value<String?> groupId,
+  required String title,
+  Value<String?> notes,
+  Value<String?> scheduledDate,
+  Value<int?> startTime,
+  Value<int?> durationMinutes,
+  Value<int?> alarmOffsetMinutes,
+  Value<int?> alarmTime,
+  Value<String?> recurrenceType,
+  Value<String?> recurrenceDays,
+  Value<String?> recurrenceStartDate,
+  Value<String?> recurrenceEndDate,
+  Value<int?> version,
+  Value<int?> serverSeq,
+  Value<int?> updatedAt,
+  Value<int> rowid,
+});
+typedef $$TasksTableUpdateCompanionBuilder = TasksCompanion Function({
+  Value<String> id,
+  Value<String?> groupId,
+  Value<String> title,
+  Value<String?> notes,
+  Value<String?> scheduledDate,
+  Value<int?> startTime,
+  Value<int?> durationMinutes,
+  Value<int?> alarmOffsetMinutes,
+  Value<int?> alarmTime,
+  Value<String?> recurrenceType,
+  Value<String?> recurrenceDays,
+  Value<String?> recurrenceStartDate,
+  Value<String?> recurrenceEndDate,
+  Value<int?> version,
+  Value<int?> serverSeq,
+  Value<int?> updatedAt,
+  Value<int> rowid,
+});
+
+class $$TasksTableFilterComposer extends Composer<_$AppDatabase, $TasksTable> {
+  $$TasksTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get groupId => $composableBuilder(
+    column: $table.groupId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get scheduledDate => $composableBuilder(
+    column: $table.scheduledDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get startTime => $composableBuilder(
+    column: $table.startTime,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get durationMinutes => $composableBuilder(
+    column: $table.durationMinutes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get alarmOffsetMinutes => $composableBuilder(
+    column: $table.alarmOffsetMinutes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get alarmTime => $composableBuilder(
+    column: $table.alarmTime,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get recurrenceType => $composableBuilder(
+    column: $table.recurrenceType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get recurrenceDays => $composableBuilder(
+    column: $table.recurrenceDays,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get recurrenceStartDate => $composableBuilder(
+    column: $table.recurrenceStartDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get recurrenceEndDate => $composableBuilder(
+    column: $table.recurrenceEndDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get version => $composableBuilder(
+    column: $table.version,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get serverSeq => $composableBuilder(
+    column: $table.serverSeq,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$TasksTableOrderingComposer
+    extends Composer<_$AppDatabase, $TasksTable> {
+  $$TasksTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get groupId => $composableBuilder(
+    column: $table.groupId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get notes => $composableBuilder(
+    column: $table.notes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get scheduledDate => $composableBuilder(
+    column: $table.scheduledDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get startTime => $composableBuilder(
+    column: $table.startTime,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get durationMinutes => $composableBuilder(
+    column: $table.durationMinutes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get alarmOffsetMinutes => $composableBuilder(
+    column: $table.alarmOffsetMinutes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get alarmTime => $composableBuilder(
+    column: $table.alarmTime,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get recurrenceType => $composableBuilder(
+    column: $table.recurrenceType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get recurrenceDays => $composableBuilder(
+    column: $table.recurrenceDays,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get recurrenceStartDate => $composableBuilder(
+    column: $table.recurrenceStartDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get recurrenceEndDate => $composableBuilder(
+    column: $table.recurrenceEndDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get version => $composableBuilder(
+    column: $table.version,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get serverSeq => $composableBuilder(
+    column: $table.serverSeq,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$TasksTableAnnotationComposer
+    extends Composer<_$AppDatabase, $TasksTable> {
+  $$TasksTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get groupId =>
+      $composableBuilder(column: $table.groupId, builder: (column) => column);
+
+  GeneratedColumn<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => column);
+
+  GeneratedColumn<String> get notes =>
+      $composableBuilder(column: $table.notes, builder: (column) => column);
+
+  GeneratedColumn<String> get scheduledDate => $composableBuilder(
+    column: $table.scheduledDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get startTime =>
+      $composableBuilder(column: $table.startTime, builder: (column) => column);
+
+  GeneratedColumn<int> get durationMinutes => $composableBuilder(
+    column: $table.durationMinutes,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get alarmOffsetMinutes => $composableBuilder(
+    column: $table.alarmOffsetMinutes,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get alarmTime =>
+      $composableBuilder(column: $table.alarmTime, builder: (column) => column);
+
+  GeneratedColumn<String> get recurrenceType => $composableBuilder(
+    column: $table.recurrenceType,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get recurrenceDays => $composableBuilder(
+    column: $table.recurrenceDays,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get recurrenceStartDate => $composableBuilder(
+    column: $table.recurrenceStartDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get recurrenceEndDate => $composableBuilder(
+    column: $table.recurrenceEndDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get version =>
+      $composableBuilder(column: $table.version, builder: (column) => column);
+
+  GeneratedColumn<int> get serverSeq =>
+      $composableBuilder(column: $table.serverSeq, builder: (column) => column);
+
+  GeneratedColumn<int> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$TasksTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $TasksTable,
+          LocalTask,
+          $$TasksTableFilterComposer,
+          $$TasksTableOrderingComposer,
+          $$TasksTableAnnotationComposer,
+          $$TasksTableCreateCompanionBuilder,
+          $$TasksTableUpdateCompanionBuilder,
+          (LocalTask, BaseReferences<_$AppDatabase, $TasksTable, LocalTask>),
+          LocalTask,
+          PrefetchHooks Function()
+        > {
+  $$TasksTableTableManager(_$AppDatabase db, $TasksTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$TasksTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$TasksTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$TasksTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String?> groupId = const Value.absent(),
+                Value<String> title = const Value.absent(),
+                Value<String?> notes = const Value.absent(),
+                Value<String?> scheduledDate = const Value.absent(),
+                Value<int?> startTime = const Value.absent(),
+                Value<int?> durationMinutes = const Value.absent(),
+                Value<int?> alarmOffsetMinutes = const Value.absent(),
+                Value<int?> alarmTime = const Value.absent(),
+                Value<String?> recurrenceType = const Value.absent(),
+                Value<String?> recurrenceDays = const Value.absent(),
+                Value<String?> recurrenceStartDate = const Value.absent(),
+                Value<String?> recurrenceEndDate = const Value.absent(),
+                Value<int?> version = const Value.absent(),
+                Value<int?> serverSeq = const Value.absent(),
+                Value<int?> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => TasksCompanion(
+                id: id,
+                groupId: groupId,
+                title: title,
+                notes: notes,
+                scheduledDate: scheduledDate,
+                startTime: startTime,
+                durationMinutes: durationMinutes,
+                alarmOffsetMinutes: alarmOffsetMinutes,
+                alarmTime: alarmTime,
+                recurrenceType: recurrenceType,
+                recurrenceDays: recurrenceDays,
+                recurrenceStartDate: recurrenceStartDate,
+                recurrenceEndDate: recurrenceEndDate,
+                version: version,
+                serverSeq: serverSeq,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                Value<String?> groupId = const Value.absent(),
+                required String title,
+                Value<String?> notes = const Value.absent(),
+                Value<String?> scheduledDate = const Value.absent(),
+                Value<int?> startTime = const Value.absent(),
+                Value<int?> durationMinutes = const Value.absent(),
+                Value<int?> alarmOffsetMinutes = const Value.absent(),
+                Value<int?> alarmTime = const Value.absent(),
+                Value<String?> recurrenceType = const Value.absent(),
+                Value<String?> recurrenceDays = const Value.absent(),
+                Value<String?> recurrenceStartDate = const Value.absent(),
+                Value<String?> recurrenceEndDate = const Value.absent(),
+                Value<int?> version = const Value.absent(),
+                Value<int?> serverSeq = const Value.absent(),
+                Value<int?> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => TasksCompanion.insert(
+                id: id,
+                groupId: groupId,
+                title: title,
+                notes: notes,
+                scheduledDate: scheduledDate,
+                startTime: startTime,
+                durationMinutes: durationMinutes,
+                alarmOffsetMinutes: alarmOffsetMinutes,
+                alarmTime: alarmTime,
+                recurrenceType: recurrenceType,
+                recurrenceDays: recurrenceDays,
+                recurrenceStartDate: recurrenceStartDate,
+                recurrenceEndDate: recurrenceEndDate,
+                version: version,
+                serverSeq: serverSeq,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$TasksTable, LocalTask>(table),
+                  BaseReferences<_$AppDatabase, $TasksTable, LocalTask>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$TasksTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $TasksTable,
+      LocalTask,
+      $$TasksTableFilterComposer,
+      $$TasksTableOrderingComposer,
+      $$TasksTableAnnotationComposer,
+      $$TasksTableCreateCompanionBuilder,
+      $$TasksTableUpdateCompanionBuilder,
+      (LocalTask, BaseReferences<_$AppDatabase, $TasksTable, LocalTask>),
+      LocalTask,
+      PrefetchHooks Function()
+    >;
+typedef $$TaskExceptionsTableCreateCompanionBuilder =
+    TaskExceptionsCompanion Function({
+      required String id,
+      required String taskId,
+      required String occurrenceDate,
+      required String kind,
+      Value<String?> newDate,
+      Value<int?> newStartTime,
+      Value<int?> newDurationMinutes,
+      Value<int?> version,
+      Value<int?> serverSeq,
+      Value<int?> updatedAt,
+      Value<int> rowid,
+    });
+typedef $$TaskExceptionsTableUpdateCompanionBuilder =
+    TaskExceptionsCompanion Function({
+      Value<String> id,
+      Value<String> taskId,
+      Value<String> occurrenceDate,
+      Value<String> kind,
+      Value<String?> newDate,
+      Value<int?> newStartTime,
+      Value<int?> newDurationMinutes,
+      Value<int?> version,
+      Value<int?> serverSeq,
+      Value<int?> updatedAt,
+      Value<int> rowid,
+    });
+
+class $$TaskExceptionsTableFilterComposer
+    extends Composer<_$AppDatabase, $TaskExceptionsTable> {
+  $$TaskExceptionsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get taskId => $composableBuilder(
+    column: $table.taskId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get occurrenceDate => $composableBuilder(
+    column: $table.occurrenceDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get newDate => $composableBuilder(
+    column: $table.newDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get newStartTime => $composableBuilder(
+    column: $table.newStartTime,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get newDurationMinutes => $composableBuilder(
+    column: $table.newDurationMinutes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get version => $composableBuilder(
+    column: $table.version,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get serverSeq => $composableBuilder(
+    column: $table.serverSeq,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$TaskExceptionsTableOrderingComposer
+    extends Composer<_$AppDatabase, $TaskExceptionsTable> {
+  $$TaskExceptionsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get taskId => $composableBuilder(
+    column: $table.taskId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get occurrenceDate => $composableBuilder(
+    column: $table.occurrenceDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get newDate => $composableBuilder(
+    column: $table.newDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get newStartTime => $composableBuilder(
+    column: $table.newStartTime,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get newDurationMinutes => $composableBuilder(
+    column: $table.newDurationMinutes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get version => $composableBuilder(
+    column: $table.version,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get serverSeq => $composableBuilder(
+    column: $table.serverSeq,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$TaskExceptionsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $TaskExceptionsTable> {
+  $$TaskExceptionsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get taskId =>
+      $composableBuilder(column: $table.taskId, builder: (column) => column);
+
+  GeneratedColumn<String> get occurrenceDate => $composableBuilder(
+    column: $table.occurrenceDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<String> get newDate =>
+      $composableBuilder(column: $table.newDate, builder: (column) => column);
+
+  GeneratedColumn<int> get newStartTime => $composableBuilder(
+    column: $table.newStartTime,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get newDurationMinutes => $composableBuilder(
+    column: $table.newDurationMinutes,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get version =>
+      $composableBuilder(column: $table.version, builder: (column) => column);
+
+  GeneratedColumn<int> get serverSeq =>
+      $composableBuilder(column: $table.serverSeq, builder: (column) => column);
+
+  GeneratedColumn<int> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$TaskExceptionsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $TaskExceptionsTable,
+          LocalTaskException,
+          $$TaskExceptionsTableFilterComposer,
+          $$TaskExceptionsTableOrderingComposer,
+          $$TaskExceptionsTableAnnotationComposer,
+          $$TaskExceptionsTableCreateCompanionBuilder,
+          $$TaskExceptionsTableUpdateCompanionBuilder,
+          (
+            LocalTaskException,
+            BaseReferences<
+              _$AppDatabase,
+              $TaskExceptionsTable,
+              LocalTaskException
+            >,
+          ),
+          LocalTaskException,
+          PrefetchHooks Function()
+        > {
+  $$TaskExceptionsTableTableManager(
+    _$AppDatabase db,
+    $TaskExceptionsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$TaskExceptionsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$TaskExceptionsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$TaskExceptionsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> taskId = const Value.absent(),
+                Value<String> occurrenceDate = const Value.absent(),
+                Value<String> kind = const Value.absent(),
+                Value<String?> newDate = const Value.absent(),
+                Value<int?> newStartTime = const Value.absent(),
+                Value<int?> newDurationMinutes = const Value.absent(),
+                Value<int?> version = const Value.absent(),
+                Value<int?> serverSeq = const Value.absent(),
+                Value<int?> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => TaskExceptionsCompanion(
+                id: id,
+                taskId: taskId,
+                occurrenceDate: occurrenceDate,
+                kind: kind,
+                newDate: newDate,
+                newStartTime: newStartTime,
+                newDurationMinutes: newDurationMinutes,
+                version: version,
+                serverSeq: serverSeq,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String taskId,
+                required String occurrenceDate,
+                required String kind,
+                Value<String?> newDate = const Value.absent(),
+                Value<int?> newStartTime = const Value.absent(),
+                Value<int?> newDurationMinutes = const Value.absent(),
+                Value<int?> version = const Value.absent(),
+                Value<int?> serverSeq = const Value.absent(),
+                Value<int?> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => TaskExceptionsCompanion.insert(
+                id: id,
+                taskId: taskId,
+                occurrenceDate: occurrenceDate,
+                kind: kind,
+                newDate: newDate,
+                newStartTime: newStartTime,
+                newDurationMinutes: newDurationMinutes,
+                version: version,
+                serverSeq: serverSeq,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$TaskExceptionsTable, LocalTaskException>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $TaskExceptionsTable,
+                    LocalTaskException
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$TaskExceptionsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $TaskExceptionsTable,
+      LocalTaskException,
+      $$TaskExceptionsTableFilterComposer,
+      $$TaskExceptionsTableOrderingComposer,
+      $$TaskExceptionsTableAnnotationComposer,
+      $$TaskExceptionsTableCreateCompanionBuilder,
+      $$TaskExceptionsTableUpdateCompanionBuilder,
+      (
+        LocalTaskException,
+        BaseReferences<_$AppDatabase, $TaskExceptionsTable, LocalTaskException>,
+      ),
+      LocalTaskException,
+      PrefetchHooks Function()
+    >;
+typedef $$TaskCompletionsTableCreateCompanionBuilder =
+    TaskCompletionsCompanion Function({
+      required String id,
+      required String taskId,
+      required String occurrenceDate,
+      required int completedAt,
+      Value<int?> version,
+      Value<int?> serverSeq,
+      Value<int?> updatedAt,
+      Value<int> rowid,
+    });
+typedef $$TaskCompletionsTableUpdateCompanionBuilder =
+    TaskCompletionsCompanion Function({
+      Value<String> id,
+      Value<String> taskId,
+      Value<String> occurrenceDate,
+      Value<int> completedAt,
+      Value<int?> version,
+      Value<int?> serverSeq,
+      Value<int?> updatedAt,
+      Value<int> rowid,
+    });
+
+class $$TaskCompletionsTableFilterComposer
+    extends Composer<_$AppDatabase, $TaskCompletionsTable> {
+  $$TaskCompletionsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get taskId => $composableBuilder(
+    column: $table.taskId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get occurrenceDate => $composableBuilder(
+    column: $table.occurrenceDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get completedAt => $composableBuilder(
+    column: $table.completedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get version => $composableBuilder(
+    column: $table.version,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get serverSeq => $composableBuilder(
+    column: $table.serverSeq,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$TaskCompletionsTableOrderingComposer
+    extends Composer<_$AppDatabase, $TaskCompletionsTable> {
+  $$TaskCompletionsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get taskId => $composableBuilder(
+    column: $table.taskId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get occurrenceDate => $composableBuilder(
+    column: $table.occurrenceDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get completedAt => $composableBuilder(
+    column: $table.completedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get version => $composableBuilder(
+    column: $table.version,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get serverSeq => $composableBuilder(
+    column: $table.serverSeq,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$TaskCompletionsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $TaskCompletionsTable> {
+  $$TaskCompletionsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get taskId =>
+      $composableBuilder(column: $table.taskId, builder: (column) => column);
+
+  GeneratedColumn<String> get occurrenceDate => $composableBuilder(
+    column: $table.occurrenceDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get completedAt => $composableBuilder(
+    column: $table.completedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get version =>
+      $composableBuilder(column: $table.version, builder: (column) => column);
+
+  GeneratedColumn<int> get serverSeq =>
+      $composableBuilder(column: $table.serverSeq, builder: (column) => column);
+
+  GeneratedColumn<int> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$TaskCompletionsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $TaskCompletionsTable,
+          LocalTaskCompletion,
+          $$TaskCompletionsTableFilterComposer,
+          $$TaskCompletionsTableOrderingComposer,
+          $$TaskCompletionsTableAnnotationComposer,
+          $$TaskCompletionsTableCreateCompanionBuilder,
+          $$TaskCompletionsTableUpdateCompanionBuilder,
+          (
+            LocalTaskCompletion,
+            BaseReferences<
+              _$AppDatabase,
+              $TaskCompletionsTable,
+              LocalTaskCompletion
+            >,
+          ),
+          LocalTaskCompletion,
+          PrefetchHooks Function()
+        > {
+  $$TaskCompletionsTableTableManager(
+    _$AppDatabase db,
+    $TaskCompletionsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$TaskCompletionsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$TaskCompletionsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$TaskCompletionsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> taskId = const Value.absent(),
+                Value<String> occurrenceDate = const Value.absent(),
+                Value<int> completedAt = const Value.absent(),
+                Value<int?> version = const Value.absent(),
+                Value<int?> serverSeq = const Value.absent(),
+                Value<int?> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => TaskCompletionsCompanion(
+                id: id,
+                taskId: taskId,
+                occurrenceDate: occurrenceDate,
+                completedAt: completedAt,
+                version: version,
+                serverSeq: serverSeq,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String taskId,
+                required String occurrenceDate,
+                required int completedAt,
+                Value<int?> version = const Value.absent(),
+                Value<int?> serverSeq = const Value.absent(),
+                Value<int?> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => TaskCompletionsCompanion.insert(
+                id: id,
+                taskId: taskId,
+                occurrenceDate: occurrenceDate,
+                completedAt: completedAt,
+                version: version,
+                serverSeq: serverSeq,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$TaskCompletionsTable, LocalTaskCompletion>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $TaskCompletionsTable,
+                    LocalTaskCompletion
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$TaskCompletionsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $TaskCompletionsTable,
+      LocalTaskCompletion,
+      $$TaskCompletionsTableFilterComposer,
+      $$TaskCompletionsTableOrderingComposer,
+      $$TaskCompletionsTableAnnotationComposer,
+      $$TaskCompletionsTableCreateCompanionBuilder,
+      $$TaskCompletionsTableUpdateCompanionBuilder,
+      (
+        LocalTaskCompletion,
+        BaseReferences<
+          _$AppDatabase,
+          $TaskCompletionsTable,
+          LocalTaskCompletion
+        >,
+      ),
+      LocalTaskCompletion,
+      PrefetchHooks Function()
+    >;
+typedef $$ScheduledAlarmsTableCreateCompanionBuilder =
+    ScheduledAlarmsCompanion Function({
+      Value<int> notificationId,
+      required String taskId,
+      required String occurrenceDate,
+      required int fireAt,
+      required String title,
+      required String body,
+      Value<int?> firedAt,
+    });
+typedef $$ScheduledAlarmsTableUpdateCompanionBuilder =
+    ScheduledAlarmsCompanion Function({
+      Value<int> notificationId,
+      Value<String> taskId,
+      Value<String> occurrenceDate,
+      Value<int> fireAt,
+      Value<String> title,
+      Value<String> body,
+      Value<int?> firedAt,
+    });
+
+class $$ScheduledAlarmsTableFilterComposer
+    extends Composer<_$AppDatabase, $ScheduledAlarmsTable> {
+  $$ScheduledAlarmsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get notificationId => $composableBuilder(
+    column: $table.notificationId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get taskId => $composableBuilder(
+    column: $table.taskId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get occurrenceDate => $composableBuilder(
+    column: $table.occurrenceDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get fireAt => $composableBuilder(
+    column: $table.fireAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get body => $composableBuilder(
+    column: $table.body,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get firedAt => $composableBuilder(
+    column: $table.firedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$ScheduledAlarmsTableOrderingComposer
+    extends Composer<_$AppDatabase, $ScheduledAlarmsTable> {
+  $$ScheduledAlarmsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get notificationId => $composableBuilder(
+    column: $table.notificationId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get taskId => $composableBuilder(
+    column: $table.taskId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get occurrenceDate => $composableBuilder(
+    column: $table.occurrenceDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get fireAt => $composableBuilder(
+    column: $table.fireAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get body => $composableBuilder(
+    column: $table.body,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get firedAt => $composableBuilder(
+    column: $table.firedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ScheduledAlarmsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ScheduledAlarmsTable> {
+  $$ScheduledAlarmsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get notificationId => $composableBuilder(
+    column: $table.notificationId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get taskId =>
+      $composableBuilder(column: $table.taskId, builder: (column) => column);
+
+  GeneratedColumn<String> get occurrenceDate => $composableBuilder(
+    column: $table.occurrenceDate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get fireAt =>
+      $composableBuilder(column: $table.fireAt, builder: (column) => column);
+
+  GeneratedColumn<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => column);
+
+  GeneratedColumn<String> get body =>
+      $composableBuilder(column: $table.body, builder: (column) => column);
+
+  GeneratedColumn<int> get firedAt =>
+      $composableBuilder(column: $table.firedAt, builder: (column) => column);
+}
+
+class $$ScheduledAlarmsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ScheduledAlarmsTable,
+          LocalScheduledAlarm,
+          $$ScheduledAlarmsTableFilterComposer,
+          $$ScheduledAlarmsTableOrderingComposer,
+          $$ScheduledAlarmsTableAnnotationComposer,
+          $$ScheduledAlarmsTableCreateCompanionBuilder,
+          $$ScheduledAlarmsTableUpdateCompanionBuilder,
+          (
+            LocalScheduledAlarm,
+            BaseReferences<
+              _$AppDatabase,
+              $ScheduledAlarmsTable,
+              LocalScheduledAlarm
+            >,
+          ),
+          LocalScheduledAlarm,
+          PrefetchHooks Function()
+        > {
+  $$ScheduledAlarmsTableTableManager(
+    _$AppDatabase db,
+    $ScheduledAlarmsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ScheduledAlarmsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ScheduledAlarmsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ScheduledAlarmsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> notificationId = const Value.absent(),
+                Value<String> taskId = const Value.absent(),
+                Value<String> occurrenceDate = const Value.absent(),
+                Value<int> fireAt = const Value.absent(),
+                Value<String> title = const Value.absent(),
+                Value<String> body = const Value.absent(),
+                Value<int?> firedAt = const Value.absent(),
+              }) => ScheduledAlarmsCompanion(
+                notificationId: notificationId,
+                taskId: taskId,
+                occurrenceDate: occurrenceDate,
+                fireAt: fireAt,
+                title: title,
+                body: body,
+                firedAt: firedAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> notificationId = const Value.absent(),
+                required String taskId,
+                required String occurrenceDate,
+                required int fireAt,
+                required String title,
+                required String body,
+                Value<int?> firedAt = const Value.absent(),
+              }) => ScheduledAlarmsCompanion.insert(
+                notificationId: notificationId,
+                taskId: taskId,
+                occurrenceDate: occurrenceDate,
+                fireAt: fireAt,
+                title: title,
+                body: body,
+                firedAt: firedAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ScheduledAlarmsTable, LocalScheduledAlarm>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $ScheduledAlarmsTable,
+                    LocalScheduledAlarm
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$ScheduledAlarmsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ScheduledAlarmsTable,
+      LocalScheduledAlarm,
+      $$ScheduledAlarmsTableFilterComposer,
+      $$ScheduledAlarmsTableOrderingComposer,
+      $$ScheduledAlarmsTableAnnotationComposer,
+      $$ScheduledAlarmsTableCreateCompanionBuilder,
+      $$ScheduledAlarmsTableUpdateCompanionBuilder,
+      (
+        LocalScheduledAlarm,
+        BaseReferences<
+          _$AppDatabase,
+          $ScheduledAlarmsTable,
+          LocalScheduledAlarm
+        >,
+      ),
+      LocalScheduledAlarm,
       PrefetchHooks Function()
     >;
 typedef $$SyncOutboxTableCreateCompanionBuilder = SyncOutboxCompanion Function({
@@ -2369,6 +6221,14 @@ class $AppDatabaseManager {
   $AppDatabaseManager(this._db);
   $$TaskGroupsTableTableManager get taskGroups =>
       $$TaskGroupsTableTableManager(_db, _db.taskGroups);
+  $$TasksTableTableManager get tasks =>
+      $$TasksTableTableManager(_db, _db.tasks);
+  $$TaskExceptionsTableTableManager get taskExceptions =>
+      $$TaskExceptionsTableTableManager(_db, _db.taskExceptions);
+  $$TaskCompletionsTableTableManager get taskCompletions =>
+      $$TaskCompletionsTableTableManager(_db, _db.taskCompletions);
+  $$ScheduledAlarmsTableTableManager get scheduledAlarms =>
+      $$ScheduledAlarmsTableTableManager(_db, _db.scheduledAlarms);
   $$SyncOutboxTableTableManager get syncOutbox =>
       $$SyncOutboxTableTableManager(_db, _db.syncOutbox);
   $$SyncStateTableTableManager get syncState =>
