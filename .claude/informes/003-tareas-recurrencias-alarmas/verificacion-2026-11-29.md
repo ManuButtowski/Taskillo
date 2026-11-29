@@ -76,6 +76,27 @@ contraseña no se guarda en el repositorio.
 - **Ya conocido (deuda e de T022):** en el formulario, Escape (o atrás sin teclado) sale sin
   preguntar y se pierde lo escrito.
 
+## Correcciones de H1 y H2 (mismo día)
+
+- **H1, `d7e829c`:** la pantalla de Tareas cierra su SnackBar antes de abrir el formulario
+  ("Editar" y "Nueva tarea con detalles"). En el emulador: saltar el jueves 3/12, abrir
+  "Editar" del lunes 7/12 con el aviso aún visible, y en el formulario no hay ningún
+  "Deshacer". Tras "Guardar", el `SKIP` del 3/12 sigue vivo en el servidor.
+- **H2, `88c303e` + `2b03ec8`:** si se programa sin permiso exacto, se guarda la marca
+  `alarm_inexact_pending`. Al acabar de pedir permisos y al volver a primer plano, si ya hay
+  permiso, se reprograman todas las alarmas futuras. La primera versión fallaba en el emulador
+  en el flujo de la primera vez. La primera pasada la hace el isolate de `workmanager`, que
+  escribe la marca a disco, y el isolate principal la leía de su caché (`false`). Con
+  `reload()` antes de leerla (`2b03ec8`): datos borrados, permiso exacto denegado, iniciar
+  sesión da 13 alarmas inexactas. Al conceder "Alarmas y recordatorios" desde el diálogo de la
+  app y volver, quedan 13 de 13 exactas y la marca a `false`.
+- **Visto de paso (baja, pendiente):** si el usuario *retira* el permiso de alarmas exactas,
+  Android cancela las alarmas exactas de la app. Al volver a abrirla, `scheduled_alarms`
+  sigue con las filas y la reconciliación por diferencias no vuelve a programar nada hasta
+  que cambie alguna tarea. Igual tras un "Forzar detención". Propuesta para la 004 o la
+  pasada de pulido: al arrancar el servicio, reprogramar todas las filas futuras (o vaciar
+  `scheduled_alarms`) en lugar de fiarse de la tabla.
+
 ## Lo que falta (Windows)
 
 No se pudo controlar la app de Windows (permiso de control del escritorio no concedido), así
