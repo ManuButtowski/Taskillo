@@ -247,17 +247,22 @@ class AlarmService {
     }
   });
 
-  bool _inexactasPendientes() {
+  /// Se relee del almacén antes de mirar: el isolate de segundo plano de
+  /// workmanager escribe esta marca con su propia instancia y la caché en
+  /// memoria de la del isolate principal no se entera.
+  Future<bool> _inexactasPendientes() async {
     try {
-      return _prefs().getBool(kAlarmInexactPendingKey) ?? false;
+      final prefs = _prefs();
+      await prefs.reload();
+      return prefs.getBool(kAlarmInexactPendingKey) ?? false;
     } on Object {
       return false;
     }
   }
 
-  void _marcarInexactas(bool valor) {
+  Future<void> _marcarInexactas(bool valor) async {
     try {
-      unawaited(_prefs().setBool(kAlarmInexactPendingKey, valor));
+      await _prefs().setBool(kAlarmInexactPendingKey, valor);
     } on Object catch (e) {
       debugPrint('alarmas: sin preferencias locales (${e.runtimeType})');
     }
@@ -275,9 +280,9 @@ class AlarmService {
       debugPrint('alarmas: no se pudo leer el permiso exacto (${e.runtimeType})');
       return;
     }
-    final pendiente = _inexactasPendientes();
+    final pendiente = await _inexactasPendientes();
     if (!exacta) {
-      if (programadas > 0 && !pendiente) _marcarInexactas(true);
+      if (programadas > 0 && !pendiente) await _marcarInexactas(true);
       return;
     }
     if (!pendiente) return;
@@ -293,7 +298,7 @@ class AlarmService {
         body: f.body,
       ));
     }
-    _marcarInexactas(false);
+    await _marcarInexactas(false);
   }
 
   Future<void> _quitar(int id) async {

@@ -2,6 +2,7 @@ import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import 'package:taskillo/alarms/alarm_scheduler.dart';
 import 'package:taskillo/alarms/alarm_service.dart';
 import 'package:taskillo/alarms/time_zones.dart';
@@ -313,6 +314,27 @@ void main() {
 
       await service.recheckExactAlarms(); // ya hecho: no se repite
       expect(f.calls.where((c) => c.startsWith('schedule')).length, 2);
+    });
+
+    test('marca escrita por otro isolate (sin pasar por la caché): se reprograma',
+        () async {
+      final f = FakeScheduler(); // permiso exacto concedido
+      service = crear(f);
+      await service.start();
+      await _tarea(db, 't1');
+      await service.reconcile();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(f.calls.where((c) => c.startsWith('schedule')).length, 1);
+
+      // El isolate de segundo plano escribe en el almacén de la plataforma;
+      // la instancia en caché de este isolate sigue sin verlo.
+      await SharedPreferencesStorePlatform.instance
+          .setValue('Bool', 'flutter.$kAlarmInexactPendingKey', true);
+      expect(prefs.getBool(kAlarmInexactPendingKey), isNull);
+
+      await service.recheckExactAlarms();
+      expect(f.calls.where((c) => c.startsWith('schedule')).length, 2);
+      expect(f.scheduledExact.values, everyElement(isTrue));
     });
 
     test('ya concedido de antes: no hay reprogramación extra', () async {
