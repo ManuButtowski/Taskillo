@@ -218,6 +218,9 @@ class DesktopAlarmScheduler implements AlarmScheduler {
   Timer? _timer;
   bool _revisando = false;
 
+  /// Se llamó a [stop]: una revisión que ya estaba en marcha no muestra nada más.
+  bool _parado = false;
+
   /// El temporizador está en marcha.
   bool get running => _timer != null;
 
@@ -227,12 +230,14 @@ class DesktopAlarmScheduler implements AlarmScheduler {
   @override
   Future<void> start() async {
     if (_timer != null) return;
+    _parado = false;
     _timer = Timer.periodic(period, (_) => tick());
     unawaited(tick());
   }
 
   @override
   Future<void> stop() async {
+    _parado = true;
     _timer?.cancel();
     _timer = null;
   }
@@ -264,6 +269,7 @@ class DesktopAlarmScheduler implements AlarmScheduler {
               ))
               .get();
       for (final a in vencidas) {
+        if (_parado) break;
         final ganadas =
             await (_db.update(_db.scheduledAlarms)..where(
                   (r) =>

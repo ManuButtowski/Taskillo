@@ -107,7 +107,9 @@ class AlarmService {
   /// Pide una reconciliación tras [debounce] sin más peticiones: cambios de la
   /// base, cambio de zona horaria.
   void requestReconcile() {
-    if (_cerrado) return;
+    // Parado (sin sesión, sesión caducada o cuenta cambiando): la base puede ser
+    // de otro dueño y no debe programarse nada hasta que `start` la dé por buena.
+    if (_cerrado || !_iniciado) return;
     _espera?.cancel();
     _espera = Timer(debounce, () {
       _espera = null;
@@ -118,10 +120,18 @@ class AlarmService {
   /// Cancela todas las notificaciones y vacía `scheduled_alarms` (cierre de
   /// sesión o cambio de cuenta; nunca con la sesión caducada). Lanza si el
   /// sistema no consigue cancelarlas: quien llama no debe seguir adelante.
-  Future<void> cancelAll() => _enCola(() async {
-    await _scheduler.cancelAll();
-    if (!_cerrado) await _db.delete(_db.scheduledAlarms).go();
-  });
+  ///
+  /// Antes de cancelar **para** el servicio (escucha, renovación y temporizador):
+  /// entre este borrado y el cambio de dueño de la base no puede colarse una
+  /// reconciliación que vuelva a programar las alarmas de la cuenta anterior.
+  /// Quien abre la siguiente sesión lo arranca con [start].
+  Future<void> cancelAll() async {
+    await stop();
+    await _enCola(() async {
+      await _scheduler.cancelAll();
+      if (!_cerrado) await _db.delete(_db.scheduledAlarms).go();
+    });
+  }
 
   /// Deja `scheduled_alarms` y las notificaciones como pide el planificador.
   /// Las reconciliaciones se encadenan; un fallo se registra y no se propaga.

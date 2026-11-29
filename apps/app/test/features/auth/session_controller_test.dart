@@ -847,6 +847,25 @@ void main() {
       expect(alarmas.scheduled, hasLength(1));
     });
 
+    test('la sesión caducada para el servicio de alarmas hasta que vuelve a entrar alguien', () async {
+      montar((o) => como('ua', o));
+      await ctl().iniciarSesion('ua@ejemplo.com', 'x');
+      await tareaConAlarma('t-a');
+      await container.read(alarmServiceProvider).reconcile();
+      expect(alarmas.started, isTrue);
+
+      await ctl().sesionCaducada();
+
+      // Sin temporizador: en un PC compartido no saldrían títulos de A. Las
+      // alarmas y los datos se conservan.
+      expect(alarmas.started, isFalse);
+      expect(alarmas.scheduled, hasLength(1));
+      expect(await db.select(db.tasks).get(), hasLength(1));
+
+      await ctl().iniciarSesion('ua@ejemplo.com', 'x');
+      expect(alarmas.started, isTrue);
+    });
+
     test('la sesión activa arranca el servicio de alarmas', () async {
       montar((o) => como('ua', o));
       await ctl().iniciarSesion('ua@ejemplo.com', 'x');

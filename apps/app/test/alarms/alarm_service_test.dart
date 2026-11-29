@@ -212,6 +212,35 @@ void main() {
     expect(await filas(), isEmpty);
   });
 
+  test(
+    'tras cancelAll el servicio queda parado: no reconcilia hasta start',
+    () async {
+      await service.start();
+      await service.cancelAll();
+      expect(scheduler.started, isFalse);
+
+      // Entre cancelAll y el cambio de dueño de la base (ensureOwner) llegan
+      // cambios de la base y de zona: no deben programar nada.
+      await _tarea(db, 't-vieja');
+      service.requestReconcile();
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      expect(await filas(), isEmpty);
+      expect(scheduler.scheduled, isEmpty);
+
+      await service.start();
+      await service.reconcile();
+      expect(await filas(), hasLength(1));
+      expect(scheduler.started, isTrue);
+    },
+  );
+
+  test('un requestReconcile sin arrancar el servicio no hace nada', () async {
+    await _tarea(db, 't1');
+    service.requestReconcile();
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    expect(await filas(), isEmpty);
+  });
+
   test('los permisos se piden una sola vez y solo si hay alarmas', () async {
     await service.reconcile();
     expect(scheduler.permissionRequests, 0);

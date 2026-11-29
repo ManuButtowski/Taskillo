@@ -90,6 +90,24 @@ void main() {
     expect(mostradas, isEmpty);
   });
 
+  test(
+    'tras stop (sesión caducada) una revisión en curso no muestra nada',
+    () async {
+      await _alarma(db, 'de-A', _ahora.subtract(const Duration(minutes: 1)));
+      await scheduler.start();
+      await scheduler.stop();
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      await scheduler.tick();
+      expect(mostradas, isEmpty);
+
+      // Al volver a entrar alguien, el temporizador se rearma y suena.
+      await scheduler.start();
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      expect(mostradas, ['Título de de-A']);
+      await scheduler.stop();
+    },
+  );
+
   test('cancelAll para el temporizador', () async {
     await scheduler.start();
     expect(scheduler.running, isTrue);

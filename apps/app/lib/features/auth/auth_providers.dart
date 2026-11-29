@@ -270,6 +270,11 @@ class SessionController extends Notifier<SessionState> {
   Future<void> sesionCaducada() async {
     if (state is SessionAnonymous) return;
     ref.read(syncSchedulerProvider).stop();
+    // Sin sesión no debe sonar nada: en un PC compartido saldrían títulos de la
+    // cuenta anterior. Se para el temporizador de Windows (las alarmas y los
+    // datos se conservan: si vuelve a entrar el mismo usuario, `_activar` lo
+    // arranca de nuevo).
+    await ref.read(alarmServiceProvider).stop();
     // La base se conserva (mismo usuario: la cola sube al volver a entrar):
     // el borrado pendiente se escribe ahora, no se pierde ni se escribe luego
     // en la base de otra cuenta.
