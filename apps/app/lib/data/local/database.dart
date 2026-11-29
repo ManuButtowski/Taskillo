@@ -189,7 +189,29 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   /// Fichero `taskillo.sqlite` en el directorio de soporte de la app.
-  AppDatabase.abierta() : super(driftDatabase(name: 'taskillo'));
+  AppDatabase.abierta()
+    : super(
+        driftDatabase(
+          name: 'taskillo',
+          native: const DriftNativeOptions(setup: _esperarSiOcupada),
+        ),
+      );
+
+  /// Apertura desde el segundo plano de Android (T020, research R9-b): misma
+  /// base, con `shareAcrossIsolates` y espera ante bloqueos. Ojo: drift avisa de
+  /// que `shareAcrossIsolates` no enlaza bases abiertas desde motores de Flutter
+  /// independientes (como el de `workmanager`); la protección real frente al
+  /// proceso principal es la espera de [_esperarSiOcupada].
+  AppDatabase.enSegundoPlano()
+    : super(
+        driftDatabase(
+          name: 'taskillo',
+          native: const DriftNativeOptions(
+            shareAcrossIsolates: true,
+            setup: _esperarSiOcupada,
+          ),
+        ),
+      );
 
   /// 1: tablas iniciales. 2: `sync_state.generation`. 3: tareas, excepciones,
   /// completados y alarmas programadas.
@@ -214,6 +236,12 @@ class AppDatabase extends _$AppDatabase {
     },
   );
 }
+
+/// Con dos conexiones al mismo fichero (app y segundo plano), un escritor espera
+/// hasta 5 s a que se libere el bloqueo en lugar de fallar al instante. Recibe
+/// la base de `sqlite3` (`CommonDatabase`).
+// ignore: avoid_dynamic_calls
+void _esperarSiOcupada(dynamic db) => db.execute('PRAGMA busy_timeout = 5000');
 
 /// Se cierra con el contenedor de providers.
 final appDatabaseProvider = Provider<AppDatabase>((ref) {

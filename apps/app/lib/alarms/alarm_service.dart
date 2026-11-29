@@ -28,6 +28,7 @@ class AlarmService {
     required this._prefs,
     required this._now,
     required this._zone,
+    this.askPermissions = true,
     this.debounce = kAlarmReconcileDebounce,
     this.renewEvery = kAlarmRenewEvery,
   });
@@ -37,6 +38,9 @@ class AlarmService {
   final SharedPreferences Function() _prefs;
   final DateTime Function() _now;
   final String Function() _zone;
+
+  /// Falso en segundo plano (T020): no hay pantalla donde pedir permisos.
+  final bool askPermissions;
   final Duration debounce;
   final Duration renewEvery;
 
@@ -209,7 +213,7 @@ class AlarmService {
       }
     }
 
-    if (deseadas.isNotEmpty) _pedirPermisosUnaVez();
+    if (askPermissions && deseadas.isNotEmpty) _pedirPermisosUnaVez();
   }
 
   Future<void> _quitar(int id) async {

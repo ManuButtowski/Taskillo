@@ -6,6 +6,7 @@ import '../data/local/database.dart';
 import '../features/auth/auth_providers.dart';
 import '../features/tasks/tasks_providers.dart';
 import 'alarm_scheduler.dart';
+import 'background.dart';
 import 'alarm_service.dart';
 import 'time_zones.dart';
 
@@ -26,6 +27,13 @@ final alarmSchedulerProvider = Provider<AlarmScheduler>((ref) {
       return const NoopAlarmScheduler();
   }
 });
+
+/// Renovación diaria en segundo plano (research R9-b): solo Android.
+final alarmRenewalProvider = Provider<AlarmRenewal>(
+  (ref) => defaultTargetPlatform == TargetPlatform.android
+      ? WorkmanagerAlarmRenewal()
+      : const NoopAlarmRenewal(),
+);
 
 /// Reconciliación de alarmas con la base local. Arranca y para con la sesión
 /// (`SessionController`), que por eso no puede depender de ella al construirse.

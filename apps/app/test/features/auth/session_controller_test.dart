@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:taskillo/alarms/alarm_providers.dart';
+import 'package:taskillo/alarms/background.dart';
 import 'package:taskillo/alarms/time_zones.dart';
 import 'package:taskillo/core/token_store.dart';
 import 'package:taskillo/data/local/database.dart';
@@ -23,6 +24,23 @@ import '../../support/fake_adapter.dart';
 import '../../support/fake_alarm_scheduler.dart';
 import '../../support/fakes.dart';
 
+class _RenovacionFalsa implements AlarmRenewal {
+  final llamadas = <String>[];
+  bool falla = false;
+
+  @override
+  Future<void> register() async {
+    llamadas.add('register');
+    if (falla) throw StateError('sin workmanager');
+  }
+
+  @override
+  Future<void> cancel() async {
+    llamadas.add('cancel');
+    if (falla) throw StateError('sin workmanager');
+  }
+}
+
 void main() {
   // El borrado diferido registra un observador del ciclo de vida de la app.
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -34,6 +52,7 @@ void main() {
   late AppDatabase db;
   late SchedulerDePrueba programador;
   late FakeScheduler alarmas;
+  late _RenovacionFalsa renovacion;
   late SharedPreferences prefs;
 
   void montar(Handler handler, {LocalSession? local}) {
@@ -48,6 +67,7 @@ void main() {
         if (local != null) localSessionProvider.overrideWithValue(local),
         syncSchedulerProvider.overrideWithValue(programador.scheduler),
         alarmSchedulerProvider.overrideWithValue(alarmas),
+        alarmRenewalProvider.overrideWithValue(renovacion),
         sharedPreferencesProvider.overrideWithValue(prefs),
       ],
     );
@@ -62,6 +82,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     prefs = await SharedPreferences.getInstance();
     alarmas = FakeScheduler();
+    renovacion = _RenovacionFalsa();
     storage = MemoryRefreshStorage();
     cache = MemoryProfileCache();
     db = AppDatabase(NativeDatabase.memory());
@@ -311,6 +332,28 @@ void main() {
       montar((o) async => ResponseBody.fromString('', 204));
       await ctl().iniciar();
       expect(programador.enMarcha, isTrue);
+    });
+
+    test('iniciar o restaurar sesión registra la renovación diaria; cerrar la cancela',
+        () async {
+      montar(
+        (o) async => o.path.endsWith('/auth/login')
+            ? loginOk(o)
+            : ResponseBody.fromString('', 204),
+      );
+      await ctl().iniciarSesion('ana@ejemplo.com', 'x');
+      expect(renovacion.llamadas, ['register']);
+      await ctl().cerrarSesion();
+      expect(renovacion.llamadas, ['register', 'cancel']);
+    });
+
+    test('si la renovación diaria falla, la sesión se activa igualmente', () async {
+      renovacion.falla = true;
+      storage.value = 'R1';
+      cache.user = usuarioEjemplo();
+      montar((o) async => ResponseBody.fromString('', 204));
+      await ctl().iniciar();
+      expect(estado(), isA<SessionActive>());
     });
 
     test('cerrar sesión para el programador y borra la base local', () async {

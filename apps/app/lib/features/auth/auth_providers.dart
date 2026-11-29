@@ -163,6 +163,13 @@ class SessionController extends Notifier<SessionState> {
     ref.read(syncSchedulerProvider).start();
     // Alarmas: tras fijar el dueño, nunca antes (research R9, punto 6).
     await ref.read(alarmServiceProvider).start();
+    // Renovación diaria en Android; si el sistema la rechaza, el temporizador de
+    // 6 h con la app abierta sigue cubriendo la ventana.
+    try {
+      await ref.read(alarmRenewalProvider).register();
+    } catch (e) {
+      debugPrint('alarmas: no se pudo registrar la renovación (${e.runtimeType})');
+    }
   }
 
   /// Borra la base local y deja la sesión anónima. Los tokens y el perfil ya
@@ -173,6 +180,11 @@ class SessionController extends Notifier<SessionState> {
     ref.read(syncRejectionsProvider.notifier).clear();
     // Para el temporizador y la escucha; `wipeAll` cancela las notificaciones.
     await ref.read(alarmServiceProvider).stop();
+    try {
+      await ref.read(alarmRenewalProvider).cancel();
+    } catch (e) {
+      debugPrint('alarmas: no se pudo cancelar la renovación (${e.runtimeType})');
+    }
     await ref.read(localSessionProvider).wipeAll();
     state = const SessionAnonymous();
   }
