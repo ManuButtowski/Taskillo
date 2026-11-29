@@ -152,3 +152,15 @@ varios grupos, revisar los dos próximos meses.
 - El aviso de solapamiento es informativo y nunca impide guardar.
 - El widget de Android y la notificación persistente "Tareas de hoy" reutilizarán la lógica
   de la lista del día en la Fase 2 (spec 005); aquí no se implementan.
+
+## Heredado de la 003
+
+Anotado al cerrar la 003 (`.claude/informes/003-tareas-recurrencias-alarmas/cierre.md`):
+
+- **Primera tarea:** verificación manual en Windows de SC-001 de la 003 (5 medidas) y del
+  escenario 9 (alarmas con la app abierta, minimizada, cerrada y con la sesión caducada), con
+  informe `verificacion-windows.md`. Plan B de la notificación: `local_notifier`.
+- La lista decide el orden de las tareas sin fecha (`undated()` ordena hoy por `taskId`).
+- La pantalla de Tareas se sustituye: "Nueva tarea con detalles" y el ancho de la lista en
+  Windows (deuda de diseño 19 a y b).
+- No alargar el sondeo de 25 s ni añadir pasos al ciclo de sincronización (D4 de la 002).
