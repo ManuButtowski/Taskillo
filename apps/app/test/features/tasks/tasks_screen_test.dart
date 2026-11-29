@@ -164,6 +164,8 @@ Future<_Repo> _montar(
   void Function(_Repo)? preparar,
   List<LocalTaskGroup> grupos = const [],
   DateTime Function()? reloj,
+  bool conFormulario = false,
+  void Function()? alGuardar,
 }) async {
   tester.view.physicalSize = const Size(1000, 1600);
   tester.view.devicePixelRatio = 1;
@@ -188,7 +190,26 @@ Future<_Repo> _montar(
           () => const Stream<List<ConnectivityResult>>.empty(),
         ),
       ],
-      child: const MaterialApp(home: TasksScreen()),
+      child: MaterialApp(
+        home: conFormulario
+            ? Builder(
+                builder: (contexto) => TasksScreen(
+                  onEditar: (t, o) => Navigator.of(contexto).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => Scaffold(
+                        body: Center(
+                          child: FilledButton(
+                            onPressed: alGuardar,
+                            child: const Text('Guardar'),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              )
+            : const TasksScreen(),
+      ),
     ),
   );
   await tester.pumpAndSettle();
@@ -432,6 +453,35 @@ void main() {
     await tester.tap(find.text('Deshacer'));
     await tester.pumpAndSettle();
     expect(find.text('Vitaminas'), findsWidgets);
+  });
+
+  _prueba('abrir el formulario cierra el "Deshacer"; Guardar no deshace el salto', (
+    tester,
+  ) async {
+    var guardado = false;
+    final repo = await _montar(
+      tester,
+      conFormulario: true,
+      alGuardar: () => guardado = true,
+      preparar: (r) => r.anadir('d', 'Vitaminas', diaria: true),
+    );
+    await tester.tap(find.byTooltip(RegExp('^Acciones de')).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Saltar esta vez'));
+    await tester.pumpAndSettle();
+    expect(find.text('Deshacer'), findsOneWidget);
+
+    await tester.tap(find.byTooltip(RegExp('^Acciones de')).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Editar'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Guardar'), findsOneWidget);
+    expect(find.text('Deshacer'), findsNothing);
+    await tester.tap(find.text('Guardar'));
+    await tester.pumpAndSettle();
+    expect(guardado, isTrue);
+    expect(repo.excepciones, hasLength(1)); // el salto sigue
   });
 
   _prueba('una tarea no recurrente no ofrece saltar; editar desactivado', (

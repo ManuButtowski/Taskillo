@@ -87,6 +87,12 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
       ..showSnackBar(SnackBar(content: Text(texto), action: accion));
   }
 
+  /// Cierra el aviso de la lista (p. ej. "Deshacer") antes de abrir el
+  /// formulario: el `ScaffoldMessenger` es global y, si no, quedaría encima de
+  /// "Guardar". Ocultar un borrado pendiente no lo deshace: la escritura sigue
+  /// su curso (`PendingDeletions`) y se hace a los 6 s.
+  void _cerrarAvisos() => ScaffoldMessenger.of(context).hideCurrentSnackBar();
+
   /// Ejecuta una escritura; una tarea que ya no existe (p. ej. la borró otro
   /// dispositivo) se avisa en vez de romper.
   Future<void> _escribir(Future<void> Function() accion) async {
@@ -145,7 +151,12 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
   }) {
     final repo = ref.read(tasksRepositoryProvider);
     return AccionesDeTarea(
-      onEditar: widget.onEditar == null ? null : () => widget.onEditar!(t, occ),
+      onEditar: widget.onEditar == null
+          ? null
+          : () {
+              _cerrarAvisos();
+              widget.onEditar!(t, occ);
+            },
       onSaltar: (t.recurrenceType != null && ocurrencia != null)
           ? () => _escribir(() async {
               await repo.skip(t.id, ocurrencia);
@@ -305,6 +316,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
               onPressed: () {
                 final titulo = _campo.text.trim();
                 _campo.clear();
+                _cerrarAvisos();
                 widget.onNueva!(titulo);
               },
             ),
