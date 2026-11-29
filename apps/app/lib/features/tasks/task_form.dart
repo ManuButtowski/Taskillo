@@ -353,6 +353,34 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
     if (r == _Repeticion.mensual) _diaMes = inicio.day;
   });
 
+  /// Selector de fecha del sistema (en español); escribe el resultado en [c].
+  Future<void> _elegirFecha(TextEditingController c) async {
+    final actual = _leerFecha(c.text) ?? _hoy;
+    final r = await showDatePicker(
+      context: context,
+      initialDate: DateTime(actual.year, actual.month, actual.day),
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (r == null || !mounted) return;
+    _cambio(() => c.text = _dmy(LocalDate(r.year, r.month, r.day)));
+  }
+
+  /// Selector de hora del sistema, en 24 horas; escribe `HH:MM` en [c].
+  Future<void> _elegirHora(TextEditingController c) async {
+    final actual = _leerHora(c.text) ?? 9 * 60;
+    final r = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(hour: actual ~/ 60, minute: actual % 60),
+      builder: (context, hijo) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+        child: hijo!,
+      ),
+    );
+    if (r == null || !mounted) return;
+    _cambio(() => c.text = formatClockTime(r.hour * 60 + r.minute));
+  }
+
   // --- Construcción --------------------------------------------------------
 
   Widget _campoTexto({
@@ -364,6 +392,9 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
     bool habilitado = true,
     TextInputType? teclado,
     List<TextInputFormatter>? formateadores,
+    VoidCallback? alElegir,
+    String? ayudaElegir,
+    IconData iconoElegir = Icons.calendar_today_outlined,
   }) => TextField(
     key: clave,
     controller: controlador,
@@ -376,6 +407,13 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
       helperText: ayuda,
       errorText: error,
       border: const OutlineInputBorder(),
+      suffixIcon: alElegir == null
+          ? null
+          : IconButton(
+              tooltip: ayudaElegir,
+              icon: Icon(iconoElegir),
+              onPressed: habilitado ? alElegir : null,
+            ),
     ),
   );
 
@@ -513,6 +551,8 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
             error: _errorFecha(_fin),
             teclado: TextInputType.datetime,
             formateadores: _soloFechaHora,
+            alElegir: () => _elegirFecha(_fin),
+            ayudaElegir: 'Elegir la fecha de fin',
           ),
         ],
       ],
@@ -587,7 +627,7 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
                     helperText: _soloEsta ? _ayudaBloqueado : null,
                     errorText: demasiado
                         ? 'Máximo $maxTituloTarea caracteres'
-                        : _error,
+                        : null,
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -630,6 +670,8 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
                   error: _errorFecha(_fecha),
                   teclado: TextInputType.datetime,
                   formateadores: _soloFechaHora,
+                  alElegir: _siguientes ? null : () => _elegirFecha(_fecha),
+                  ayudaElegir: 'Elegir la fecha',
                 ),
                 Wrap(
                   spacing: 8,
@@ -670,6 +712,9 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
                   habilitado: _hayCuando,
                   teclado: TextInputType.datetime,
                   formateadores: _soloFechaHora,
+                  alElegir: () => _elegirHora(_hora),
+                  ayudaElegir: 'Elegir la hora de inicio',
+                  iconoElegir: Icons.schedule,
                 ),
                 if (hayHora) ...[
                   const SizedBox(height: 16),
@@ -757,6 +802,9 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
                       error: _errorHora(_horaAlarma),
                       teclado: TextInputType.datetime,
                       formateadores: _soloFechaHora,
+                      alElegir: () => _elegirHora(_horaAlarma),
+                      ayudaElegir: 'Elegir la hora del aviso',
+                      iconoElegir: Icons.schedule,
                     ),
                 ] else
                   Text(
@@ -783,7 +831,22 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
                         : null,
                   ),
                 ),
-                const SizedBox(height: 32),
+                const SizedBox(height: 24),
+                // El error de guardar va junto a "Guardar", que es donde mira
+                // quien acaba de pulsarlo (el título puede estar fuera de
+                // pantalla) y se anuncia a los lectores de pantalla.
+                if (_error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        _error!,
+                        key: const Key('tarea-form-error'),
+                        style: TextStyle(color: tema.colorScheme.error),
+                      ),
+                    ),
+                  ),
                 Wrap(
                   alignment: WrapAlignment.end,
                   spacing: 8,

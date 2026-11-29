@@ -357,6 +357,54 @@ void main() {
     expect(find.text('Nueva tarea'), findsOneWidget);
   });
 
+  _prueba('el error de guardar sale junto a Guardar, no solo bajo el título', (
+    tester,
+  ) async {
+    final repo = await _abrir(tester);
+    repo.fallo = TaskValidationException('title', 'Título rechazado');
+    await tester.enterText(_k('tarea-form-titulo'), 'x');
+    await tester.pump();
+    await tester.tap(_guardar);
+    await tester.pumpAndSettle();
+    final error = find.byKey(const Key('tarea-form-error'));
+    expect(error, findsOneWidget);
+    expect(
+      tester.getTopLeft(error).dy,
+      lessThan(tester.getTopLeft(_guardar).dy),
+    );
+    expect(
+      tester.getTopLeft(find.byKey(const Key('tarea-form-notas'))).dy,
+      lessThan(tester.getTopLeft(error).dy),
+    );
+  });
+
+  _prueba('el selector de fecha rellena el campo con dd/mm/aaaa', (
+    tester,
+  ) async {
+    await _abrir(tester);
+    await tester.tap(find.byTooltip('Elegir la fecha'));
+    await tester.pumpAndSettle();
+    expect(find.byType(DatePickerDialog), findsOneWidget);
+    // Parte de hoy (10/03/2027); se acepta tal cual.
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(find.text('10/03/2027'), findsOneWidget);
+  });
+
+  _prueba('el selector de hora rellena el campo con HH:MM en 24 horas', (
+    tester,
+  ) async {
+    await _abrir(tester);
+    await tester.tap(find.byKey(const Key('tarea-form-hoy')));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Elegir la hora de inicio'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TimePickerDialog), findsOneWidget);
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(find.text('09:00'), findsOneWidget);
+  });
+
   _prueba('editar: prellena los valores y guarda con update', (tester) async {
     final repo = await _abrir(
       tester,

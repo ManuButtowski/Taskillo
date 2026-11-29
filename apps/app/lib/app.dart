@@ -16,6 +16,11 @@ class TaskilloApp extends ConsumerWidget {
       title: 'Taskillo',
       theme: temaClaro(),
       darkTheme: temaOscuro(),
+      // Textos del sistema (selector de fecha y hora, menús, "Atrás"...) en
+      // español; las traducciones de Material vienen con `material_ui`.
+      locale: const Locale('es'),
+      supportedLocales: const [Locale('es')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       routerConfig: ref.watch(routerProvider),
       builder: (context, child) => Stack(
         children: [

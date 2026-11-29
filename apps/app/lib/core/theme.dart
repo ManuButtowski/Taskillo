@@ -14,6 +14,10 @@ ThemeData _tema(ColorScheme esquema) {
   return ThemeData(
     colorScheme: esquema,
     useMaterial3: true,
+    // En Windows Flutter encoge por defecto casillas, chips e iconos a ~32 dp;
+    // aquí todo control mide 48 dp de zona táctil, como en Android.
+    materialTapTargetSize: MaterialTapTargetSize.padded,
+    visualDensity: VisualDensity.standard,
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(minimumSize: minimo),
     ),

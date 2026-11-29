@@ -99,7 +99,11 @@ class PendingDeletions extends Notifier<BorradosOcultos>
     Set<String> tareas = const {},
     required Future<void> Function() escribir,
   }) async {
-    await confirmar();
+    // Todo lo que cambia el estado va ANTES del primer `await`: dos llamadas
+    // seguidas no se pisan (la segunda encuentra a la primera en `_actual`, la
+    // confirma y queda en cola). La parte síncrona de `confirmar` ya deja el
+    // borrado anterior encolado.
+    final anterior = confirmar();
     if (!_observando) {
       WidgetsBinding.instance.addObserver(this);
       _observando = true;
@@ -113,21 +117,24 @@ class PendingDeletions extends Notifier<BorradosOcultos>
     p.temporizador = Timer(ref.read(ventanaDeshacerProvider), () {
       if (identical(_actual, p)) unawaited(confirmar());
     });
+    await anterior;
     return p;
   }
 
   /// "Deshacer": cancela el borrado pendiente [token] (el que devolvió
   /// [programar]) y lo vuelve a mostrar. No escribe nada. Si ese borrado ya se
   /// escribió, o hay otro pendiente, no hace nada.
-  void deshacer(Object token) {
+  /// Devuelve `false` si ya no se podía deshacer (para que la interfaz lo diga).
+  bool deshacer(Object token) {
     final p = _actual;
-    if (p == null || !identical(p, token)) return;
+    if (p == null || !identical(p, token)) return false;
     p.temporizador?.cancel();
     _actual = null;
     state = BorradosOcultos(
       grupos: {...state.grupos}..removeAll(p.grupos),
       tareas: {...state.tareas}..removeAll(p.tareas),
     );
+    return true;
   }
 
   /// Escribe ya el borrado pendiente (si lo hay) y espera a que termine,
@@ -237,7 +244,16 @@ void avisarBorradoConDeshacer(
         duration: kVentanaDeshacer,
         action: SnackBarAction(
           label: 'Deshacer',
-          onPressed: () => pendientes.deshacer(token),
+          onPressed: () {
+            if (pendientes.deshacer(token)) return;
+            // Ya se escribió (otro borrado, la app pasó a segundo plano, cierre
+            // de sesión): decirlo, no quedarse callado.
+            mensajes
+              ..hideCurrentSnackBar()
+              ..showSnackBar(
+                const SnackBar(content: Text('Ya no se puede deshacer.')),
+              );
+          },
         ),
       ),
     );

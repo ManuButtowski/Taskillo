@@ -21,16 +21,23 @@ const kOpcionPorDefectoAlBorrarGrupo = OpcionBorrarGrupo.dejarSinGrupo;
 Future<TareasDelGrupo?> pedirDestinoDeTareas(
   BuildContext context, {
   required int n,
+  String? nombre,
   OpcionBorrarGrupo porDefecto = kOpcionPorDefectoAlBorrarGrupo,
 }) => showDialog<TareasDelGrupo>(
   context: context,
-  builder: (_) => _DestinoDeTareas(n: n, porDefecto: porDefecto),
+  builder: (_) =>
+      _DestinoDeTareas(n: n, nombre: nombre, porDefecto: porDefecto),
 );
 
 class _DestinoDeTareas extends StatefulWidget {
-  const _DestinoDeTareas({required this.n, required this.porDefecto});
+  const _DestinoDeTareas({
+    required this.n,
+    required this.nombre,
+    required this.porDefecto,
+  });
 
   final int n;
+  final String? nombre;
   final OpcionBorrarGrupo porDefecto;
 
   @override
@@ -56,14 +63,20 @@ class _DestinoDeTareasState extends State<_DestinoDeTareas> {
       content: RadioGroup<OpcionBorrarGrupo>(
         groupValue: _opcion,
         onChanged: (v) => setState(() => _opcion = v ?? _opcion),
-        child: const Column(
+        child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            RadioListTile<OpcionBorrarGrupo>(
+            if (widget.nombre != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text('Vas a borrar el grupo «${widget.nombre}».'),
+              ),
+            const RadioListTile<OpcionBorrarGrupo>(
               value: OpcionBorrarGrupo.dejarSinGrupo,
               title: Text('Dejarlas sin grupo'),
             ),
-            RadioListTile<OpcionBorrarGrupo>(
+            const RadioListTile<OpcionBorrarGrupo>(
               value: OpcionBorrarGrupo.borrar,
               title: Text('Borrarlas también'),
             ),
@@ -108,7 +121,11 @@ Future<bool> borrarGrupoConDeshacer(
   var destino = TareasDelGrupo.dejarSinGrupo;
   if (ids.isNotEmpty) {
     if (!context.mounted) return false;
-    final elegido = await pedirDestinoDeTareas(context, n: ids.length);
+    final elegido = await pedirDestinoDeTareas(
+      context,
+      n: ids.length,
+      nombre: grupo.name,
+    );
     if (elegido == null) return false;
     destino = elegido;
   }

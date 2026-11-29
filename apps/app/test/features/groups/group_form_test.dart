@@ -332,6 +332,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('¿Qué hacemos con sus 3 tareas?'), findsOneWidget);
+    expect(find.textContaining('Vas a borrar el grupo «'), findsOneWidget);
     expect(find.text('Dejarlas sin grupo'), findsOneWidget);
     expect(find.text('Borrarlas también'), findsOneWidget);
     expect(

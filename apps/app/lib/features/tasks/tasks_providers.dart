@@ -66,7 +66,11 @@ final upcomingProvider = StreamProvider.autoDispose<List<TaskOccurrence>>((
   final hoy = ref.watch(todayProvider)();
   return ref
       .watch(tasksRepositoryProvider)
-      .watchOccurrences(DateRange(hoy, hoy.addDays(diasProximas)));
+      // `touches`: también lo que empezó ayer y sigue en curso a las 00:30.
+      .watchOccurrences(
+        DateRange(hoy, hoy.addDays(diasProximas)),
+        mode: RangeMode.touches,
+      );
 });
 
 /// Bandeja "Sin fecha".

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/domain/clock_time.dart';
 import 'package:taskillo/domain/occurrences/engine.dart';
+import 'package:taskillo/domain/occurrences/local_date.dart';
 import 'package:taskillo/features/groups/catalogo.dart';
 
 /// Duración legible: "45 min", "2 h", "1 h 30 min".
@@ -34,6 +35,7 @@ class TaskTile extends StatelessWidget {
     required this.acciones,
     this.grupo,
     this.occurrence,
+    this.hoy,
   });
 
   final LocalTask task;
@@ -44,6 +46,10 @@ class TaskTile extends StatelessWidget {
   final LocalTaskGroup? grupo;
   final VoidCallback onToggle;
   final AccionesDeTarea acciones;
+
+  /// Hoy, para marcar lo que empezó antes y sigue en curso (una ocurrencia de
+  /// 23:00 con 120 min vista a las 00:30).
+  final LocalDate? hoy;
 
   /// Hora, duración y, si cruza la medianoche, "termina al día siguiente".
   List<String> get _detalles {
@@ -56,7 +62,9 @@ class TaskTile extends StatelessWidget {
     return [
       '${formatClockTime(start)}$fin',
       if (o.durationMinutes != null) textoDeDuracion(o.durationMinutes!),
-      if (endDate != null && endDate.compareTo(o.date) > 0)
+      if (hoy != null && o.date.compareTo(hoy!) < 0)
+        'empezó ayer'
+      else if (endDate != null && endDate.compareTo(o.date) > 0)
         'termina al día siguiente',
       if (o.moved) 'movida',
     ];
@@ -109,7 +117,9 @@ class TaskTile extends StatelessWidget {
               ],
             ),
       trailing: PopupMenuButton<String>(
-        tooltip: 'Acciones',
+        // Nombra la tarea: con un lector de pantalla, varias filas dirían
+        // todas "Acciones".
+        tooltip: 'Acciones de «${task.title}»',
         onSelected: (v) => switch (v) {
           'editar' => acciones.onEditar?.call(),
           'saltar' => acciones.onSaltar?.call(),

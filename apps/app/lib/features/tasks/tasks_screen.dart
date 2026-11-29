@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -67,6 +69,10 @@ class TasksScreen extends ConsumerStatefulWidget {
 class _TasksScreenState extends ConsumerState<TasksScreen> {
   final _campo = TextEditingController();
   final _foco = FocusNode();
+
+  bool get _esMovil =>
+      defaultTargetPlatform == TargetPlatform.android ||
+      defaultTargetPlatform == TargetPlatform.iOS;
 
   @override
   void dispose() {
@@ -198,7 +204,8 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
           key: const Key('alta-rapida'),
           controller: _campo,
           focusNode: _foco,
-          autofocus: true,
+          // En el móvil el teclado taparía la lista nada más entrar.
+          autofocus: !_esMovil,
           textInputAction: TextInputAction.done,
           inputFormatters: [LengthLimitingTextInputFormatter(maxTituloTarea)],
           decoration: InputDecoration(
@@ -244,8 +251,13 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
           final widgets = <Widget>[];
           LocalDate? dia;
           for (final o in l) {
-            if (dia != o.occurrence.date) {
-              dia = o.occurrence.date;
+            // Lo que empezó ayer y sigue hoy (23:00 + 2 h vista a las 00:30)
+            // va bajo "Hoy": una cabecera de ayer sería un día ya pasado.
+            final cuando = o.occurrence.date.compareTo(hoy) < 0
+                ? hoy
+                : o.occurrence.date;
+            if (dia != cuando) {
+              dia = cuando;
               widgets.add(cabecera(etiquetaDeDia(dia, hoy), dia: true));
             }
             final fecha = o.occurrence.occurrenceDate;
@@ -257,6 +269,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                 key: ValueKey('prox-${t.id}-$fecha'),
                 task: t,
                 occurrence: o.occurrence,
+                hoy: hoy,
                 done: o.occurrence.done,
                 grupo: grupos[t.groupId],
                 onToggle: () => _escribir(

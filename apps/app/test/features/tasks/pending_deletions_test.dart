@@ -97,6 +97,48 @@ void main() {
       });
     });
 
+    test('"Deshacer" tardío (ya escrito) devuelve false y no cambia nada', () {
+      fakeAsync((async) {
+        final c = _contenedor();
+        final r = _Registro();
+        final p = c.read(pendingDeletionsProvider.notifier);
+        late Object token;
+        p
+            .programar(tareas: {'t'}, escribir: r.escribir('a'))
+            .then((v) => token = v);
+        async.flushMicrotasks();
+
+        expect(p.deshacer(token), isTrue);
+        p
+            .programar(tareas: {'t'}, escribir: r.escribir('b'))
+            .then((v) => token = v);
+        async.flushMicrotasks();
+        async.elapse(const Duration(seconds: 7));
+        expect(r.llamadas, ['b']);
+
+        expect(p.deshacer(token), isFalse);
+        expect(r.llamadas, ['b']);
+      });
+    });
+
+    test('dos programar seguidos, sin esperar, no se pisan: se escriben los dos en orden', () {
+      fakeAsync((async) {
+        final c = _contenedor();
+        final r = _Registro();
+        final p = c.read(pendingDeletionsProvider.notifier);
+        // Sin `flushMicrotasks` entre las dos llamadas.
+        p.programar(grupos: {'g'}, escribir: r.escribir('a'));
+        p.programar(tareas: {'t'}, escribir: r.escribir('b'));
+        async.flushMicrotasks();
+        expect(c.read(pendingDeletionsProvider).grupos, {'g'});
+        expect(c.read(pendingDeletionsProvider).tareas, {'t'});
+
+        async.elapse(const Duration(seconds: 7));
+        expect(r.llamadas, ['a', 'b']);
+        expect(p.hayPendiente, isFalse);
+      });
+    });
+
     test('"Deshacer" de un borrado ya sustituido no toca el nuevo', () {
       fakeAsync((async) {
         final c = _contenedor();

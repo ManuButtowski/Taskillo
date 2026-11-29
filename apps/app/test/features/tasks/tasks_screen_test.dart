@@ -12,6 +12,7 @@ import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/domain/occurrences/engine.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
 import 'package:taskillo/features/groups/groups_providers.dart';
+import 'package:taskillo/features/tasks/pending_deletions.dart';
 import 'package:taskillo/features/tasks/tasks_providers.dart';
 import 'package:taskillo/features/tasks/tasks_repository.dart';
 import 'package:taskillo/features/tasks/tasks_screen.dart';
@@ -342,7 +343,7 @@ void main() {
     // Hoy + 60 días: 61 ocurrencias; se salta la de hoy (la primera).
     expect(find.text('Hoy'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Acciones').first);
+    await tester.tap(find.byTooltip(RegExp('^Acciones de')).first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Saltar esta vez'));
     await tester.pumpAndSettle();
@@ -368,7 +369,7 @@ void main() {
         r.anadir('b', 'Otra', fecha: hoy);
       },
     );
-    await tester.tap(find.byTooltip('Acciones').first);
+    await tester.tap(find.byTooltip(RegExp('^Acciones de')).first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Borrar tarea'));
     await tester.pumpAndSettle();
@@ -398,7 +399,7 @@ void main() {
       tester,
       preparar: (r) => r.anadir('a', 'Una vez', fecha: hoy),
     );
-    await tester.tap(find.byTooltip('Acciones'));
+    await tester.tap(find.byTooltip(RegExp('^Acciones de')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Borrar tarea'));
     await tester.pumpAndSettle();
@@ -419,7 +420,7 @@ void main() {
       tester,
       preparar: (r) => r.anadir('d', 'Vitaminas', diaria: true),
     );
-    await tester.tap(find.byTooltip('Acciones').first);
+    await tester.tap(find.byTooltip(RegExp('^Acciones de')).first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Borrar tarea'));
     await tester.pumpAndSettle();
@@ -440,7 +441,7 @@ void main() {
       tester,
       preparar: (r) => r.anadir('a', 'Una vez', fecha: hoy),
     );
-    await tester.tap(find.byTooltip('Acciones'));
+    await tester.tap(find.byTooltip(RegExp('^Acciones de')));
     await tester.pumpAndSettle();
     expect(find.text('Saltar esta vez'), findsNothing);
     expect(find.text('Borrar tarea'), findsOneWidget);
@@ -448,6 +449,73 @@ void main() {
       find.widgetWithText(PopupMenuItem<String>, 'Editar'),
     );
     expect(editar.enabled, isFalse);
+  });
+
+  _prueba('el menú de cada fila nombra su tarea', (tester) async {
+    await _montar(
+      tester,
+      preparar: (r) {
+        r.anadir('a', 'Informe', fecha: hoy);
+        r.anadir('b', 'Compra', fecha: hoy);
+      },
+    );
+    expect(find.byTooltip('Acciones de «Informe»'), findsOneWidget);
+    expect(find.byTooltip('Acciones de «Compra»'), findsOneWidget);
+  });
+
+  _prueba('"Deshacer" tardío no queda en silencio: dice que ya no se puede', (
+    tester,
+  ) async {
+    final repo = await _montar(
+      tester,
+      preparar: (r) => r.anadir('a', 'Una vez', fecha: hoy),
+    );
+    await tester.tap(find.byTooltip(RegExp('^Acciones de')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Borrar tarea'));
+    await tester.pumpAndSettle();
+
+    // La escritura se adelanta (p. ej. la app pasó a segundo plano) con el
+    // aviso aún en pantalla.
+    final contenedor = ProviderScope.containerOf(
+      tester.element(find.byType(TasksScreen)),
+    );
+    await contenedor.read(pendingDeletionsProvider.notifier).confirmar();
+    await tester.pump();
+    expect(repo.borrados, ['a']);
+
+    await tester.tap(find.text('Deshacer'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Ya no se puede deshacer.'), findsOneWidget);
+    expect(find.text('Una vez'), findsNothing);
+  });
+
+  _prueba('lo que empezó ayer y sigue hoy sale bajo "Hoy", no bajo ayer', (
+    tester,
+  ) async {
+    // 00:30 del 10-3-2027 en Madrid (UTC+1) = 23:30 UTC del 9.
+    await _montar(
+      tester,
+      reloj: () => DateTime.utc(2027, 3, 9, 23, 30),
+      preparar: (r) {
+        r.anadir(
+          'g',
+          'Guardia',
+          fecha: hoy.addDays(-1),
+          hora: 23 * 60,
+          duracion: 120,
+        );
+        r.anadir('p', 'Pendiente', fecha: hoy, hora: 9 * 60);
+      },
+    );
+    expect(find.text('Guardia'), findsOneWidget);
+    expect(find.text('Hoy'), findsOneWidget);
+    expect(find.text('martes 9 de marzo'), findsNothing);
+    expect(find.text('empezó ayer'), findsOneWidget);
+    expect(find.text('termina al día siguiente'), findsNothing);
+    expect(_y(tester, 'Hoy'), lessThan(_y(tester, 'Guardia')));
+    expect(_y(tester, 'Guardia'), lessThan(_y(tester, 'Pendiente')));
   });
 }
 
