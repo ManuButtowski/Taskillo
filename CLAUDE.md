@@ -141,6 +141,15 @@ Mantenimiento de la sincronización: la purga diaria (`apps/api/src/sync/mainten
 dentro del proceso de la API: primera pasada a los 5 minutos de arrancar y luego cada 24 h. No hay
 cron ni servicio aparte; si la API está parada, la purga tampoco corre.
 
+Motor de ocurrencias: los casos compartidos están en `packages/contrato/casos/ocurrencias.json`
+y los leen los tests de los dos motores (TS en `apps/api/src/occurrences/engine.ts` y Dart en
+`apps/app/lib/domain/occurrences/engine.dart`). Un caso nuevo se añade solo ahí (ver
+`packages/contrato/casos/README.md`).
+
+Alarmas (spec 003): en Windows solo suenan con la app abierta o minimizada (temporizador propio
+cada 20 s; no hay bandeja del sistema). En Android, `workmanager` renueva las alarmas cada 24 h
+sin sincronizar: solo reprograma las de los próximos 14 días.
+
 CI (`.github/workflows/ci.yml`): en cada PR y push a `main` corre la API (typecheck, tests con
 PostgreSQL 16, build, contrato al día) y la app (modelos generados al día, analyze, test, APK
 debug). Plan B local opcional: `scripts/pre-push.sample` (copiar a `.git/hooks/pre-push`; no está

@@ -26,9 +26,11 @@ cuando la app lo pida.
    Intro. Sale en "Sin fecha". Cronometrar 5 veces desde que se pulsa el campo hasta verla:
    todas < 5 s.
 2. **Tarea completa (US1-2 a US1-5).** Crear una tarea con fecha, 10:00, 45 min, grupo
-   Trabajo, alarma 10 min antes y notas. Sin hora, los controles de duración y "N minutos
+   Trabajo, alarma 10 min antes y notas. La fecha y la hora se eligen con los selectores en
+   español o se escriben (dd/mm/aaaa y HH:MM). Sin hora, los controles de duración y "N minutos
    antes" no están disponibles (solo "a las HH:MM"). Una a las 23:00 de 120 min muestra
-   "termina a la 01:00 del día siguiente".
+   "termina a la 01:00 del día siguiente". A las 00:30 del día siguiente sigue en "Próximas",
+   bajo Hoy, con la marca "empezó ayer".
 3. **Recurrente (US2, SC-003).** "Gimnasio" lunes y jueves 18:00. En "Próximas" salen todos
    los lunes y jueves de los próximos dos meses y ningún otro día. Saltar el próximo lunes
    (desaparece, los demás siguen) y mover el próximo jueves a las 20:00 con "solo esta" (ese
@@ -52,14 +54,17 @@ cuando la app lo pida.
    del emulador): no suena, y la del día después sí. Crear la alarma en el PC: el móvil la
    programa tras sincronizar (US5-6). Comprobar la primera petición de permiso (US5-3).
 9. **Alarmas en Windows (US5-5).** Con la app abierta y con la ventana minimizada, la alarma
-   suena (notificación de Windows). Con la app cerrada, no suena.
-10. **Zona horaria.** En el perfil, cambiar la zona (o usar la del dispositivo con el
-    emulador en otra zona): las tareas mantienen su hora de reloj y las alarmas se
-    reprograman a esa hora en la zona nueva.
+   suena (notificación de Windows). Con la app cerrada, no suena. Con la sesión caducada no
+   suena ninguna alarma ni aparece ningún título hasta que entre alguien.
+10. **Zona horaria.** En el perfil, "Usar la de este dispositivo (Y)" solo aparece si la zona
+    del dispositivo es distinta de la del perfil; no hay otra zona que elegir. Con el emulador
+    en otra zona, pulsarlo: las tareas mantienen su hora de reloj y las alarmas se reprograman
+    a esa hora en la zona nueva.
 11. **Borrar un grupo con tareas (F1, D18).** Borrar Trabajo: el diálogo pregunta qué hacer
     con sus tareas, con "Dejarlas sin grupo" preseleccionada. "Deshacer" en la SnackBar
-    devuelve el grupo y las tareas intactos y no sube nada. Repetir sin deshacer: en el otro
-    dispositivo las tareas aparecen sin grupo (color neutro) o desaparecen, según lo
+    devuelve el grupo y las tareas intactos y no sube nada. Si el "Deshacer" llega cuando el
+    borrado ya se escribió, la SnackBar dice "Ya no se puede deshacer.". Repetir sin deshacer:
+    en el otro dispositivo las tareas aparecen sin grupo (color neutro) o desaparecen, según lo
     elegido.
 12. **Rechazos (D10).** Forzar un `rejected` (p. ej. completar sin conexión una ocurrencia de
     una tarea que el otro dispositivo borra): el indicador avisa "1 cambio no se pudo
