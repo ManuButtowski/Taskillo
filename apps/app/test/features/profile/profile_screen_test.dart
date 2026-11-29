@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:taskillo/alarms/time_zones.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/features/auth/auth_providers.dart';
 import 'package:taskillo/shared/widgets.dart';
@@ -54,6 +55,7 @@ Map _cuerpo(RequestOptions o) {
 }
 
 void main() {
+  zonaHoraria();
   testWidgets('desde la principal se abre el perfil con los datos de la cuenta',
       (tester) async {
     await _perfil(tester, {});
@@ -369,6 +371,79 @@ void main() {
       expect(app.adapter.to('/auth/logout-all'), hasLength(1));
       expect(find.byKey(const Key('login-correo')), findsOneWidget);
       expect(await app.db.select(app.db.syncOutbox).get(), isEmpty);
+    });
+  });
+}
+
+/// Perfil con la zona del dispositivo simulada (sin plugin nativo).
+Future<AppDePrueba> _perfilConZona(
+  WidgetTester tester,
+  String zonaDispositivo,
+  Map<String, Handler> extra,
+) async {
+  final app = await montarApp(tester,
+      usuario: usuarioEjemplo(),
+      handler: rutas({
+        'GET /me/sessions': (o) async => json(200, _lista(_dispositivos())),
+        ...extra,
+      }),
+      overrides: [
+        deviceTimeZoneProvider.overrideWith((ref) async => zonaDispositivo),
+      ]);
+  await tocar(tester, find.byTooltip('Perfil'));
+  return app;
+}
+
+void zonaHoraria() {
+  group('zona horaria (T021)', () {
+    testWidgets('muestra la zona y no ofrece el botón si coinciden',
+        (tester) async {
+      await _perfilConZona(tester, 'Europe/Madrid', {});
+      expect(find.text('Zona horaria: Europe/Madrid'), findsOneWidget);
+      expect(find.byKey(const Key('perfil-usar-zona')), findsNothing);
+    });
+
+    testWidgets('el botón aparece solo si la del dispositivo es distinta',
+        (tester) async {
+      await _perfilConZona(tester, 'America/Mexico_City', {});
+      expect(find.text('Zona horaria: Europe/Madrid'), findsOneWidget);
+      expect(find.text('Usar la de este dispositivo (America/Mexico_City)'),
+          findsOneWidget);
+    });
+
+    testWidgets('éxito: guarda en la API, en la sesión y en la caché',
+        (tester) async {
+      final app = await _perfilConZona(tester, 'America/Mexico_City', {
+        'PATCH /me': (o) async => json(200, {
+              'user': {...userJson(), 'timezone': 'America/Mexico_City'}
+            }),
+      });
+      await tocar(tester, find.byKey(const Key('perfil-usar-zona')));
+      expect(_cuerpo(app.adapter.to('/me').single),
+          {'timezone': 'America/Mexico_City'});
+      expect(find.text('Zona horaria actualizada.'), findsOneWidget);
+      expect(find.text('Zona horaria: America/Mexico_City'), findsOneWidget);
+      expect(app.cache.user!.timezone, 'America/Mexico_City');
+      final s = app.container.read(sessionProvider) as SessionActive;
+      expect(s.user.timezone, 'America/Mexico_City');
+      // La zona que vigila el reprogramador de alarmas ha cambiado.
+      expect(app.container.read(userTimeZoneProvider), 'America/Mexico_City');
+      // Ya coinciden: el botón desaparece.
+      expect(find.byKey(const Key('perfil-usar-zona')), findsNothing);
+    });
+
+    testWidgets('sin red: error claro y no cambia nada', (tester) async {
+      final app = await _perfilConZona(tester, 'America/Mexico_City', {
+        'PATCH /me': (o) async => throw DioException.connectionError(
+            requestOptions: o, reason: 'sin red'),
+      });
+      await tocar(tester, find.byKey(const Key('perfil-usar-zona')));
+      expect(find.textContaining('No hay conexión a internet'), findsOneWidget);
+      expect(find.text('Zona horaria: Europe/Madrid'), findsOneWidget);
+      expect(app.cache.user!.timezone, 'Europe/Madrid');
+      final s = app.container.read(sessionProvider) as SessionActive;
+      expect(s.user.timezone, 'Europe/Madrid');
+      expect(app.container.read(userTimeZoneProvider), 'Europe/Madrid');
     });
   });
 }

@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:taskillo/alarms/time_zones.dart';
 import 'package:taskillo/core/errores.dart';
 import 'package:taskillo/data/generated/exports.dart';
 import 'package:taskillo/features/auth/auth_providers.dart';
@@ -34,6 +35,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   String? _errorClaveActual;
   String? _errorClaveNueva;
   bool _claveGuardada = false;
+
+  // Zona horaria.
+  bool _guardandoZona = false;
+  AuthException? _errorZona;
+  bool _zonaGuardada = false;
 
   // Dispositivos.
   bool _cargandoDispositivos = true;
@@ -107,6 +113,29 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       setState(() {
         _guardandoNombre = false;
         _errorNombre = e;
+      });
+    }
+  }
+
+  Future<void> _usarZonaDelDispositivo(String zona) async {
+    if (_guardandoZona) return;
+    setState(() {
+      _guardandoZona = true;
+      _errorZona = null;
+      _zonaGuardada = false;
+    });
+    try {
+      await ref.read(sessionProvider.notifier).cambiarZonaHoraria(zona);
+      if (!mounted) return;
+      setState(() {
+        _guardandoZona = false;
+        _zonaGuardada = true;
+      });
+    } on AuthException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _guardandoZona = false;
+        _errorZona = e;
       });
     }
   }
@@ -274,6 +303,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               padding: const EdgeInsets.all(24),
               children: [
                 if (user != null) ..._cuenta(user),
+                if (user != null) ...[
+                  _separador(),
+                  ..._seccionZona(user),
+                ],
                 _separador(),
                 ..._seccionNombre(),
                 _separador(),
@@ -309,6 +342,46 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         Text('@${user.username}',
             style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
       ];
+
+  List<Widget> _seccionZona(User user) {
+    final dispositivo = ref.watch(deviceTimeZoneProvider).value;
+    final distinta = dispositivo != null && dispositivo != user.timezone;
+    return [
+      _titulo('Zona horaria'),
+      Text('Zona horaria: ${user.timezone}', key: const Key('perfil-zona')),
+      if (distinta) ...[
+        const SizedBox(height: 4),
+        Text(
+          'Tus tareas mantienen su hora de reloj y las alarmas se '
+          'reprograman con la zona nueva.',
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant),
+        ),
+        const SizedBox(height: 12),
+        if (_errorZona != null) ...[
+          AvisoDeError(textoDeError(_errorZona!),
+              onReintentar: esReintentable(_errorZona!)
+                  ? () => _usarZonaDelDispositivo(dispositivo)
+                  : null),
+          const SizedBox(height: 12),
+        ],
+        Align(
+          alignment: Alignment.centerLeft,
+          child: BotonPrincipal(
+            key: const Key('perfil-usar-zona'),
+            etiqueta: 'Usar la de este dispositivo ($dispositivo)',
+            enEspera: _guardandoZona,
+            onPressed: () => _usarZonaDelDispositivo(dispositivo),
+          ),
+        ),
+      ],
+      if (_zonaGuardada) ...[
+        const SizedBox(height: 12),
+        const AvisoInformativo('Zona horaria actualizada.',
+            icono: Icons.check_circle_outline),
+      ],
+    ];
+  }
 
   List<Widget> _seccionNombre() => [
         _titulo('Nombre visible'),

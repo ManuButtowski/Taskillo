@@ -246,6 +246,13 @@ class SessionController extends Notifier<SessionState> {
     state = SessionActive(user);
   }
 
+  /// Cambia la zona horaria. Si falla, la sesión y la copia del perfil no
+  /// cambian; si va bien, las alarmas se reprograman (`alarmZoneWatcherProvider`).
+  Future<void> cambiarZonaHoraria(String timezone) async {
+    final user = await _repo.updateTimezone(timezone);
+    state = SessionActive(user);
+  }
+
   /// Cierra la sesión en todos los dispositivos. Si no hay red, falla y la
   /// sesión local sigue abierta.
   Future<void> cerrarSesionEnTodos() async {

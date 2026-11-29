@@ -108,6 +108,18 @@ class AuthRepository {
         return user;
       });
 
+  /// Cambia la zona horaria y actualiza la copia local del perfil, que es la
+  /// que lee la renovación de alarmas en segundo plano (research R10).
+  Future<User> updateTimezone(String timezone) => _llamar(() async {
+        final r = await dio.patch<Map<String, Object?>>(
+          '/me',
+          data: UpdateMeRequest(timezone: timezone).toJson(),
+        );
+        final user = UserResponse.fromJson(r.data!).user;
+        await cache.write(user);
+        return user;
+      });
+
   /// Cambia la contraseña. El servidor cierra las demás sesiones; la de este
   /// dispositivo sigue abierta.
   Future<void> changePassword({

@@ -2,6 +2,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:taskillo/alarms/alarm_providers.dart';
@@ -56,6 +57,7 @@ Future<AppDePrueba> montarApp(
   String? refresh,
   bool hayRed = false,
   LocalSession Function(AppDatabase db)? localSession,
+  List<Override> overrides = const [],
 }) async {
   SharedPreferences.setMockInitialValues({});
   // Pantalla de escritorio: así no hace falta desplazar para tocar botones.
@@ -88,6 +90,7 @@ Future<AppDePrueba> montarApp(
     // Sin notificaciones del sistema: el programador de alarmas es falso.
     alarmSchedulerProvider.overrideWithValue(FakeScheduler()),
     alarmRenewalProvider.overrideWithValue(const NoopAlarmRenewal()),
+    ...overrides,
     hayRedProvider.overrideWithValue(() async => hayRed),
     connectivityChangesProvider
         .overrideWithValue(() => const Stream<List<ConnectivityResult>>.empty()),
