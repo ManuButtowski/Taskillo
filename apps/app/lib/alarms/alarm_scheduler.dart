@@ -52,6 +52,11 @@ abstract interface class AlarmScheduler {
   /// Pide los permisos de avisos y de alarmas exactas. No lanza por una
   /// negativa: negar un permiso nunca impide guardar una tarea.
   Future<void> requestPermissions();
+
+  /// El sistema entrega las alarmas a su hora exacta. Falso en Android sin el
+  /// permiso de alarmas exactas (salen inexactas, hasta una hora tarde); en
+  /// escritorio y sin soporte no hay modo inexacto y es siempre verdadero.
+  Future<bool> canScheduleExact();
 }
 
 /// Programador de plataformas sin soporte de alarmas (no hace nada).
@@ -72,6 +77,8 @@ class NoopAlarmScheduler implements AlarmScheduler {
   Future<void> cancelAll() async {}
   @override
   Future<void> requestPermissions() async {}
+  @override
+  Future<bool> canScheduleExact() async => true;
 }
 
 const kAndroidChannelId = 'task_alarms';
@@ -152,6 +159,12 @@ class AndroidAlarmScheduler implements AlarmScheduler {
   Future<void> cancelAll() async {
     await _asegurarInicio();
     await _plugin.cancelAll();
+  }
+
+  @override
+  Future<bool> canScheduleExact() async {
+    await _asegurarInicio();
+    return await _android?.canScheduleExactNotifications() ?? false;
   }
 
   @override
@@ -254,6 +267,9 @@ class DesktopAlarmScheduler implements AlarmScheduler {
 
   @override
   Future<void> requestPermissions() async {}
+
+  @override
+  Future<bool> canScheduleExact() async => true;
 
   /// Una revisión: muestra cada alarma vencida y aún sin mostrar, una sola vez.
   /// La marca de "mostrada" se escribe antes que la notificación y solo gana

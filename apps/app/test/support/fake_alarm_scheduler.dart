@@ -10,6 +10,15 @@ class FakeScheduler implements AlarmScheduler {
   int permissionRequests = 0;
   bool started = false;
 
+  /// Si el sistema permite alarmas exactas ahora.
+  bool exactAllowed = true;
+
+  /// Al pedir permisos el usuario concede las alarmas exactas.
+  bool grantExactOnRequest = false;
+
+  /// Modo con que se programó cada alarma (true = exacta).
+  final scheduledExact = <int, bool>{};
+
   @override
   Duration get catchUpWindow => catchUp;
   @override
@@ -20,6 +29,7 @@ class FakeScheduler implements AlarmScheduler {
   Future<void> schedule(ScheduledAlarm a) async {
     calls.add('schedule ${a.notificationId}');
     scheduled[a.notificationId] = a;
+    scheduledExact[a.notificationId] = exactAllowed;
   }
 
   @override
@@ -36,5 +46,11 @@ class FakeScheduler implements AlarmScheduler {
   }
 
   @override
-  Future<void> requestPermissions() async => permissionRequests++;
+  Future<void> requestPermissions() async {
+    permissionRequests++;
+    if (grantExactOnRequest) exactAllowed = true;
+  }
+
+  @override
+  Future<bool> canScheduleExact() async => exactAllowed;
 }

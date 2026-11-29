@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -53,8 +54,26 @@ final alarmServiceProvider = Provider<AlarmService>((ref) {
 /// desde `TaskilloApp`: el servicio no puede escuchar la zona porque ésta depende de
 /// la sesión, que arranca el servicio.
 final alarmZoneWatcherProvider = Provider<void>((ref) {
+  // Al volver a primer plano (p. ej. de los ajustes de alarmas exactas) se
+  // comprueba si ya se puede programar con exactitud.
+  final observador = _ResumeObserver(
+    () => ref.read(alarmServiceProvider).recheckExactAlarms(),
+  );
+  WidgetsBinding.instance.addObserver(observador);
+  ref.onDispose(() => WidgetsBinding.instance.removeObserver(observador));
   ref.listen(
     userTimeZoneProvider,
     (_, _) => ref.read(alarmServiceProvider).requestReconcile(),
   );
 });
+
+class _ResumeObserver with WidgetsBindingObserver {
+  _ResumeObserver(this._alVolver);
+
+  final void Function() _alVolver;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _alVolver();
+  }
+}

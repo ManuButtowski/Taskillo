@@ -262,6 +262,73 @@ void main() {
     expect(scheduler.permissionRequests, 0);
   });
 
+  group('alarmas exactas tras pedir el permiso (T024 H2)', () {
+    test('concedido tras la primera programación: se reprograman en modo exacto',
+        () async {
+      final f = FakeScheduler()
+        ..exactAllowed = false
+        ..grantExactOnRequest = true;
+      service = crear(f);
+      await service.start();
+      await _tarea(db, 't1');
+      await _tarea(db, 't2', fecha: '2027-01-12');
+      await service.reconcile();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(f.scheduledExact.length, 2);
+      expect(f.scheduledExact.values, everyElement(isTrue));
+      expect(f.calls.where((c) => c.startsWith('schedule')).length, 4);
+      expect(prefs.getBool(kAlarmInexactPendingKey), isFalse);
+      expect(await filas(), hasLength(2));
+    });
+
+    test('denegado: no se reprograma nada y no falla', () async {
+      final f = FakeScheduler()..exactAllowed = false;
+      service = crear(f);
+      await service.start();
+      await _tarea(db, 't1');
+      await service.reconcile();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(f.calls.where((c) => c.startsWith('schedule')).length, 1);
+      expect(f.scheduledExact.values, everyElement(isFalse));
+      expect(prefs.getBool(kAlarmInexactPendingKey), isTrue);
+    });
+
+    test('concedido después en los ajustes: se reprograma al volver a comprobar',
+        () async {
+      final f = FakeScheduler()..exactAllowed = false;
+      service = crear(f);
+      await service.start();
+      await _tarea(db, 't1');
+      await service.reconcile();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await service.recheckExactAlarms(); // aún sin permiso: nada
+      expect(f.calls.where((c) => c.startsWith('schedule')).length, 1);
+
+      f.exactAllowed = true;
+      await service.recheckExactAlarms();
+      expect(f.calls.where((c) => c.startsWith('schedule')).length, 2);
+      expect(f.scheduledExact.values, everyElement(isTrue));
+
+      await service.recheckExactAlarms(); // ya hecho: no se repite
+      expect(f.calls.where((c) => c.startsWith('schedule')).length, 2);
+    });
+
+    test('ya concedido de antes: no hay reprogramación extra', () async {
+      final f = FakeScheduler(); // exactAllowed = true
+      service = crear(f);
+      await service.start();
+      await _tarea(db, 't1');
+      await service.reconcile();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await service.recheckExactAlarms();
+
+      expect(f.calls.where((c) => c.startsWith('schedule')).length, 1);
+      expect(prefs.getBool(kAlarmInexactPendingKey), isNull);
+    });
+  });
+
   test('un fallo del sistema al programar no deja la alarma por hecha', () async {
     final roto = _Roto();
     service = crear(roto);

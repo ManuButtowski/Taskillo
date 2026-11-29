@@ -15,6 +15,10 @@ import 'alarm_scheduler.dart';
 /// Preferencia local: ya se pidieron los permisos de avisos y alarmas (una sola vez).
 const kAlarmPermissionsAskedKey = 'alarm_permissions_asked';
 
+/// Preferencia local: hay alarmas programadas sin el permiso de alarmas exactas
+/// (inexactas); al concederse, se reprograman todas en modo exacto.
+const kAlarmInexactPendingKey = 'alarm_inexact_pending';
+
 /// Agrupa los cambios de la base antes de reconciliar.
 const kAlarmReconcileDebounce = Duration(seconds: 1);
 
@@ -171,6 +175,7 @@ class AlarmService {
     final porClave = {
       for (final f in filas) clave(f.taskId, f.occurrenceDate): f,
     };
+    var programadas = 0;
     final claves = {
       for (final a in deseadas) clave(a.taskId, a.occurrenceDate.toString()),
     };
@@ -196,6 +201,7 @@ class AlarmService {
                 body: a.body,
               ),
             );
+        programadas++;
         await _programar(ScheduledAlarm(
           notificationId: id,
           fireAt: a.fireAt,
@@ -214,6 +220,7 @@ class AlarmService {
                 firedAt: const Value(null),
               ),
             );
+        programadas++;
         await _programar(ScheduledAlarm(
           notificationId: f.notificationId,
           fireAt: a.fireAt,
@@ -223,7 +230,70 @@ class AlarmService {
       }
     }
 
+    await _ajustarExactas(programadas);
     if (askPermissions && deseadas.isNotEmpty) _pedirPermisosUnaVez();
+  }
+
+  /// Vuelve a comprobar el permiso de alarmas exactas y, si se concedió tras
+  /// programar alarmas inexactas, las reprograma. Barato si no hay nada
+  /// pendiente: se llama al volver la app a primer plano (los ajustes del
+  /// sistema donde se concede el permiso no avisan).
+  Future<void> recheckExactAlarms() => _enCola(() async {
+    if (_cerrado || !_iniciado) return;
+    try {
+      await _ajustarExactas(0);
+    } on Object catch (e) {
+      debugPrint('alarmas: no se pudo comprobar el permiso exacto (${e.runtimeType})');
+    }
+  });
+
+  bool _inexactasPendientes() {
+    try {
+      return _prefs().getBool(kAlarmInexactPendingKey) ?? false;
+    } on Object {
+      return false;
+    }
+  }
+
+  void _marcarInexactas(bool valor) {
+    try {
+      unawaited(_prefs().setBool(kAlarmInexactPendingKey, valor));
+    } on Object catch (e) {
+      debugPrint('alarmas: sin preferencias locales (${e.runtimeType})');
+    }
+  }
+
+  /// [programadas]: alarmas programadas en esta pasada. Sin permiso exacto las
+  /// que se programen quedan inexactas y se anota; con permiso y alarmas
+  /// anotadas, se reprograman todas las vigentes (la reconciliación por
+  /// diferencias no tocaría las filas que no han cambiado).
+  Future<void> _ajustarExactas(int programadas) async {
+    final bool exacta;
+    try {
+      exacta = await _scheduler.canScheduleExact();
+    } on Object catch (e) {
+      debugPrint('alarmas: no se pudo leer el permiso exacto (${e.runtimeType})');
+      return;
+    }
+    final pendiente = _inexactasPendientes();
+    if (!exacta) {
+      if (programadas > 0 && !pendiente) _marcarInexactas(true);
+      return;
+    }
+    if (!pendiente) return;
+    final ahora = _now().millisecondsSinceEpoch;
+    final filas = await (_db.select(
+      _db.scheduledAlarms,
+    )..where((r) => r.fireAt.isBiggerThanValue(ahora))).get();
+    for (final f in filas) {
+      await _programar(ScheduledAlarm(
+        notificationId: f.notificationId,
+        fireAt: DateTime.fromMillisecondsSinceEpoch(f.fireAt, isUtc: true),
+        title: f.title,
+        body: f.body,
+      ));
+    }
+    _marcarInexactas(false);
   }
 
   Future<void> _quitar(int id) async {
@@ -262,9 +332,12 @@ class AlarmService {
       return;
     }
     unawaited(
-      _scheduler.requestPermissions().catchError((Object e) {
-        debugPrint('alarmas: permisos no concedidos (${e.runtimeType})');
-      }),
+      _scheduler
+          .requestPermissions()
+          .catchError((Object e) {
+            debugPrint('alarmas: permisos no concedidos (${e.runtimeType})');
+          })
+          .then((_) => recheckExactAlarms()),
     );
   }
 }
