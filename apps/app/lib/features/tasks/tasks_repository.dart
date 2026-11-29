@@ -15,6 +15,7 @@ import '../../domain/ids.dart';
 import '../../domain/occurrences/engine.dart';
 import '../../domain/occurrences/local_date.dart';
 import '../../sync/outbox.dart';
+import 'engine_rows.dart';
 
 /// Un dato de la tarea no cumple las reglas de la API (research R12).
 class TaskValidationException implements Exception {
@@ -57,15 +58,15 @@ class TaskValues {
     title: t.title,
     groupId: t.groupId,
     notes: t.notes,
-    scheduledDate: _date(t.scheduledDate),
+    scheduledDate: parseLocalDate(t.scheduledDate),
     startTime: t.startTime,
     durationMinutes: t.durationMinutes,
     alarmOffsetMinutes: t.alarmOffsetMinutes,
     alarmTime: t.alarmTime,
-    recurrenceType: _recurrenceType(t.recurrenceType),
-    recurrenceDays: _days(t.recurrenceDays),
-    recurrenceStartDate: _date(t.recurrenceStartDate),
-    recurrenceEndDate: _date(t.recurrenceEndDate),
+    recurrenceType: parseRecurrenceType(t.recurrenceType),
+    recurrenceDays: parseRecurrenceDays(t.recurrenceDays),
+    recurrenceStartDate: parseLocalDate(t.recurrenceStartDate),
+    recurrenceEndDate: parseLocalDate(t.recurrenceEndDate),
   );
 
   final String title;
@@ -315,7 +316,7 @@ class TasksRepository {
         '"Esta y las siguientes" solo desde hoy en adelante',
       );
     }
-    final original = _engineTask(task);
+    final original = engineTaskOf(task);
     final start = original.recurrenceStartDate;
     if (original.recurrenceType == null || start == null) {
       throw ArgumentError.value(task.id, 'task', 'no es recurrente');
@@ -415,7 +416,7 @@ class TasksRepository {
   /// ya tiene alguno, no hace nada.
   Future<void> complete(String taskId, {LocalDate? occurrenceDate}) async {
     final escrito = await _db.transaction(() async {
-      final t = _engineTask(await _requireTask(taskId));
+      final t = engineTaskOf(await _requireTask(taskId));
       final LocalDate fecha;
       if (t.recurrenceType == null) {
         if (await _completionsOf(taskId).get().then((l) => l.isNotEmpty)) {
@@ -441,7 +442,7 @@ class TasksRepository {
   /// una no recurrente, todos sus completados vivos.
   Future<void> uncomplete(String taskId, {LocalDate? occurrenceDate}) async {
     final borrado = await _db.transaction(() async {
-      final t = _engineTask(await _requireTask(taskId));
+      final t = engineTaskOf(await _requireTask(taskId));
       final List<LocalTaskCompletion> filas;
       if (t.recurrenceType == null) {
         filas = await _completionsOf(taskId).get();
@@ -466,7 +467,7 @@ class TasksRepository {
   /// Salta la ocurrencia de [occurrenceDate] (excepción `SKIP`).
   Future<void> skip(String taskId, LocalDate occurrenceDate) async {
     await _db.transaction(() async {
-      final t = _engineTask(await _requireTask(taskId));
+      final t = engineTaskOf(await _requireTask(taskId));
       _requireOccurrence(t, occurrenceDate);
       await _writeException(
         taskId: taskId,
@@ -491,7 +492,7 @@ class TasksRepository {
   }) async {
     final cambiado = await _db.transaction(() async {
       final fila = await _requireTask(taskId);
-      final t = _engineTask(fila);
+      final t = engineTaskOf(fila);
       _requireOccurrence(t, occurrenceDate);
       if (startTime == null && t.startTime != null) {
         throw TaskValidationException(
@@ -754,27 +755,9 @@ class TasksRepository {
     return _Snapshot(
       tasks,
       EngineInput(
-        tasks: [for (final t in tasks) _engineTask(t)],
-        exceptions: [
-          for (final e in exceptions)
-            EngineException(
-              taskId: e.taskId,
-              occurrenceDate: LocalDate.parse(e.occurrenceDate),
-              kind: e.kind == api.ExceptionKind.skip.value
-                  ? ExceptionKind.skip
-                  : ExceptionKind.move,
-              newDate: _date(e.newDate),
-              newStartTime: e.newStartTime,
-              newDurationMinutes: e.newDurationMinutes,
-            ),
-        ],
-        completions: [
-          for (final c in completions)
-            EngineCompletion(
-              taskId: c.taskId,
-              occurrenceDate: LocalDate.parse(c.occurrenceDate),
-            ),
-        ],
+        tasks: [for (final t in tasks) engineTaskOf(t)],
+        exceptions: [for (final e in exceptions) engineExceptionOf(e)],
+        completions: [for (final c in completions) engineCompletionOf(c)],
       ),
     );
   });
@@ -786,32 +769,6 @@ class _Snapshot {
   final List<LocalTask> tasks;
   final EngineInput input;
 }
-
-EngineTask _engineTask(LocalTask t) => EngineTask(
-  id: t.id,
-  groupId: t.groupId,
-  scheduledDate: _date(t.scheduledDate),
-  startTime: t.startTime,
-  durationMinutes: t.durationMinutes,
-  recurrenceType: _recurrenceType(t.recurrenceType),
-  recurrenceDays: _days(t.recurrenceDays),
-  recurrenceStartDate: _date(t.recurrenceStartDate),
-  recurrenceEndDate: _date(t.recurrenceEndDate),
-);
-
-LocalDate? _date(String? s) => s == null ? null : LocalDate.parse(s);
-
-List<int>? _days(String? json) => json == null
-    ? null
-    : [for (final d in jsonDecode(json) as List<Object?>) d as int];
-
-RecurrenceType? _recurrenceType(String? s) => switch (s) {
-  null => null,
-  'DAILY' => RecurrenceType.daily,
-  'WEEKLY' => RecurrenceType.weekly,
-  'MONTHLY' => RecurrenceType.monthly,
-  _ => throw FormatException('Tipo de recurrencia desconocido', s),
-};
 
 api.RecurrenceType? _apiRecurrence(RecurrenceType? t) => switch (t) {
   null => null,

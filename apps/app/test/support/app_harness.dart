@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:taskillo/alarms/alarm_providers.dart';
 import 'package:taskillo/app.dart';
 import 'package:taskillo/core/fallo_de_red.dart';
 import 'package:taskillo/core/token_store.dart';
@@ -14,6 +15,7 @@ import 'package:taskillo/features/auth/auth_providers.dart';
 import 'package:taskillo/sync/sync_scheduler.dart';
 
 import 'fake_adapter.dart';
+import 'fake_alarm_scheduler.dart';
 import 'fakes.dart';
 
 /// App montada con todo simulado (red, almacén seguro, perfil).
@@ -82,6 +84,8 @@ Future<AppDePrueba> montarApp(
     if (localSession != null)
       localSessionProvider.overrideWithValue(localSession(db)),
     syncSchedulerProvider.overrideWithValue(programador.scheduler),
+    // Sin notificaciones del sistema: el programador de alarmas es falso.
+    alarmSchedulerProvider.overrideWithValue(FakeScheduler()),
     hayRedProvider.overrideWithValue(() async => hayRed),
     connectivityChangesProvider
         .overrideWithValue(() => const Stream<List<ConnectivityResult>>.empty()),

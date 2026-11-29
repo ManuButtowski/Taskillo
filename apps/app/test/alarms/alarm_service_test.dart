@@ -1,0 +1,260 @@
+import 'package:drift/drift.dart' hide isNull;
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:taskillo/alarms/alarm_scheduler.dart';
+import 'package:taskillo/alarms/alarm_service.dart';
+import 'package:taskillo/alarms/time_zones.dart';
+import 'package:taskillo/data/local/database.dart';
+
+import '../support/fake_alarm_scheduler.dart';
+
+class _Roto extends FakeScheduler {
+  bool falla = true;
+
+  @override
+  Future<void> schedule(ScheduledAlarm a) async {
+    if (falla) throw StateError('sin permiso');
+    await super.schedule(a);
+  }
+}
+
+// 2027-01-10 08:00 UTC = 09:00 en Madrid (UTC+1).
+final _ahora = DateTime.utc(2027, 1, 10, 8);
+
+Future<void> _tarea(
+  AppDatabase db,
+  String id, {
+  String? fecha = '2027-01-11',
+  int? inicio = 600,
+  int? antes = 10,
+  String title = 'Dentista',
+}) => db
+    .into(db.tasks)
+    .insert(
+      TasksCompanion.insert(
+        id: id,
+        title: title,
+        scheduledDate: Value(fecha),
+        startTime: Value(inicio),
+        alarmOffsetMinutes: Value(antes),
+      ),
+    );
+
+void main() {
+  setUpAll(initTimeZones);
+
+  late AppDatabase db;
+  late FakeScheduler scheduler;
+  late AlarmService service;
+  late SharedPreferences prefs;
+  late String zone;
+  late DateTime now;
+
+  AlarmService crear(FakeScheduler s) {
+    scheduler = s;
+    return AlarmService(
+      db: db,
+      scheduler: s,
+      prefs: () => prefs,
+      now: () => now,
+      zone: () => zone,
+      debounce: const Duration(milliseconds: 10),
+    );
+  }
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    prefs = await SharedPreferences.getInstance();
+    db = AppDatabase(NativeDatabase.memory());
+    zone = 'Europe/Madrid';
+    now = _ahora;
+    service = crear(FakeScheduler());
+  });
+
+  tearDown(() async {
+    service.dispose();
+    await db.close();
+  });
+
+  Future<List<LocalScheduledAlarm>> filas() =>
+      db.select(db.scheduledAlarms).get();
+
+  test('programa la alarma de una tarea y la guarda en scheduled_alarms', () async {
+    await _tarea(db, 't1');
+    await service.reconcile();
+
+    final f = await filas();
+    expect(f, hasLength(1));
+    expect(f.single.taskId, 't1');
+    expect(f.single.occurrenceDate, '2027-01-11');
+    // 10:00 Madrid - 10 min = 09:50 Madrid = 08:50 UTC.
+    expect(
+      f.single.fireAt,
+      DateTime.utc(2027, 1, 11, 8, 50).millisecondsSinceEpoch,
+    );
+    expect(scheduler.calls, ['schedule ${f.single.notificationId}']);
+  });
+
+  test('la segunda pasada sin cambios no cancela ni programa nada', () async {
+    await _tarea(db, 't1');
+    await _tarea(db, 't2', fecha: '2027-01-12');
+    await service.reconcile();
+    scheduler.calls.clear();
+
+    await service.reconcile();
+
+    expect(scheduler.calls, isEmpty);
+    expect(await filas(), hasLength(2));
+  });
+
+  test('completar una ocurrencia cancela solo su alarma (FR-012)', () async {
+    await _tarea(db, 't1');
+    await _tarea(db, 't2', fecha: '2027-01-12');
+    await service.reconcile();
+    final id1 = (await filas())
+        .firstWhere((f) => f.taskId == 't1')
+        .notificationId;
+    scheduler.calls.clear();
+
+    await db
+        .into(db.taskCompletions)
+        .insert(
+          TaskCompletionsCompanion.insert(
+            id: 'c1',
+            taskId: 't1',
+            occurrenceDate: '2027-01-11',
+            completedAt: _ahora.millisecondsSinceEpoch,
+          ),
+        );
+    await service.reconcile();
+
+    expect(scheduler.calls, ['cancel $id1']);
+    expect((await filas()).map((f) => f.taskId), ['t2']);
+  });
+
+  test('editar la hora reprograma con el mismo id', () async {
+    await _tarea(db, 't1');
+    await service.reconcile();
+    final antes = (await filas()).single;
+    scheduler.calls.clear();
+
+    await (db.update(db.tasks)..where((t) => t.id.equals('t1'))).write(
+      const TasksCompanion(startTime: Value(660)),
+    );
+    await service.reconcile();
+
+    final despues = (await filas()).single;
+    expect(despues.notificationId, antes.notificationId);
+    expect(despues.fireAt, antes.fireAt + 3600000);
+    expect(scheduler.calls, ['schedule ${antes.notificationId}']);
+    expect(
+      scheduler.scheduled[antes.notificationId]!.fireAt,
+      DateTime.utc(2027, 1, 11, 9, 50),
+    );
+  });
+
+  test('una fila que llega por pull programa su alarma (US5-6)', () async {
+    await service.start();
+    await service.reconcile();
+    expect(scheduler.calls, isEmpty);
+
+    // El pull escribe en la base como cualquier otra escritura.
+    await _tarea(db, 'de-otro-dispositivo');
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+
+    expect(scheduler.calls, hasLength(1));
+    expect((await filas()).single.taskId, 'de-otro-dispositivo');
+  });
+
+  test('borrar la tarea cancela su alarma', () async {
+    await _tarea(db, 't1');
+    await service.reconcile();
+    final id = (await filas()).single.notificationId;
+    scheduler.calls.clear();
+
+    await (db.delete(db.tasks)..where((t) => t.id.equals('t1'))).go();
+    await service.reconcile();
+
+    expect(scheduler.calls, ['cancel $id']);
+    expect(await filas(), isEmpty);
+  });
+
+  test('cambiar la zona reprograma con la misma hora de reloj', () async {
+    await _tarea(db, 't1');
+    await service.reconcile();
+    final antes = (await filas()).single;
+    scheduler.calls.clear();
+
+    zone = 'America/Bogota'; // UTC-5, sin cambios de hora
+    await service.reconcile();
+
+    final despues = (await filas()).single;
+    expect(despues.notificationId, antes.notificationId);
+    // 09:50 en Bogotá = 14:50 UTC.
+    expect(
+      despues.fireAt,
+      DateTime.utc(2027, 1, 11, 14, 50).millisecondsSinceEpoch,
+    );
+    expect(scheduler.calls, ['schedule ${antes.notificationId}']);
+  });
+
+  test('cancelAll cancela todo y vacía scheduled_alarms', () async {
+    await _tarea(db, 't1');
+    await _tarea(db, 't2', fecha: '2027-01-12');
+    await service.reconcile();
+    expect(scheduler.scheduled, hasLength(2));
+
+    await service.cancelAll();
+
+    expect(scheduler.calls.last, 'cancelAll');
+    expect(scheduler.scheduled, isEmpty);
+    expect(await filas(), isEmpty);
+  });
+
+  test('los permisos se piden una sola vez y solo si hay alarmas', () async {
+    await service.reconcile();
+    expect(scheduler.permissionRequests, 0);
+
+    await _tarea(db, 't1');
+    await service.reconcile();
+    await _tarea(db, 't2', fecha: '2027-01-12');
+    await service.reconcile();
+    await Future<void>.delayed(Duration.zero);
+
+    expect(scheduler.permissionRequests, 1);
+    expect(prefs.getBool(kAlarmPermissionsAskedKey), isTrue);
+  });
+
+  test('si ya se pidieron en una sesión anterior, no se vuelven a pedir', () async {
+    await prefs.setBool(kAlarmPermissionsAskedKey, true);
+    await _tarea(db, 't1');
+    await service.reconcile();
+    expect(scheduler.permissionRequests, 0);
+  });
+
+  test('un fallo del sistema al programar no deja la alarma por hecha', () async {
+    final roto = _Roto();
+    service = crear(roto);
+    await _tarea(db, 't1');
+    await service.reconcile();
+    expect(await filas(), isEmpty);
+
+    roto.falla = false;
+    await service.reconcile();
+    expect(await filas(), hasLength(1));
+    expect(roto.scheduled, hasLength(1));
+  });
+
+  test('en escritorio las vencidas hace poco siguen deseadas; las de hace mucho no', () async {
+    service = crear(FakeScheduler(catchUp: const Duration(minutes: 15)));
+    // Ahora: 09:55 Madrid. "reciente" suena 09:50 (hace 5 min); "vieja", 08:40.
+    now = DateTime.utc(2027, 1, 10, 8, 55);
+    await _tarea(db, 'reciente', fecha: '2027-01-10', inicio: 600);
+    await _tarea(db, 'vieja', fecha: '2027-01-10', inicio: 530);
+
+    await service.reconcile();
+
+    expect((await filas()).map((f) => f.taskId), ['reciente']);
+  });
+}

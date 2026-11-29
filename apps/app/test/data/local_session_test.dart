@@ -315,4 +315,40 @@ void main() {
       expect((await _estado(db)).generation, isNotEmpty);
     });
   });
+
+  group('cancelación de alarmas (T019)', () {
+    test('otro dueño y wipeAll cancelan; el mismo dueño no', () async {
+      var cancelaciones = 0;
+      final sesion = LocalSession(db, cancelAlarms: () async => cancelaciones++);
+
+      await sesion.ensureOwner('u1'); // primera vez: no había dueño
+      expect(cancelaciones, 1);
+      await sesion.ensureOwner('u1'); // mismo dueño
+      expect(cancelaciones, 1);
+      await sesion.ensureOwner('u2'); // otro dueño
+      expect(cancelaciones, 2);
+      await sesion.wipeAll();
+      expect(cancelaciones, 3);
+    });
+
+    test('si cancelar falla, no se borra nada y se puede reintentar', () async {
+      await LocalSession(db).ensureOwner('u1');
+      await _grupo(db, 'a');
+      var falla = true;
+      final sesion = LocalSession(
+        db,
+        cancelAlarms: () async {
+          if (falla) throw StateError('sistema');
+        },
+      );
+
+      await expectLater(sesion.ensureOwner('u2'), throwsStateError);
+      expect(await _ids(db), ['a']);
+      expect((await _estado(db)).ownerUserId, 'u1');
+
+      falla = false;
+      await sesion.ensureOwner('u2');
+      expect(await _ids(db), isEmpty);
+    });
+  });
 }

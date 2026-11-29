@@ -5,16 +5,22 @@ import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:taskillo/alarms/alarm_providers.dart';
+import 'package:taskillo/alarms/time_zones.dart';
 import 'package:taskillo/core/token_store.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/data/local/local_session.dart';
 import 'package:taskillo/features/auth/auth_providers.dart';
 import 'package:taskillo/features/auth/auth_repository.dart';
 import 'package:taskillo/features/tasks/pending_deletions.dart';
+import 'package:taskillo/data/generated/models/sync_entity.dart';
 import 'package:taskillo/sync/sync_engine.dart';
+import 'package:taskillo/sync/sync_rejections.dart';
 import 'package:taskillo/sync/sync_scheduler.dart';
 
 import '../../support/fake_adapter.dart';
+import '../../support/fake_alarm_scheduler.dart';
 import '../../support/fakes.dart';
 
 void main() {
@@ -27,6 +33,8 @@ void main() {
   late ProviderContainer container;
   late AppDatabase db;
   late SchedulerDePrueba programador;
+  late FakeScheduler alarmas;
+  late SharedPreferences prefs;
 
   void montar(Handler handler, {LocalSession? local}) {
     adapter = FakeAdapter(handler);
@@ -39,6 +47,8 @@ void main() {
         appDatabaseProvider.overrideWithValue(db),
         if (local != null) localSessionProvider.overrideWithValue(local),
         syncSchedulerProvider.overrideWithValue(programador.scheduler),
+        alarmSchedulerProvider.overrideWithValue(alarmas),
+        sharedPreferencesProvider.overrideWithValue(prefs),
       ],
     );
     addTearDown(container.dispose);
@@ -47,7 +57,11 @@ void main() {
   SessionState estado() => container.read(sessionProvider);
   SessionController ctl() => container.read(sessionProvider.notifier);
 
-  setUp(() {
+  setUp(() async {
+    initTimeZones();
+    SharedPreferences.setMockInitialValues({});
+    prefs = await SharedPreferences.getInstance();
+    alarmas = FakeScheduler();
     storage = MemoryRefreshStorage();
     cache = MemoryProfileCache();
     db = AppDatabase(NativeDatabase.memory());
@@ -676,6 +690,124 @@ void main() {
       );
       expect(estado(), isA<SessionAnonymous>());
       expect(storage.value, isNull);
+    });
+  });
+
+  group('alarmas y rechazos al cambiar de cuenta (T019, privacidad)', () {
+    Map<String, Object> usuario(String id) => {
+      ...userJson(),
+      'id': id,
+      'email': '$id@ejemplo.com',
+      'username': id,
+    };
+
+    Future<ResponseBody> como(String id, RequestOptions o) async =>
+        o.path.endsWith('/auth/login')
+        ? json(200, {'user': usuario(id), 'tokens': tokensJson('A1', 'R1')})
+        : ResponseBody.fromString('', 204);
+
+    const rechazo = SyncRejection(
+      entity: SyncEntity.task,
+      code: 'validation_error',
+      label: 'Cita médica de A',
+    );
+
+    Future<void> tareaConAlarma(String id) =>
+        db.into(db.tasks).insert(
+          TasksCompanion.insert(
+            id: id,
+            title: 'Cita médica de A',
+            scheduledDate: Value(
+              localDateIn('Europe/Madrid', DateTime.now()).addDays(2).toString(),
+            ),
+            startTime: const Value(600),
+            alarmOffsetMinutes: const Value(10),
+          ),
+        );
+
+    test('cuenta A con un rechazo pendiente cierra sesión, entra B y no ve nada de A', () async {
+      var quien = 'ua';
+      montar((o) => como(quien, o));
+      await ctl().iniciarSesion('ua@ejemplo.com', 'x');
+      container.read(syncRejectionsProvider.notifier).add(rechazo);
+      expect(container.read(syncRejectionsProvider), hasLength(1));
+
+      await ctl().cerrarSesion();
+      expect(container.read(syncRejectionsProvider), isEmpty);
+
+      quien = 'ub';
+      await ctl().iniciarSesion('ub@ejemplo.com', 'x');
+      expect(container.read(syncRejectionsProvider), isEmpty);
+    });
+
+    test('entrar con otra cuenta sin cerrar sesión (caducada) también vacía los rechazos', () async {
+      var quien = 'ua';
+      montar((o) => como(quien, o));
+      await ctl().iniciarSesion('ua@ejemplo.com', 'x');
+      container.read(syncRejectionsProvider.notifier).add(rechazo);
+      await ctl().sesionCaducada();
+
+      quien = 'ub';
+      await ctl().iniciarSesion('ub@ejemplo.com', 'x');
+
+      expect(container.read(syncRejectionsProvider), isEmpty);
+    });
+
+    test('cerrar sesión cancela las alarmas de A y vacía scheduled_alarms', () async {
+      montar((o) => como('ua', o));
+      await ctl().iniciarSesion('ua@ejemplo.com', 'x');
+      await tareaConAlarma('t-a');
+      await container.read(alarmServiceProvider).reconcile();
+      expect(alarmas.scheduled, hasLength(1));
+      alarmas.calls.clear();
+
+      await ctl().cerrarSesion();
+
+      expect(alarmas.calls, contains('cancelAll'));
+      expect(alarmas.scheduled, isEmpty);
+      expect(await db.select(db.scheduledAlarms).get(), isEmpty);
+      expect(alarmas.started, isFalse);
+    });
+
+    test('entrar como B cancela las alarmas de A aunque A no cerrara sesión', () async {
+      var quien = 'ua';
+      montar((o) => como(quien, o));
+      await ctl().iniciarSesion('ua@ejemplo.com', 'x');
+      await tareaConAlarma('t-a');
+      await container.read(alarmServiceProvider).reconcile();
+      expect(alarmas.scheduled, hasLength(1));
+      await ctl().sesionCaducada();
+      // La sesión caducada no toca las alarmas (los datos se conservan).
+      expect(alarmas.scheduled, hasLength(1));
+
+      quien = 'ub';
+      await ctl().iniciarSesion('ub@ejemplo.com', 'x');
+      await container.read(alarmServiceProvider).reconcile();
+
+      expect(alarmas.scheduled, isEmpty);
+      expect(await db.select(db.scheduledAlarms).get(), isEmpty);
+      expect(await db.select(db.tasks).get(), isEmpty);
+    });
+
+    test('volver a entrar tras caducar con el mismo usuario no cancela sus alarmas', () async {
+      montar((o) => como('ua', o));
+      await ctl().iniciarSesion('ua@ejemplo.com', 'x');
+      await tareaConAlarma('t-a');
+      await container.read(alarmServiceProvider).reconcile();
+      await ctl().sesionCaducada();
+      alarmas.calls.clear();
+
+      await ctl().iniciarSesion('ua@ejemplo.com', 'x');
+      await container.read(alarmServiceProvider).reconcile();
+
+      expect(alarmas.calls, isNot(contains('cancelAll')));
+      expect(alarmas.scheduled, hasLength(1));
+    });
+
+    test('la sesión activa arranca el servicio de alarmas', () async {
+      montar((o) => como('ua', o));
+      await ctl().iniciarSesion('ua@ejemplo.com', 'x');
+      expect(alarmas.started, isTrue);
     });
   });
 }

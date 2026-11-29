@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../alarms/alarm_providers.dart';
 import 'database.dart';
 
 /// Versión del esquema de sincronización de la app. Sube cuando cambia el
@@ -12,10 +13,20 @@ const int kSyncSchemaVersion = 2;
 /// Ciclo de vida de la base local (data-model.md, "Ciclo de vida de la base
 /// local").
 class LocalSession {
-  LocalSession(this._db, {this.schemaVersion = kSyncSchemaVersion});
+  LocalSession(
+    this._db, {
+    this.schemaVersion = kSyncSchemaVersion,
+    this.cancelAlarms,
+  });
 
   final AppDatabase _db;
   final int schemaVersion;
+
+  /// Cancela todas las notificaciones y vacía las alarmas programadas (T019,
+  /// research R9 punto 6). Se llama **antes** de borrar la base, para que, si
+  /// falla, el borrado no se haga y se pueda reintentar: no deben sonar tareas de
+  /// otra cuenta.
+  final Future<void> Function()? cancelAlarms;
 
   static const _uuid = Uuid();
 
@@ -23,7 +34,18 @@ class LocalSession {
   /// esquema borra las filas sin cambios pendientes y vuelve el cursor a 0.
   /// Cada borrado deja una generación nueva (`sync_state.generation`), con la
   /// que el motor descarta lo que llegue de un ciclo anterior.
-  Future<void> ensureOwner(String userId) => _db.transaction(() async {
+  Future<void> ensureOwner(String userId) async {
+    final cancelar = cancelAlarms;
+    if (cancelar != null) {
+      final actual = await (_db.select(
+        _db.syncState,
+      )..where((s) => s.id.equals(1))).getSingleOrNull();
+      if (actual == null || actual.ownerUserId != userId) await cancelar();
+    }
+    await _asegurarDueno(userId);
+  }
+
+  Future<void> _asegurarDueno(String userId) => _db.transaction(() async {
     final estado = await (_db.select(
       _db.syncState,
     )..where((s) => s.id.equals(1))).getSingleOrNull();
@@ -80,14 +102,16 @@ class LocalSession {
   });
 
   /// Al cerrar sesión: vacía todas las tablas (también la generación).
-  Future<void> wipeAll() => _db.transaction(_borrarTodo);
+  Future<void> wipeAll() async {
+    await cancelAlarms?.call();
+    await _db.transaction(_borrarTodo);
+  }
 
   Future<void> _borrarTodo() async {
     await _db.delete(_db.taskGroups).go();
     await _db.delete(_db.tasks).go();
     await _db.delete(_db.taskExceptions).go();
     await _db.delete(_db.taskCompletions).go();
-    // La cancelación de las notificaciones del sistema se engancha en T019.
     await _db.delete(_db.scheduledAlarms).go();
     await _db.delete(_db.syncOutbox).go();
     await _db.delete(_db.syncState).go();
@@ -98,5 +122,8 @@ class LocalSession {
 }
 
 final localSessionProvider = Provider<LocalSession>(
-  (ref) => LocalSession(ref.watch(appDatabaseProvider)),
+  (ref) => LocalSession(
+    ref.watch(appDatabaseProvider),
+    cancelAlarms: () => ref.read(alarmServiceProvider).cancelAll(),
+  ),
 );

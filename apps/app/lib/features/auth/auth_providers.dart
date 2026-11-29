@@ -6,11 +6,13 @@ import 'package:taskillo/core/api_client.dart';
 import 'package:taskillo/core/config.dart';
 import 'package:taskillo/core/fallo_de_red.dart';
 import 'package:taskillo/core/token_store.dart';
+import 'package:taskillo/alarms/alarm_providers.dart';
 import 'package:taskillo/data/generated/exports.dart';
 import 'package:taskillo/data/local/local_session.dart';
 import 'package:taskillo/features/tasks/pending_deletions.dart';
 import 'package:taskillo/sync/outbox.dart';
 import 'package:taskillo/sync/sync_engine.dart';
+import 'package:taskillo/sync/sync_rejections.dart';
 import 'package:taskillo/sync/sync_scheduler.dart';
 
 import 'auth_repository.dart';
@@ -138,6 +140,8 @@ class SessionController extends Notifier<SessionState> {
     // Red de seguridad: nada pendiente de otra sesión debe escribirse en la
     // base de esta (pasa por `descartar` al cerrar; aquí por si acaso).
     await ref.read(pendingDeletionsProvider.notifier).descartar();
+    // Los rechazos de sincronización (con títulos) son de la cuenta anterior.
+    ref.read(syncRejectionsProvider.notifier).clear();
     try {
       await ref.read(localSessionProvider).ensureOwner(user.id);
     } catch (e) {
@@ -157,6 +161,8 @@ class SessionController extends Notifier<SessionState> {
     }
     state = SessionActive(user);
     ref.read(syncSchedulerProvider).start();
+    // Alarmas: tras fijar el dueño, nunca antes (research R9, punto 6).
+    await ref.read(alarmServiceProvider).start();
   }
 
   /// Borra la base local y deja la sesión anónima. Los tokens y el perfil ya
@@ -164,6 +170,9 @@ class SessionController extends Notifier<SessionState> {
   Future<void> _terminar() async {
     // La base se vacía: un borrado diferido no se escribe (research R7).
     await ref.read(pendingDeletionsProvider.notifier).descartar();
+    ref.read(syncRejectionsProvider.notifier).clear();
+    // Para el temporizador y la escucha; `wipeAll` cancela las notificaciones.
+    await ref.read(alarmServiceProvider).stop();
     await ref.read(localSessionProvider).wipeAll();
     state = const SessionAnonymous();
   }
