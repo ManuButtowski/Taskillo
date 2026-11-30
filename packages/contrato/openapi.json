@@ -1392,6 +1392,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "service_unavailable: la base de datos no responde; el cliente reintenta sin cerrar la sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }

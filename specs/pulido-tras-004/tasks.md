@@ -54,7 +54,7 @@ los pasos del ciclo de sincronización no cambian; cada commit que toque `apps/a
 - [x] T026 (PU-20) Pantalla de grupos (D17 de la 002): pista para reordenar, aviso al descartar con Esc/Atrás, estado vacío explicativo, "Reintentar" en el error de lectura local y nombre de los iconos del selector. Widget tests. Dynamic Color no.
 - [x] T027 (PU-21) Pantallas de tareas (003 p.17 y 19 c-g): plural al borrar grupo, ayuda de "Solo esta", salir con cambios, diálogo de rechazos con acción útil, foco de la alta rápida (H4), texto "a las 01:00" (H5) y icono propio monocromo de la notificación (H7, solo recurso Android). Widget tests de lo comprobable.
 
-- [ ] T027b (PU-13) Declarar `503` (`service_unavailable`, `errorResponse`) en `refreshRoute` (`apps/api/src/auth/`), ejecutar `pnpm contrato` y `dart run swagger_parser`, y subir `openapi.json` y los modelos. Solo en refresh. Los tests de contrato y de modelos al día siguen en verde. Aprobado por el Director (2026-12-01).
+- [x] T027b (PU-13) Declarar `503` (`service_unavailable`, `errorResponse`) en `refreshRoute` (`apps/api/src/auth/`), ejecutar `pnpm contrato` y `dart run swagger_parser`, y subir `openapi.json` y los modelos. Solo en refresh. Los tests de contrato y de modelos al día siguen en verde. Aprobado por el Director (2026-12-01).
 
 ## Bloque 6 — Cierre (PU-28)
 

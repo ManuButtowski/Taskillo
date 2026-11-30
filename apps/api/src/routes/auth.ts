@@ -121,6 +121,7 @@ const refreshRoute = createRoute({
     200: { description: 'Tokens nuevos', content: { 'application/json': { schema: RefreshResponseSchema } } },
     401: errorResponse('invalid_refresh_token: inválido, caducado, rotado o revocado'),
     422: errorResponse('Datos no válidos'),
+    503: errorResponse('service_unavailable: la base de datos no responde; el cliente reintenta sin cerrar la sesión'),
   },
 });
 
