@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io' show HttpDate;
 
 import 'package:dio/dio.dart';
 import 'package:drift/drift.dart' hide isNull, isNotNull;
@@ -10,6 +12,7 @@ import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/data/local/local_session.dart';
 import 'package:taskillo/features/groups/groups_repository.dart';
 import 'package:taskillo/sync/outbox.dart';
+import 'package:taskillo/sync/retry_after.dart';
 import 'package:taskillo/sync/sync_engine.dart';
 import 'package:taskillo/sync/sync_entities.dart';
 import 'package:taskillo/sync/sync_rejections.dart';
@@ -1443,6 +1446,153 @@ void main() {
       expect(logs.single, contains('c1'));
       expect(logs.join(), isNot(contains('t-secreta')));
       expect(logs.join(), isNot(contains('2026-12-07')));
+    });
+  });
+
+  group('Retry-After en 429 (T021)', () {
+    ResponseBody r429(String? retryAfter) => ResponseBody.fromString(
+      jsonEncode({
+        'error': {'code': 'rate_limited', 'message': 'Demasiados intentos.'},
+      }),
+      429,
+      headers: {
+        Headers.contentTypeHeader: ['application/json'],
+        if (retryAfter != null) 'retry-after': [retryAfter],
+      },
+    );
+
+    Future<void> falla429(SyncEngine m, String? retryAfter) async {
+      servidor.onPull = (since, o) async => r429(retryAfter);
+      await expectLater(m.sync(), throwsA(isA<DioException>()));
+    }
+
+    Future<void> pedir(SyncEngine m) async {
+      m.requestSync();
+      await pumpEventQueue();
+    }
+
+    test('con Retry-After en segundos no lanza ciclos automáticos hasta que '
+        'pasa la espera', () async {
+      final m = motor();
+      await falla429(m, '30');
+      final antes = servidor.pullSince.length;
+
+      await pedir(m);
+      reloj += 29000;
+      await pedir(m);
+      expect(servidor.pullSince, hasLength(antes), reason: 'aún en espera');
+
+      servidor.onPull = (since, o) async => json(200, pagina([], cursor: since));
+      reloj += 1000;
+      await pedir(m);
+      expect(servidor.pullSince, hasLength(antes + 1));
+    });
+
+    test('Retry-After en forma de fecha HTTP', () async {
+      final m = motor();
+      final fecha = HttpDate.format(
+        DateTime.fromMillisecondsSinceEpoch(reloj + 45000, isUtc: true),
+      );
+      await falla429(m, fecha);
+      final antes = servidor.pullSince.length;
+
+      reloj += 44000;
+      await pedir(m);
+      expect(servidor.pullSince, hasLength(antes));
+
+      servidor.onPull = (since, o) async => json(200, pagina([], cursor: since));
+      reloj += 1000;
+      await pedir(m);
+      expect(servidor.pullSince, hasLength(antes + 1));
+    });
+
+    test('la espera tiene tope de 5 minutos', () async {
+      final m = motor();
+      await falla429(m, '86400');
+      final antes = servidor.pullSince.length;
+
+      reloj += kRetryAfterMaximo.inMilliseconds - 1;
+      await pedir(m);
+      expect(servidor.pullSince, hasLength(antes));
+
+      servidor.onPull = (since, o) async => json(200, pagina([], cursor: since));
+      reloj += 1;
+      await pedir(m);
+      expect(servidor.pullSince, hasLength(antes + 1));
+    });
+
+    test('sin cabecera, o con una inválida, se mantiene el comportamiento '
+        'actual: el siguiente aviso reintenta', () async {
+      for (final valor in [null, 'pronto', '0', '-5', '']) {
+        final m = motor();
+        servidor.pullSince.clear();
+        await falla429(m, valor);
+        await pedir(m);
+        expect(servidor.pullSince, hasLength(2), reason: 'Retry-After: $valor');
+      }
+    });
+
+    test('un sync() explícito (p. ej. al cerrar sesión) no espera', () async {
+      final m = motor();
+      await falla429(m, '60');
+      servidor.onPull = (since, o) async => json(200, pagina([], cursor: since));
+
+      await m.sync();
+
+      expect(servidor.pullSince, hasLength(2));
+    });
+
+    test('un ciclo en cola que pidió solo requestSync no se lanza si el que '
+        'estaba en curso acaba en 429 con espera', () async {
+      final m = motor();
+      final suelta = Completer<void>();
+      servidor.onPull = (since, o) async {
+        await suelta.future;
+        return r429('30');
+      };
+      m.requestSync();
+      await pumpEventQueue();
+      m.requestSync(); // queda en cola
+      await pumpEventQueue();
+
+      suelta.complete();
+      await pumpEventQueue();
+
+      expect(servidor.pullSince, hasLength(1));
+    });
+
+    test('un ciclo en cola al que se suma un sync() explícito sí se hace', () async {
+      final m = motor();
+      final suelta = Completer<void>();
+      var llamadas = 0;
+      servidor.onPull = (since, o) async {
+        llamadas++;
+        if (llamadas == 1) {
+          await suelta.future;
+          return r429('30');
+        }
+        return json(200, pagina([], cursor: since));
+      };
+      m.requestSync();
+      await pumpEventQueue();
+      m.requestSync();
+      final explicito = m.sync();
+      suelta.complete();
+      await explicito;
+
+      expect(servidor.pullSince, hasLength(2));
+    });
+
+    test('un ciclo correcto borra la espera', () async {
+      final m = motor();
+      await falla429(m, '30');
+      servidor.onPull = (since, o) async => json(200, pagina([], cursor: since));
+      await m.sync();
+      final antes = servidor.pullSince.length;
+
+      await pedir(m);
+
+      expect(servidor.pullSince, hasLength(antes + 1));
     });
   });
 }

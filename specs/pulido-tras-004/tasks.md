@@ -43,7 +43,7 @@ los pasos del ciclo de sincronización no cambian; cada commit que toque `apps/a
 
 - [x] T019 (PU-13) `/auth/refresh` responde `503` sin PostgreSQL (`apps/api/src/auth/`). Test con la base caída primero.
 - [x] T020 (PU-14) `runSyncMaintenance` valida `batchSize` y se añaden los tests: dos usuarios en un lote, `scheduleSyncMaintenance` con reloj falso (5 min y 24 h) y log sin datos de filas.
-- [ ] T021 [OPUS] (PU-15) Respetar `Retry-After` en 429 en el cliente de sincronización (`apps/app/lib/sync/`), con tope. Sin cambiar el sondeo ni añadir pasos al ciclo. Tests con reloj falso.
+- [x] T021 [OPUS] (PU-15) Respetar `Retry-After` en 429 en el cliente de sincronización (`apps/app/lib/sync/`), con tope. Sin cambiar el sondeo ni añadir pasos al ciclo. Tests con reloj falso.
 - [ ] T022 [OPUS] (PU-16) Ciclo inmediato al recuperar la red tras arrancar sin ella e indicador de estado desde el arranque (`apps/app/lib/sync/`, `shell/`). Sin cambiar el sondeo; si se toca el planificador, anotarlo para T038.
 - [ ] T023 (PU-17) `_reordenar` captura los fallos de un `pull` simultáneo sin parpadear; se elimina `_color` de `group_form.dart` (usar `colorDeGrupo`); aviso de cierre de sesión en singular con 1 cambio (`profile_screen.dart`). Tests de cada uno.
 
