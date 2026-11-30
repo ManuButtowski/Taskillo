@@ -13,7 +13,7 @@ Se implementan **en este orden**, porque cada una se apoya en la anterior.
 | [001-cuenta-y-sesiones](001-cuenta-y-sesiones/spec.md) | M01 (correo y contraseña) + base del monorepo | cerrada (PASS de QA; ver `.claude/informes/001-cuenta-y-sesiones/cierre.md`) | — |
 | [002-grupos-y-sincronizacion](002-grupos-y-sincronizacion/spec.md) | M02 + M05 | cerrada (PASS de QA y CI en verde en el PR #3; ver `.claude/informes/002-grupos-y-sincronizacion/cierre.md`) | 001 |
 | [003-tareas-recurrencias-alarmas](003-tareas-recurrencias-alarmas/spec.md) | M03 | cerrada (PASS de QA y CI en verde en el PR #4; Windows pendiente de verificar a mano, primera tarea de la 004; ver `.claude/informes/003-tareas-recurrencias-alarmas/cierre.md`) | 002 |
-| [004-lista-calendario-cuadrante](004-lista-calendario-cuadrante/spec.md) | M04 | spec escrita | 003 |
+| [004-lista-calendario-cuadrante](004-lista-calendario-cuadrante/spec.md) | M04 | planificada (plan y 18 tareas en 5 bloques; ver `.claude/informes/004-lista-calendario-cuadrante/decisiones.md`) | 003 |
 
 **Pasada de pulido tras la 004** (rama propia, antes del primer despliegue real). Al cerrar
 la 004, Claude la abre y la hace sin esperar a que se la pidan (Manuel, 2026-11-27). Incluye
