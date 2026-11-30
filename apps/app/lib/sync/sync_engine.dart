@@ -281,7 +281,12 @@ class SyncEngine {
       await _db.transaction(() async {
         await _comprobarDueno(owner);
         for (final a in _adapters.values) {
-          await a.applyPullPage(_db, pagina, await _pendientes(a.entity));
+          await a.applyPullPage(
+            _db,
+            pagina,
+            await _pendientes(a.entity),
+            log: _log,
+          );
         }
         await _escribirEstado(SyncStateCompanion(cursor: Value(pagina.cursor)));
       });

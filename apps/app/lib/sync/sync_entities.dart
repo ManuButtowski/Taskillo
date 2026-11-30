@@ -52,15 +52,24 @@ abstract class SyncEntityAdapter<R extends Object> {
 
   /// Aplica las filas de la página salvo las de [pendingIds] (filas con
   /// entradas en la cola: el cambio local llegará después y ganará).
+  ///
+  /// Una fila con una `HH:MM` mal formada se descarta con un aviso a [log]
+  /// (solo la entidad: ni id ni contenido) y no aborta la página: el cursor
+  /// avanza y el resto de filas se aplica.
   Future<void> applyPullPage(
     AppDatabase db,
     PullResponse page,
-    Set<String> pendingIds,
-  ) async {
+    Set<String> pendingIds, {
+    void Function(String message)? log,
+  }) async {
     for (final row in pageRows(page)) {
       final id = idOf(row);
       if (pendingIds.contains(id)) continue;
-      await _apply(db, id, row);
+      try {
+        await _apply(db, id, row);
+      } on FormatException {
+        log?.call('sync: fila de ${entity.value} descartada (hora no válida)');
+      }
     }
   }
 

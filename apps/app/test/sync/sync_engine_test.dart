@@ -1046,6 +1046,42 @@ void main() {
       db.taskCompletions,
     )..where((t) => t.id.equals(id))).getSingleOrNull();
 
+    test('una HH:MM mal formada descarta esa fila con aviso y aplica el resto '
+        'sin abortar el ciclo', () async {
+      servidor.onPull = (since, _) async => json(
+        200,
+        paginaDe(
+          cursor: 40,
+          groups: [fila('g1', name: 'Casa', seq: 31)],
+          tasks: [
+            filaTarea('mala', title: 'Secreto', startTime: '9:5', seq: 32),
+            filaTarea('buena', title: 'Buena', startTime: '09:30', seq: 33),
+            filaTarea('mala2', title: 'Otra', alarmTime: '25:00', seq: 34),
+          ],
+          exceptions: [
+            filaExcepcion('em', newStartTime: 'tarde', seq: 35),
+            filaExcepcion('eb', newStartTime: '20:00', seq: 36),
+          ],
+        ),
+      );
+
+      await motor().sync();
+
+      expect(await tarea('mala'), isNull);
+      expect(await tarea('mala2'), isNull);
+      expect((await tarea('buena'))!.startTime, 570);
+      expect(await excepcion('em'), isNull);
+      expect((await excepcion('eb'))!.newStartTime, 1200);
+      expect((await grupo('g1'))!.name, 'Casa');
+      // El ciclo termina y el cursor avanza: la fila mala no se reintenta.
+      expect((await leerEstado()).cursor, 40);
+      final avisos = logs.where((l) => l.contains('descartada')).toList();
+      expect(avisos, hasLength(3));
+      // El aviso no lleva datos de la fila.
+      expect(avisos.join(), isNot(contains('Secreto')));
+      expect(avisos.join(), isNot(contains('tarde')));
+    });
+
     test('una página con filas de las cuatro entidades las guarda con los '
         'tipos locales', () async {
       servidor.onPull = (since, _) async => json(
