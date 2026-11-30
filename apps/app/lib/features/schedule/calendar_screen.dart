@@ -10,6 +10,7 @@ import 'package:taskillo/features/tasks/pending_deletions.dart';
 import 'package:taskillo/features/tasks/tasks_providers.dart';
 
 import 'calendar_grid.dart';
+import 'calendar_week.dart';
 import 'day_screen.dart' show nombresDeDia, nombresDeMes;
 import 'schedule_providers.dart';
 
@@ -36,7 +37,7 @@ String textoDePeriodo(CalendarMode modo, LocalDate ancla) {
 }
 
 /// "3 tareas: Trabajo, Casa" (R12): el color no es la única pista.
-String _resumenDeDia(DayDots d, Map<String, LocalTaskGroup> grupos) {
+String resumenDeDia(DayDots d, Map<String, LocalTaskGroup> grupos) {
   final nombres = [
     for (final id in d.groupIds)
       id == null ? 'Sin grupo' : (grupos[id]?.name ?? 'Sin grupo'),
@@ -150,6 +151,14 @@ class CalendarScreen extends ConsumerWidget {
                     ? const Center(
                         child: Text('No se pudieron leer las tareas.'),
                       )
+                    : modo == CalendarMode.week
+                    ? SemanaView(
+                        ancla: ancla,
+                        hoy: hoy,
+                        datos: datos.value,
+                        grupos: grupos,
+                        cargado: datos.hasValue,
+                      )
                     : _Mes(
                         ancla: ancla,
                         hoy: hoy,
@@ -262,7 +271,7 @@ class _Celda extends StatelessWidget {
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
     final colores = tema.colorScheme;
-    final resumen = puntos == null ? null : _resumenDeDia(puntos!, grupos);
+    final resumen = puntos == null ? null : resumenDeDia(puntos!, grupos);
     final etiqueta =
         '${nombresDeDia[dia.isoWeekday - 1]} ${dia.day} de '
         '${nombresDeMes[dia.month - 1]}, ${resumen ?? 'sin tareas'}'
