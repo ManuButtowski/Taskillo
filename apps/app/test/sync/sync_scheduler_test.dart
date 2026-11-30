@@ -7,8 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:taskillo/sync/sync_scheduler.dart';
 
 class _Entorno {
-  _Entorno() {
+  _Entorno({Future<bool> Function()? hayRed}) {
     scheduler = SyncScheduler(
+      hayRed: hayRed,
       requestSync: () => ciclos++,
       connectivity: () => red.stream,
       lifecycle: () => ciclo.stream,
@@ -189,6 +190,78 @@ void main() {
       t.elapse(const Duration(seconds: 25));
       expect(e.ciclos, 3);
       e.scheduler.stop();
+    });
+  });
+
+  group('arrancar sin red (T022)', () {
+    test('si al empezar no hay red, recuperarla hace un ciclo sin esperar al '
+        'sondeo', () {
+      fakeAsync((t) {
+        final e = _Entorno(hayRed: () async => false);
+        e.scheduler.start();
+        t.flushMicrotasks();
+        expect(e.ciclos, 1, reason: 'el ciclo de arranque');
+
+        e.red.add([ConnectivityResult.wifi]);
+        t.flushMicrotasks();
+
+        expect(e.ciclos, 2);
+        e.scheduler.stop();
+      });
+    });
+
+    test('sin red desde el arranque no sondea, como con red perdida', () {
+      fakeAsync((t) {
+        final e = _Entorno(hayRed: () async => false);
+        e.scheduler.start();
+        t.flushMicrotasks();
+        t.elapse(const Duration(seconds: 80));
+        expect(e.ciclos, 1);
+        e.scheduler.stop();
+      });
+    });
+
+    test('si al empezar hay red, un aviso de red no hace ciclo extra', () {
+      fakeAsync((t) {
+        final e = _Entorno(hayRed: () async => true);
+        e.scheduler.start();
+        t.flushMicrotasks();
+        e.red.add([ConnectivityResult.wifi]);
+        t.flushMicrotasks();
+        expect(e.ciclos, 1);
+        e.scheduler.stop();
+      });
+    });
+
+    test('un aviso de red anterior a la comprobación inicial manda sobre ella', () {
+      fakeAsync((t) {
+        final respuesta = Completer<bool>();
+        final e = _Entorno(hayRed: () => respuesta.future);
+        e.scheduler.start();
+        e.red.add([ConnectivityResult.wifi]);
+        t.flushMicrotasks();
+        respuesta.complete(false); // lectura vieja: ya hay red
+        t.flushMicrotasks();
+
+        e.red.add([ConnectivityResult.none]);
+        e.red.add([ConnectivityResult.wifi]);
+        t.flushMicrotasks();
+        expect(e.ciclos, 2, reason: 'solo la recuperación posterior');
+        t.elapse(const Duration(seconds: 25));
+        expect(e.ciclos, 3);
+        e.scheduler.stop();
+      });
+    });
+
+    test('si la comprobación falla se da la red por buena', () {
+      fakeAsync((t) {
+        final e = _Entorno(hayRed: () async => throw StateError('plugin'));
+        e.scheduler.start();
+        t.flushMicrotasks();
+        t.elapse(const Duration(seconds: 25));
+        expect(e.ciclos, 2);
+        e.scheduler.stop();
+      });
     });
   });
 }

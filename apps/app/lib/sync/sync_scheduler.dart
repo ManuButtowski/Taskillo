@@ -4,6 +4,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/fallo_de_red.dart';
 import 'sync_engine.dart';
 
 /// Periodo del sondeo mientras la ventana está visible (research.md R10: 25 s
@@ -26,6 +27,7 @@ class SyncScheduler {
     required this.requestSync,
     required this._connectivity,
     required this._lifecycle,
+    this._hayRed,
     this.pullInterval = kPullInterval,
     this.debounce = kLocalChangeDebounce,
   });
@@ -35,6 +37,7 @@ class SyncScheduler {
   final Duration debounce;
   final Stream<List<ConnectivityResult>> Function() _connectivity;
   final Stream<AppLifecycleState> Function() _lifecycle;
+  final Future<bool> Function()? _hayRed;
 
   StreamSubscription<List<ConnectivityResult>>? _redSub;
   StreamSubscription<AppLifecycleState>? _cicloSub;
@@ -43,6 +46,8 @@ class SyncScheduler {
   bool _started = false;
   bool _online = true;
   bool _visible = true;
+  // Ya llegó un aviso de conectividad: manda sobre la lectura inicial.
+  bool _avisoDeRed = false;
 
   /// Empieza a vigilar (sesión activa) y hace un ciclo. Si ya está en marcha,
   /// no hace nada.
@@ -51,7 +56,9 @@ class SyncScheduler {
     _started = true;
     _online = true;
     _visible = true;
+    _avisoDeRed = false;
     _redSub = _connectivity().listen(_onConnectivity);
+    _leerRedInicial();
     _cicloSub = _lifecycle().listen(_onLifecycle);
     _startPolling();
     requestSync();
@@ -87,7 +94,19 @@ class SyncScheduler {
     });
   }
 
+  /// Los avisos de conectividad solo llegan con cambios: si la sesión empieza
+  /// sin red, hay que saberlo para que recuperarla cuente como recuperación.
+  /// Una sola lectura al empezar; no añade pasos al ciclo ni cambia el sondeo.
+  void _leerRedInicial() {
+    final leer = _hayRed;
+    if (leer == null) return;
+    leer().then((hay) {
+      if (_started && !_avisoDeRed) _online = hay;
+    }, onError: (Object _) {});
+  }
+
   void _onConnectivity(List<ConnectivityResult> r) {
+    _avisoDeRed = true;
     final online = r.any((c) => c != ConnectivityResult.none);
     final recuperada = online && !_online;
     _online = online;
@@ -136,6 +155,7 @@ final syncSchedulerProvider = Provider<SyncScheduler>((ref) {
     // Lectura perezosa: el motor (base, dio) solo se crea al sincronizar.
     requestSync: () => ref.read(syncEngineProvider).requestSync(),
     connectivity: () => Connectivity().onConnectivityChanged,
+    hayRed: ref.read(hayRedProvider),
     lifecycle: () => bridge.stream,
   );
   ref.onDispose(scheduler.stop);
