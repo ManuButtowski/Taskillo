@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taskillo/features/auth/auth_providers.dart';
+import 'package:taskillo/shared/widgets.dart';
 
 import '../../support/app_harness.dart';
 import '../../support/fake_adapter.dart';
@@ -66,6 +67,28 @@ void main() {
     expect(find.text('Correo o contraseña incorrectos.'), findsOneWidget);
     // El mensaje del servidor ('msg') no se muestra: se decide por el código.
     expect(find.text('msg'), findsNothing);
+  });
+
+  testWidgets('429 al entrar: mensaje de límite y ninguna petición más',
+      (tester) async {
+    final app = await montarApp(tester,
+        handler: rutas({
+          'POST /auth/login': (o) async => json(429, errorJson('rate_limited')),
+        }));
+    await escribir(tester, 'login-correo', 'ana@ejemplo.com');
+    await escribir(tester, 'login-clave', 'una-clave-larga-1');
+    await tocar(tester, find.byKey(const Key('login-enviar')));
+    expect(find.textContaining('Demasiados intentos'), findsOneWidget);
+    // Sin reintento automático: pasa el tiempo y sigue habiendo una sola petición.
+    await tester.pump(const Duration(minutes: 2));
+    expect(app.adapter.to('/auth/login'), hasLength(1));
+    // El botón vuelve a estar disponible para que la persona decida cuándo reintentar.
+    expect(
+      tester
+          .widget<BotonPrincipal>(find.byKey(const Key('login-enviar')))
+          .onPressed,
+      isNotNull,
+    );
   });
 
   testWidgets('indicador de espera y sin envíos duplicados', (tester) async {
