@@ -137,6 +137,10 @@ Los modelos de `lib/data/generated/` se generan, **nunca** se editan a mano: si 
 contrato (`pnpm contrato`), ejecuta `dart run swagger_parser` y sube el resultado.
 `API_BASE_URL` es el origen de la API sin `/api/v1`; sin ella la app usa `http://localhost:3000`.
 
+Rutas de la app: cada ruta nueva de `apps/app/lib/core/router.dart` lleva su caso en
+`apps/app/test/core/router_rutas_test.dart`, con el `routerProvider` real y sesión iniciada
+(comprueba la pantalla que abre y que no cae en otra, p. ej. Hoy). Es parte de la tarea que la crea.
+
 Mantenimiento de la sincronización: la purga diaria (`apps/api/src/sync/maintenance.ts`) corre
 dentro del proceso de la API: primera pasada a los 5 minutos de arrancar y luego cada 24 h. No hay
 cron ni servicio aparte; si la API está parada, la purga tampoco corre.
