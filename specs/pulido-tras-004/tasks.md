@@ -60,7 +60,7 @@ los pasos del ciclo de sincronización no cambian; cada commit que toque `apps/a
 
 - [x] T028 (PU-28) Escribir los guiones de las tareas `[MANUEL]` en `specs/pulido-tras-004/quickstart.md` (pasos, qué mirar, qué apuntar y dónde: `.claude/informes/pulido-tras-004/verificacion-manual.md`). Incluir el guion de SC-001 de la 001 con cronómetro y el de T015 de la 004 (ya descrito en su cierre).
 - [x] T029 (PU-28) Batería completa local (API, app, typecheck, build, analyze, `pnpm contrato`, `swagger_parser` y `build_runner` sin diff, actionlint si se tocó un workflow), `git diff main` sin secretos y comprobación de que `lib/sync` solo cambió en T021, T022 y T024. Informe `t029-bateria-y-deuda.md`.
-- [ ] T030 (PU-28) Actualizar `CLAUDE.md` (instancia única, `API_BASE_URL` en release, ruta de la base local, regla de rutas con router real) y `specs/README.md` (estado de la pasada y lo que queda para Manuel).
+- [x] T030 (PU-28) Actualizar `CLAUDE.md` (instancia única, `API_BASE_URL` en release, ruta de la base local, regla de rutas con router real) y `specs/README.md` (estado de la pasada y lo que queda para Manuel).
 
 ## Con Manuel `[MANUEL]` (no bloquean; Desarrollo prepara el guion en T028)
 

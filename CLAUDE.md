@@ -166,6 +166,12 @@ Rutas de la app: cada ruta nueva de `apps/app/lib/core/router.dart` lleva su cas
 `apps/app/test/core/router_rutas_test.dart`, con el `routerProvider` real y sesión iniciada
 (comprueba la pantalla que abre y que no cae en otra, p. ej. Hoy). Es parte de la tarea que la crea.
 
+Windows: la app admite una sola instancia por sesión de usuario (mutex `Local\` en
+`apps/app/windows/runner/main.cpp`); un segundo arranque trae al frente la ventana existente y
+termina. La base local vive en el directorio de soporte de la app (no en `Documentos`, que suele
+sincronizar OneDrive); `migrarBaseLocal` (`lib/data/local/ubicacion_base.dart`) mueve una vez la
+antigua `Documentos\taskillo.sqlite` con sus `-wal` y `-shm`. Android no cambia.
+
 Mantenimiento de la sincronización: la purga diaria (`apps/api/src/sync/maintenance.ts`) corre
 dentro del proceso de la API: primera pasada a los 5 minutos de arrancar y luego cada 24 h. No hay
 cron ni servicio aparte; si la API está parada, la purga tampoco corre.
