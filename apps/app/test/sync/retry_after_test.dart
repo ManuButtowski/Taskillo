@@ -48,6 +48,21 @@ void main() {
     );
   });
 
+  test('un valor numérico enorme se queda en el tope sin desbordar', () {
+    for (final v in [
+      '301',
+      '9223372036854775807',
+      '9223372036854775808',
+      '99999999999999999999999999',
+    ]) {
+      expect(
+        esperaDeRetryAfter(_error(429, retryAfter: v), ahora),
+        kRetryAfterMaximo,
+        reason: v,
+      );
+    }
+  });
+
   test('sin espera útil: sin cabecera, 0, negativa, fecha pasada o texto', () {
     final pasada = HttpDate.format(ahora.subtract(const Duration(minutes: 1)));
     for (final v in [null, '', '0', '-3', 'pronto', pasada]) {

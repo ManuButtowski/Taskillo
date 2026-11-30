@@ -17,9 +17,14 @@ Duration? esperaDeRetryAfter(Object error, DateTime ahora) {
   final valor = error.response?.headers.value('retry-after')?.trim();
   if (valor == null || valor.isEmpty) return null;
   Duration? espera;
-  final segundos = int.tryParse(valor);
+  // BigInt: un número mayor que 2^63 no cabe en int ni en Duration; cualquier
+  // valor numérico por encima del tope se queda en el tope.
+  final segundos = BigInt.tryParse(valor);
   if (segundos != null) {
-    espera = Duration(seconds: segundos);
+    if (segundos > BigInt.from(kRetryAfterMaximo.inSeconds)) {
+      return kRetryAfterMaximo;
+    }
+    espera = Duration(seconds: segundos.toInt());
   } else {
     try {
       espera = HttpDate.parse(valor).difference(ahora);
