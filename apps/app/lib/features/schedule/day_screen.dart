@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/alarms/time_zones.dart';
 import 'package:taskillo/data/local/database.dart';
@@ -193,6 +194,15 @@ class _DayScreenState extends ConsumerState<DayScreen> {
     if (minuto != null) _acc.assignStartTime(d.data, minuto);
   }
 
+  /// Crear desde una franja libre (FR-009): el formulario se abre con el día y la hora.
+  void _nuevaEn(LocalDate dia, int minuto) {
+    _acc.cerrarAvisos();
+    context.push(
+      '/tareas/nueva',
+      extra: TaskValues(title: '', scheduledDate: dia, startTime: minuto),
+    );
+  }
+
   /// Alternativa sin arrastrar (accesibilidad y teclado): elegir la hora con el
   /// selector del sistema.
   Future<void> _elegirHora(TaskOccurrence o) async {
@@ -271,6 +281,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                             grupos: grupos,
                             ahora: esHoy ? _minutoAhora() : null,
                             guia: _guia,
+                            onFondo: (minuto) => _nuevaEn(dia, minuto),
                             onAbrir: (s) {
                               final o =
                                   porClave['${s.occurrence.taskId}|'

@@ -49,6 +49,13 @@ class _Repo implements TasksRepository {
   final divididos = <Map<String, Object?>>[];
   final actualizados = <String>[];
 
+  /// El formulario consulta el día para avisar de solapamientos (FR-009).
+  @override
+  Stream<List<TaskOccurrence>> watchOccurrences(
+    DateRange range, {
+    RangeMode mode = RangeMode.belongs,
+  }) => Stream.value(const []);
+
   @override
   Future<void> update(String id, TaskValues values) async {
     actualizados.add(id);

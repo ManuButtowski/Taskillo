@@ -63,6 +63,7 @@ class DayTimeline extends StatelessWidget {
     required this.tareas,
     required this.grupos,
     required this.onAbrir,
+    required this.onFondo,
     this.ahora,
     this.guia,
   });
@@ -76,6 +77,10 @@ class DayTimeline extends StatelessWidget {
 
   /// Se toca un bloque o una marca.
   final void Function(DaySlice) onAbrir;
+
+  /// Se toca el fondo del eje (ni un bloque ni una marca): minuto de la franja, redondeado
+  /// a 15 min.
+  final void Function(int minuto) onFondo;
 
   /// Minuto de reloj de "ahora" si el día mostrado es hoy.
   final int? ahora;
@@ -104,6 +109,14 @@ class DayTimeline extends StatelessWidget {
           child: Stack(
             clipBehavior: Clip.none,
             children: [
+              Positioned.fill(
+                child: GestureDetector(
+                  key: const Key('eje-fondo'),
+                  behavior: HitTestBehavior.opaque,
+                  onTapUp: (d) =>
+                      onFondo(minuteFromDy(d.localPosition.dy, alturaDeHora)),
+                ),
+              ),
               for (var h = 0; h < 24; h++) ..._hora(h, tema),
               for (final b in reparto.placed)
                 if (!b.hidden) _bloque(context, b, area),
@@ -140,7 +153,9 @@ class DayTimeline extends StatelessWidget {
       right: 0,
       top: _y(h * 60),
       height: 1,
-      child: ColoredBox(color: tema.colorScheme.outlineVariant),
+      child: IgnorePointer(
+        child: ColoredBox(color: tema.colorScheme.outlineVariant),
+      ),
     ),
   ];
 
