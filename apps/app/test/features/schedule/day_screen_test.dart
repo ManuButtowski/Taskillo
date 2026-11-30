@@ -465,6 +465,39 @@ void main() {
       expect(peticion.ocurrencia.occurrenceDate, hoy);
     });
 
+    pruebaDeVista('cancelar el alcance de una recurrente no abre el formulario',
+        (tester) async {
+      final (_, aperturas) = await _montar(
+        tester,
+        preparar: (r) =>
+            r.anadir('d', 'Diaria', hora: 8 * 60, duracion: 30, diaria: true),
+      );
+      await tester.tap(find.byKey(const Key('bloque-d')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('accion-editar')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      expect(aperturas.editar, isEmpty);
+      expect(find.byKey(const Key('pantalla-cuadrante')), findsOneWidget);
+    });
+
+    pruebaDeVista('Editar "esta y las siguientes" desde el cuadrante lleva el '
+        'alcance al formulario', (tester) async {
+      final (_, aperturas) = await _montar(
+        tester,
+        preparar: (r) =>
+            r.anadir('d', 'Diaria', hora: 8 * 60, duracion: 30, diaria: true),
+      );
+      await tester.tap(find.byKey(const Key('bloque-d')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('accion-editar')));
+      await tester.pumpAndSettle();
+      await elegirAlcance(tester, EditScope.estaYSiguientes);
+      expect((aperturas.editar.single as TaskEditRequest).alcance,
+          EditScope.estaYSiguientes);
+    });
+
     pruebaDeVista('Saltar esta vez en una recurrente quita la ocurrencia', (
       tester,
     ) async {

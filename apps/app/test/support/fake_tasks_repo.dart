@@ -324,7 +324,14 @@ Future<(FakeTasksRepo, AperturasDeFormulario)> montarVista(
           () => const Stream<List<ConnectivityResult>>.empty(),
         ),
       ],
-      child: MaterialApp.router(routerConfig: router, theme: tema),
+      // Como la app real: textos de Material en español ("Aceptar", "Cancelar").
+      child: MaterialApp.router(
+        routerConfig: router,
+        theme: tema,
+        locale: const Locale('es'),
+        supportedLocales: const [Locale('es')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      ),
     ),
   );
   await tester.pumpAndSettle();

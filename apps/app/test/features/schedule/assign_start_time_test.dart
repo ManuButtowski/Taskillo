@@ -257,7 +257,7 @@ void main() {
     Future<void> tocarChip(WidgetTester tester, String id) async {
       await tester.tap(find.byKey(Key('sinhora-$id')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('OK'));
+      await tester.tap(find.text('ACEPTAR'));
       await tester.pumpAndSettle();
     }
 
@@ -393,6 +393,31 @@ void main() {
       expect(find.byKey(const Key('bandeja-sin-hora')), findsNothing);
     });
 
+    pruebaDeVista('si la tarea se borra durante el arrastre, al soltar avisa y '
+        'no escribe', (tester) async {
+      final (repo, _) = await montar(
+        tester,
+        (r) => r.anadir('a', 'Dentista', fecha: hoy),
+      );
+      final gesto = await tester.startGesture(
+        tester.getCenter(find.byKey(const Key('sinhora-a'))),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      await gesto.moveTo(enEje(tester, 16, x: 240));
+      await gesto.moveTo(enEje(tester, 16));
+      await tester.pump();
+      // Otro dispositivo la borra mientras se arrastra.
+      await repo.delete('a');
+      await tester.pump();
+      await gesto.up();
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(repo.actualizados, isEmpty);
+      expect(find.text('Esa tarea ya no existe.'), findsOneWidget);
+      expect(find.byKey(const Key('guia-hora')), findsNothing);
+    });
+
     pruebaDeVista('en Windows se arrastra sin pulsación larga', (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.windows;
       addTearDown(() => debugDefaultTargetPlatformOverride = null);
@@ -512,7 +537,7 @@ void main() {
       await tester.tap(find.byKey(const Key('sinhora-a')));
       await tester.pumpAndSettle();
       expect(find.byType(TimePickerDialog), findsOneWidget);
-      await tester.tap(find.text('OK'));
+      await tester.tap(find.text('ACEPTAR'));
       await tester.pumpAndSettle();
       expect(repo.actualizados['a']!.startTime, 9 * 60);
       expect(find.byKey(const Key('marca-a')), findsOneWidget);
@@ -525,7 +550,7 @@ void main() {
       );
       await tester.tap(find.byKey(const Key('sinhora-a')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Cancel'));
+      await tester.tap(find.text('Cancelar'));
       await tester.pumpAndSettle();
       expect(repo.actualizados, isEmpty);
     });
