@@ -175,6 +175,7 @@ class TaskActions {
     final alcance = await showEditScopeDialog(
       context,
       permiteSiguientes: o.occurrence.occurrenceDate.compareTo(hoy()) >= 0,
+      titulo: '¿A cuáles asignar la hora?',
     );
     if (alcance == null) return;
     await writeStartTime(o, minuto, alcance);
@@ -200,6 +201,13 @@ class TaskActions {
           startTime: minuto,
           durationMinutes: null,
         );
+        final fijaDeLaTarea = t.alarmTime;
+        if (fijaDeLaTarea != null) {
+          aviso(
+            'La alarma sigue sonando a las ${formatClockTime(fijaDeLaTarea)}, '
+            'no a la hora nueva.',
+          );
+        }
         return;
       }
       final base = TaskValues.fromLocal(t);

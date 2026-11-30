@@ -6,7 +6,6 @@ import 'package:taskillo/features/groups/catalogo.dart';
 import 'package:taskillo/features/tasks/tasks_repository.dart';
 
 import 'calendar_grid.dart';
-import 'calendar_screen.dart' show resumenDeDia;
 import 'day_screen.dart' show nombresDeDia, nombresDeMes;
 import 'schedule_providers.dart';
 
@@ -176,7 +175,7 @@ class _FilaDeSemana extends StatelessWidget {
                           ],
                         ),
                       ),
-                    for (final t in visibles) _LineaDeTarea(t),
+                    for (final t in visibles) _LineaDeTarea(t, dia),
                     if (resto > 0)
                       Text(
                         '+$resto',
@@ -197,9 +196,10 @@ class _FilaDeSemana extends StatelessWidget {
 }
 
 class _LineaDeTarea extends StatelessWidget {
-  const _LineaDeTarea(this.t);
+  const _LineaDeTarea(this.t, this.dia);
 
   final TaskOccurrence t;
+  final LocalDate dia;
 
   @override
   Widget build(BuildContext context) {
@@ -214,7 +214,10 @@ class _LineaDeTarea extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: Text(
-                formatClockTime(hora),
+                // Una que empezó otro día sigue aquí: no repite su hora de inicio.
+                t.occurrence.date.compareTo(dia) < 0
+                    ? 'continúa'
+                    : formatClockTime(hora),
                 style: tema.textTheme.bodySmall?.copyWith(
                   fontFeatures: const [FontFeature.tabularFigures()],
                   color: tema.colorScheme.onSurfaceVariant,

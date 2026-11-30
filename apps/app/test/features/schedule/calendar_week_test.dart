@@ -173,6 +173,32 @@ void main() {
       expect(find.text('Noche'), findsNWidgets(2));
     });
 
+    pruebaDeVista('el día siguiente marca "continúa" y no repite la hora', (
+      tester,
+    ) async {
+      await _montar(
+        tester,
+        preparar: (r) =>
+            r.anadir('n', 'Noche', fecha: hoy, hora: 23 * 60, duracion: 120),
+      );
+      await _aSemana(tester);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('semana-2027-03-10')),
+          matching: find.text('23:00'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('semana-2027-03-11')),
+          matching: find.text('continúa'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('23:00'), findsOneWidget);
+    });
+
     pruebaDeVista('las flechas mueven una semana', (tester) async {
       await _montar(tester);
       await _aSemana(tester);

@@ -1,8 +1,11 @@
 // T008: cuadrante diario (US2-1 a US2-4, SC-004, research R4 a R6 y R12).
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:taskillo/core/theme.dart' show contrasteWcag, colorSobre;
 import 'package:taskillo/data/local/database.dart';
+import 'package:taskillo/domain/occurrences/engine.dart' show EngineCompletion;
 import 'package:taskillo/domain/occurrences/local_date.dart';
 import 'package:taskillo/features/schedule/day_screen.dart';
 import 'package:taskillo/features/schedule/schedule_providers.dart';
@@ -201,6 +204,99 @@ void main() {
         tester.getSize(find.byKey(const Key('cuadrante-eje'))).height,
         24 * _alturaHora,
       );
+    });
+  });
+
+  group('diseño (T014)', () {
+    pruebaDeVista('una marca y un "+N" tienen zona táctil de 48 dp', (
+      tester,
+    ) async {
+      await _montar(
+        tester,
+        tamano: const Size(500, 1600),
+        preparar: (r) {
+          r.anadir('m', 'Llamar', fecha: hoy, hora: 15 * 60);
+          for (var i = 1; i <= 5; i++) {
+            r.anadir('t$i', 'Tarea $i', fecha: hoy, hora: 9 * 60, duracion: 60);
+          }
+        },
+      );
+      for (final clave in ['marca-m', 'mas-540']) {
+        final zona = find.ancestor(
+          of: find.byKey(Key(clave)),
+          matching: find.byType(GestureDetector),
+        );
+        final tam = tester.getSize(zona.first);
+        expect(tam.height, greaterThanOrEqualTo(48), reason: clave);
+        expect(tam.width, greaterThanOrEqualTo(48), reason: clave);
+      }
+    });
+
+    pruebaDeVista('un bloque hecho conserva el contraste del texto', (
+      tester,
+    ) async {
+      await _montar(
+        tester,
+        grupos: [grupoDePrueba('g', 'Trabajo')],
+        preparar: (r) {
+          r.anadir(
+            'a',
+            'Reunión',
+            fecha: hoy,
+            hora: 10 * 60,
+            duracion: 60,
+            grupo: 'g',
+          );
+          r.completados.add(EngineCompletion(taskId: 'a', occurrenceDate: hoy));
+        },
+      );
+      final fondo = tester
+          .widget<Material>(find.byKey(const Key('bloque-a')))
+          .color!;
+      final texto = tester.widget<Text>(find.text('Reunión')).style!.color!;
+      expect(texto, colorSobre(fondo));
+      expect(contrasteWcag(texto, fondo), greaterThanOrEqualTo(4.5));
+    });
+
+    pruebaDeVista(
+      'con la letra al 130 % los bloques y la bandeja no desbordan',
+      (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await _montar(
+          tester,
+          tamano: const Size(400, 1600),
+          grupos: [grupoDePrueba('g', 'Trabajo')],
+          preparar: (r) {
+            r.anadir(
+              'a',
+              'Reunión de seguimiento',
+              fecha: hoy,
+              hora: 10 * 60,
+              duracion: 45,
+              grupo: 'g',
+            );
+            r.anadir('b', 'Sin hora', fecha: hoy);
+            r.anadir('m', 'Llamar', fecha: hoy, hora: 15 * 60);
+          },
+        );
+        expect(tester.takeException(), isNull);
+        final chip = tester.getSize(find.byKey(const Key('sinhora-b')));
+        expect(chip.height, greaterThanOrEqualTo(48));
+      },
+    );
+
+    pruebaDeVista('las flechas del teclado cambian de día', (tester) async {
+      await _montar(tester);
+      final c = _contenedor(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+      expect(c.read(viewedDayProvider), hoy.addDays(1));
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pumpAndSettle();
+      expect(c.read(viewedDayProvider), hoy.addDays(-1));
     });
   });
 

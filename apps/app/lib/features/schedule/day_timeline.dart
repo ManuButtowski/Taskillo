@@ -20,6 +20,12 @@ const anchoMinimoDeColumna = 96.0;
 /// Alto mínimo de un bloque para poder tocarlo.
 const _altoMinimo = 22.0;
 
+/// Lado mínimo de una zona táctil (Material, 48 dp).
+const _ladoTactil = 48.0;
+
+/// Lo que sobra por arriba de una marca de unos 20 dp para llegar a 48 dp.
+const _margenTactil = 14.0;
+
 /// Tiempo que ocupa el eje completo (00:00-24:00).
 const altoDelEje = 24 * alturaDeHora;
 
@@ -164,17 +170,40 @@ class DayTimeline extends StatelessWidget {
     final s = b.slice;
     final tarea = tareas[s.occurrence.taskId]!;
     final grupo = grupos[tarea.groupId];
-    final color = colorDeGrupo(grupo);
+    final hecha = s.occurrence.done;
+    // Una hecha se atenúa mezclando su color con la superficie, no con
+    // transparencia: así el texto conserva el contraste (>= 4,5:1).
+    final base = colorDeGrupo(grupo);
+    final color = hecha
+        ? Color.alphaBlend(
+            base.withValues(alpha: 0.55),
+            tema.colorScheme.surface,
+          )
+        : base;
     final sobre = colorSobre(color);
+    // Un color claro sobre un fondo claro (o uno oscuro sobre oscuro) pierde el
+    // borde del bloque: se le dibuja el contorno si el contraste es < 3:1.
+    final contorno = contrasteWcag(color, tema.colorScheme.surface) < 3
+        ? BorderSide(color: tema.colorScheme.outline)
+        : BorderSide.none;
     final ancho = area / b.columns;
     final alto = (_y(s.endMinute!) - _y(s.startMinute)).clamp(
       _altoMinimo,
       double.infinity,
     );
-    final hecha = s.occurrence.done;
     final estilo = tema.textTheme.labelMedium?.copyWith(color: sobre);
+    // Líneas que caben (con la letra del sistema ya aplicada): el título puede
+    // tomar 2 si hay sitio para la hora debajo, y el grupo va después de la hora.
+    final altoDeLinea =
+        MediaQuery.textScalerOf(context).scale(estilo?.fontSize ?? 12) *
+        (estilo?.height ?? 1.4);
+    final lineas = ((alto - 1 - 4) / altoDeLinea).floor();
+    final lineasDeTitulo = lineas >= 3 ? 2 : 1;
+    final conHora = lineas > lineasDeTitulo;
     final conGrupo =
-        grupo != null && alto >= 56 && ancho >= anchoMinimoDeColumna;
+        grupo != null &&
+        lineas >= lineasDeTitulo + 2 &&
+        ancho >= anchoMinimoDeColumna;
     return Positioned(
       left: anchoDeHoras + b.column * ancho,
       top: _y(s.startMinute),
@@ -185,46 +214,46 @@ class DayTimeline extends StatelessWidget {
         excludeSemantics: true,
         label: etiquetaDeBloque(s, tarea, grupo),
         onTap: () => onAbrir(s),
-        child: Opacity(
-          opacity: hecha ? 0.6 : 1,
-          child: Material(
-            key: Key('bloque-${s.occurrence.taskId}'),
-            color: color,
+        child: Material(
+          key: Key('bloque-${s.occurrence.taskId}'),
+          color: color,
+          shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(6),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: () => onAbrir(s),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                child: ClipRect(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        tarea.title,
-                        maxLines: alto >= 44 ? 2 : 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: estilo?.copyWith(
-                          fontWeight: FontWeight.w600,
-                          decoration: hecha ? TextDecoration.lineThrough : null,
-                        ),
+            side: contorno,
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => onAbrir(s),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              child: ClipRect(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      tarea.title,
+                      maxLines: lineasDeTitulo,
+                      overflow: TextOverflow.ellipsis,
+                      style: estilo?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        decoration: hecha ? TextDecoration.lineThrough : null,
                       ),
-                      if (alto >= 40)
-                        Text(
-                          rangoDeHoras(s),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: estilo,
-                        ),
-                      if (conGrupo)
-                        Text(
-                          grupo.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: estilo,
-                        ),
-                    ],
-                  ),
+                    ),
+                    if (conHora)
+                      Text(
+                        rangoDeHoras(s),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: estilo,
+                      ),
+                    if (conGrupo)
+                      Text(
+                        grupo.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: estilo,
+                      ),
+                  ],
                 ),
               ),
             ),
@@ -254,7 +283,7 @@ class DayTimeline extends StatelessWidget {
       Positioned(
         left: anchoDeHoras + 4,
         right: 4,
-        top: y + 2,
+        top: y + 2 - _margenTactil,
         child: Wrap(
           spacing: 6,
           runSpacing: 2,
@@ -275,13 +304,13 @@ class DayTimeline extends StatelessWidget {
       excludeSemantics: true,
       label: etiquetaDeBloque(s, tarea, grupo),
       onTap: () => onAbrir(s),
-      child: Material(
-        key: Key('marca-${s.occurrence.taskId}'),
-        color: tema.colorScheme.surfaceContainerHighest,
-        shape: StadiumBorder(side: BorderSide(color: color, width: 2)),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => onAbrir(s),
+      child: _ZonaTactil(
+        onTap: () => onAbrir(s),
+        child: Material(
+          key: Key('marca-${s.occurrence.taskId}'),
+          color: tema.colorScheme.surfaceContainerHighest,
+          shape: StadiumBorder(side: BorderSide(color: color, width: 2)),
+          clipBehavior: Clip.antiAlias,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
             child: Text(
@@ -300,7 +329,7 @@ class DayTimeline extends StatelessWidget {
     final tema = Theme.of(context);
     return Positioned(
       right: 2,
-      top: _y(g.startMinute) + 2,
+      top: _y(g.startMinute) + 2 - _margenTactil,
       child: Semantics(
         button: true,
         excludeSemantics: true,
@@ -308,13 +337,12 @@ class DayTimeline extends StatelessWidget {
             '${g.count} tareas más a partir de las '
             '${horaDeMinuto(g.startMinute)}',
         onTap: () => _abrirMas(context, g),
-        child: Material(
-          key: Key('mas-${g.startMinute}'),
-          color: tema.colorScheme.inverseSurface,
-          shape: const StadiumBorder(),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: () => _abrirMas(context, g),
+        child: _ZonaTactil(
+          onTap: () => _abrirMas(context, g),
+          child: Material(
+            key: Key('mas-${g.startMinute}'),
+            color: tema.colorScheme.inverseSurface,
+            shape: const StadiumBorder(),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               child: Text(
@@ -440,4 +468,26 @@ class DayTimeline extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Zona táctil de al menos 48 dp alrededor de una marca o un "+N" pequeño; el
+/// dibujo conserva su tamaño y queda centrado.
+class _ZonaTactil extends StatelessWidget {
+  const _ZonaTactil({required this.onTap, required this.child});
+
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onTap: onTap,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(
+        minWidth: _ladoTactil,
+        minHeight: _ladoTactil,
+      ),
+      child: Center(widthFactor: 1, heightFactor: 1, child: child),
+    ),
+  );
 }

@@ -1,5 +1,6 @@
 // Lógica pura del calendario (data-model.md "calendar_grid.dart", research R11).
 // Sin lógica de recurrencia propia: trabaja sobre las ocurrencias del motor (FR-011).
+import '../../data/local/database.dart';
 import '../../domain/occurrences/engine.dart';
 import '../../domain/occurrences/local_date.dart';
 import '../tasks/tasks_repository.dart';
@@ -36,6 +37,17 @@ class DayDots {
   final List<String?> groupIds;
   final int overflow;
   final int count;
+}
+
+/// "3 tareas: Trabajo, Casa" (R12): el color no es la única pista.
+String resumenDeDia(DayDots d, Map<String, LocalTaskGroup> grupos) {
+  final nombres = [
+    for (final id in d.groupIds)
+      id == null ? 'Sin grupo' : (grupos[id]?.name ?? 'Sin grupo'),
+  ];
+  final mas = d.overflow > 0 ? ' y ${d.overflow} más' : '';
+  final n = d.count == 1 ? '1 tarea' : '${d.count} tareas';
+  return '$n: ${nombres.join(', ')}$mas';
 }
 
 /// [d] desplazado [meses] meses; si el día no existe en el mes de destino, el último.

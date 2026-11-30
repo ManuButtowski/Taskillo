@@ -1,7 +1,9 @@
 // T011: calendario mensual (US3-1, US3-2, §6.3, research R11 y R12).
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:taskillo/core/theme.dart' show contrasteWcag;
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/domain/occurrences/engine.dart';
@@ -171,7 +173,27 @@ void main() {
           matching: find.text('5'),
         ),
       );
-      expect(fuera.style!.color!.a, lessThan(dentro.style?.color?.a ?? 1));
+      // Atenuados sin perder legibilidad: otro color, pero con contraste >= 4,5:1.
+      expect(fuera.style!.color, isNot(dentro.style!.color));
+      final tema = Theme.of(
+        tester.element(find.byKey(const Key('dia-2027-04-05'))),
+      );
+      expect(
+        contrasteWcag(fuera.style!.color!, tema.colorScheme.surface),
+        greaterThanOrEqualTo(4.5),
+      );
+    });
+
+    pruebaDeVista('las flechas del teclado cambian de mes', (tester) async {
+      await _montar(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+      expect(find.text('Abril de 2027'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pumpAndSettle();
+      expect(find.text('Febrero de 2027'), findsOneWidget);
     });
 
     pruebaDeVista('diciembre pasa a enero con la flecha', (tester) async {

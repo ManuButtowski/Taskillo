@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -243,58 +245,74 @@ class _DayScreenState extends ConsumerState<DayScreen> {
 
     return Scaffold(
       key: const Key('pantalla-cuadrante'),
-      body: Column(
-        children: [
-          _Cabecera(
-            dia: dia,
-            esHoy: esHoy,
-            onAnterior: () => _elegirDia(dia.addDays(-1)),
-            onSiguiente: () => _elegirDia(dia.addDays(1)),
-            onHoy: () => ref.read(selectedDayProvider.notifier).select(null),
-            onFecha: () => _elegirFecha(dia),
-          ),
-          if (sinHora.isNotEmpty)
-            _Bandeja(
-              tareas: sinHora,
-              grupos: grupos,
-              onElegirHora: _elegirHora,
-              onFin: _parar,
-            ),
-          Expanded(
-            child: ocurrencias.hasError
-                ? const Center(child: Text('No se pudieron leer las tareas.'))
-                : DragTarget<TaskOccurrence>(
-                    onMove: _alMover,
-                    onLeave: (_) => _parar(),
-                    onAcceptWithDetails: _alSoltar,
-                    builder: (context, _, _) => SizedBox.expand(
-                      key: _visorKey,
-                      child: SingleChildScrollView(
-                        key: const Key('cuadrante-scroll'),
-                        controller: _scroll,
-                        padding: const EdgeInsets.only(top: 8, bottom: 24),
-                        child: KeyedSubtree(
-                          key: _ejeKey,
-                          child: DayTimeline(
-                            slices: tramos,
-                            tareas: {for (final o in lista) o.task.id: o.task},
-                            grupos: grupos,
-                            ahora: esHoy ? _minutoAhora() : null,
-                            guia: _guia,
-                            onFondo: (minuto) => _nuevaEn(dia, minuto),
-                            onAbrir: (s) {
-                              final o =
-                                  porClave['${s.occurrence.taskId}|'
-                                      '${s.occurrence.occurrenceDate}'];
-                              if (o != null) _abrirAcciones(o, grupos);
-                            },
+      body: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
+              _elegirDia(dia.addDays(-1)),
+          const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
+              _elegirDia(dia.addDays(1)),
+        },
+        child: Focus(
+          autofocus: true,
+          child: Column(
+            children: [
+              _Cabecera(
+                dia: dia,
+                esHoy: esHoy,
+                onAnterior: () => _elegirDia(dia.addDays(-1)),
+                onSiguiente: () => _elegirDia(dia.addDays(1)),
+                onHoy: () =>
+                    ref.read(selectedDayProvider.notifier).select(null),
+                onFecha: () => _elegirFecha(dia),
+              ),
+              if (sinHora.isNotEmpty)
+                _Bandeja(
+                  tareas: sinHora,
+                  grupos: grupos,
+                  onElegirHora: _elegirHora,
+                  onFin: _parar,
+                ),
+              Expanded(
+                child: ocurrencias.hasError
+                    ? const Center(
+                        child: Text('No se pudieron leer las tareas.'),
+                      )
+                    : DragTarget<TaskOccurrence>(
+                        onMove: _alMover,
+                        onLeave: (_) => _parar(),
+                        onAcceptWithDetails: _alSoltar,
+                        builder: (context, _, _) => SizedBox.expand(
+                          key: _visorKey,
+                          child: SingleChildScrollView(
+                            key: const Key('cuadrante-scroll'),
+                            controller: _scroll,
+                            padding: const EdgeInsets.only(top: 8, bottom: 24),
+                            child: KeyedSubtree(
+                              key: _ejeKey,
+                              child: DayTimeline(
+                                slices: tramos,
+                                tareas: {
+                                  for (final o in lista) o.task.id: o.task,
+                                },
+                                grupos: grupos,
+                                ahora: esHoy ? _minutoAhora() : null,
+                                guia: _guia,
+                                onFondo: (minuto) => _nuevaEn(dia, minuto),
+                                onAbrir: (s) {
+                                  final o =
+                                      porClave['${s.occurrence.taskId}|'
+                                          '${s.occurrence.occurrenceDate}'];
+                                  if (o != null) _abrirAcciones(o, grupos);
+                                },
+                              ),
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -445,7 +463,7 @@ class _Bandeja extends StatelessWidget {
       key: const Key('bandeja-sin-hora'),
       color: tema.colorScheme.surfaceContainerLow,
       child: SizedBox(
-        height: 52,
+        height: 56,
         child: Row(
           children: [
             Padding(
@@ -453,10 +471,14 @@ class _Bandeja extends StatelessWidget {
               child: Text('Sin hora', style: tema.textTheme.labelLarge),
             ),
             Expanded(
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.only(right: 8),
-                children: [for (final o in tareas) _chip(context, o)],
+              child: ScrollConfiguration(
+                behavior: ScrollConfiguration.of(context)
+                    .copyWith(dragDevices: PointerDeviceKind.values.toSet()),
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.only(right: 8),
+                  children: [for (final o in tareas) _chip(context, o)],
+                ),
               ),
             ),
           ],
@@ -504,7 +526,7 @@ class _Bandeja extends StatelessWidget {
         anclaDeArrastre;
     return Padding(
       key: Key('sinhora-${o.task.id}'),
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
       child: !puede
           ? chip
           : _esMovil
@@ -518,6 +540,9 @@ class _Bandeja extends StatelessWidget {
             )
           : Draggable<TaskOccurrence>(
               data: o,
+              // Con el ratón, un gesto horizontal desplaza la bandeja y solo el
+              // vertical (hacia el eje) arrastra la tarea.
+              affinity: Axis.vertical,
               dragAnchorStrategy: ancla,
               feedback: feedback,
               childWhenDragging: Opacity(opacity: 0.4, child: chip),

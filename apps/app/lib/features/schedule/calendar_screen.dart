@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform;
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -35,17 +36,6 @@ String textoDePeriodo(CalendarMode modo, LocalDate ancla) {
   if (a.year != b.year) return '${corto(a)} ${a.year} – ${corto(b)} ${b.year}';
   if (a.month != b.month) return '${corto(a)} – ${corto(b)} ${b.year}';
   return '${a.day}-${b.day} de ${nombresDeMes[a.month - 1]}';
-}
-
-/// "3 tareas: Trabajo, Casa" (R12): el color no es la única pista.
-String resumenDeDia(DayDots d, Map<String, LocalTaskGroup> grupos) {
-  final nombres = [
-    for (final id in d.groupIds)
-      id == null ? 'Sin grupo' : (grupos[id]?.name ?? 'Sin grupo'),
-  ];
-  final mas = d.overflow > 0 ? ' y ${d.overflow} más' : '';
-  final n = d.count == 1 ? '1 tarea' : '${d.count} tareas';
-  return '$n: ${nombres.join(', ')}$mas';
 }
 
 bool get _esEscritorio =>
@@ -87,96 +77,105 @@ class CalendarScreen extends ConsumerWidget {
 
     return Scaffold(
       key: const Key('pantalla-calendario'),
-      body: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: _anchoMaximo),
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Row(
-                  children: [
-                    IconButton(
-                      key: const Key('calendario-anterior'),
-                      tooltip: modo == CalendarMode.month
-                          ? 'Mes anterior'
-                          : 'Semana anterior',
-                      icon: const Icon(Icons.chevron_left),
-                      onPressed: () => mover(-1),
+      body: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.arrowLeft): () => mover(-1),
+          const SingleActivator(LogicalKeyboardKey.arrowRight): () => mover(1),
+        },
+        child: Focus(
+          autofocus: true,
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: _anchoMaximo),
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Row(
+                      children: [
+                        IconButton(
+                          key: const Key('calendario-anterior'),
+                          tooltip: modo == CalendarMode.month
+                              ? 'Mes anterior'
+                              : 'Semana anterior',
+                          icon: const Icon(Icons.chevron_left),
+                          onPressed: () => mover(-1),
+                        ),
+                        Expanded(
+                          child: Text(
+                            textoDePeriodo(modo, ancla),
+                            key: const Key('calendario-periodo'),
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                        ),
+                        IconButton(
+                          key: const Key('calendario-siguiente'),
+                          tooltip: modo == CalendarMode.month
+                              ? 'Mes siguiente'
+                              : 'Semana siguiente',
+                          icon: const Icon(Icons.chevron_right),
+                          onPressed: () => mover(1),
+                        ),
+                        TextButton(
+                          key: const Key('calendario-hoy'),
+                          onPressed: fijada
+                              ? () => ref
+                                    .read(calendarAnchorProvider.notifier)
+                                    .set(null)
+                              : null,
+                          child: const Text('Hoy'),
+                        ),
+                      ],
                     ),
-                    Expanded(
-                      child: Text(
-                        textoDePeriodo(modo, ancla),
-                        key: const Key('calendario-periodo'),
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: SegmentedButton<CalendarMode>(
+                      key: const Key('calendario-modo'),
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment(
+                          value: CalendarMode.month,
+                          label: Text('Mes'),
+                        ),
+                        ButtonSegment(
+                          value: CalendarMode.week,
+                          label: Text('Semana'),
+                        ),
+                      ],
+                      selected: {modo},
+                      onSelectionChanged: (s) =>
+                          ref.read(calendarModeProvider.notifier).set(s.first),
                     ),
-                    IconButton(
-                      key: const Key('calendario-siguiente'),
-                      tooltip: modo == CalendarMode.month
-                          ? 'Mes siguiente'
-                          : 'Semana siguiente',
-                      icon: const Icon(Icons.chevron_right),
-                      onPressed: () => mover(1),
-                    ),
-                    TextButton(
-                      key: const Key('calendario-hoy'),
-                      onPressed: fijada
-                          ? () => ref
-                                .read(calendarAnchorProvider.notifier)
-                                .set(null)
-                          : null,
-                      child: const Text('Hoy'),
-                    ),
-                  ],
-                ),
+                  ),
+                  Expanded(
+                    child: datos.hasError
+                        ? const Center(
+                            child: Text('No se pudieron leer las tareas.'),
+                          )
+                        : modo == CalendarMode.week
+                        ? SemanaView(
+                            ancla: ancla,
+                            hoy: hoy,
+                            datos: datos.value,
+                            grupos: grupos,
+                            cargado: datos.hasValue,
+                            onDia: abrirDia,
+                          )
+                        : _Mes(
+                            ancla: ancla,
+                            hoy: hoy,
+                            datos: datos.value,
+                            grupos: grupos,
+                            cargado: datos.hasValue,
+                            onDia: abrirDia,
+                          ),
+                  ),
+                ],
               ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: SegmentedButton<CalendarMode>(
-                  key: const Key('calendario-modo'),
-                  showSelectedIcon: false,
-                  segments: const [
-                    ButtonSegment(
-                      value: CalendarMode.month,
-                      label: Text('Mes'),
-                    ),
-                    ButtonSegment(
-                      value: CalendarMode.week,
-                      label: Text('Semana'),
-                    ),
-                  ],
-                  selected: {modo},
-                  onSelectionChanged: (s) =>
-                      ref.read(calendarModeProvider.notifier).set(s.first),
-                ),
-              ),
-              Expanded(
-                child: datos.hasError
-                    ? const Center(
-                        child: Text('No se pudieron leer las tareas.'),
-                      )
-                    : modo == CalendarMode.week
-                    ? SemanaView(
-                        ancla: ancla,
-                        hoy: hoy,
-                        datos: datos.value,
-                        grupos: grupos,
-                        cargado: datos.hasValue,
-                        onDia: abrirDia,
-                      )
-                    : _Mes(
-                        ancla: ancla,
-                        hoy: hoy,
-                        datos: datos.value,
-                        grupos: grupos,
-                        cargado: datos.hasValue,
-                        onDia: abrirDia,
-                      ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -297,7 +296,7 @@ class _Celda extends StatelessWidget {
             ? colores.onPrimary
             : delMes
             ? colores.onSurface
-            : colores.onSurface.withValues(alpha: 0.38),
+            : colores.onSurfaceVariant,
         fontWeight: esHoy ? FontWeight.w700 : null,
       ),
     );

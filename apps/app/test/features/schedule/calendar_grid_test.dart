@@ -194,4 +194,25 @@ void main() {
       expect(m.containsKey(lunesSaltado), isFalse);
     });
   });
+
+  group('addMonths', () {
+    test('31-3 + 1 mes es 30-4', () {
+      expect(addMonths(_d('2027-03-31'), 1), _d('2027-04-30'));
+    });
+
+    test('29-2-2028 + 12 meses es 28-2-2029', () {
+      expect(addMonths(_d('2028-02-29'), 12), _d('2029-02-28'));
+    });
+
+    test('31-1 + 1 mes cae en el último día de febrero', () {
+      expect(addMonths(_d('2027-01-31'), 1), _d('2027-02-28'));
+      expect(addMonths(_d('2028-01-31'), 1), _d('2028-02-29'));
+    });
+
+    test('cruza el año hacia delante y hacia atrás', () {
+      expect(addMonths(_d('2026-12-15'), 1), _d('2027-01-15'));
+      expect(addMonths(_d('2027-01-15'), -1), _d('2026-12-15'));
+      expect(addMonths(_d('2027-03-31'), -13), _d('2026-02-28'));
+    });
+  });
 }

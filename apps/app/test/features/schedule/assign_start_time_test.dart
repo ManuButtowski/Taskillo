@@ -196,28 +196,33 @@ void main() {
       expect(find.textContaining('0 minutos antes'), findsOneWidget);
     });
 
-    testWidgets('"solo esta" conserva la hora fija de aviso y no avisa', (
-      tester,
-    ) async {
-      final t = (await tester.runAsync(
-        () => repo.create(
-          TaskValues(
-            title: 'Pastilla',
-            recurrenceType: RecurrenceType.daily,
-            recurrenceStartDate: hoy.addDays(-1),
-            alarmTime: 9 * 60,
+    testWidgets(
+      '"solo esta" conserva la hora fija de aviso y avisa de que no cambia',
+      (tester) async {
+        final t = (await tester.runAsync(
+          () => repo.create(
+            TaskValues(
+              title: 'Pastilla',
+              recurrenceType: RecurrenceType.daily,
+              recurrenceStartDate: hoy.addDays(-1),
+              alarmTime: 9 * 60,
+            ),
           ),
-        ),
-      ))!;
-      final o = await ocurrencia(tester, t.id, hoy);
-      await conAcciones(
-        tester,
-        (a) => a.writeStartTime(o, 16 * 60, EditScope.soloEsta),
-      );
-      final fila = (await tester.runAsync(() => repo.byId(t.id)))!;
-      expect(fila.alarmTime, 9 * 60);
-      expect(find.textContaining('0 minutos antes'), findsNothing);
-    });
+        ))!;
+        final o = await ocurrencia(tester, t.id, hoy);
+        await conAcciones(
+          tester,
+          (a) => a.writeStartTime(o, 16 * 60, EditScope.soloEsta),
+        );
+        final fila = (await tester.runAsync(() => repo.byId(t.id)))!;
+        expect(fila.alarmTime, 9 * 60);
+        expect(find.textContaining('0 minutos antes'), findsNothing);
+        expect(
+          find.textContaining('sigue sonando a las 09:00'),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets('una hecha no se asigna ni escribe', (tester) async {
       final t = (await tester.runAsync(
@@ -265,6 +270,7 @@ void main() {
       );
       await tocarChip(tester, 'd');
       expect(find.byKey(const Key('alcance-siguientes')), findsOneWidget);
+      expect(find.text('¿A cuáles asignar la hora?'), findsOneWidget);
       await elegirAlcance(tester, EditScope.soloEsta);
       expect(repo.movidos, hasLength(1));
       expect(repo.movidos.single.fecha, hoy);
@@ -405,6 +411,33 @@ void main() {
       await tester.pumpAndSettle();
       // 12:18 se redondea a 12:15.
       expect(repo.actualizados['a']!.startTime, 12 * 60 + 15);
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    pruebaDeVista('en Windows un gesto horizontal desplaza la bandeja', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final (repo, _) = await montar(tester, (r) {
+        for (var i = 0; i < 12; i++) {
+          r.anadir('t$i', 'Tarea número $i', fecha: hoy);
+        }
+      });
+      final lista = find.descendant(
+        of: find.byKey(const Key('bandeja-sin-hora')),
+        matching: find.byType(Scrollable),
+      );
+      double desplazado() =>
+          tester.state<ScrollableState>(lista).position.pixels;
+      expect(desplazado(), 0);
+      await tester.drag(
+        find.byKey(const Key('sinhora-t0')),
+        const Offset(-150, 0),
+      );
+      await tester.pumpAndSettle();
+      expect(desplazado(), greaterThan(0));
+      expect(repo.actualizados, isEmpty);
       debugDefaultTargetPlatformOverride = null;
     });
 
