@@ -2,6 +2,8 @@ import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'ubicacion_base.dart';
+
 part 'database.g.dart';
 
 /// Espejo local de los grupos vivos del servidor más los creados sin conexión.
@@ -188,12 +190,17 @@ class SyncState extends Table {
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
-  /// Fichero `taskillo.sqlite` en el directorio de soporte de la app.
+  /// Fichero `taskillo.sqlite`: en Windows, en el directorio de soporte de la
+  /// app (con migración única desde Documentos, T015); en Android, en el
+  /// directorio de datos de la app (sin cambios).
   AppDatabase.abierta()
     : super(
         driftDatabase(
           name: 'taskillo',
-          native: const DriftNativeOptions(setup: _esperarSiOcupada),
+          native: const DriftNativeOptions(
+            databasePath: rutaBaseLocal,
+            setup: _esperarSiOcupada,
+          ),
         ),
       );
 
@@ -208,6 +215,7 @@ class AppDatabase extends _$AppDatabase {
           name: 'taskillo',
           native: const DriftNativeOptions(
             shareAcrossIsolates: true,
+            databasePath: rutaBaseLocal,
             setup: _esperarSiOcupada,
           ),
         ),
