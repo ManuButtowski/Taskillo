@@ -25,7 +25,7 @@ los pasos del ciclo de sincronización no cambian; cada commit que toque `apps/a
 
 - [x] T007 (PU-18) Revisión `/impeccable` (modo *Operate*, `android.md`, `audit.native.md`, `adapt.native.md`) de `apps/app/lib/features/` (auth, profile, groups, tasks, schedule, shell). Informe `.claude/informes/pulido-tras-004/impeccable.md` con hallazgos por prioridad. Decisión sobre Dynamic Color registrada (propuesta: no). Alta y media se corrigen en T008, T026, T027 y T012; lo demás va al cierre.
 - [x] T008 (PU-19) Pantallas de cuenta (deuda 10 de la 001): "Cambiar correo", campos no editables al enviar, tabulación y "Enviando". Widget tests de cada punto en `apps/app/test/features/auth/` y `profile/`.
-- [ ] T009 (PU-22) V2: la marca de las 16:00 no tapa el título del bloque de las 16:15 (`apps/app/lib/features/schedule/day_timeline.dart`). Test de widget primero.
+- [x] T009 (PU-22) V2: la marca de las 16:00 no tapa el título del bloque de las 16:15 (`apps/app/lib/features/schedule/day_timeline.dart`). Test de widget primero.
 - [ ] T010 (PU-23) V3: Mes a Semana con el criterio de `spec.md` (fecha seleccionada, hoy, primera semana). Tests en `calendar_month_test.dart` y `calendar_week_test.dart`.
 - [ ] T011 (PU-24) V4 y color: contraste en tema oscuro de los días de otro mes, "+N" en el mes cuando cabe, tono de color de grupo por tema. Tests de contraste.
 - [ ] T012 (PU-25) Foco y tamaños (diseño de la 004): bloques de al menos 32 dp, mes como un grupo de foco con flechas por semanas, foco tras pulsar un hueco, Hoy vacío con un solo botón. Widget tests.

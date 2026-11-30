@@ -208,6 +208,38 @@ void main() {
   });
 
   group('diseño (T014)', () {
+    pruebaDeVista('la marca de las 16:00 no tapa el título del bloque de las '
+        '16:15 (V2)', (tester) async {
+      await _montar(
+        tester,
+        preparar: (r) {
+          r.anadir('m', 'Llamar', fecha: hoy, hora: 16 * 60);
+          r.anadir('b', 'Informe', fecha: hoy, hora: 16 * 60 + 15, duracion: 60);
+        },
+      );
+      final marca = tester.getRect(find.byKey(const Key('marca-m')));
+      final titulo = tester.getRect(find.text('Informe'));
+      expect(
+        marca.overlaps(titulo),
+        isFalse,
+        reason: 'marca $marca sobre título $titulo',
+      );
+    });
+
+    pruebaDeVista('con un bloque justo antes de la marca, la etiqueta queda '
+        'debajo (V2)', (tester) async {
+      await _montar(
+        tester,
+        preparar: (r) {
+          r.anadir('m', 'Llamar', fecha: hoy, hora: 16 * 60);
+          r.anadir('b', 'Informe', fecha: hoy, hora: 15 * 60 + 45, duracion: 15);
+        },
+      );
+      final marca = tester.getRect(find.byKey(const Key('marca-m')));
+      final titulo = tester.getRect(find.text('Informe'));
+      expect(marca.overlaps(titulo), isFalse);
+    });
+
     pruebaDeVista('una marca y un "+N" tienen zona táctil de 48 dp', (
       tester,
     ) async {
