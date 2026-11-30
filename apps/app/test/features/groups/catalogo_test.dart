@@ -43,6 +43,13 @@ void main() {
     expect(colorDeGrupo(g), const Color(0xFF16A34A));
   });
 
+  test('colorDeHex: un #RRGGBB da su color; nulo o ilegible, el neutro', () {
+    expect(colorDeHex('#16A34A'), const Color(0xFF16A34A));
+    expect(colorDeHex(null), colorSinGrupo);
+    expect(colorDeHex('verde'), colorSinGrupo);
+    expect(colorDeHex('#12'), colorSinGrupo);
+  });
+
   test('colorDeGrupo: un color ilegible cae al neutro', () {
     const g = LocalTaskGroup(
       id: 'g',

@@ -182,6 +182,25 @@ void main() {
     expect(_guardarActivo(tester), isTrue);
   });
 
+  _prueba('las muestras de la paleta se pintan con el color de su hex', (
+    tester,
+  ) async {
+    await _abrir(tester);
+    for (final hex in paletaGrupos) {
+      final color = Color(0xFF000000 | int.parse(hex.substring(1), radix: 16));
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is Container &&
+              w.decoration is BoxDecoration &&
+              (w.decoration! as BoxDecoration).color == color,
+        ),
+        findsOneWidget,
+        reason: hex,
+      );
+    }
+  });
+
   _prueba('solo espacios no es válido', (tester) async {
     await _abrir(tester);
     await tester.enterText(_campo, '    ');

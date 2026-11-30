@@ -226,12 +226,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   Future<bool> _confirmarPerdida(int n) async {
     final cambios = n == 1 ? '1 cambio' : '$n cambios';
+    final perder = n == 1 ? 'perderá' : 'perderán';
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Cambios sin sincronizar'),
         content: Text(
-            'Tienes $cambios sin sincronizar; si cierras sesión se perderán.'),
+            'Tienes $cambios sin sincronizar; si cierras sesión se $perder.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),

@@ -28,6 +28,12 @@ class _Repo implements GroupsRepository {
   /// Se ejecuta al empezar `reorder`, antes de validar (simula un pull).
   void Function()? alReordenar;
 
+  /// Si no es nulo, `reorder` espera a que se complete (escritura en vuelo).
+  Completer<void>? puerta;
+
+  /// Si no es nulo, `reorder` falla con este error (no es de lista obsoleta).
+  Object? falloAlReordenar;
+
   void fijar(List<LocalTaskGroup> nuevos) {
     grupos = nuevos;
     _flujo.add(List.of(grupos));
@@ -43,6 +49,8 @@ class _Repo implements GroupsRepository {
   Future<void> reorder(List<String> ids) async {
     llamadas.add(ids);
     alReordenar?.call();
+    await puerta?.future;
+    if (falloAlReordenar != null) throw falloAlReordenar!;
     final actuales = grupos.map((g) => g.id).toSet();
     if (ids.length != actuales.length || !ids.every(actuales.contains)) {
       throw ArgumentError.value(ids, 'ids', 'lista obsoleta');
@@ -299,6 +307,69 @@ void main() {
       );
       // Orden real, con el grupo nuevo y sin el reorden obsoleto.
       expect(_nombres(tester), ['Uno', 'Dos', 'Nuevo']);
+    },
+  );
+
+  _prueba(
+    'un error de la base al reordenar (no de lista obsoleta) se avisa y vuelve '
+    'el orden real (T023)',
+    (tester) async {
+      final repo = await _montar(
+        tester,
+        grupos: [_g('a', 'Uno', 0), _g('b', 'Dos', 1)],
+      );
+      repo.falloAlReordenar = StateError('base ocupada');
+
+      await _arrastrar(tester, find.byIcon(Icons.drag_indicator).first, 130);
+
+      expect(tester.takeException(), isNull);
+      expect(
+        find.text('No se ha podido guardar el nuevo orden.'),
+        findsOneWidget,
+      );
+      expect(_nombres(tester), ['Uno', 'Dos']);
+    },
+  );
+
+  _prueba(
+    'un pull que llega mientras se guarda el orden no hace parpadear el orden '
+    'antiguo (T023)',
+    (tester) async {
+      final repo = await _montar(
+        tester,
+        grupos: [_g('a', 'Uno', 0), _g('b', 'Dos', 1)],
+      );
+      repo.puerta = Completer<void>();
+
+      await _arrastrar(tester, find.byIcon(Icons.drag_indicator).first, 130);
+      expect(_nombres(tester), ['Dos', 'Uno']);
+
+      // Llega un pull que cambia un nombre pero aún trae el orden viejo.
+      repo.fijar([_g('a', 'Uno!', 0), _g('b', 'Dos', 1)]);
+      await tester.pumpAndSettle();
+      expect(_nombres(tester), ['Dos', 'Uno!'], reason: 'sin volver al viejo');
+
+      repo.puerta!.complete();
+      await tester.pumpAndSettle();
+      expect(_nombres(tester), ['Dos', 'Uno!']);
+    },
+  );
+
+  _prueba(
+    'tras guardar, un cambio posterior de la base manda sobre el orden '
+    'provisional (T023)',
+    (tester) async {
+      final repo = await _montar(
+        tester,
+        grupos: [_g('a', 'Uno', 0), _g('b', 'Dos', 1)],
+      );
+      await _arrastrar(tester, find.byIcon(Icons.drag_indicator).first, 130);
+      expect(_nombres(tester), ['Dos', 'Uno']);
+
+      repo.fijar([_g('a', 'Uno', 0), _g('b', 'Dos', 1)]);
+      await tester.pumpAndSettle();
+
+      expect(_nombres(tester), ['Uno', 'Dos']);
     },
   );
 }

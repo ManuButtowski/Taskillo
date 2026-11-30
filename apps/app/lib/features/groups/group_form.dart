@@ -12,11 +12,6 @@ import 'groups_repository.dart';
 /// Color preseleccionado al crear: solo el nombre es obligatorio.
 final _colorInicial = paletaGrupos[7];
 
-Color _color(String hex) {
-  final v = int.tryParse(hex.substring(1), radix: 16);
-  return v == null ? const Color(0xFF9CA3AF) : Color(0xFF000000 | v);
-}
-
 /// Formulario de crear (sin [grupo]) y editar un grupo. Guarda en la base local
 /// y cierra sin esperar a la red (la sincronización corre aparte). En
 /// escritorio, Intro guarda y Esc cancela.
@@ -151,7 +146,7 @@ class _GroupFormScreenState extends ConsumerState<GroupFormScreen> {
                     for (var i = 0; i < paletaGrupos.length; i++)
                       _Muestra(
                         nombre: nombresColoresGrupos[i],
-                        color: _color(paletaGrupos[i]),
+                        color: colorDeHex(paletaGrupos[i]),
                         seleccionado: _colorHex == paletaGrupos[i],
                         onTap: () =>
                             setState(() => _colorHex = paletaGrupos[i]),

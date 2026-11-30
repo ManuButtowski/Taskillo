@@ -33,12 +33,19 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
   /// Orden mostrado justo tras soltar, hasta que la base lo confirme.
   List<LocalTaskGroup>? _provisional;
 
+  /// Guardados de orden en curso: mientras haya alguno, un dato de la base que
+  /// aún no trae el orden nuevo (un `pull` que cambia otra cosa) no descarta el
+  /// orden provisional, para que no parpadee el orden antiguo.
+  int _guardando = 0;
+
   Future<void> _reordenar(List<LocalTaskGroup> grupos, int de, int a) async {
     if (a == de) return;
     final nuevo = [...grupos];
     nuevo.insert(a, nuevo.removeAt(de));
     setState(() => _provisional = nuevo);
     final mensajes = ScaffoldMessenger.of(context);
+    String? aviso;
+    _guardando++;
     try {
       await ref.read(groupsRepositoryProvider).reorder([
         for (final g in nuevo) g.id,
@@ -46,22 +53,42 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
     } on ArgumentError {
       // La lista cambió mientras se arrastraba (p. ej. un pull creó un grupo):
       // se descarta el orden obsoleto y se muestra la lista actual.
-      if (!mounted) return;
-      setState(() => _provisional = null);
-      mensajes.showSnackBar(
-        const SnackBar(
-          content: Text('La lista ha cambiado; se ha actualizado.'),
-        ),
-      );
+      aviso = 'La lista ha cambiado; se ha actualizado.';
+    } catch (_) {
+      // Cualquier otro fallo de la base: nunca queda sin capturar.
+      aviso = 'No se ha podido guardar el nuevo orden.';
+    } finally {
+      _guardando--;
     }
+    if (!mounted) return;
+    if (aviso != null) {
+      setState(() => _provisional = null);
+      mensajes.showSnackBar(SnackBar(content: Text(aviso)));
+    }
+  }
+
+  /// La lista actual de la base en el orden provisional (con los datos más
+  /// recientes de cada grupo). Si los grupos ya no son los mismos, la actual.
+  List<LocalTaskGroup> _conOrdenProvisional(List<LocalTaskGroup> lista) {
+    final provisional = _provisional;
+    if (provisional == null || provisional.length != lista.length) return lista;
+    final porId = {for (final g in lista) g.id: g};
+    final ordenados = [for (final g in provisional) ?porId[g.id]];
+    return ordenados.length == lista.length ? ordenados : lista;
   }
 
   @override
   Widget build(BuildContext context) {
     final grupos = ref.watch(visibleGroupsProvider);
     // Un nuevo dato de la base sustituye al orden provisional.
-    ref.listen(visibleGroupsProvider, (_, _) {
-      if (_provisional != null) setState(() => _provisional = null);
+    ref.listen(visibleGroupsProvider, (_, nuevo) {
+      final provisional = _provisional;
+      if (provisional == null) return;
+      final lista = nuevo.value;
+      final yaGuardado = lista != null && _mismoOrden(lista, provisional);
+      if (yaGuardado || _guardando == 0) {
+        setState(() => _provisional = null);
+      }
     });
     return Scaffold(
       appBar: AppBar(
@@ -77,7 +104,7 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
           : null,
       body: grupos.when(
         data: (lista) {
-          final visibles = _provisional ?? lista;
+          final visibles = _conOrdenProvisional(lista);
           return visibles.isEmpty ? _vacio() : _lista(visibles);
         },
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -155,6 +182,14 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
       },
     );
   }
+}
+
+bool _mismoOrden(List<LocalTaskGroup> a, List<LocalTaskGroup> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i].id != b[i].id) return false;
+  }
+  return true;
 }
 
 class _Fila extends StatelessWidget {

@@ -320,7 +320,7 @@ void main() {
       await tocar(tester, find.byKey(const Key('cerrar-local')));
       expect(
           find.text('Tienes 1 cambio sin sincronizar; si cierras sesión se '
-              'perderán.'),
+              'perderá.'),
           findsOneWidget);
     });
 

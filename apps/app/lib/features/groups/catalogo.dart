@@ -96,6 +96,13 @@ const Map<String, String> nombresIconos = {
   'star': 'Estrella',
 };
 
+/// Color de un `#RRGGBB` (el de un grupo o una muestra de la paleta); si es nulo
+/// o no se puede leer, el neutro [colorSinGrupo]. Sin ajuste por tema.
+Color colorDeHex(String? hex) =>
+    hex == null || !RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(hex)
+    ? colorSinGrupo
+    : Color(0xFF000000 | int.parse(hex.substring(1), radix: 16));
+
 /// Color con el que se pinta lo que pertenece a [grupo]: el del grupo o, si es
 /// nulo (tarea sin grupo o grupo que no existe en local) o su color no se puede
 /// leer, el neutro [colorSinGrupo] (US1-4).
@@ -105,10 +112,7 @@ const Map<String, String> nombresIconos = {
 /// `catalogo_test.dart`) y el texto que se pone encima se elige por contraste con
 /// `colorSobre`, así que no baja de 4,5:1 en ningún caso. En el claro no cambia.
 Color colorDeGrupo(LocalTaskGroup? grupo, {Brightness brillo = Brightness.light}) {
-  final base =
-      grupo == null || !RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(grupo.colorHex)
-      ? colorSinGrupo
-      : Color(0xFF000000 | int.parse(grupo.colorHex.substring(1), radix: 16));
+  final base = colorDeHex(grupo?.colorHex);
   return brillo == Brightness.dark
       ? Color.lerp(base, const Color(0xFFFFFFFF), 0.2)!
       : base;
