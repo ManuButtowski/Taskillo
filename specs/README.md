@@ -12,7 +12,7 @@ Se implementan **en este orden**, porque cada una se apoya en la anterior.
 | :--- | :--- | :--- | :--- |
 | [001-cuenta-y-sesiones](001-cuenta-y-sesiones/spec.md) | M01 (correo y contraseña) + base del monorepo | cerrada (PASS de QA; ver `.claude/informes/001-cuenta-y-sesiones/cierre.md`) | — |
 | [002-grupos-y-sincronizacion](002-grupos-y-sincronizacion/spec.md) | M02 + M05 | cerrada (PASS de QA y CI en verde en el PR #3; ver `.claude/informes/002-grupos-y-sincronizacion/cierre.md`) | 001 |
-| [003-tareas-recurrencias-alarmas](003-tareas-recurrencias-alarmas/spec.md) | M03 | planificada (plan.md y tasks.md; 4 decisiones provisionales en `.claude/informes/003-tareas-recurrencias-alarmas/decisiones.md`) | 002 |
+| [003-tareas-recurrencias-alarmas](003-tareas-recurrencias-alarmas/spec.md) | M03 | cerrada (PASS de QA y CI en verde en el PR #4; Windows pendiente de verificar a mano, primera tarea de la 004; ver `.claude/informes/003-tareas-recurrencias-alarmas/cierre.md`) | 002 |
 | [004-lista-calendario-cuadrante](004-lista-calendario-cuadrante/spec.md) | M04 | spec escrita | 003 |
 
 **Pasada de pulido tras la 004** (rama propia, antes del primer despliegue real). Al cerrar
@@ -38,6 +38,14 @@ Y los de la 002 (`.claude/informes/002-grupos-y-sincronizacion/cierre.md`):
 - D11 a D15: `Retry-After`, ciclo inmediato al arrancar sin red, indicador desde el arranque,
   `_reordenar`, `_color` duplicado.
 - D17: diseño P3 de `impeccable-t019.md`.
+
+Y los de la 003 (`.claude/informes/003-tareas-recurrencias-alarmas/cierre.md`):
+
+- Punto 1: limitar fechas en Zod a 2000-2100 (cambia el contrato). **Antes del primer despliegue.**
+- Punto 11: cancelar las alarmas de Android al caducar la sesión. **Antes del primer despliegue.**
+- Punto 16: reprogramar las alarmas futuras al arrancar el servicio.
+- Puntos 3, 15, 17 y 19 (c) a (g): `HH:MM` mal formada, zona del dispositivo al volver a primer
+  plano, H4 a H7 de T024 y deuda de diseño menor.
 
 **Cambio respecto a §6.1 de la especificación:** la sincronización sube del puesto 004 al
 002, junto a los grupos. En un diseño local-first todas las escrituras pasan por la cola
