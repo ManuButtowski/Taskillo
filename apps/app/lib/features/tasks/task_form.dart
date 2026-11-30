@@ -195,10 +195,15 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
   int get _largoTitulo => _titulo.text.trim().length;
   bool get _repite => _rep != _Repeticion.no;
 
-  String? _errorFecha(TextEditingController c) =>
-      c.text.trim().isNotEmpty && _leerFecha(c.text) == null
-      ? 'Escribe la fecha como dd/mm/aaaa'
-      : null;
+  String? _errorFecha(TextEditingController c) {
+    if (c.text.trim().isEmpty) return null;
+    final f = _leerFecha(c.text);
+    if (f == null) return 'Escribe la fecha como dd/mm/aaaa';
+    if (f.year < 2000 || f.year > 2100) {
+      return 'La fecha debe estar entre 2000 y 2100';
+    }
+    return null;
+  }
 
   String? _errorHora(TextEditingController c) =>
       c.text.trim().isNotEmpty && _leerHora(c.text) == null

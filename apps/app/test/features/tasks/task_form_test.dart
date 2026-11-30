@@ -346,6 +346,38 @@ void main() {
     expect(_guardarActivo(tester), isFalse);
   });
 
+  _prueba('una fecha fuera de 2000-2100 desactiva Guardar y lo explica', (
+    tester,
+  ) async {
+    await _abrir(tester);
+    await tester.enterText(_k('tarea-form-titulo'), 'x');
+    const aviso = 'La fecha debe estar entre 2000 y 2100';
+    for (final f in ['15/03/1990', '01/01/2101']) {
+      await _escribir(tester, 'tarea-form-fecha', f);
+      expect(find.text(aviso), findsOneWidget);
+      expect(_guardarActivo(tester), isFalse);
+    }
+    for (final f in ['01/01/2000', '31/12/2100']) {
+      await _escribir(tester, 'tarea-form-fecha', f);
+      expect(find.text(aviso), findsNothing);
+      expect(_guardarActivo(tester), isTrue);
+    }
+  });
+
+  _prueba('el fin de la repetición fuera de 2000-2100 también se rechaza', (
+    tester,
+  ) async {
+    await _abrir(tester);
+    await tester.enterText(_k('tarea-form-titulo'), 'x');
+    await _escribir(tester, 'tarea-form-fecha', '15/03/2027');
+    await _elegir(tester, 'tarea-form-repeticion', 'Días de la semana');
+    await tester.tap(_k('tarea-form-lv'));
+    await tester.pump();
+    await _escribir(tester, 'tarea-form-fin', '01/01/2150');
+    expect(find.text('La fecha debe estar entre 2000 y 2100'), findsOneWidget);
+    expect(_guardarActivo(tester), isFalse);
+  });
+
   _prueba('el mensaje del repositorio se muestra y no se cierra', (
     tester,
   ) async {

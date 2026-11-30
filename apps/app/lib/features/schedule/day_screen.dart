@@ -102,8 +102,12 @@ class _DayScreenState extends ConsumerState<DayScreen> {
   int _minutoAhora() =>
       localMinuteIn(ref.read(userTimeZoneProvider), ref.read(clockProvider)());
 
-  void _elegirDia(LocalDate d) =>
-      ref.read(selectedDayProvider.notifier).select(d);
+  /// El selector solo llega a 2000..2100 y la API rechaza fechas fuera de ese
+  /// rango: las flechas de día tampoco salen de él.
+  void _elegirDia(LocalDate d) {
+    if (d.year < 2000 || d.year > 2100) return;
+    ref.read(selectedDayProvider.notifier).select(d);
+  }
 
   Future<void> _elegirFecha(LocalDate actual) async {
     final r = await showDatePicker(
