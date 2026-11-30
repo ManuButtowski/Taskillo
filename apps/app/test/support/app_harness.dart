@@ -1,6 +1,7 @@
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart' show ListTile;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -114,4 +115,21 @@ Future<void> tocar(WidgetTester tester, Finder f) async {
   await tester.ensureVisible(f);
   await tester.tap(f);
   await tester.pumpAndSettle();
+}
+
+/// Abre el menú de la barra superior y elige una opción ("Sin fecha", "Grupos" o
+/// "Perfil"). Con [asentar] falso solo avanza un fotograma tras elegirla.
+Future<void> elegirDelMenu(
+  WidgetTester tester,
+  String opcion, {
+  bool asentar = true,
+}) async {
+  await tester.tap(find.byKey(const Key('menu-principal')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.widgetWithText(ListTile, opcion));
+  if (asentar) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump();
+  }
 }

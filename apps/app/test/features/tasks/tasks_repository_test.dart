@@ -926,4 +926,25 @@ void main() {
       },
     );
   });
+
+  group('orden de "Sin fecha"', () {
+    test('es el orden de creación (ids UUIDv7), no el del título', () async {
+      // Repositorio con los ids reales (UUIDv7), no los de prueba.
+      final real = TasksRepository(
+        db,
+        Outbox(db),
+        onLocalChange: () {},
+        today: () => hoy,
+        now: () => ahora,
+      );
+      const titulos = ['Zapatos', 'Bolsa', 'Mesa', 'Ajo'];
+      for (final t in titulos) {
+        await real.create(TaskValues(title: t));
+        // Los ids UUIDv7 llevan los milisegundos de creación.
+        await Future<void>.delayed(const Duration(milliseconds: 3));
+      }
+      final lista = await real.watchUndated().first;
+      expect([for (final u in lista) u.task.title], titulos);
+    });
+  });
 }
