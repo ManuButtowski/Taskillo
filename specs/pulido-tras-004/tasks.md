@@ -54,6 +54,8 @@ los pasos del ciclo de sincronización no cambian; cada commit que toque `apps/a
 - [ ] T026 (PU-20) Pantalla de grupos (D17 de la 002): pista para reordenar, aviso al descartar con Esc/Atrás, estado vacío explicativo, "Reintentar" en el error de lectura local y nombre de los iconos del selector. Widget tests. Dynamic Color no.
 - [ ] T027 (PU-21) Pantallas de tareas (003 p.17 y 19 c-g): plural al borrar grupo, ayuda de "Solo esta", salir con cambios, diálogo de rechazos con acción útil, foco de la alta rápida (H4), texto "a las 01:00" (H5) y icono propio monocromo de la notificación (H7, solo recurso Android). Widget tests de lo comprobable.
 
+- [ ] T027b (PU-13) Declarar `503` (`service_unavailable`, `errorResponse`) en `refreshRoute` (`apps/api/src/auth/`), ejecutar `pnpm contrato` y `dart run swagger_parser`, y subir `openapi.json` y los modelos. Solo en refresh. Los tests de contrato y de modelos al día siguen en verde. Aprobado por el Director (2026-12-01).
+
 ## Bloque 6 — Cierre (PU-28)
 
 - [ ] T028 (PU-28) Escribir los guiones de las tareas `[MANUEL]` en `specs/pulido-tras-004/quickstart.md` (pasos, qué mirar, qué apuntar y dónde: `.claude/informes/pulido-tras-004/verificacion-manual.md`). Incluir el guion de SC-001 de la 001 con cronómetro y el de T015 de la 004 (ya descrito en su cierre).
@@ -69,7 +71,7 @@ los pasos del ciclo de sincronización no cambian; cada commit que toque `apps/a
 - [ ] T035 [MANUEL] (PU-09, PU-10, H6) En Android: caducar la sesión (cerrar sesión en todos desde otro dispositivo) y comprobar que no suena ninguna alarma; revocar y devolver el permiso de alarmas exactas y comprobar que se reprograman; TalkBack con los días de la semana (H6).
 - [ ] T036 [MANUEL] (PU-07) En Windows con datos locales previos: tras actualizar, la base se migra y las tareas siguen; `Documents\taskillo.sqlite` ya no existe.
 - [ ] T037 [MANUEL] (PU-18 a PU-25) Pasada visual en móvil y PC: tema oscuro, letra al 130 %, foco con teclado en Windows, bloques cortos y mes.
-- [ ] T038 [MANUEL] (condicional, D4) Si T022 tocó el planificador de sincronización: repetir SC-001 de la 002 (completar en el PC y verlo en el móvil, 5 medidas; margen anterior: 27,4 s máximo con el límite de 30 s).
+- [ ] T038 [MANUEL] (D4; **aplica**: T022 tocó `sync_scheduler.dart`) Repetir SC-001 de la 002: completar en el PC y verlo en el móvil, 3 medidas con el sondeo normal (cada una <= 30 s; referencia anterior 27,4 s como máximo), más 1 prueba de arranque sin red y recuperación (el ciclo debe lanzarse al volver la red, sin esperar al sondeo).
 
 ## Dependencias
 
