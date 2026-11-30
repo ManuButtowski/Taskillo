@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
@@ -69,6 +70,12 @@ class CalendarScreen extends ConsumerWidget {
           in ref.watch(visibleGroupsProvider).value ?? const <LocalTaskGroup>[])
         g.id: g,
     };
+
+    // Pulsar un día abre su cuadrante (US3-3, R2): fija el día y cambia de rama.
+    void abrirDia(LocalDate d) {
+      ref.read(selectedDayProvider.notifier).select(d);
+      context.go('/cuadrante');
+    }
 
     void mover(int paso) => ref
         .read(calendarAnchorProvider.notifier)
@@ -158,6 +165,7 @@ class CalendarScreen extends ConsumerWidget {
                         datos: datos.value,
                         grupos: grupos,
                         cargado: datos.hasValue,
+                        onDia: abrirDia,
                       )
                     : _Mes(
                         ancla: ancla,
@@ -165,6 +173,7 @@ class CalendarScreen extends ConsumerWidget {
                         datos: datos.value,
                         grupos: grupos,
                         cargado: datos.hasValue,
+                        onDia: abrirDia,
                       ),
               ),
             ],
@@ -182,6 +191,7 @@ class _Mes extends StatelessWidget {
     required this.datos,
     required this.grupos,
     required this.cargado,
+    required this.onDia,
   });
 
   final LocalDate ancla;
@@ -189,6 +199,7 @@ class _Mes extends StatelessWidget {
   final CalendarData? datos;
   final Map<String, LocalTaskGroup> grupos;
   final bool cargado;
+  final ValueChanged<LocalDate> onDia;
 
   @override
   Widget build(BuildContext context) {
@@ -229,6 +240,7 @@ class _Mes extends StatelessWidget {
                         delMes: dias[f * 7 + c].month == ancla.month,
                         esHoy: dias[f * 7 + c] == hoy,
                         puntos: datos?.dots[dias[f * 7 + c]],
+                        onTap: () => onDia(dias[f * 7 + c]),
                         grupos: grupos,
                       ),
                     ),
@@ -259,6 +271,7 @@ class _Celda extends StatelessWidget {
     required this.esHoy,
     required this.puntos,
     required this.grupos,
+    required this.onTap,
   });
 
   final LocalDate dia;
@@ -266,6 +279,7 @@ class _Celda extends StatelessWidget {
   final bool esHoy;
   final DayDots? puntos;
   final Map<String, LocalTaskGroup> grupos;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -289,7 +303,7 @@ class _Celda extends StatelessWidget {
     );
     Widget celda = InkWell(
       key: Key('dia-$dia'),
-      onTap: () {},
+      onTap: onTap,
       child: RepaintBoundary(
         child: Container(
           decoration: BoxDecoration(

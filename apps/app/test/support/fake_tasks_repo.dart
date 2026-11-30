@@ -13,6 +13,7 @@ import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/domain/occurrences/engine.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
 import 'package:taskillo/features/groups/groups_providers.dart';
+import 'package:taskillo/features/shell/app_shell.dart';
 import 'package:taskillo/features/tasks/edit_scope_dialog.dart';
 import 'package:taskillo/features/tasks/tasks_providers.dart';
 import 'package:taskillo/features/tasks/tasks_repository.dart';
@@ -241,16 +242,20 @@ class AperturasDeFormulario {
 
 /// Monta [pantalla] en la ruta `/` de un `GoRouter` con `/sin-fecha` (si se da
 /// [sinFecha]) y formularios simulados en `/tareas/editar` y `/tareas/nueva`.
-/// Devuelve el repositorio simulado y las aperturas de formulario.
+/// Devuelve el repositorio simulado y las aperturas de formulario. Con [ramas]
+/// (ruta -> pantalla) monta en su lugar el armazón real con una rama por entrada,
+/// empezando en [inicial].
 Future<(FakeTasksRepo, AperturasDeFormulario)> montarVista(
   WidgetTester tester, {
-  required Widget pantalla,
+  Widget? pantalla,
   Widget? sinFecha,
   void Function(FakeTasksRepo)? preparar,
   List<LocalTaskGroup> grupos = const [],
   DateTime Function()? reloj,
   Size tamano = const Size(1000, 1600),
   VoidCallback? alGuardar,
+  Map<String, Widget>? ramas,
+  String inicial = '/',
 }) async {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
   tester.view.physicalSize = tamano;
@@ -261,8 +266,20 @@ Future<(FakeTasksRepo, AperturasDeFormulario)> montarVista(
   final aperturas = AperturasDeFormulario();
   preparar?.call(repo);
   final router = GoRouter(
+    initialLocation: inicial,
     routes: [
-      GoRoute(path: '/', builder: (_, _) => pantalla),
+      if (ramas != null)
+        StatefulShellRoute.indexedStack(
+          builder: (_, _, shell) => AppShell(navigationShell: shell),
+          branches: [
+            for (final e in ramas.entries)
+              StatefulShellBranch(
+                routes: [GoRoute(path: e.key, builder: (_, _) => e.value)],
+              ),
+          ],
+        )
+      else
+        GoRoute(path: '/', builder: (_, _) => pantalla!),
       if (sinFecha != null)
         GoRoute(path: '/sin-fecha', builder: (_, _) => sinFecha),
       GoRoute(

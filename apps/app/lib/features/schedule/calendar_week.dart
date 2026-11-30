@@ -23,6 +23,7 @@ class SemanaView extends StatelessWidget {
     required this.datos,
     required this.grupos,
     required this.cargado,
+    required this.onDia,
   });
 
   final LocalDate ancla;
@@ -30,6 +31,7 @@ class SemanaView extends StatelessWidget {
   final CalendarData? datos;
   final Map<String, LocalTaskGroup> grupos;
   final bool cargado;
+  final ValueChanged<LocalDate> onDia;
 
   @override
   Widget build(BuildContext context) {
@@ -44,6 +46,7 @@ class SemanaView extends StatelessWidget {
             puntos: datos?.dots[d],
             tareas: datos?.porDia[d] ?? const [],
             grupos: grupos,
+            onTap: () => onDia(d),
           ),
         if (cargado && (datos?.vacio ?? true))
           Padding(
@@ -69,6 +72,7 @@ class _FilaDeSemana extends StatelessWidget {
     required this.puntos,
     required this.tareas,
     required this.grupos,
+    required this.onTap,
   });
 
   final LocalDate dia;
@@ -76,6 +80,7 @@ class _FilaDeSemana extends StatelessWidget {
   final DayDots? puntos;
   final List<TaskOccurrence> tareas;
   final Map<String, LocalTaskGroup> grupos;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -97,7 +102,7 @@ class _FilaDeSemana extends StatelessWidget {
       excludeSemantics: true,
       child: InkWell(
         key: Key('semana-$dia'),
-        onTap: () {},
+        onTap: onTap,
         child: Container(
           constraints: const BoxConstraints(minHeight: 56),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
