@@ -112,3 +112,24 @@ describe('hallazgo 2: errores del cliente no son 500', () => {
     expect(t.logs.join('\n')).not.toContain('"level":"error"');
   });
 });
+
+describe('T019: /auth/refresh sin PostgreSQL responde 503', () => {
+  it('con la base caída: 503 service_unavailable, cuerpo estándar y sin detalles internos', async () => {
+    const t = buildTestApp({ db: await brokenDb() });
+    const res = await postJson(t.app, '/auth/refresh', { refreshToken: 'secreto-refresh-8841' }, freshIp());
+    expect(res.status).toBe(503);
+    const body = (await res.json()) as any;
+    expect(body).toEqual({
+      error: { code: 'service_unavailable', message: 'El servicio no está disponible ahora mismo. Inténtalo de nuevo en unos minutos.' },
+    });
+    const logs = t.logs.join('\n');
+    expect(logs).not.toContain('secreto-refresh-8841');
+    expect(logs).not.toMatch(/Failed query|params:|select /i);
+  });
+
+  it('un error que no es de conexión sigue siendo 500', async () => {
+    const t = buildTestApp({ db: undefined });
+    const res = await postJson(t.app, '/auth/refresh', { refreshToken: 'x' }, freshIp());
+    expect(res.status).toBe(500);
+  });
+});

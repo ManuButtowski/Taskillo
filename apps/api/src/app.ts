@@ -3,6 +3,7 @@ import { HTTPException } from 'hono/http-exception';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import type { Database } from './db/client.js';
 import { errorBody, validationHook } from './lib/errors.js';
+import { ServiceUnavailableError } from './lib/db-unavailable.js';
 import { requestLogger, type Logger } from './lib/logger.js';
 import { defaultTiming, type Timing } from './lib/min-duration.js';
 import { SlidingWindowLimiter } from './lib/rate-limit.js';
@@ -86,6 +87,13 @@ export function createApp(deps: AppDeps) {
       };
       const [code, message] = known[status] ?? ['bad_request', 'Petición no válida.'];
       return c.json(errorBody(code, message), status);
+    }
+    if (err instanceof ServiceUnavailableError) {
+      deps.logger.warn('service_unavailable', { path: c.req.path });
+      return c.json(
+        errorBody('service_unavailable', 'El servicio no está disponible ahora mismo. Inténtalo de nuevo en unos minutos.'),
+        503,
+      );
     }
     deps.logger.error('unhandled_error', { err });
     return c.json(errorBody('internal_error', 'Error interno del servidor.'), 500);
