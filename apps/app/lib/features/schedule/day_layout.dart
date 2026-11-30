@@ -186,6 +186,8 @@ List<DaySlice> overlapsWith(
 /// Minuto de reloj de una posición vertical [dy] del eje, redondeado a [snap] min y
 /// limitado a 00:00-23:45.
 int minuteFromDy(double dy, double hourHeight, {int snap = 15}) {
+  if (dy.isNaN) return 0;
+  if (dy.isInfinite) return dy > 0 ? _minutosPorDia - snap : 0;
   final minutos = dy / hourHeight * 60;
   final redondeado = (minutos / snap).round() * snap;
   final tope = _minutosPorDia - snap;

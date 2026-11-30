@@ -236,5 +236,11 @@ void main() {
       expect(minuteFromDy(56.0 * 24 + 500, 56), 1425);
       expect(minuteFromDy(56.0 * 23.9, 56), 1425);
     });
+
+    test("NaN e infinito no lanzan", () {
+      expect(minuteFromDy(double.nan, 56), 0);
+      expect(minuteFromDy(double.infinity, 56), 1425);
+      expect(minuteFromDy(double.negativeInfinity, 56), 0);
+    });
   });
 }
