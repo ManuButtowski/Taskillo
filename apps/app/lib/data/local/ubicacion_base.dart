@@ -26,7 +26,8 @@ Future<void> _borrarFichero(File f) => f.delete();
 /// Mueve la base local de [antiguo] (Documentos) a [nuevo] (soporte de la app)
 /// una sola vez y devuelve la ruta del fichero que hay que abrir.
 ///
-/// - Si ya existe la base nueva, no se toca nada (nunca se pisa).
+/// - Si ya existe la base nueva con datos, no se toca nada (nunca se pisa); si
+///   pesa 0 bytes (y no hay `-wal` con contenido) se trata como inexistente.
 /// - Si no hay base antigua, se usa la ruta nueva.
 /// - Se copian `-wal`, `-shm` y el principal con nombre temporal y se renombran
 ///   con el principal el último. Si algo falla se borran los temporales y lo
@@ -46,7 +47,20 @@ Future<String> migrarBaseLocal({
   final copia = copiar ?? _copiarFichero;
   final borra = borrar ?? _borrarFichero;
 
-  if (File(rutaNueva).existsSync()) return rutaNueva;
+  if (File(rutaNueva).existsSync()) {
+    if (!_destinoVacio(rutaNueva)) return rutaNueva;
+    if (!File(rutaAntigua).existsSync()) return rutaNueva;
+    // Destino de 0 bytes (sin -wal con datos): un arranque anterior lo creó
+    // vacío. No hay nada que perder; se trata como inexistente.
+    try {
+      for (final s in _sufijos) {
+        final d = File('$rutaNueva$s');
+        if (d.existsSync()) d.deleteSync();
+      }
+    } catch (_) {
+      return rutaAntigua;
+    }
+  }
   if (!File(rutaAntigua).existsSync()) return rutaNueva;
 
   final pendientes = <String>[]; // destinos con temporal o ya renombrados
@@ -83,4 +97,12 @@ Future<String> migrarBaseLocal({
     } catch (_) {}
   }
   return rutaNueva;
+}
+
+/// El principal pesa 0 bytes y no hay `-wal` con contenido (en modo WAL los
+/// datos confirmados pueden estar solo en el `-wal`).
+bool _destinoVacio(String rutaNueva) {
+  if (File(rutaNueva).lengthSync() != 0) return false;
+  final wal = File('$rutaNueva-wal');
+  return !wal.existsSync() || wal.lengthSync() == 0;
 }

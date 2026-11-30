@@ -125,4 +125,48 @@ void main() {
     expect(ruta, f(nuevo, '').path);
     expect(f(nuevo, '').readAsStringSync(), 'main');
   });
+
+  test('destino de 0 bytes y hay origen: se trata como inexistente y migra', () async {
+    escribir(antiguo, '', 'main');
+    escribir(nuevo, '', '');
+
+    final ruta = await migrarBaseLocal(
+      nombre: 'taskillo',
+      antiguo: antiguo,
+      nuevo: nuevo,
+    );
+
+    expect(ruta, f(nuevo, '').path);
+    expect(f(nuevo, '').readAsStringSync(), 'main');
+    expect(f(antiguo, '').existsSync(), isFalse);
+  });
+
+  test('destino de 0 bytes sin origen: no toca nada', () async {
+    escribir(nuevo, '', '');
+
+    final ruta = await migrarBaseLocal(
+      nombre: 'taskillo',
+      antiguo: antiguo,
+      nuevo: nuevo,
+    );
+
+    expect(ruta, f(nuevo, '').path);
+    expect(f(nuevo, '').existsSync(), isTrue);
+  });
+
+  test('destino de 0 bytes pero con -wal con datos: no se pisa', () async {
+    escribir(antiguo, '', 'vieja');
+    escribir(nuevo, '', '');
+    escribir(nuevo, '-wal', 'datos');
+
+    final ruta = await migrarBaseLocal(
+      nombre: 'taskillo',
+      antiguo: antiguo,
+      nuevo: nuevo,
+    );
+
+    expect(ruta, f(nuevo, '').path);
+    expect(f(nuevo, '-wal').readAsStringSync(), 'datos');
+    expect(f(antiguo, '').readAsStringSync(), 'vieja');
+  });
 }
