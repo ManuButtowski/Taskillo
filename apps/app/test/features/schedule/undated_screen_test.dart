@@ -75,6 +75,20 @@ void main() {
       expect(campo.focusNode.hasFocus, isTrue);
     });
 
+    pruebaDeVista('alta rápida con texto en blanco no crea nada y deja el foco', (
+      tester,
+    ) async {
+      final (repo, _) = await _montarBandeja(tester);
+      await tester.enterText(find.byKey(const Key('alta-rapida')), '   ');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+
+      expect(repo.creados, isEmpty);
+      expect(find.byKey(const Key('sin-fecha-vacio')), findsOneWidget);
+      final campo = tester.widget<EditableText>(find.byType(EditableText));
+      expect(campo.focusNode.hasFocus, isTrue);
+    });
+
     pruebaDeVista('completar con un toque y desmarcar', (tester) async {
       final (repo, _) = await _montarBandeja(
         tester,

@@ -121,6 +121,25 @@ void main() {
     await desmontar(tester);
   });
 
+  testWidgets('el cambio de barra a raíl ocurre justo en 600 dp', (
+    tester,
+  ) async {
+    await montarArmazon(tester, tamano: const Size(599, 800));
+    expect(find.byKey(const Key('nav-bar')), findsOneWidget);
+    expect(find.byKey(const Key('nav-rail')), findsNothing);
+
+    tester.view.physicalSize = const Size(600, 800);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('nav-rail')), findsOneWidget);
+    expect(find.byKey(const Key('nav-bar')), findsNothing);
+
+    tester.view.physicalSize = const Size(599, 800);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('nav-bar')), findsOneWidget);
+    expect(find.byKey(const Key('nav-rail')), findsNothing);
+    await desmontar(tester);
+  });
+
   testWidgets('cambiar de destino conserva el estado de cada uno', (
     tester,
   ) async {

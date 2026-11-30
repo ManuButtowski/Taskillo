@@ -268,6 +268,17 @@ void main() {
       expect(valores.scheduledDate, hoy);
     });
 
+    pruebaDeVista('"Nueva tarea" con el campo vacío abre el formulario sin título '
+        'y con la fecha de hoy', (tester) async {
+      final (repo, aperturas) = await _montar(tester);
+      await tester.tap(find.byKey(const Key('hoy-nueva-tarea')));
+      await tester.pumpAndSettle();
+      final valores = aperturas.nueva.single! as TaskValues;
+      expect(valores.title, isEmpty);
+      expect(valores.scheduledDate, hoy);
+      expect(repo.creados, isEmpty); // abrir el formulario no crea nada
+    });
+
     pruebaDeVista('"Sin fecha (N)" cuenta las pendientes y abre la bandeja', (
       tester,
     ) async {
