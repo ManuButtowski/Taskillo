@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
@@ -445,5 +446,41 @@ void zonaHoraria() {
       expect(s.user.timezone, 'Europe/Madrid');
       expect(app.container.read(userTimeZoneProvider), 'Europe/Madrid');
     });
+  });
+
+  testWidgets('nombre y contraseña no son editables mientras se guardan',
+      (tester) async {
+    final nombre = Completer<ResponseBody>();
+    final clave = Completer<ResponseBody>();
+    await _perfil(tester, {
+      'PATCH /me': (o) => nombre.future,
+      'POST /me/password': (o) => clave.future,
+    });
+    bool soloLectura(String k) => tester
+        .widget<TextField>(find.descendant(
+            of: find.byKey(Key(k)), matching: find.byType(TextField)))
+        .readOnly;
+    expect(soloLectura('perfil-nombre'), isFalse);
+    await escribir(tester, 'perfil-nombre', 'Ana María');
+    await tester.ensureVisible(find.byKey(const Key('perfil-guardar-nombre')));
+    await tester.tap(find.byKey(const Key('perfil-guardar-nombre')));
+    await tester.pump();
+    expect(soloLectura('perfil-nombre'), isTrue);
+    nombre.complete(json(200, {
+      'user': {...userJson(), 'displayName': 'Ana María'}
+    }));
+    await tester.pumpAndSettle();
+    expect(soloLectura('perfil-nombre'), isFalse);
+
+    await escribir(tester, 'clave-actual', 'la-clave-vieja-1');
+    await escribir(tester, 'clave-nueva', 'la-clave-nueva-22');
+    await tester.ensureVisible(find.byKey(const Key('clave-guardar')));
+    await tester.tap(find.byKey(const Key('clave-guardar')));
+    await tester.pump();
+    expect(soloLectura('clave-actual'), isTrue);
+    expect(soloLectura('clave-nueva'), isTrue);
+    clave.complete(ResponseBody.fromString('', 204));
+    await tester.pumpAndSettle();
+    expect(soloLectura('clave-nueva'), isFalse);
   });
 }

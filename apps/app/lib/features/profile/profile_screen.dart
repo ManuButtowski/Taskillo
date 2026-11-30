@@ -393,6 +393,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               TextFormField(
                 key: const Key('perfil-nombre'),
                 controller: _nombre,
+                readOnly: _guardandoNombre,
                 textInputAction: TextInputAction.done,
                 validator: validarNombreVisible,
                 onFieldSubmitted: (_) => _guardarNombre(),
@@ -441,6 +442,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 key: const Key('clave-actual'),
                 controller: _claveActual,
                 etiqueta: 'Contraseña actual',
+                readOnly: _guardandoClave,
                 textInputAction: TextInputAction.next,
                 validator: (v) => (v ?? '').isEmpty
                     ? 'Escribe tu contraseña actual.'
@@ -457,6 +459,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 key: const Key('clave-nueva'),
                 controller: _claveNueva,
                 etiqueta: 'Contraseña nueva',
+                readOnly: _guardandoClave,
                 ayuda: 'Al menos 10 caracteres.',
                 autofillHints: const [AutofillHints.newPassword],
                 validator: validarClaveNueva,

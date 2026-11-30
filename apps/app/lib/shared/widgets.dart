@@ -145,16 +145,25 @@ class BotonPrincipal extends StatelessWidget {
   Widget build(BuildContext context) {
     return FilledButton(
       onPressed: enEspera ? null : onPressed,
-      child: enEspera
-          ? const SizedBox(
-              width: 20,
-              height: 20,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                semanticsLabel: 'Enviando',
-              ),
-            )
-          : Text(etiqueta),
+      child: enEspera ? const IndicadorDeEnvio() : Text(etiqueta),
+    );
+  }
+}
+
+/// Círculo de progreso de 20 dp de los botones mientras se envía algo. Un único
+/// widget (y una única etiqueta de accesibilidad, "Enviando") para todos los botones.
+class IndicadorDeEnvio extends StatelessWidget {
+  const IndicadorDeEnvio({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const SizedBox(
+      width: 20,
+      height: 20,
+      child: CircularProgressIndicator(
+        strokeWidth: 2,
+        semanticsLabel: 'Enviando',
+      ),
     );
   }
 }
@@ -172,6 +181,7 @@ class CampoClave extends StatefulWidget {
     this.forceErrorText,
     this.onChanged,
     this.enabled = true,
+    this.readOnly = false,
     this.ayuda,
   });
 
@@ -184,6 +194,9 @@ class CampoClave extends StatefulWidget {
   final String? forceErrorText;
   final ValueChanged<String>? onChanged;
   final bool enabled;
+
+  /// Solo lectura (mientras se envía): conserva el foco y no admite cambios.
+  final bool readOnly;
   final String? ayuda;
 
   @override
@@ -193,11 +206,22 @@ class CampoClave extends StatefulWidget {
 class _CampoClaveState extends State<CampoClave> {
   bool _oculta = true;
 
+  // El botón de mostrar la contraseña no es parada de tabulación: Tab va del
+  // campo al siguiente control (Intro en el campo ya envía). Sigue siendo pulsable.
+  final _focoOjo = FocusNode(skipTraversal: true, debugLabel: 'mostrar-clave');
+
+  @override
+  void dispose() {
+    _focoOjo.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     return TextFormField(
       controller: widget.controller,
       enabled: widget.enabled,
+      readOnly: widget.readOnly,
       obscureText: _oculta,
       autocorrect: false,
       enableSuggestions: false,
@@ -212,6 +236,7 @@ class _CampoClaveState extends State<CampoClave> {
         helperText: widget.ayuda,
         border: const OutlineInputBorder(),
         suffixIcon: IconButton(
+          focusNode: _focoOjo,
           tooltip: _oculta ? 'Mostrar contraseña' : 'Ocultar contraseña',
           icon: Icon(_oculta ? Icons.visibility_outlined : Icons.visibility_off_outlined),
           onPressed: () => setState(() => _oculta = !_oculta),
