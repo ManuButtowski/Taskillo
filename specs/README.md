@@ -57,7 +57,7 @@ Y los de la 004 (`.claude/informes/004-lista-calendario-cuadrante/cierre.md`):
   arrastre, solapamiento entre días, `writeStartTime`) y valorar mover la base local de Windows.
 - T015: medir SC-003 y el arranque en frío en el móvil de Manuel. **Antes del primer despliegue.**
 
-**Estado de la pasada de pulido (2026-12-01): hecha.** Las tareas de código T001 a T030 están
+**Estado de la pasada de pulido (2026-12-01): cerrada con condiciones** (T031 y T033 de Manuel antes del primer despliegue; ver `.claude/informes/pulido-tras-004/cierre.md`). Las tareas de código T001 a T030 están
 hechas, con los seis bloques en PASS de QA y la batería local en verde (app 912, API 831;
 `.claude/informes/pulido-tras-004/t029-bateria-y-deuda.md`). Qué quedó hecho de la lista anterior:
 
