@@ -37,7 +37,7 @@ los pasos del ciclo de sincronización no cambian; cada commit que toque `apps/a
 - [x] T015 (PU-07) Mover la base local de Windows al directorio de soporte de la app con migración única del fichero antiguo (con `-wal` y `-shm`); mantener la apertura de Android y de `enSegundoPlano`. Tests de los tres casos (hay antigua; no hay; ya hay nueva). Decisión razonada en `decisiones.md`. Comprobación manual: T036.
 - [x] T016 (PU-08, PRE, contrato) Limitar fechas a 2000-01-01..2100-12-31 en Zod (`apps/api/src/sync/schemas.ts` y rutas con rango). Tests de los bordes en `apps/api/test/`. Después `pnpm contrato` y `dart run swagger_parser` (en `apps/app`) y subir `packages/contrato/openapi.json` y `lib/data/generated/`. Primero comprobar que ninguna fila local de desarrollo queda fuera de rango. Lo decide el Director: aprobado aquí.
 - [x] T017 (PU-09, PRE, privacidad) `sesionCaducada` cancela las alarmas de Android, vacía `scheduled_alarms` y cancela la tarea de `workmanager`. Test en `apps/app/test/alarms/alarm_service_test.dart` (tras caducar, nada programado). Prueba en dispositivo: T035.
-- [ ] T018 (PU-10) Reprogramar las filas futuras de `scheduled_alarms` al arrancar el servicio y al volver a primer plano, idempotente. Test: `scheduled_alarms` llena y programador vacío programa las futuras.
+- [x] T018 (PU-10) Reprogramar las filas futuras de `scheduled_alarms` al arrancar el servicio y al volver a primer plano, idempotente. Test: `scheduled_alarms` llena y programador vacío programa las futuras.
 
 ## Bloque 4 — API y sincronización: deuda de la 002 (PU-13 a PU-17)
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -55,10 +57,14 @@ final alarmServiceProvider = Provider<AlarmService>((ref) {
 /// la sesión, que arranca el servicio.
 final alarmZoneWatcherProvider = Provider<void>((ref) {
   // Al volver a primer plano (p. ej. de los ajustes de alarmas exactas) se
+  // reprograman las alarmas futuras que el sistema pudo perder (T018) y se
   // comprueba si ya se puede programar con exactitud.
-  final observador = _ResumeObserver(
-    () => ref.read(alarmServiceProvider).recheckExactAlarms(),
-  );
+  final observador = _ResumeObserver(() {
+    final servicio = ref.read(alarmServiceProvider);
+    unawaited(
+      servicio.reprogramarFuturas().then((_) => servicio.recheckExactAlarms()),
+    );
+  });
   WidgetsBinding.instance.addObserver(observador);
   ref.onDispose(() => WidgetsBinding.instance.removeObserver(observador));
   ref.listen(

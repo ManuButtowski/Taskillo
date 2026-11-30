@@ -62,7 +62,8 @@ class AlarmService {
   }
 
   /// Arranca con la sesión: temporizador de escritorio, escucha de las tres
-  /// tablas, renovación cada 6 h y una primera reconciliación. Idempotente.
+  /// tablas, renovación cada 6 h y una primera reconciliación que además
+  /// reprograma las filas futuras (T018). Idempotente.
   Future<void> start() async {
     if (_iniciado || _cerrado) return;
     _iniciado = true;
@@ -81,7 +82,16 @@ class AlarmService {
         )
         .listen((_) => requestReconcile());
     _renovacion = Timer.periodic(renewEvery, (_) => requestReconcile());
-    unawaited(reconcile());
+    unawaited(reconcile(reprogramar: true));
+  }
+
+  /// Vuelve a pedir al sistema las alarmas futuras de `scheduled_alarms` (al
+  /// volver la app a primer plano): el sistema pudo perderlas (reinicio,
+  /// permiso revocado, datos limpiados) sin que la tabla cambie. Idempotente:
+  /// una alarma con el mismo id sustituye a la anterior.
+  Future<void> reprogramarFuturas() async {
+    if (_cerrado || !_iniciado) return;
+    await reconcile(reprogramar: true);
   }
 
   /// Fin de sesión: deja de escuchar y para el temporizador. No cancela las
@@ -139,16 +149,20 @@ class AlarmService {
 
   /// Deja `scheduled_alarms` y las notificaciones como pide el planificador.
   /// Las reconciliaciones se encadenan; un fallo se registra y no se propaga.
-  Future<void> reconcile() => _enCola(() async {
+  ///
+  /// Con [reprogramar], además vuelve a programar en el sistema las filas
+  /// vigentes y futuras que no han cambiado (la reconciliación por diferencias
+  /// no las tocaría).
+  Future<void> reconcile({bool reprogramar = false}) => _enCola(() async {
     if (_cerrado) return;
     try {
-      await _reconcile();
+      await _reconcile(reprogramar: reprogramar);
     } on Object catch (e) {
       debugPrint('alarmas: no se pudo reconciliar (${e.runtimeType})');
     }
   });
 
-  Future<void> _reconcile() async {
+  Future<void> _reconcile({bool reprogramar = false}) async {
     final tareas = await _db.select(_db.tasks).get();
     final excepciones = await _db.select(_db.taskExceptions).get();
     final completados = await _db.select(_db.taskCompletions).get();
@@ -189,6 +203,7 @@ class AlarmService {
       final k = clave(a.taskId, a.occurrenceDate.toString());
       final f = porClave[k];
       final ms = a.fireAt.millisecondsSinceEpoch;
+      final ahora = _now().millisecondsSinceEpoch;
       if (f == null) {
         final id = await _db
             .into(_db.scheduledAlarms)
@@ -221,6 +236,13 @@ class AlarmService {
               ),
             );
         programadas++;
+        await _programar(ScheduledAlarm(
+          notificationId: f.notificationId,
+          fireAt: a.fireAt,
+          title: a.title,
+          body: a.body,
+        ));
+      } else if (reprogramar && f.fireAt > ahora) {
         await _programar(ScheduledAlarm(
           notificationId: f.notificationId,
           fireAt: a.fireAt,
