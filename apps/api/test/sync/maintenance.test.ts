@@ -1,8 +1,15 @@
 // Mantenimiento diario de la sincronización (research R8) contra PostgreSQL real.
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Database } from '../../src/db/client.js';
-import { runSyncMaintenance } from '../../src/sync/maintenance.js';
+
+import { createLogger, type Logger } from '../../src/lib/logger.js';
+import {
+  MAINTENANCE_FIRST_RUN_MS,
+  MAINTENANCE_INTERVAL_MS,
+  runSyncMaintenance,
+  scheduleSyncMaintenance,
+} from '../../src/sync/maintenance.js';
 import { setupTestDb, truncateAll } from '../support/db.js';
 
 const ARGON = '$argon2id$v=19$m=19456,t=2,p=1$c2FsdA$aGFzaA';
@@ -149,5 +156,94 @@ describe('dispositivos huérfanos', () => {
     expect(left).not.toContain(caducado);
     const sessions = await main.client`SELECT 1 FROM sessions WHERE device_id <> ${vivo}`;
     expect(sessions).toHaveLength(0);
+  });
+});
+
+describe('T020: batchSize', () => {
+  it.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY])('batchSize %s lanza un error de validación', async (batchSize) => {
+    await expect(runSyncMaintenance(main.db, { batchSize })).rejects.toThrow(RangeError);
+  });
+});
+
+describe('T020: varios usuarios en un lote', () => {
+  it('purga lo de dos usuarios en el mismo lote y marca a cada uno con su máximo', async () => {
+    const a = await insertUser();
+    const b = await insertUser();
+    const a1 = await insertGroup(a, 100);
+    const a2 = await insertGroup(a, 100);
+    const b1 = await insertGroup(b, 100);
+    const vivoA = await insertGroup(a);
+    // Un lote que abarca las tres filas de los dos usuarios.
+    const res = await runSyncMaintenance(main.db, { batchSize: 10 });
+    expect(res.purged.taskGroup).toBe(3);
+    expect(await groupIds()).toEqual([vivoA.id]);
+    expect(await mark(a)).toBe(Math.max(a1.seq, a2.seq));
+    expect(await mark(b)).toBe(b1.seq);
+  });
+});
+
+describe('T020: el log no lleva datos de filas', () => {
+  it('solo registra recuentos', async () => {
+    const lines: string[] = [];
+    const logger = createLogger({ write: (l) => lines.push(l) });
+    const u = await insertUser();
+    const g = await insertGroup(u, 100);
+    await runSyncMaintenance(main.db, { logger });
+    const out = lines.join('\n');
+    expect(out).toContain('sync_maintenance');
+    expect(out).not.toContain(g.id);
+    expect(out).not.toContain(u);
+    expect(out).not.toContain('Grupo');
+    expect(out).not.toContain('example.com');
+    const fields = JSON.parse(lines[0]!);
+    expect(fields.purged.taskGroup).toBe(1);
+  });
+});
+
+describe('T020: scheduleSyncMaintenance con reloj falso', () => {
+  afterEach(() => vi.useRealTimers());
+
+  /** Base simulada: cada pasada llama a `execute` dos veces (sync_changes y dispositivos). */
+  function fakeDb() {
+    let passes = 0;
+    const db = {
+      transaction: async (fn: (tx: unknown) => Promise<unknown>) =>
+        fn({ execute: async () => [{ n: 0, m: 0 }] }),
+      execute: async () => [{ n: 0 }],
+    };
+    const dbCounting = new Proxy(db, {
+      get(target, prop) {
+        if (prop === 'execute') {
+          return async () => {
+            passes += 0.5; // dos llamadas por pasada
+            return [{ n: 0 }];
+          };
+        }
+        return target[prop as keyof typeof target];
+      },
+    });
+    return { db: dbCounting as unknown as Database['db'], passes: () => Math.round(passes) };
+  }
+
+  const silent: Logger = createLogger({ write: () => {} });
+
+  it('primera pasada a los 5 min y luego cada 24 h; stop las cancela', async () => {
+    vi.useFakeTimers();
+    const f = fakeDb();
+    const stop = scheduleSyncMaintenance(f.db, silent);
+
+    await vi.advanceTimersByTimeAsync(MAINTENANCE_FIRST_RUN_MS - 1);
+    expect(f.passes()).toBe(0);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(f.passes()).toBe(1);
+
+    await vi.advanceTimersByTimeAsync(MAINTENANCE_INTERVAL_MS - MAINTENANCE_FIRST_RUN_MS);
+    expect(f.passes()).toBe(2);
+    await vi.advanceTimersByTimeAsync(MAINTENANCE_INTERVAL_MS);
+    expect(f.passes()).toBe(3);
+
+    stop();
+    await vi.advanceTimersByTimeAsync(MAINTENANCE_INTERVAL_MS * 2);
+    expect(f.passes()).toBe(3);
   });
 });

@@ -51,6 +51,9 @@ export async function runSyncMaintenance(
   options: MaintenanceOptions = {},
 ): Promise<MaintenanceResult> {
   const batchSize = options.batchSize ?? DEFAULT_PURGE_BATCH_SIZE;
+  if (!Number.isInteger(batchSize) || batchSize <= 0) {
+    throw new RangeError('batchSize debe ser un entero positivo');
+  }
   const purged: Record<string, number> = {};
 
   for (const entity of SYNC_ENTITY_REGISTRY) {
