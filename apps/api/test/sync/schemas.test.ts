@@ -499,3 +499,32 @@ describe('respuestas con las entidades nuevas', () => {
     ).toBe(true);
   });
 });
+
+describe('rango de fechas 2000-01-01..2100-12-31 (T016)', () => {
+  const dentro = ['2000-01-01', '2100-12-31', '2028-02-29'];
+  const fuera = ['1999-12-31', '2101-01-01', '0001-01-01', '9999-12-31'];
+
+  it('TaskInput: scheduledDate y recurrenceStartDate/EndDate respetan los bordes', () => {
+    for (const d of dentro) {
+      expect(ok({ ...task, scheduledDate: d })).toBe(true);
+      expect(ok({ ...weekly, recurrenceStartDate: d, recurrenceEndDate: null })).toBe(true);
+    }
+    for (const d of fuera) {
+      expect(ok({ ...task, scheduledDate: d })).toBe(false);
+      expect(ok({ ...weekly, recurrenceStartDate: d, recurrenceEndDate: null })).toBe(false);
+      expect(ok({ ...weekly, recurrenceStartDate: '2026-12-01', recurrenceEndDate: d })).toBe(false);
+    }
+  });
+
+  it('TaskExceptionInput y TaskCompletionInput rechazan fechas fuera de rango', () => {
+    const comp = { taskId: U1, occurrenceDate: '2026-12-07', completedAt: '2026-12-07T17:10:00.000Z' };
+    for (const d of dentro) {
+      expect(TaskCompletionInput.safeParse({ ...comp, occurrenceDate: d }).success).toBe(true);
+    }
+    for (const d of fuera) {
+      expect(TaskCompletionInput.safeParse({ ...comp, occurrenceDate: d }).success).toBe(false);
+      expect(TaskExceptionInput.safeParse({ ...exc, occurrenceDate: d }).success).toBe(false);
+      expect(TaskExceptionInput.safeParse({ ...exc, newDate: d }).success).toBe(false);
+    }
+  });
+});

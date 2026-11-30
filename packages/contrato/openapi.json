@@ -920,7 +920,7 @@
               "string",
               "null"
             ],
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "pattern": "^(20\\d{2}|2100)-\\d{2}-\\d{2}$",
             "example": "2026-12-07"
           },
           "startTime": {
@@ -972,14 +972,14 @@
               "string",
               "null"
             ],
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            "pattern": "^(20\\d{2}|2100)-\\d{2}-\\d{2}$"
           },
           "recurrenceEndDate": {
             "type": [
               "string",
               "null"
             ],
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            "pattern": "^(20\\d{2}|2100)-\\d{2}-\\d{2}$"
           }
         },
         "required": [
@@ -1006,7 +1006,7 @@
           },
           "occurrenceDate": {
             "type": "string",
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            "pattern": "^(20\\d{2}|2100)-\\d{2}-\\d{2}$"
           },
           "kind": {
             "$ref": "#/components/schemas/ExceptionKind"
@@ -1016,7 +1016,7 @@
               "string",
               "null"
             ],
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            "pattern": "^(20\\d{2}|2100)-\\d{2}-\\d{2}$"
           },
           "newStartTime": {
             "type": [
@@ -1052,7 +1052,7 @@
           },
           "occurrenceDate": {
             "type": "string",
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            "pattern": "^(20\\d{2}|2100)-\\d{2}-\\d{2}$"
           },
           "completedAt": {
             "type": "string",
