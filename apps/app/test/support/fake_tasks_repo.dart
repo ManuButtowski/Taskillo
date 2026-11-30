@@ -1,0 +1,308 @@
+import 'dart:async';
+
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:drift/drift.dart' show driftRuntimeOptions;
+import 'package:drift/native.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:taskillo/alarms/time_zones.dart';
+import 'package:taskillo/core/fallo_de_red.dart';
+import 'package:taskillo/data/local/database.dart';
+import 'package:taskillo/domain/occurrences/engine.dart';
+import 'package:taskillo/domain/occurrences/local_date.dart';
+import 'package:taskillo/features/groups/groups_providers.dart';
+import 'package:taskillo/features/tasks/edit_scope_dialog.dart';
+import 'package:taskillo/features/tasks/tasks_providers.dart';
+import 'package:taskillo/features/tasks/tasks_repository.dart';
+
+/// "Hoy" fijo de los tests de vistas: miércoles 10 de marzo de 2027.
+final hoyDePrueba = LocalDate(2027, 3, 10);
+
+/// Repositorio simulado en memoria que calcula con el motor real (la base de
+/// drift no avanza con el reloj falso de los widget tests; la lógica del
+/// repositorio ya se prueba en `tasks_repository_test.dart`).
+class FakeTasksRepo implements TasksRepository {
+  final _flujo = StreamController<void>.broadcast();
+  final tareas = <(LocalTask, EngineTask)>[];
+  final excepciones = <EngineException>[];
+  final completados = <EngineCompletion>[];
+  final creados = <TaskValues>[];
+  final borrados = <String>[];
+
+  /// Valores con los que se llamó a `update`, por id.
+  final actualizados = <String, TaskValues>{};
+
+  void _cambio() => _flujo.add(null);
+
+  void anadir(
+    String id,
+    String titulo, {
+    LocalDate? fecha,
+    int? hora,
+    int? duracion,
+    bool diaria = false,
+    String? grupo,
+    int? alarmaFija,
+  }) {
+    tareas.add((
+      LocalTask(
+        id: id,
+        title: titulo,
+        groupId: grupo,
+        scheduledDate: fecha?.toString(),
+        startTime: hora,
+        durationMinutes: duracion,
+        alarmTime: alarmaFija,
+        recurrenceType: diaria ? 'DAILY' : null,
+        recurrenceStartDate: diaria ? hoyDePrueba.toString() : null,
+      ),
+      EngineTask(
+        id: id,
+        groupId: grupo,
+        scheduledDate: fecha,
+        startTime: hora,
+        durationMinutes: duracion,
+        recurrenceType: diaria ? RecurrenceType.daily : null,
+        recurrenceStartDate: diaria ? hoyDePrueba : null,
+      ),
+    ));
+  }
+
+  EngineInput get _entrada => EngineInput(
+    tasks: [for (final t in tareas) t.$2],
+    exceptions: excepciones,
+    completions: completados,
+  );
+
+  Stream<T> _observar<T>(T Function() calcular) async* {
+    yield calcular();
+    await for (final _ in _flujo.stream) {
+      yield calcular();
+    }
+  }
+
+  @override
+  Stream<List<TaskOccurrence>> watchOccurrences(
+    DateRange range, {
+    RangeMode mode = RangeMode.belongs,
+  }) => _observar(
+    () => [
+      for (final o in occurrences(_entrada, range, mode))
+        TaskOccurrence(tareas.firstWhere((t) => t.$1.id == o.taskId).$1, o),
+    ],
+  );
+
+  @override
+  Stream<List<UndatedTaskEntry>> watchUndated() => _observar(
+    () => [
+      for (final u in undated(_entrada))
+        UndatedTaskEntry(
+          tareas.firstWhere((t) => t.$1.id == u.taskId).$1,
+          done: u.done,
+        ),
+    ],
+  );
+
+  @override
+  Future<LocalTask> create(TaskValues values) async {
+    creados.add(values);
+    anadir(
+      'nueva${creados.length}',
+      values.title,
+      fecha: values.scheduledDate,
+      hora: values.startTime,
+    );
+    _cambio();
+    return tareas.last.$1;
+  }
+
+  @override
+  Future<void> update(String id, TaskValues values) async {
+    final i = tareas.indexWhere((t) => t.$1.id == id);
+    if (i < 0) throw StateError('Esa tarea ya no existe.');
+    final antes = tareas[i].$1;
+    tareas.removeAt(i);
+    anadir(
+      id,
+      values.title,
+      fecha: values.scheduledDate,
+      hora: values.startTime,
+      duracion: values.durationMinutes,
+      grupo: values.groupId,
+      alarmaFija: values.alarmTime,
+      diaria: antes.recurrenceType != null,
+    );
+    // Conserva la posición de creación (el orden de "Sin fecha").
+    tareas.insert(i, tareas.removeLast());
+    actualizados[id] = values;
+    _cambio();
+  }
+
+  @override
+  Future<void> delete(String id) async {
+    borrados.add(id);
+    tareas.removeWhere((t) => t.$1.id == id);
+    _cambio();
+  }
+
+  @override
+  Future<void> complete(String taskId, {LocalDate? occurrenceDate}) async {
+    completados.add(
+      EngineCompletion(
+        taskId: taskId,
+        occurrenceDate: occurrenceDate ?? hoyDePrueba,
+      ),
+    );
+    _cambio();
+  }
+
+  @override
+  Future<void> uncomplete(String taskId, {LocalDate? occurrenceDate}) async {
+    completados.removeWhere((c) => c.taskId == taskId);
+    _cambio();
+  }
+
+  @override
+  Future<void> skip(String taskId, LocalDate occurrenceDate) async {
+    excepciones.add(
+      EngineException(
+        taskId: taskId,
+        occurrenceDate: occurrenceDate,
+        kind: ExceptionKind.skip,
+      ),
+    );
+    _cambio();
+  }
+
+  @override
+  Future<void> restoreOccurrence(String taskId, LocalDate d) async {
+    excepciones.removeWhere((e) => e.taskId == taskId && e.occurrenceDate == d);
+    _cambio();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+LocalTaskGroup grupoDePrueba(String id, String nombre) => LocalTaskGroup(
+  id: id,
+  name: nombre,
+  colorHex: '#2F6FEB',
+  icon: 'work',
+  sortOrder: 0,
+);
+
+/// Lo que recibió el formulario simulado al editar o crear.
+class AperturasDeFormulario {
+  /// Extras con los que se abrió `/tareas/editar` (una `LocalTask` o un
+  /// `TaskEditRequest`).
+  final editar = <Object?>[];
+
+  /// Extras con los que se abrió `/tareas/nueva`.
+  final nueva = <Object?>[];
+}
+
+/// Monta [pantalla] en la ruta `/` de un `GoRouter` con `/sin-fecha` (si se da
+/// [sinFecha]) y formularios simulados en `/tareas/editar` y `/tareas/nueva`.
+/// Devuelve el repositorio simulado y las aperturas de formulario.
+Future<(FakeTasksRepo, AperturasDeFormulario)> montarVista(
+  WidgetTester tester, {
+  required Widget pantalla,
+  Widget? sinFecha,
+  void Function(FakeTasksRepo)? preparar,
+  List<LocalTaskGroup> grupos = const [],
+  DateTime Function()? reloj,
+  Size tamano = const Size(1000, 1600),
+  VoidCallback? alGuardar,
+}) async {
+  driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+  tester.view.physicalSize = tamano;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final db = AppDatabase(NativeDatabase.memory());
+  final repo = FakeTasksRepo();
+  final aperturas = AperturasDeFormulario();
+  preparar?.call(repo);
+  final router = GoRouter(
+    routes: [
+      GoRoute(path: '/', builder: (_, _) => pantalla),
+      if (sinFecha != null)
+        GoRoute(path: '/sin-fecha', builder: (_, _) => sinFecha),
+      GoRoute(
+        path: '/tareas/editar',
+        builder: (_, state) {
+          aperturas.editar.add(state.extra);
+          return Scaffold(
+            body: Center(
+              child: FilledButton(
+                onPressed: alGuardar,
+                child: const Text('Guardar'),
+              ),
+            ),
+          );
+        },
+      ),
+      GoRoute(
+        path: '/tareas/nueva',
+        builder: (_, state) {
+          aperturas.nueva.add(state.extra);
+          return const Scaffold(body: Center(child: Text('Formulario nuevo')));
+        },
+      ),
+    ],
+  );
+  addTearDown(router.dispose);
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        appDatabaseProvider.overrideWithValue(db),
+        tasksRepositoryProvider.overrideWithValue(repo),
+        if (reloj == null)
+          todayProvider.overrideWithValue(() => hoyDePrueba)
+        else ...[
+          clockProvider.overrideWithValue(reloj),
+          userTimeZoneProvider.overrideWithValue('Europe/Madrid'),
+        ],
+        groupsProvider.overrideWith((_) => Stream.value(grupos)),
+        hayRedProvider.overrideWithValue(() async => false),
+        connectivityChangesProvider.overrideWithValue(
+          () => const Stream<List<ConnectivityResult>>.empty(),
+        ),
+      ],
+      child: MaterialApp.router(routerConfig: router),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return (repo, aperturas);
+}
+
+/// `testWidgets` que, al acabar, desmonta la pantalla y deja correr el reloj:
+/// el indicador de sincronización escucha una consulta de drift y al soltarla
+/// deja un temporizador de duración cero.
+void pruebaDeVista(
+  String descripcion,
+  Future<void> Function(WidgetTester tester) cuerpo,
+) {
+  testWidgets(descripcion, (tester) async {
+    await cuerpo(tester);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+  });
+}
+
+/// Elige [alcance] en el diálogo de alcance de edición.
+Future<void> elegirAlcance(WidgetTester tester, EditScope alcance) async {
+  await tester.tap(
+    find.byKey(
+      Key(
+        alcance == EditScope.soloEsta
+            ? 'alcance-solo-esta'
+            : 'alcance-siguientes',
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
