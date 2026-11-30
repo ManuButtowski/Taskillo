@@ -937,8 +937,8 @@ void main() {
       await container.read(alarmServiceProvider).reconcile();
       expect(alarmas.scheduled, hasLength(1));
       await ctl().sesionCaducada();
-      // La sesión caducada no toca las alarmas (los datos se conservan).
-      expect(alarmas.scheduled, hasLength(1));
+      // La sesión caducada cancela las alarmas (T017): nada de A suena.
+      expect(alarmas.scheduled, isEmpty);
 
       quien = 'ub';
       await ctl().iniciarSesion('ub@ejemplo.com', 'x');
@@ -949,7 +949,7 @@ void main() {
       expect(await db.select(db.tasks).get(), isEmpty);
     });
 
-    test('volver a entrar tras caducar con el mismo usuario no cancela sus alarmas', () async {
+    test('volver a entrar tras caducar con el mismo usuario reprograma sus alarmas', () async {
       montar((o) => como('ua', o));
       await ctl().iniciarSesion('ua@ejemplo.com', 'x');
       await tareaConAlarma('t-a');
@@ -964,6 +964,39 @@ void main() {
       expect(alarmas.scheduled, hasLength(1));
     });
 
+    test('la sesión caducada cancela las alarmas, vacía scheduled_alarms y cancela la renovación (T017)', () async {
+      montar((o) => como('ua', o));
+      await ctl().iniciarSesion('ua@ejemplo.com', 'x');
+      await tareaConAlarma('t-a');
+      await container.read(alarmServiceProvider).reconcile();
+      expect(alarmas.scheduled, hasLength(1));
+      alarmas.calls.clear();
+      renovacion.llamadas.clear();
+
+      await ctl().sesionCaducada();
+
+      expect(alarmas.calls, contains('cancelAll'));
+      expect(alarmas.scheduled, isEmpty);
+      expect(await db.select(db.scheduledAlarms).get(), isEmpty);
+      expect(renovacion.llamadas, contains('cancel'));
+      // Los datos de la cuenta se conservan (la cola subirá al volver).
+      expect(await db.select(db.tasks).get(), hasLength(1));
+      expect((estado() as SessionAnonymous).caducada, isTrue);
+    });
+
+    test('si el sistema no cancela las alarmas, la sesión caduca igualmente', () async {
+      montar((o) => como('ua', o));
+      await ctl().iniciarSesion('ua@ejemplo.com', 'x');
+      renovacion.falla = true;
+      alarmas.cancelAllFalla = true;
+
+      await ctl().sesionCaducada();
+
+      expect(estado(), isA<SessionAnonymous>());
+      expect((estado() as SessionAnonymous).caducada, isTrue);
+      expect(renovacion.llamadas, contains('cancel'));
+    });
+
     test('la sesión caducada para el servicio de alarmas hasta que vuelve a entrar alguien', () async {
       montar((o) => como('ua', o));
       await ctl().iniciarSesion('ua@ejemplo.com', 'x');
@@ -973,10 +1006,10 @@ void main() {
 
       await ctl().sesionCaducada();
 
-      // Sin temporizador: en un PC compartido no saldrían títulos de A. Las
-      // alarmas y los datos se conservan.
+      // Sin temporizador ni alarmas: en un PC compartido no saldrían títulos
+      // de A. Los datos se conservan.
       expect(alarmas.started, isFalse);
-      expect(alarmas.scheduled, hasLength(1));
+      expect(alarmas.scheduled, isEmpty);
       expect(await db.select(db.tasks).get(), hasLength(1));
 
       await ctl().iniciarSesion('ua@ejemplo.com', 'x');

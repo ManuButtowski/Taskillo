@@ -10,6 +10,9 @@ class FakeScheduler implements AlarmScheduler {
   int permissionRequests = 0;
   bool started = false;
 
+  /// Si es cierto, `cancelAll` lanza (el sistema no deja cancelar).
+  bool cancelAllFalla = false;
+
   /// Si el sistema permite alarmas exactas ahora.
   bool exactAllowed = true;
 
@@ -41,6 +44,7 @@ class FakeScheduler implements AlarmScheduler {
   @override
   Future<void> cancelAll() async {
     calls.add('cancelAll');
+    if (cancelAllFalla) throw StateError('sin permiso para cancelar');
     scheduled.clear();
     started = false;
   }
