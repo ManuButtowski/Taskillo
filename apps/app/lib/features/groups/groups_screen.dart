@@ -173,7 +173,7 @@ class _Fila extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = colorDeGrupo(grupo);
+    final color = colorDeGrupo(grupo, brillo: Theme.of(context).brightness);
     final icono = iconoDeGrupo(grupo.icon);
     final inicial = grupo.name.trim().isEmpty
         ? '?'

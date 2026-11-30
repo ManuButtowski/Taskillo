@@ -99,9 +99,17 @@ const Map<String, String> nombresIconos = {
 /// Color con el que se pinta lo que pertenece a [grupo]: el del grupo o, si es
 /// nulo (tarea sin grupo o grupo que no existe en local) o su color no se puede
 /// leer, el neutro [colorSinGrupo] (US1-4).
-Color colorDeGrupo(LocalTaskGroup? grupo) {
-  if (grupo == null || !RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(grupo.colorHex)) {
-    return colorSinGrupo;
-  }
-  return Color(0xFF000000 | int.parse(grupo.colorHex.substring(1), radix: 16));
+///
+/// En el tema oscuro ([brillo]) el color se aclara un 20 % hacia el blanco: sobre
+/// una superficie oscura sigue distinguiéndose (más de 3:1, lo comprueba
+/// `catalogo_test.dart`) y el texto que se pone encima se elige por contraste con
+/// `colorSobre`, así que no baja de 4,5:1 en ningún caso. En el claro no cambia.
+Color colorDeGrupo(LocalTaskGroup? grupo, {Brightness brillo = Brightness.light}) {
+  final base =
+      grupo == null || !RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(grupo.colorHex)
+      ? colorSinGrupo
+      : Color(0xFF000000 | int.parse(grupo.colorHex.substring(1), radix: 16));
+  return brillo == Brightness.dark
+      ? Color.lerp(base, const Color(0xFFFFFFFF), 0.2)!
+      : base;
 }

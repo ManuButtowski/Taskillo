@@ -168,6 +168,7 @@ class _FilaDeSemana extends StatelessWidget {
                                 decoration: BoxDecoration(
                                   color: colorDeGrupo(
                                     grupos[puntos!.groupIds[i]],
+                                    brillo: Theme.of(context).brightness,
                                   ),
                                   shape: BoxShape.circle,
                                 ),

@@ -82,7 +82,7 @@ class TaskTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
-    final color = colorDeGrupo(grupo);
+    final color = colorDeGrupo(grupo, brillo: Theme.of(context).brightness);
     final detalles = _detalles;
     final icono = iconoDeGrupo(grupo?.icon);
     final secundario = tema.textTheme.bodySmall?.copyWith(

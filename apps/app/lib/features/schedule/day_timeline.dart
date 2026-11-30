@@ -211,7 +211,7 @@ class DayTimeline extends StatelessWidget {
     final hecha = s.occurrence.done;
     // Una hecha se atenúa mezclando su color con la superficie, no con
     // transparencia: así el texto conserva el contraste (>= 4,5:1).
-    final base = colorDeGrupo(grupo);
+    final base = colorDeGrupo(grupo, brillo: tema.brightness);
     final color = hecha
         ? Color.alphaBlend(
             base.withValues(alpha: 0.55),
@@ -310,6 +310,7 @@ class DayTimeline extends StatelessWidget {
     final y = _y(entrada.key);
     final color = colorDeGrupo(
       grupos[tareas[entrada.value.first.occurrence.taskId]?.groupId],
+      brillo: tema.brightness,
     );
     return [
       Positioned(
@@ -343,7 +344,7 @@ class DayTimeline extends StatelessWidget {
   Widget _chipDeMarca(BuildContext context, DaySlice s, ThemeData tema) {
     final tarea = tareas[s.occurrence.taskId]!;
     final grupo = grupos[tarea.groupId];
-    final color = colorDeGrupo(grupo);
+    final color = colorDeGrupo(grupo, brillo: tema.brightness);
     return Semantics(
       button: true,
       excludeSemantics: true,
@@ -420,6 +421,7 @@ class DayTimeline extends StatelessWidget {
                   Icons.circle,
                   color: colorDeGrupo(
                     grupos[tareas[s.occurrence.taskId]?.groupId],
+                    brillo: Theme.of(hoja).brightness,
                   ),
                 ),
                 title: Text(tareas[s.occurrence.taskId]!.title),

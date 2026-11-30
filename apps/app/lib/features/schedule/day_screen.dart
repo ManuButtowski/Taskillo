@@ -490,7 +490,10 @@ class _Bandeja extends StatelessWidget {
   Widget _chip(BuildContext context, TaskOccurrence o) {
     final tema = Theme.of(context);
     final puede = TaskActions.puedeAsignarHora(o);
-    final color = colorDeGrupo(grupos[o.task.groupId]);
+    final color = colorDeGrupo(
+      grupos[o.task.groupId],
+      brillo: Theme.of(context).brightness,
+    );
     final chip = ActionChip(
       avatar: Icon(Icons.circle, size: 14, color: color),
       label: Text(

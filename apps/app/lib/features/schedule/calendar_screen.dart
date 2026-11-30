@@ -19,6 +19,9 @@ import 'schedule_providers.dart';
 /// Ancho máximo del contenido en ventanas anchas.
 const _anchoMaximo = 720.0;
 
+/// Ancho de celda a partir del cual el desbordamiento del mes dice "+N" en vez de "+".
+const anchoParaMasConNumero = 51.0;
+
 const _inicialesDeDia = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
 
 String _mayuscula(String s) => s[0].toUpperCase() + s.substring(1);
@@ -344,29 +347,37 @@ class _Celda extends StatelessWidget {
                   : SizedBox(height: 28, child: Center(child: numero)),
               const SizedBox(height: 4),
               if (puntos != null)
-                Opacity(
-                  opacity: delMes ? 1 : 0.5,
-                  child: Wrap(
+                LayoutBuilder(
+                  builder: (context, caja) => Wrap(
                     alignment: WrapAlignment.center,
                     spacing: 3,
                     runSpacing: 3,
                     children: [
+                      // Los de otro mes son más pequeños, no más pálidos: así
+                      // conservan el contraste del color (también en oscuro).
                       for (var i = 0; i < puntos!.groupIds.length; i++)
                         Container(
                           key: Key('punto-$dia-$i'),
-                          width: 8,
-                          height: 8,
+                          width: delMes ? 8 : 6,
+                          height: delMes ? 8 : 6,
                           decoration: BoxDecoration(
-                            color: colorDeGrupo(grupos[puntos!.groupIds[i]]),
+                            color: colorDeGrupo(
+                              grupos[puntos!.groupIds[i]],
+                              brillo: tema.brightness,
+                            ),
                             shape: BoxShape.circle,
                           ),
                         ),
                       if (puntos!.overflow > 0)
                         Text(
-                          '+',
+                          // Con celdas de 51 dp o más cabe el número.
+                          caja.maxWidth >= anchoParaMasConNumero
+                              ? '+${puntos!.overflow}'
+                              : '+',
                           key: Key('mas-$dia'),
                           style: tema.textTheme.labelSmall?.copyWith(
                             height: 0.9,
+                            color: tema.colorScheme.onSurfaceVariant,
                           ),
                         ),
                     ],

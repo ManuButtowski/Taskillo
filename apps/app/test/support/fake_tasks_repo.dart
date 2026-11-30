@@ -256,6 +256,7 @@ Future<(FakeTasksRepo, AperturasDeFormulario)> montarVista(
   VoidCallback? alGuardar,
   Map<String, Widget>? ramas,
   String inicial = '/',
+  ThemeData? tema,
 }) async {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
   tester.view.physicalSize = tamano;
@@ -323,7 +324,7 @@ Future<(FakeTasksRepo, AperturasDeFormulario)> montarVista(
           () => const Stream<List<ConnectivityResult>>.empty(),
         ),
       ],
-      child: MaterialApp.router(routerConfig: router),
+      child: MaterialApp.router(routerConfig: router, theme: tema),
     ),
   );
   await tester.pumpAndSettle();

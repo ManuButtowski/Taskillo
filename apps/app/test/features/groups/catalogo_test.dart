@@ -5,6 +5,7 @@ import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/features/groups/catalogo.dart';
 
 void main() {
+  _tonoPorTema();
   test('la paleta tiene 12 colores #RRGGBB en mayúsculas y sin repetir', () {
     expect(paletaGrupos, hasLength(12));
     expect(paletaGrupos.toSet(), hasLength(12));
@@ -113,3 +114,39 @@ void main() {
 }
 
 double _contraste(Color a, Color b) => contrasteWcag(a, b);
+
+void _tonoPorTema() {
+  group('colorDeGrupo por tema (PU-24)', () {
+    Color de(String hex) =>
+        Color(0xFF000000 | int.parse(hex.substring(1), radix: 16));
+    LocalTaskGroup grupo(String hex) =>
+        LocalTaskGroup(id: 'g', name: 'G', colorHex: hex, sortOrder: 0);
+
+    test('en el tema claro es el color guardado, sin tocar', () {
+      for (final hex in paletaGrupos) {
+        expect(colorDeGrupo(grupo(hex)), de(hex));
+        expect(colorDeGrupo(grupo(hex), brillo: Brightness.light), de(hex));
+      }
+    });
+
+    test('en el oscuro es más claro, con 3:1 sobre la superficie y texto a 4,5:1',
+        () {
+      final fondo = temaOscuro().colorScheme.surface;
+      for (final hex in paletaGrupos) {
+        final c = colorDeGrupo(grupo(hex), brillo: Brightness.dark);
+        expect(c.computeLuminance(), greaterThan(de(hex).computeLuminance()),
+            reason: hex);
+        expect(contrasteWcag(c, fondo), greaterThanOrEqualTo(3.0), reason: hex);
+        expect(contrasteWcag(colorSobre(c), c), greaterThanOrEqualTo(4.5),
+            reason: hex);
+      }
+    });
+
+    test('el neutro de "sin grupo" también cumple en el oscuro', () {
+      final fondo = temaOscuro().colorScheme.surface;
+      final c = colorDeGrupo(null, brillo: Brightness.dark);
+      expect(contrasteWcag(c, fondo), greaterThanOrEqualTo(3.0));
+      expect(contrasteWcag(colorSobre(c), c), greaterThanOrEqualTo(4.5));
+    });
+  });
+}
