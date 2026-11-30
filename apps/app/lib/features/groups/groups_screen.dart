@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/core/theme.dart';
 import 'package:taskillo/data/local/database.dart';
+import 'package:taskillo/shared/widgets.dart';
 import 'package:taskillo/features/tasks/pending_deletions.dart';
 import 'package:taskillo/sync/sync_indicator.dart';
 
@@ -108,8 +109,17 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
           return visibles.isEmpty ? _vacio() : _lista(visibles);
         },
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (_, _) => const Center(
-          child: Text('No se pudieron leer los grupos de este dispositivo.'),
+        error: (_, _) => Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: AvisoDeError(
+                'No se pudieron leer los grupos de este dispositivo.',
+                onReintentar: () => ref.invalidate(groupsProvider),
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -131,6 +141,15 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
             'Aún no tienes grupos',
             style: Theme.of(context).textTheme.titleMedium,
           ),
+          const SizedBox(height: 8),
+          Text(
+            'Un grupo reúne tareas del mismo tema (trabajo, casa, estudios) '
+            'y les da un color para distinguirlas.',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
           const SizedBox(height: 16),
           FilledButton(
             onPressed: widget.onCrear,
@@ -146,6 +165,21 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
     return ReorderableListView.builder(
       buildDefaultDragHandles: false,
       padding: const EdgeInsets.only(bottom: 88),
+      // Con un solo grupo no hay nada que reordenar: sin pista.
+      header: grupos.length < 2
+          ? null
+          : Padding(
+              key: const Key('pista-reordenar'),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+              child: Text(
+                escritorio
+                    ? 'Arrastra el asa de un grupo para reordenarlo (o Alt + flechas).'
+                    : 'Mantén pulsado un grupo para reordenarlo.',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
       itemCount: grupos.length,
       onReorderItem: (de, a) => _reordenar(grupos, de, a),
       itemBuilder: (context, i) {

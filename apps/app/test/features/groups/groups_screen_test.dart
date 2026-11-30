@@ -31,6 +31,9 @@ class _Repo implements GroupsRepository {
   /// Si no es nulo, `reorder` espera a que se complete (escritura en vuelo).
   Completer<void>? puerta;
 
+  /// Si es verdadero, la lectura de los grupos falla (error local).
+  bool falla = false;
+
   /// Si no es nulo, `reorder` falla con este error (no es de lista obsoleta).
   Object? falloAlReordenar;
 
@@ -41,6 +44,7 @@ class _Repo implements GroupsRepository {
 
   @override
   Stream<List<LocalTaskGroup>> watchAll() async* {
+    if (falla) throw StateError('lectura');
     yield List.of(grupos);
     yield* _flujo.stream;
   }
@@ -154,6 +158,73 @@ void main() {
     expect(find.byIcon(Icons.work), findsOneWidget);
     expect(find.byIcon(Icons.home), findsOneWidget);
     expect(find.byKey(const Key('sync-indicator')), findsOneWidget);
+  });
+
+  _prueba('con dos o más grupos hay una pista para reordenar según la '
+      'plataforma', (tester) async {
+    await _montar(
+      tester,
+      plataforma: TargetPlatform.android,
+      grupos: [_g('a', 'Casa', 0), _g('b', 'Trabajo', 1)],
+    );
+    expect(find.text('Mantén pulsado un grupo para reordenarlo.'),
+        findsOneWidget);
+  });
+
+  _prueba('en escritorio la pista habla del asa y de Alt + flechas', (
+    tester,
+  ) async {
+    await _montar(tester, grupos: [_g('a', 'Casa', 0), _g('b', 'Trabajo', 1)]);
+    expect(find.textContaining('Alt + flechas'), findsWidgets);
+    expect(find.text('Mantén pulsado un grupo para reordenarlo.'),
+        findsNothing);
+  });
+
+  _prueba('con un solo grupo no hay pista de reordenar', (tester) async {
+    await _montar(
+      tester,
+      plataforma: TargetPlatform.android,
+      grupos: [_g('a', 'Casa', 0)],
+    );
+    expect(find.text('Mantén pulsado un grupo para reordenarlo.'),
+        findsNothing);
+  });
+
+  _prueba('el estado vacío explica qué es un grupo', (tester) async {
+    await _montar(tester);
+    expect(find.text('Aún no tienes grupos'), findsOneWidget);
+    expect(find.textContaining('Un grupo reúne tareas del mismo tema'),
+        findsOneWidget);
+  });
+
+  _prueba('el error de lectura local ofrece "Reintentar" y recupera la lista',
+      (tester) async {
+    final db = AppDatabase(NativeDatabase.memory());
+    final repo = _Repo()
+      ..falla = true
+      ..grupos = [_g('a', 'Casa', 0)];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          groupsRepositoryProvider.overrideWithValue(repo),
+          hayRedProvider.overrideWithValue(() async => false),
+          connectivityChangesProvider.overrideWithValue(
+            () => const Stream<List<ConnectivityResult>>.empty(),
+          ),
+        ],
+        child: const MaterialApp(home: GroupsScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No se pudieron leer los grupos'),
+        findsOneWidget);
+
+    repo.falla = false;
+    await tester.tap(find.widgetWithText(TextButton, 'Reintentar'));
+    await tester.pumpAndSettle();
+
+    expect(_nombres(tester), ['Casa']);
   });
 
   _prueba('el color no es la única pista: sin icono se usa la inicial', (
