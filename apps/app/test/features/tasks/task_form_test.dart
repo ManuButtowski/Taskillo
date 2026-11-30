@@ -174,13 +174,63 @@ void main() {
     expect(repo.creados, hasLength(1));
   });
 
-  _prueba('Esc cancela sin guardar', (tester) async {
+  _prueba('Esc sin cambios cierra sin preguntar', (tester) async {
     final repo = await _abrir(tester);
-    await tester.enterText(_k('tarea-form-titulo'), 'Algo');
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expect(find.text('Nueva tarea'), findsNothing);
+    expect(find.text('¿Descartar los cambios?'), findsNothing);
     expect(repo.creados, isEmpty);
+  });
+
+  _prueba('Esc con cambios pregunta; "Seguir editando" conserva lo escrito', (
+    tester,
+  ) async {
+    final repo = await _abrir(tester);
+    await tester.enterText(_k('tarea-form-titulo'), 'Algo');
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('¿Descartar los cambios?'), findsOneWidget);
+
+    await tester.tap(find.text('Seguir editando'));
+    await tester.pumpAndSettle();
+    expect(find.text('¿Descartar los cambios?'), findsNothing);
+    expect(find.text('Nueva tarea'), findsOneWidget);
+    expect(find.text('Algo'), findsOneWidget);
+    expect(repo.creados, isEmpty);
+  });
+
+  _prueba('Esc con cambios y "Descartar" cierra sin guardar', (tester) async {
+    final repo = await _abrir(tester);
+    await tester.enterText(_k('tarea-form-titulo'), 'Algo');
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Descartar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nueva tarea'), findsNothing);
+    expect(repo.creados, isEmpty);
+  });
+
+  _prueba('Atrás del sistema con cambios también pregunta', (tester) async {
+    await _abrir(tester);
+    await tester.enterText(_k('tarea-form-titulo'), 'Algo');
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('¿Descartar los cambios?'), findsOneWidget);
+  });
+
+  _prueba('guardar cierra sin preguntar', (tester) async {
+    final repo = await _abrir(tester);
+    await tester.enterText(_k('tarea-form-titulo'), 'Algo');
+    await tester.pump();
+    await tester.tap(_guardar);
+    await tester.pumpAndSettle();
+    expect(find.text('¿Descartar los cambios?'), findsNothing);
+    expect(find.text('Nueva tarea'), findsNothing);
+    expect(repo.creados, hasLength(1));
   });
 
   _prueba('tarea completa: grupo, fecha, hora, duración, aviso y notas', (
@@ -596,7 +646,7 @@ void main() {
       await rellenarYGuardar(
         tester,
         hora: '23:00',
-        duracion: '2 horas', // acaba a la 01:00
+        duracion: '2 horas', // acaba a las 01:00
         preparar: (r) => r.ocurrencias.add(
           otra('a', 'Tarde', 60, duracion: 30, dia: hoy.addDays(1)),
         ),

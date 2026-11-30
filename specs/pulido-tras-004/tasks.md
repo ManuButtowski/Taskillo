@@ -52,7 +52,7 @@ los pasos del ciclo de sincronización no cambian; cada commit que toque `apps/a
 - [x] T024 [OPUS] (PU-11) Una `HH:MM` mal formada recibida del servidor descarta la fila con aviso y no aborta el ciclo (`apps/app/lib/sync/` y el mapeo de tareas). Test de `pull` con una fila mala y otra buena.
 - [x] T025 (PU-12) Invalidar `deviceTimeZoneProvider` en `AppLifecycleState.resumed` y recalcular alarmas. Test con zona simulada.
 - [x] T026 (PU-20) Pantalla de grupos (D17 de la 002): pista para reordenar, aviso al descartar con Esc/Atrás, estado vacío explicativo, "Reintentar" en el error de lectura local y nombre de los iconos del selector. Widget tests. Dynamic Color no.
-- [ ] T027 (PU-21) Pantallas de tareas (003 p.17 y 19 c-g): plural al borrar grupo, ayuda de "Solo esta", salir con cambios, diálogo de rechazos con acción útil, foco de la alta rápida (H4), texto "a las 01:00" (H5) y icono propio monocromo de la notificación (H7, solo recurso Android). Widget tests de lo comprobable.
+- [x] T027 (PU-21) Pantallas de tareas (003 p.17 y 19 c-g): plural al borrar grupo, ayuda de "Solo esta", salir con cambios, diálogo de rechazos con acción útil, foco de la alta rápida (H4), texto "a las 01:00" (H5) y icono propio monocromo de la notificación (H7, solo recurso Android). Widget tests de lo comprobable.
 
 - [ ] T027b (PU-13) Declarar `503` (`service_unavailable`, `errorResponse`) en `refreshRoute` (`apps/api/src/auth/`), ejecutar `pnpm contrato` y `dart run swagger_parser`, y subir `openapi.json` y los modelos. Solo en refresh. Los tests de contrato y de modelos al día siguen en verde. Aprobado por el Director (2026-12-01).
 

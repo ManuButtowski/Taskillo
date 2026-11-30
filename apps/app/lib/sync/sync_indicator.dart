@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'sync_rejections.dart';
+import 'sync_scheduler.dart';
 import 'sync_status.dart';
 
 /// Texto de la marca de aviso: "1 cambio no se pudo guardar" / "N cambios no
@@ -82,6 +83,15 @@ class _RechazosDialog extends ConsumerWidget {
         ),
       ),
       actions: [
+        // Pide un ciclo con los canales de siempre (no cambia el sondeo ni el
+        // ciclo): deja la copia local igual que el servidor. No borra los avisos.
+        TextButton(
+          onPressed: () {
+            ref.read(syncSchedulerProvider).notifyLocalChange();
+            Navigator.of(context).pop();
+          },
+          child: const Text('Sincronizar ahora'),
+        ),
         FilledButton(
           onPressed: () {
             ref.read(syncRejectionsProvider.notifier).clear();

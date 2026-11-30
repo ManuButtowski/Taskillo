@@ -69,6 +69,9 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     _acc.cerrarAvisos();
     final titulo = _campo.text.trim();
     _campo.clear();
+    // Móvil (H4): si el campo conserva el foco, al volver del formulario
+    // Flutter se lo devuelve y sube el teclado sin que nadie lo pida.
+    if (_esMovil) _foco.unfocus();
     context.push(
       '/tareas/nueva',
       extra: TaskValues(

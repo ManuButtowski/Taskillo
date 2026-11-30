@@ -29,7 +29,7 @@ cuando la app lo pida.
    Trabajo, alarma 10 min antes y notas. La fecha y la hora se eligen con los selectores en
    español o se escriben (dd/mm/aaaa y HH:MM). Sin hora, los controles de duración y "N minutos
    antes" no están disponibles (solo "a las HH:MM"). Una a las 23:00 de 120 min muestra
-   "termina a la 01:00 del día siguiente". A las 00:30 del día siguiente sigue en "Próximas",
+   "termina a las 01:00 del día siguiente". A las 00:30 del día siguiente sigue en "Próximas",
    bajo Hoy, con la marca "empezó ayer".
 3. **Recurrente (US2, SC-003).** "Gimnasio" lunes y jueves 18:00. En "Próximas" salen todos
    los lunes y jueves de los próximos dos meses y ningún otro día. Saltar el próximo lunes
