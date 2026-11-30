@@ -83,16 +83,18 @@ class _Renovando extends Notifier<bool> {
   void fijar(bool valor) => state = valor;
 }
 
-final dioProvider = Provider<Dio>(
-  (ref) => crearApiClient(
+final dioProvider = Provider<Dio>((ref) {
+  // Falla al construir el cliente, antes de enviar ninguna credencial.
+  validarApiBaseUrl(apiBaseUrl, release: kReleaseMode);
+  return crearApiClient(
     baseUrl: apiBaseUrl,
     tokens: ref.watch(tokenStoreProvider),
     adapter: ref.watch(httpAdapterProvider),
     onSesionCaducada: () =>
         ref.read(sessionProvider.notifier).sesionCaducada(),
     onRenovando: (v) => ref.read(renovandoSesionProvider.notifier).fijar(v),
-  ),
-);
+  );
+});
 
 final authRepositoryProvider = Provider<AuthRepository>(
   (ref) => AuthRepository(

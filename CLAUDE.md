@@ -136,6 +136,10 @@ flutter run -d <android> --dart-define=API_BASE_URL=http://10.0.2.2:3000 # emula
 Los modelos de `lib/data/generated/` se generan, **nunca** se editan a mano: si cambia el
 contrato (`pnpm contrato`), ejecuta `dart run swagger_parser` y sube el resultado.
 `API_BASE_URL` es el origen de la API sin `/api/v1`; sin ella la app usa `http://localhost:3000`.
+En un build de **release** (`flutter build ...` sin `--debug`/`--profile`) la app exige `https`; solo se
+admite `http` contra `localhost` y `127.0.0.1` (`10.0.2.2`, el emulador de Android, solo en debug). Si no,
+al crear el cliente HTTP falla con `StateError: API_BASE_URL ...`: compila con
+`--dart-define=API_BASE_URL=https://tu-servidor` (`validarApiBaseUrl` en `apps/app/lib/core/config.dart`).
 
 Rutas de la app: cada ruta nueva de `apps/app/lib/core/router.dart` lleva su caso en
 `apps/app/test/core/router_rutas_test.dart`, con el `routerProvider` real y sesión iniciada
