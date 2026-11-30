@@ -192,23 +192,6 @@ final visibleGroupsProvider = Provider<AsyncValue<List<LocalTaskGroup>>>((ref) {
       );
 });
 
-/// Ocurrencias de "Próximas" sin las de tareas que se están borrando.
-final visibleUpcomingProvider = Provider<AsyncValue<List<TaskOccurrence>>>((
-  ref,
-) {
-  final ocultas = ref.watch(pendingDeletionsProvider.select((s) => s.tareas));
-  return ref
-      .watch(upcomingProvider)
-      .whenData(
-        (l) => ocultas.isEmpty
-            ? l
-            : [
-                for (final o in l)
-                  if (!ocultas.contains(o.task.id)) o,
-              ],
-      );
-});
-
 /// Bandeja "Sin fecha" sin las tareas que se están borrando.
 final visibleUndatedProvider = Provider<AsyncValue<List<UndatedTaskEntry>>>((
   ref,

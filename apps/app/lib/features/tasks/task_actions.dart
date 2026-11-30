@@ -1,5 +1,5 @@
 // Acciones sobre tareas compartidas por las vistas (Hoy, Sin fecha, Cuadrante): completar,
-// saltar, borrar y editar. Extraídas de `tasks_screen.dart` sin cambiar su comportamiento.
+// saltar, borrar y editar. Vienen de la pantalla de Tareas provisional de la 003 (retirada en la 004).
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -136,13 +136,39 @@ class TaskActions {
     }
   }
 
+  /// Asigna fecha a una tarea de "Sin fecha" con el selector del sistema. Se
+  /// conserva todo lo demás (también una alarma "a las HH:MM", que con fecha ya
+  /// es válida). Sin cambios si se cancela.
+  Future<void> asignarFecha(LocalTask t) async {
+    final inicio = hoy();
+    final elegida = await showDatePicker(
+      context: context,
+      initialDate: DateTime(inicio.year, inicio.month, inicio.day),
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (elegida == null) return;
+    await escribir(() async {
+      await repo.update(
+        t.id,
+        TaskValues.fromLocal(t).copyWith(
+          scheduledDate: () =>
+              LocalDate(elegida.year, elegida.month, elegida.day),
+        ),
+      );
+      aviso('Fecha asignada.');
+    });
+  }
+
   /// Menú de acciones de una fila. [editar] nulo desactiva "Editar"; solo las
-  /// recurrentes con [ocurrencia] se pueden saltar.
+  /// recurrentes con [ocurrencia] se pueden saltar; [conAsignarFecha] añade
+  /// "Asignar fecha" (la bandeja "Sin fecha").
   AccionesDeTarea acciones(
     LocalTask t, {
     LocalDate? ocurrencia,
     Occurrence? occ,
     void Function(LocalTask tarea, Occurrence? ocurrencia)? editar,
+    bool conAsignarFecha = false,
   }) => AccionesDeTarea(
     onEditar: editar == null
         ? null
@@ -153,6 +179,7 @@ class TaskActions {
     onSaltar: (t.recurrenceType != null && ocurrencia != null)
         ? () => saltar(t, ocurrencia)
         : null,
+    onAsignarFecha: conAsignarFecha ? () => asignarFecha(t) : null,
     onBorrar: () => borrar(t),
   );
 }
