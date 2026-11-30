@@ -60,6 +60,10 @@ final alarmZoneWatcherProvider = Provider<void>((ref) {
   // reprograman las alarmas futuras que el sistema pudo perder (T018) y se
   // comprueba si ya se puede programar con exactitud.
   final observador = _ResumeObserver(() {
+    // La zona del dispositivo puede haber cambiado mientras la app dormía:
+    // se vuelve a leer. Si cambia el valor de `userTimeZoneProvider`, el
+    // `listen` de abajo recalcula las alarmas (T025).
+    ref.invalidate(deviceTimeZoneProvider);
     final servicio = ref.read(alarmServiceProvider);
     unawaited(
       servicio.reprogramarFuturas().then((_) => servicio.recheckExactAlarms()),
