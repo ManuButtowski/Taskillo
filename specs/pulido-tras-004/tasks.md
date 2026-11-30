@@ -19,7 +19,7 @@ los pasos del ciclo de sincronización no cambian; cada commit que toque `apps/a
 - [x] T003 (PU-03, PRE) Instancia única en Windows: mutex con nombre en `apps/app/windows/runner/main.cpp`; un segundo arranque restaura y trae al frente la ventana existente y sale. Compilar `flutter build windows --debug` y `--release`. Escribir en `quickstart.md` de la pasada el guion de la prueba de dos arranques (la hace Manuel: T031). No se puede probar automáticamente; QA revisa el código y la compilación.
 - [x] T004 (PU-04) Tests de S3: `reset-password` concurrente en `apps/api/test/` (dos peticiones con el mismo token, una sola contraseña nueva) y 429 de login en `apps/app/test/features/auth/` (mensaje de límite, sin reintento en bucle). Si la API no cumple, se corrige lo mínimo y se anota.
 - [x] T005 (PU-05, PRE) `validarApiBaseUrl` en `apps/app/lib/core/config.dart`: en release rechaza `http` salvo `localhost` y `127.0.0.1`; `10.0.2.2` solo en debug. Test unitario en `apps/app/test/core/config_test.dart`. Documentar el error en `CLAUDE.md`.
-- [ ] T006 (PU-06) Documentar ATL, NDK 28.2 y Modo desarrollador en la guía de entorno (`CLAUDE.md`, sección de comandos, o `specs/001-cuenta-y-sesiones/quickstart.md` si es donde está la guía; una sola fuente) con la comprobación de que cada herramienta está instalada. Sin código.
+- [x] T006 (PU-06) Documentar ATL, NDK 28.2 y Modo desarrollador en la guía de entorno (`CLAUDE.md`, sección de comandos, o `specs/001-cuenta-y-sesiones/quickstart.md` si es donde está la guía; una sola fuente) con la comprobación de que cada herramienta está instalada. Sin código.
 
 ## Bloque 2 — Revisión de diseño y deuda baja de la 004 (PU-18, PU-19, PU-22 a PU-27)
 

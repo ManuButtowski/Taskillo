@@ -99,6 +99,27 @@ Comprueba de vez en cuando qué modelos incluye el plan Pro y cuánto consume ca
   GitHub Actions; los de producción, en el `.env` del VPS.
 - No leas `.env` (está bloqueado en `.claude/settings.json`); usa `.env.example`.
 
+## Entorno de la app (Windows y Android)
+
+Además de Flutter, un PC limpio necesita tres cosas que `flutter doctor` no siempre avisa. Esta es la
+única guía de entorno; cada una lleva su comprobación (desde Git Bash):
+
+- **Componente «C++ ATL» de Visual Studio Build Tools 2022**
+  (`Microsoft.VisualStudio.Component.VC.ATL`, se añade con el instalador de Visual Studio). Sin él
+  `flutter_secure_storage_windows` no compila (`atlstr.h`). Comprobar: el comando siguiente imprime la
+  ruta de la instalación (vacío = no está).
+  `"/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -products '*' -requires Microsoft.VisualStudio.Component.VC.ATL -property installationPath`
+- **Modo desarrollador de Windows** (Configuración > Sistema > Para programadores): Flutter lo pide
+  para los enlaces simbólicos de los plugins. Comprobar: debe salir `0x1`.
+  `MSYS_NO_PATHCONV=1 reg query 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock' /v AllowDevelopmentWithoutDevLicense`
+- **NDK 28.2.13676358** para el APK de Android. Con las Android CLI nuevas el paquete se llama
+  `ndk/28.2.13676358` (`ndk;28.2...` da «not found»). Comprobar: debe aparecer esa carpeta.
+  `ls "$LOCALAPPDATA/Android/Sdk/ndk"`
+
+Si el repositorio está en una ruta larga (por ejemplo un worktree de Claude Code), MSBuild falla con
+«supera el límite máximo para la ruta de acceso» (260 caracteres): monta una unidad corta con
+`subst W: <ruta del repositorio>` y compila desde `W:\apps\app`.
+
 ## Comandos
 
 Node 24 LTS y pnpm 11 (`.nvmrc` y `engines` lo fijan). En Windows, los scripts de Spec-Kit
