@@ -9,6 +9,7 @@ import 'package:taskillo/domain/occurrences/local_date.dart';
 import 'package:taskillo/sync/sync_indicator.dart';
 
 import 'pending_deletions.dart';
+import 'task_actions.dart';
 import 'task_tile.dart';
 import 'tasks_providers.dart';
 import 'tasks_repository.dart';
@@ -81,29 +82,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
     super.dispose();
   }
 
-  void _aviso(String texto, {SnackBarAction? accion}) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(texto), action: accion));
-  }
-
-  /// Cierra el aviso de la lista (p. ej. "Deshacer") antes de abrir el
-  /// formulario: el `ScaffoldMessenger` es global y, si no, quedaría encima de
-  /// "Guardar". Ocultar un borrado pendiente no lo deshace: la escritura sigue
-  /// su curso (`PendingDeletions`) y se hace a los 6 s.
-  void _cerrarAvisos() => ScaffoldMessenger.of(context).hideCurrentSnackBar();
-
-  /// Ejecuta una escritura; una tarea que ya no existe (p. ej. la borró otro
-  /// dispositivo) se avisa en vez de romper.
-  Future<void> _escribir(Future<void> Function() accion) async {
-    try {
-      await accion();
-    } on StateError {
-      if (mounted) _aviso('Esa tarea ya no existe.');
-    } on ArgumentError {
-      if (mounted) _aviso('La lista ha cambiado; se ha actualizado.');
-    }
-  }
+  TaskActions get _acc => TaskActions.of(context, ref.read);
 
   Future<void> _alta() async {
     final titulo = _campo.text.trim();
@@ -114,70 +93,23 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
       await ref.read(tasksRepositoryProvider).create(TaskValues(title: titulo));
     } on TaskValidationException {
       _campo.text = titulo;
-      if (mounted) _aviso('El título no es válido.');
+      if (mounted) _acc.aviso('El título no es válido.');
     }
-  }
-
-  /// Borra la tarea con "Deshacer" y sin diálogo (research R7): la
-  /// escritura se difiere 6 s en `PendingDeletions`.
-  Future<void> _borrar(LocalTask t) async {
-    final repo = ref.read(tasksRepositoryProvider);
-    final pendientes = ref.read(pendingDeletionsProvider.notifier);
-    final mensajes = ScaffoldMessenger.of(context);
-    final token = await pendientes.programar(
-      tareas: {t.id},
-      escribir: () async {
-        try {
-          await repo.delete(t.id);
-        } on StateError {
-          // Ya no existía (p. ej. la borró otro dispositivo): nada que hacer.
-        }
-      },
-    );
-    avisarBorradoConDeshacer(
-      mensajes,
-      pendientes,
-      token,
-      t.recurrenceType == null
-          ? 'Tarea borrada.'
-          : 'Tarea borrada con todas sus repeticiones.',
-    );
   }
 
   AccionesDeTarea _acciones(
     LocalTask t, {
     LocalDate? ocurrencia,
     Occurrence? occ,
-  }) {
-    final repo = ref.read(tasksRepositoryProvider);
-    return AccionesDeTarea(
-      onEditar: widget.onEditar == null
-          ? null
-          : () {
-              _cerrarAvisos();
-              widget.onEditar!(t, occ);
-            },
-      onSaltar: (t.recurrenceType != null && ocurrencia != null)
-          ? () => _escribir(() async {
-              await repo.skip(t.id, ocurrencia);
-              if (!mounted) return;
-              _aviso(
-                'Ocurrencia saltada.',
-                accion: SnackBarAction(
-                  label: 'Deshacer',
-                  onPressed: () =>
-                      _escribir(() => repo.restoreOccurrence(t.id, ocurrencia)),
-                ),
-              );
-            })
-          : null,
-      onBorrar: () => _borrar(t),
-    );
-  }
+  }) => _acc.acciones(
+    t,
+    ocurrencia: ocurrencia,
+    occ: occ,
+    editar: widget.onEditar,
+  );
 
   @override
   Widget build(BuildContext context) {
-    final repo = ref.read(tasksRepositoryProvider);
     final hoy = ref.watch(todayProvider)();
     final sinFecha = ref.watch(visibleUndatedProvider);
     final proximas = ref.watch(visibleUpcomingProvider);
@@ -242,11 +174,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                     task: u.task,
                     done: u.done,
                     grupo: grupos[u.task.groupId],
-                    onToggle: () => _escribir(
-                      () => u.done
-                          ? repo.uncomplete(u.task.id)
-                          : repo.complete(u.task.id),
-                    ),
+                    onToggle: () => _acc.alternarHecha(u.task, hecha: u.done),
                     acciones: _acciones(u.task),
                   ),
               ],
@@ -283,10 +211,10 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
                 hoy: hoy,
                 done: o.occurrence.done,
                 grupo: grupos[t.groupId],
-                onToggle: () => _escribir(
-                  () => o.occurrence.done
-                      ? repo.uncomplete(t.id, occurrenceDate: od)
-                      : repo.complete(t.id, occurrenceDate: od),
+                onToggle: () => _acc.alternarHecha(
+                  t,
+                  hecha: o.occurrence.done,
+                  ocurrencia: od,
                 ),
                 acciones: _acciones(
                   t,
@@ -316,7 +244,7 @@ class _TasksScreenState extends ConsumerState<TasksScreen> {
               onPressed: () {
                 final titulo = _campo.text.trim();
                 _campo.clear();
-                _cerrarAvisos();
+                _acc.cerrarAvisos();
                 widget.onNueva!(titulo);
               },
             ),

@@ -11,8 +11,8 @@ import 'package:taskillo/features/groups/groups_screen.dart';
 import 'package:taskillo/features/home/home_screen.dart';
 import 'package:taskillo/features/profile/profile_screen.dart';
 import 'package:taskillo/features/tasks/edit_scope_dialog.dart';
+import 'package:taskillo/features/tasks/task_actions.dart';
 import 'package:taskillo/features/tasks/task_form.dart';
-import 'package:taskillo/features/tasks/tasks_providers.dart';
 import 'package:taskillo/features/tasks/tasks_repository.dart';
 import 'package:taskillo/features/tasks/tasks_screen.dart';
 
@@ -68,24 +68,8 @@ final routerProvider = Provider<GoRouter>((ref) {
             '/tareas/nueva',
             extra: titulo.isEmpty ? null : TaskValues(title: titulo),
           ),
-          onEditar: (t, ocurrencia) async {
-            if (t.recurrenceType == null) {
-              context.push('/tareas/editar', extra: t);
-              return;
-            }
-            // Recurrente: primero el alcance (solo esta / esta y las
-            // siguientes); el formulario nunca edita su patrón en sitio.
-            if (ocurrencia == null) return;
-            final peticion = await pedirAlcanceDeEdicion(
-              context,
-              tarea: t,
-              ocurrencia: ocurrencia,
-              hoy: ref.read(todayProvider)(),
-            );
-            if (peticion != null && context.mounted) {
-              context.push('/tareas/editar', extra: peticion);
-            }
-          },
+          onEditar: (t, ocurrencia) =>
+              TaskActions.of(context, ref.read).editar(t, ocurrencia),
         ),
         routes: [
           GoRoute(
