@@ -146,8 +146,22 @@ class CalendarScreen extends ConsumerWidget {
                         ),
                       ],
                       selected: {modo},
-                      onSelectionChanged: (s) =>
-                          ref.read(calendarModeProvider.notifier).set(s.first),
+                      onSelectionChanged: (s) {
+                        final nuevo = s.first;
+                        if (nuevo == CalendarMode.week &&
+                            modo == CalendarMode.month) {
+                          // Mes -> Semana (V3): la semana de lo que se estaba mirando.
+                          final a = anclaAlPasarASemana(
+                            visible: ancla,
+                            seleccionada: ref.read(selectedDayProvider),
+                            hoy: hoy,
+                          );
+                          ref
+                              .read(calendarAnchorProvider.notifier)
+                              .set(a == hoy ? null : a);
+                        }
+                        ref.read(calendarModeProvider.notifier).set(nuevo);
+                      },
                     ),
                   ),
                   Expanded(
