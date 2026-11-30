@@ -1,10 +1,13 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/alarms/time_zones.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
+import 'package:taskillo/features/groups/catalogo.dart';
 import 'package:taskillo/features/tasks/pending_deletions.dart';
 import 'package:taskillo/features/tasks/task_actions.dart';
 import 'package:taskillo/features/tasks/tasks_providers.dart';
@@ -61,6 +64,17 @@ class _DayScreenState extends ConsumerState<DayScreen> {
   /// Día para el que ya se colocó el desplazamiento inicial.
   LocalDate? _colocadoPara;
 
+  final _ejeKey = GlobalKey();
+  final _visorKey = GlobalKey();
+
+  /// Minuto de la guía mientras se arrastra una tarea sin hora.
+  int? _guia;
+
+  /// Última posición global del puntero arrastrando, y autodesplazamiento (R7).
+  Offset? _puntero;
+  double _velocidad = 0;
+  Timer? _autoScroll;
+
   @override
   void initState() {
     super.initState();
@@ -73,6 +87,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
   @override
   void dispose() {
     _reloj?.cancel();
+    _autoScroll?.cancel();
     _scroll.dispose();
     super.dispose();
   }
@@ -116,6 +131,79 @@ class _DayScreenState extends ConsumerState<DayScreen> {
     });
   }
 
+  int? _minutoEn(Offset global) {
+    final caja = _ejeKey.currentContext?.findRenderObject();
+    if (caja is! RenderBox || !caja.hasSize) return null;
+    return minuteFromDy(caja.globalToLocal(global).dy, alturaDeHora);
+  }
+
+  void _alMover(DragTargetDetails<TaskOccurrence> d) {
+    _puntero = d.offset + anclaDeArrastre;
+    _actualizarGuia();
+    final visor = _visorKey.currentContext?.findRenderObject();
+    if (visor is! RenderBox || !visor.hasSize) return;
+    final y = visor.globalToLocal(_puntero!).dy;
+    const borde = 56.0;
+    var v = 0.0;
+    if (y < borde) {
+      v = -(borde - y) / borde;
+    } else if (y > visor.size.height - borde) {
+      v = (y - (visor.size.height - borde)) / borde;
+    }
+    _velocidad = v.clamp(-1.0, 1.0) * 12;
+    if (_velocidad == 0) {
+      _autoScroll?.cancel();
+      _autoScroll = null;
+    } else {
+      _autoScroll ??= Timer.periodic(
+        const Duration(milliseconds: 16),
+        (_) => _pasoDeScroll(),
+      );
+    }
+  }
+
+  void _pasoDeScroll() {
+    if (!_scroll.hasClients || _velocidad == 0) return;
+    final p = _scroll.position;
+    final nuevo = (p.pixels + _velocidad).clamp(0.0, p.maxScrollExtent);
+    if (nuevo != p.pixels) {
+      _scroll.jumpTo(nuevo);
+      _actualizarGuia();
+    }
+  }
+
+  void _actualizarGuia() {
+    final minuto = _puntero == null ? null : _minutoEn(_puntero!);
+    if (minuto != _guia && mounted) setState(() => _guia = minuto);
+  }
+
+  /// Fin del arrastre (soltado, cancelado o fuera del eje): quita la guía y el
+  /// autodesplazamiento.
+  void _parar() {
+    _autoScroll?.cancel();
+    _autoScroll = null;
+    _velocidad = 0;
+    _puntero = null;
+    if (_guia != null && mounted) setState(() => _guia = null);
+  }
+
+  void _alSoltar(DragTargetDetails<TaskOccurrence> d) {
+    final minuto = _minutoEn(d.offset + anclaDeArrastre);
+    _parar();
+    if (minuto != null) _acc.assignStartTime(d.data, minuto);
+  }
+
+  /// Alternativa sin arrastrar (accesibilidad y teclado): elegir la hora con el
+  /// selector del sistema.
+  Future<void> _elegirHora(TaskOccurrence o) async {
+    final r = await showTimePicker(
+      context: context,
+      initialTime: const TimeOfDay(hour: 9, minute: 0),
+    );
+    if (r == null || !mounted) return;
+    await _acc.assignStartTime(o, r.hour * 60 + r.minute);
+  }
+
   @override
   Widget build(BuildContext context) {
     final dia = ref.watch(viewedDayProvider);
@@ -138,6 +226,10 @@ class _DayScreenState extends ConsumerState<DayScreen> {
       if (s != null) tramos.add(s);
     }
     if (ocurrencias.hasValue) _colocar(dia, esHoy, tramos);
+    final sinHora = [
+      for (final o in lista)
+        if (o.occurrence.startTime == null) o,
+    ];
 
     return Scaffold(
       key: const Key('pantalla-cuadrante'),
@@ -151,24 +243,43 @@ class _DayScreenState extends ConsumerState<DayScreen> {
             onHoy: () => ref.read(selectedDayProvider.notifier).select(null),
             onFecha: () => _elegirFecha(dia),
           ),
+          if (sinHora.isNotEmpty)
+            _Bandeja(
+              tareas: sinHora,
+              grupos: grupos,
+              onElegirHora: _elegirHora,
+              onFin: _parar,
+            ),
           Expanded(
             child: ocurrencias.hasError
                 ? const Center(child: Text('No se pudieron leer las tareas.'))
-                : SingleChildScrollView(
-                    key: const Key('cuadrante-scroll'),
-                    controller: _scroll,
-                    padding: const EdgeInsets.only(top: 8, bottom: 24),
-                    child: DayTimeline(
-                      slices: tramos,
-                      tareas: {for (final o in lista) o.task.id: o.task},
-                      grupos: grupos,
-                      ahora: esHoy ? _minutoAhora() : null,
-                      onAbrir: (s) {
-                        final o =
-                            porClave['${s.occurrence.taskId}|'
-                                '${s.occurrence.occurrenceDate}'];
-                        if (o != null) _abrirAcciones(o, grupos);
-                      },
+                : DragTarget<TaskOccurrence>(
+                    onMove: _alMover,
+                    onLeave: (_) => _parar(),
+                    onAcceptWithDetails: _alSoltar,
+                    builder: (context, _, _) => SizedBox.expand(
+                      key: _visorKey,
+                      child: SingleChildScrollView(
+                        key: const Key('cuadrante-scroll'),
+                        controller: _scroll,
+                        padding: const EdgeInsets.only(top: 8, bottom: 24),
+                        child: KeyedSubtree(
+                          key: _ejeKey,
+                          child: DayTimeline(
+                            slices: tramos,
+                            tareas: {for (final o in lista) o.task.id: o.task},
+                            grupos: grupos,
+                            ahora: esHoy ? _minutoAhora() : null,
+                            guia: _guia,
+                            onAbrir: (s) {
+                              final o =
+                                  porClave['${s.occurrence.taskId}|'
+                                      '${s.occurrence.occurrenceDate}'];
+                              if (o != null) _abrirAcciones(o, grupos);
+                            },
+                          ),
+                        ),
+                      ),
                     ),
                   ),
           ),
@@ -288,6 +399,120 @@ class _Cabecera extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Punto del feedback del arrastre donde queda el puntero: la posición soltada es la
+/// del feedback más este desplazamiento.
+const anclaDeArrastre = Offset(60, 20);
+
+/// Bandeja fija "Sin hora" encima del eje (FR-008): las tareas del día sin hora. Cada
+/// una se arrastra al eje (mantener pulsado en móvil, arrastrar en escritorio) o se toca
+/// para elegir la hora. Las hechas se muestran pero no se mueven.
+class _Bandeja extends StatelessWidget {
+  const _Bandeja({
+    required this.tareas,
+    required this.grupos,
+    required this.onElegirHora,
+    required this.onFin,
+  });
+
+  final List<TaskOccurrence> tareas;
+  final Map<String, LocalTaskGroup> grupos;
+  final void Function(TaskOccurrence) onElegirHora;
+  final VoidCallback onFin;
+
+  bool get _esMovil =>
+      defaultTargetPlatform == TargetPlatform.android ||
+      defaultTargetPlatform == TargetPlatform.iOS;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    return Material(
+      key: const Key('bandeja-sin-hora'),
+      color: tema.colorScheme.surfaceContainerLow,
+      child: SizedBox(
+        height: 52,
+        child: Row(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Text('Sin hora', style: tema.textTheme.labelLarge),
+            ),
+            Expanded(
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.only(right: 8),
+                children: [for (final o in tareas) _chip(context, o)],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _chip(BuildContext context, TaskOccurrence o) {
+    final tema = Theme.of(context);
+    final puede = TaskActions.puedeAsignarHora(o);
+    final color = colorDeGrupo(grupos[o.task.groupId]);
+    final chip = ActionChip(
+      avatar: Icon(Icons.circle, size: 14, color: color),
+      label: Text(
+        o.task.title,
+        overflow: TextOverflow.ellipsis,
+        style: o.occurrence.done
+            ? const TextStyle(decoration: TextDecoration.lineThrough)
+            : null,
+      ),
+      onPressed: puede ? () => onElegirHora(o) : null,
+    );
+    final feedback = Material(
+      elevation: 6,
+      borderRadius: BorderRadius.circular(20),
+      color: tema.colorScheme.surfaceContainerHighest,
+      child: SizedBox(
+        width: anclaDeArrastre.dx * 2,
+        height: anclaDeArrastre.dy * 2,
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Text(
+              o.task.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: tema.textTheme.labelLarge,
+            ),
+          ),
+        ),
+      ),
+    );
+    Offset ancla(Draggable<Object> d, BuildContext c, Offset p) =>
+        anclaDeArrastre;
+    return Padding(
+      key: Key('sinhora-${o.task.id}'),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+      child: !puede
+          ? chip
+          : _esMovil
+          ? LongPressDraggable<TaskOccurrence>(
+              data: o,
+              dragAnchorStrategy: ancla,
+              feedback: feedback,
+              childWhenDragging: Opacity(opacity: 0.4, child: chip),
+              onDragEnd: (_) => onFin(),
+              child: chip,
+            )
+          : Draggable<TaskOccurrence>(
+              data: o,
+              dragAnchorStrategy: ancla,
+              feedback: feedback,
+              childWhenDragging: Opacity(opacity: 0.4, child: chip),
+              onDragEnd: (_) => onFin(),
+              child: chip,
+            ),
     );
   }
 }

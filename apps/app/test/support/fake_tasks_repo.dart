@@ -31,6 +31,11 @@ class FakeTasksRepo implements TasksRepository {
   final creados = <TaskValues>[];
   final borrados = <String>[];
 
+  /// Llamadas a `moveOnly` ("solo esta") y a `splitFrom` ("esta y las siguientes").
+  final movidos =
+      <({String id, LocalDate fecha, LocalDate destino, int? hora})>[];
+  final divididos = <({String id, LocalDate desde, TaskValues valores})>[];
+
   /// Valores con los que se llamó a `update`, por id.
   final actualizados = <String, TaskValues>{};
 
@@ -45,6 +50,7 @@ class FakeTasksRepo implements TasksRepository {
     bool diaria = false,
     String? grupo,
     int? alarmaFija,
+    LocalDate? desde,
   }) {
     tareas.add((
       LocalTask(
@@ -56,7 +62,7 @@ class FakeTasksRepo implements TasksRepository {
         durationMinutes: duracion,
         alarmTime: alarmaFija,
         recurrenceType: diaria ? 'DAILY' : null,
-        recurrenceStartDate: diaria ? hoyDePrueba.toString() : null,
+        recurrenceStartDate: diaria ? (desde ?? hoyDePrueba).toString() : null,
       ),
       EngineTask(
         id: id,
@@ -65,7 +71,7 @@ class FakeTasksRepo implements TasksRepository {
         startTime: hora,
         durationMinutes: duracion,
         recurrenceType: diaria ? RecurrenceType.daily : null,
-        recurrenceStartDate: diaria ? hoyDePrueba : null,
+        recurrenceStartDate: diaria ? (desde ?? hoyDePrueba) : null,
       ),
     ));
   }
@@ -174,6 +180,35 @@ class FakeTasksRepo implements TasksRepository {
       ),
     );
     _cambio();
+  }
+
+  @override
+  Future<void> moveOnly(
+    String taskId,
+    LocalDate occurrenceDate, {
+    required LocalDate date,
+    required int? startTime,
+    required int? durationMinutes,
+  }) async {
+    movidos.add((
+      id: taskId,
+      fecha: occurrenceDate,
+      destino: date,
+      hora: startTime,
+    ));
+    _cambio();
+  }
+
+  @override
+  Future<String> splitFrom(
+    LocalTask task,
+    LocalDate d,
+    TaskValues values, {
+    bool carryFutureExceptions = false,
+  }) async {
+    divididos.add((id: task.id, desde: d, valores: values));
+    _cambio();
+    return task.id;
   }
 
   @override
@@ -305,4 +340,3 @@ Future<void> elegirAlcance(WidgetTester tester, EditScope alcance) async {
   );
   await tester.pumpAndSettle();
 }
-

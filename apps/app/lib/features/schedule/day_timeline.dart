@@ -64,6 +64,7 @@ class DayTimeline extends StatelessWidget {
     required this.grupos,
     required this.onAbrir,
     this.ahora,
+    this.guia,
   });
 
   /// Tramos del día (con hora); los hay con y sin duración.
@@ -78,6 +79,9 @@ class DayTimeline extends StatelessWidget {
 
   /// Minuto de reloj de "ahora" si el día mostrado es hoy.
   final int? ahora;
+
+  /// Minuto de la guía que se dibuja mientras se arrastra una tarea sin hora.
+  final int? guia;
 
   static double _y(int minuto) => minuto / 60 * alturaDeHora;
 
@@ -107,6 +111,7 @@ class DayTimeline extends StatelessWidget {
               for (final g in reparto.overflowGroups)
                 _masChip(context, g, area),
               if (ahora != null) _lineaAhora(tema),
+              if (guia != null) _guia(tema),
             ],
           ),
         );
@@ -337,6 +342,52 @@ class DayTimeline extends StatelessWidget {
                 },
               ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _guia(ThemeData tema) {
+    final color = tema.colorScheme.primary;
+    return Positioned(
+      key: const Key('guia-hora'),
+      left: 0,
+      right: 0,
+      top: _y(guia!) - 1,
+      height: 2,
+      child: IgnorePointer(
+        child: ExcludeSemantics(
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned(
+                left: anchoDeHoras,
+                right: 0,
+                top: 0,
+                height: 2,
+                child: ColoredBox(color: color),
+              ),
+              Positioned(
+                left: 0,
+                top: -10,
+                width: anchoDeHoras - 4,
+                child: Container(
+                  alignment: Alignment.center,
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  decoration: BoxDecoration(
+                    color: color,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Text(
+                    horaDeMinuto(guia!),
+                    style: tema.textTheme.labelSmall?.copyWith(
+                      color: tema.colorScheme.onPrimary,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

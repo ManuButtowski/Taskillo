@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/data/local/database.dart';
+import 'package:taskillo/domain/clock_time.dart';
 import 'package:taskillo/domain/occurrences/engine.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
 
@@ -159,6 +160,70 @@ class TaskActions {
       aviso('Fecha asignada.');
     });
   }
+
+  /// Una ocurrencia se puede colocar en el cuadrante si está pendiente y no tiene hora
+  /// (las hechas no se arrastran, FR-008).
+  static bool puedeAsignarHora(TaskOccurrence o) =>
+      !o.occurrence.done && o.occurrence.startTime == null;
+
+  /// Asigna [minuto] como hora de inicio de una ocurrencia sin hora (research R7). Una
+  /// puntual se edita en su sitio; en una recurrente se pregunta el alcance: "solo esta"
+  /// o "esta y las siguientes" (solo si la ocurrencia es de hoy o posterior).
+  Future<void> assignStartTime(TaskOccurrence o, int minuto) async {
+    if (!puedeAsignarHora(o)) return;
+    if (o.task.recurrenceType == null) return writeStartTime(o, minuto, null);
+    final alcance = await showEditScopeDialog(
+      context,
+      permiteSiguientes: o.occurrence.occurrenceDate.compareTo(hoy()) >= 0,
+    );
+    if (alcance == null) return;
+    await writeStartTime(o, minuto, alcance);
+  }
+
+  /// Escribe la hora de [assignStartTime] con el [alcance] ya elegido (nulo en una
+  /// puntual). El esquema prohíbe una hora fija de aviso junto a una hora de inicio: en
+  /// "esta y las siguientes" y en una puntual se convierte en "0 minutos antes" y se avisa;
+  /// en "solo esta" la excepción no la toca. Sin "Deshacer": se puede volver a mover.
+  Future<void> writeStartTime(
+    TaskOccurrence o,
+    int minuto,
+    EditScope? alcance,
+  ) => escribir(() async {
+    final t = o.task;
+    final fecha = o.occurrence.occurrenceDate;
+    try {
+      if (t.recurrenceType != null && alcance == EditScope.soloEsta) {
+        await repo.moveOnly(
+          t.id,
+          fecha,
+          date: o.occurrence.date,
+          startTime: minuto,
+          durationMinutes: null,
+        );
+        return;
+      }
+      final base = TaskValues.fromLocal(t);
+      final fija = base.alarmTime;
+      final valores = base.copyWith(
+        startTime: () => minuto,
+        alarmTime: fija == null ? null : () => null,
+        alarmOffsetMinutes: fija == null ? null : () => 0,
+      );
+      if (t.recurrenceType == null) {
+        await repo.update(t.id, valores);
+      } else {
+        await repo.splitFrom(t, fecha, valores);
+      }
+      if (fija != null) {
+        aviso(
+          'La alarma de las ${formatClockTime(fija)} ahora suena a la hora de '
+          'inicio (0 minutos antes).',
+        );
+      }
+    } on TaskValidationException catch (e) {
+      aviso(e.message);
+    }
+  });
 
   /// Menú de acciones de una fila. [editar] nulo desactiva "Editar"; solo las
   /// recurrentes con [ocurrencia] se pueden saltar; [conAsignarFecha] añade
