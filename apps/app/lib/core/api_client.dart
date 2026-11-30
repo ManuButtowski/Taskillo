@@ -143,6 +143,9 @@ class _AuthInterceptor extends Interceptor {
           ? (data['error'] as Map)['code']
           : null;
       if (e.response?.statusCode == 401 && codigo == 'invalid_refresh_token') {
+        // El refresh pudo tardar: si mientras tanto entró otra sesión (login
+        // o registro), el token guardado ya no es el usado y no se toca.
+        if (await tokens.refreshToken() != refresh) return _Renovacion.caducada;
         await tokens.clear();
         onSesionCaducada();
         return _Renovacion.caducada;

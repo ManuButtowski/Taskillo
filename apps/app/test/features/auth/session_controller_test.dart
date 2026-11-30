@@ -212,6 +212,82 @@ void main() {
     expect(storage.value, 'R1');
   });
 
+  test(
+    'arranque con refresh 5xx: la sesión sigue y un login de otra cuenta '
+    'persiste tokens y perfil',
+    () async {
+      storage.value = 'R1';
+      cache.user = usuarioEjemplo();
+      montar((o) async {
+        if (o.path.endsWith('/auth/login')) {
+          return json(200, {
+            'user': {...userJson(), 'id': 'u2', 'username': 'bea'},
+            'tokens': tokensJson('A9', 'R9'),
+          });
+        }
+        return o.path.endsWith('/auth/refresh')
+            ? json(503, errorJson('unavailable'))
+            : json(401, errorJson('unauthorized'));
+      });
+      await ctl().iniciar();
+      await expectLater(
+        container.read(dioProvider).get<Object>('/me'),
+        throwsA(isA<DioException>()),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      // Un 5xx al renovar no cierra la sesión ni borra nada.
+      expect(estado(), isA<SessionActive>());
+      expect(storage.value, 'R1');
+      expect(cache.user, isNotNull);
+
+      await ctl().iniciarSesion('bea@ejemplo.com', 'x');
+      expect((estado() as SessionActive).user.username, 'bea');
+      expect(storage.value, 'R9');
+      expect(cache.user?.username, 'bea');
+    },
+  );
+
+  test(
+    'un refresh lento que acaba en 401 invalid_refresh_token mientras termina '
+    'iniciarSesion de otra cuenta conserva la sesión nueva',
+    () async {
+      storage.value = 'R1';
+      cache.user = usuarioEjemplo();
+      final refrescoLento = Completer<void>();
+      final refrescoEmpezado = Completer<void>();
+      montar((o) async {
+        if (o.path.endsWith('/auth/login')) {
+          return json(200, {
+            'user': {...userJson(), 'id': 'u2', 'username': 'bea'},
+            'tokens': tokensJson('A9', 'R9'),
+          });
+        }
+        if (o.path.endsWith('/auth/refresh')) {
+          refrescoEmpezado.complete();
+          await refrescoLento.future;
+          return json(401, errorJson('invalid_refresh_token'));
+        }
+        return json(401, errorJson('unauthorized'));
+      });
+      await ctl().iniciar();
+      final peticion = container.read(dioProvider).get<Object>('/me');
+      final resultado = expectLater(peticion, throwsA(isA<DioException>()));
+      await refrescoEmpezado.future;
+
+      // Mientras el refresh viejo sigue en vuelo, entra otra cuenta.
+      await ctl().iniciarSesion('bea@ejemplo.com', 'x');
+      expect(storage.value, 'R9');
+
+      refrescoLento.complete();
+      await resultado;
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(estado(), isA<SessionActive>());
+      expect((estado() as SessionActive).user.username, 'bea');
+      expect(storage.value, 'R9');
+      expect(cache.user?.username, 'bea');
+    },
+  );
+
   Future<void> grupo(String id) => db
       .into(db.taskGroups)
       .insert(
