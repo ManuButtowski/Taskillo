@@ -89,8 +89,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/tareas',
         // `/tareas` ya no es una pantalla (la sustituyen Hoy y Sin fecha): solo
-        // quedan el formulario de nueva tarea y el de edición.
-        redirect: (_, state) => state.matchedLocation == '/tareas' ? '/' : null,
+        // quedan el formulario de nueva tarea y el de edición. En el redirect de
+        // esta ruta padre, `matchedLocation` vale '/tareas' también al ir a sus
+        // hijas: hay que mirar la ruta completa.
+        redirect: (_, state) => state.uri.path == '/tareas' ? '/' : null,
         routes: [
           GoRoute(
             path: 'nueva',

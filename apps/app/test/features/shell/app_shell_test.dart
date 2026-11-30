@@ -9,6 +9,7 @@ import 'package:taskillo/core/fallo_de_red.dart';
 import 'package:taskillo/core/router.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/features/shell/app_shell.dart';
+import 'package:taskillo/features/tasks/task_form.dart';
 
 import '../../support/app_harness.dart';
 import '../../support/fake_adapter.dart';
@@ -229,6 +230,14 @@ void main() {
       a.container.read(routerProvider).go('/tareas');
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('pantalla-hoy')), findsOneWidget);
+    });
+
+    testWidgets('/tareas/nueva abre el formulario (no lo redirige a Hoy)',
+        (tester) async {
+      final a = await montarApp(tester, usuario: usuarioEjemplo());
+      a.container.read(routerProvider).push('/tareas/nueva');
+      await tester.pumpAndSettle();
+      expect(find.byType(TaskFormScreen), findsOneWidget);
     });
   });
 }
