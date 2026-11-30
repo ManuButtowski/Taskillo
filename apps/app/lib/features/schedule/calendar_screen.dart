@@ -188,6 +188,9 @@ class CalendarScreen extends ConsumerWidget {
                             grupos: grupos,
                             cargado: datos.hasValue,
                             onDia: abrirDia,
+                            onCambiarAncla: (d) => ref
+                                .read(calendarAnchorProvider.notifier)
+                                .set(d == hoy ? null : d),
                           ),
                   ),
                 ],
@@ -200,7 +203,10 @@ class CalendarScreen extends ConsumerWidget {
   }
 }
 
-class _Mes extends StatelessWidget {
+/// Mes con un único grupo de foco (PU-25): Tab entra una sola vez; dentro, izquierda y
+/// derecha mueven un día, arriba y abajo una semana, e Intro o Espacio abren el día. Al
+/// salirse del mes se pasa al mes vecino. Las celdas no son paradas de tabulación.
+class _Mes extends StatefulWidget {
   const _Mes({
     required this.ancla,
     required this.hoy,
@@ -208,6 +214,7 @@ class _Mes extends StatelessWidget {
     required this.grupos,
     required this.cargado,
     required this.onDia,
+    required this.onCambiarAncla,
   });
 
   final LocalDate ancla;
@@ -217,64 +224,120 @@ class _Mes extends StatelessWidget {
   final bool cargado;
   final ValueChanged<LocalDate> onDia;
 
+  /// Cambia el mes mostrado al de [LocalDate] (el foco pasó a un día de otro mes).
+  final ValueChanged<LocalDate> onCambiarAncla;
+
+  @override
+  State<_Mes> createState() => _MesState();
+}
+
+class _MesState extends State<_Mes> {
+  LocalDate? _foco;
+  bool _conFoco = false;
+
+  bool _delMes(LocalDate d) =>
+      d.year == widget.ancla.year && d.month == widget.ancla.month;
+
+  /// Día con el foco: el último movido si sigue en el mes mostrado; si no, hoy (si es
+  /// de este mes) o el día 1.
+  LocalDate get _diaConFoco {
+    final f = _foco;
+    if (f != null && _delMes(f)) return f;
+    return _delMes(widget.hoy)
+        ? widget.hoy
+        : LocalDate(widget.ancla.year, widget.ancla.month, 1);
+  }
+
+  KeyEventResult _tecla(FocusNode nodo, KeyEvent e) {
+    if (e is KeyUpEvent) return KeyEventResult.ignored;
+    final k = e.logicalKey;
+    final actual = _diaConFoco;
+    int? paso;
+    if (k == LogicalKeyboardKey.arrowLeft) paso = -1;
+    if (k == LogicalKeyboardKey.arrowRight) paso = 1;
+    if (k == LogicalKeyboardKey.arrowUp) paso = -7;
+    if (k == LogicalKeyboardKey.arrowDown) paso = 7;
+    if (paso != null) {
+      final nuevo = actual.addDays(paso);
+      setState(() => _foco = nuevo);
+      if (!_delMes(nuevo)) widget.onCambiarAncla(nuevo);
+      return KeyEventResult.handled;
+    }
+    if (e is KeyDownEvent &&
+        (k == LogicalKeyboardKey.enter ||
+            k == LogicalKeyboardKey.numpadEnter ||
+            k == LogicalKeyboardKey.space)) {
+      widget.onDia(actual);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final dias = monthGrid(ancla);
+    final dias = monthGrid(widget.ancla);
     final tema = Theme.of(context);
+    final enFoco = _conFoco ? _diaConFoco : null;
     return SingleChildScrollView(
-      child: Column(
-        children: [
-          ExcludeSemantics(
-            child: Row(
-              children: [
-                for (var i = 0; i < 7; i++)
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: Text(
-                        _inicialesDeDia[i],
-                        textAlign: TextAlign.center,
-                        semanticsLabel: nombresDeDia[i],
-                        style: tema.textTheme.labelMedium?.copyWith(
-                          color: tema.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          for (var f = 0; f < 6; f++)
-            SizedBox(
-              height: 72,
+      child: Focus(
+        key: const Key('mes-foco'),
+        onKeyEvent: _tecla,
+        onFocusChange: (v) => setState(() => _conFoco = v),
+        child: Column(
+          children: [
+            ExcludeSemantics(
               child: Row(
                 children: [
-                  for (var c = 0; c < 7; c++)
+                  for (var i = 0; i < 7; i++)
                     Expanded(
-                      child: _Celda(
-                        dia: dias[f * 7 + c],
-                        delMes: dias[f * 7 + c].month == ancla.month,
-                        esHoy: dias[f * 7 + c] == hoy,
-                        puntos: datos?.dots[dias[f * 7 + c]],
-                        onTap: () => onDia(dias[f * 7 + c]),
-                        grupos: grupos,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Text(
+                          _inicialesDeDia[i],
+                          textAlign: TextAlign.center,
+                          semanticsLabel: nombresDeDia[i],
+                          style: tema.textTheme.labelMedium?.copyWith(
+                            color: tema.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
                       ),
                     ),
                 ],
               ),
             ),
-          if (cargado && (datos?.vacio ?? true))
-            Padding(
-              key: const Key('calendario-vacio'),
-              padding: const EdgeInsets.all(24),
-              child: Text(
-                'No hay tareas en este mes.',
-                style: tema.textTheme.bodyMedium?.copyWith(
-                  color: tema.colorScheme.onSurfaceVariant,
+            for (var f = 0; f < 6; f++)
+              SizedBox(
+                height: 72,
+                child: Row(
+                  children: [
+                    for (var c = 0; c < 7; c++)
+                      Expanded(
+                        child: _Celda(
+                          dia: dias[f * 7 + c],
+                          delMes: dias[f * 7 + c].month == widget.ancla.month,
+                          esHoy: dias[f * 7 + c] == widget.hoy,
+                          conFoco: dias[f * 7 + c] == enFoco,
+                          puntos: widget.datos?.dots[dias[f * 7 + c]],
+                          onTap: () => widget.onDia(dias[f * 7 + c]),
+                          grupos: widget.grupos,
+                        ),
+                      ),
+                  ],
                 ),
               ),
-            ),
-        ],
+            if (widget.cargado && (widget.datos?.vacio ?? true))
+              Padding(
+                key: const Key('calendario-vacio'),
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  'No hay tareas en este mes.',
+                  style: tema.textTheme.bodyMedium?.copyWith(
+                    color: tema.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -285,6 +348,7 @@ class _Celda extends StatelessWidget {
     required this.dia,
     required this.delMes,
     required this.esHoy,
+    required this.conFoco,
     required this.puntos,
     required this.grupos,
     required this.onTap,
@@ -293,6 +357,9 @@ class _Celda extends StatelessWidget {
   final LocalDate dia;
   final bool delMes;
   final bool esHoy;
+
+  /// El grupo de foco del mes está en esta celda: se dibuja el aro.
+  final bool conFoco;
   final DayDots? puntos;
   final Map<String, LocalTaskGroup> grupos;
   final VoidCallback onTap;
@@ -320,12 +387,17 @@ class _Celda extends StatelessWidget {
     Widget celda = InkWell(
       key: Key('dia-$dia'),
       onTap: onTap,
+      // El mes es un solo grupo de foco: la celda no es parada de tabulación.
+      canRequestFocus: false,
       child: RepaintBoundary(
         child: Container(
+          key: conFoco ? Key('foco-dia-$dia') : null,
           decoration: BoxDecoration(
-            border: Border(
-              top: BorderSide(color: colores.outlineVariant, width: 0.5),
-            ),
+            border: conFoco
+                ? Border.all(color: colores.primary, width: 2)
+                : Border(
+                    top: BorderSide(color: colores.outlineVariant, width: 0.5),
+                  ),
           ),
           padding: const EdgeInsets.only(top: 6),
           child: Column(

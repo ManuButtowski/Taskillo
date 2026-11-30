@@ -28,7 +28,7 @@ los pasos del ciclo de sincronización no cambian; cada commit que toque `apps/a
 - [x] T009 (PU-22) V2: la marca de las 16:00 no tapa el título del bloque de las 16:15 (`apps/app/lib/features/schedule/day_timeline.dart`). Test de widget primero.
 - [x] T010 (PU-23) V3: Mes a Semana con el criterio de `spec.md` (fecha seleccionada, hoy, primera semana). Tests en `calendar_month_test.dart` y `calendar_week_test.dart`.
 - [x] T011 (PU-24) V4 y color: contraste en tema oscuro de los días de otro mes, "+N" en el mes cuando cabe, tono de color de grupo por tema. Tests de contraste.
-- [ ] T012 (PU-25) Foco y tamaños (diseño de la 004): bloques de al menos 32 dp, mes como un grupo de foco con flechas por semanas, foco tras pulsar un hueco, Hoy vacío con un solo botón. Widget tests.
+- [x] T012 (PU-25) Foco y tamaños (diseño de la 004): bloques de al menos 32 dp, mes como un grupo de foco con flechas por semanas, foco tras pulsar un hueco, Hoy vacío con un solo botón. Widget tests.
 - [ ] T013 (PU-26) Tests menores de QA b1–b4 (`localMinuteIn`, borrado durante el arrastre, `TaskActions`, "Nueva tarea" con título vacío, 600 dp, Sin fecha en blanco, localización en `montarVista`, `minuteFromDy` con NaN). Si alguno revela un fallo, se arregla en esta tarea.
 - [ ] T014 (PU-27) Solapamiento que cruza medianoche y sin borrados pendientes en el aviso de `task_form.dart`; `writeStartTime` relee la fila dentro de la escritura. Un test por cada punto, antes del arreglo.
 

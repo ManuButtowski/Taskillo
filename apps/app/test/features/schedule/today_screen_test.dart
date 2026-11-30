@@ -243,12 +243,15 @@ void main() {
   });
 
   group('estado vacío y accesos', () {
-    pruebaDeVista('estado vacío con botón que abre el formulario de hoy', (
+    pruebaDeVista('estado vacío: un solo botón de crear, el flotante, que abre el formulario de hoy', (
       tester,
     ) async {
       final (_, aperturas) = await _montar(tester);
       expect(find.text('Nada para hoy'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('hoy-vacio-crear')));
+      expect(find.byKey(const Key('hoy-vacio-crear')), findsNothing);
+      expect(find.text('Crear tarea'), findsNothing);
+      expect(find.text('Nueva tarea'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('hoy-nueva-tarea')));
       await tester.pumpAndSettle();
       expect(find.text('Formulario nuevo'), findsOneWidget);
       final valores = aperturas.nueva.single! as TaskValues;

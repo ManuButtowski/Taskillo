@@ -17,8 +17,11 @@ const anchoDeHoras = 52.0;
 /// Ancho mínimo de una columna de solapamiento (research R5).
 const anchoMinimoDeColumna = 96.0;
 
-/// Alto mínimo de un bloque para poder tocarlo.
-const _altoMinimo = 22.0;
+/// Alto mínimo de un bloque con otro pegado detrás.
+const _altoMinimoJunto = 22.0;
+
+/// Alto mínimo de un bloque con sitio libre debajo (32 dp más 1 de separación).
+const _altoMinimoLibre = 33.0;
 
 /// Lado mínimo de una zona táctil (Material, 48 dp).
 const _ladoTactil = 48.0;
@@ -162,7 +165,7 @@ class DayTimeline extends StatelessWidget {
               ),
               for (var h = 0; h < 24; h++) ..._hora(h, tema),
               for (final b in reparto.placed)
-                if (!b.hidden) _bloque(context, b, area),
+                if (!b.hidden) _bloque(context, b, area, reparto.placed),
               for (final m in marcas.entries)
                 ..._marca(context, m, tema, arriba.contains(m.key)),
               for (final g in reparto.overflowGroups)
@@ -203,7 +206,12 @@ class DayTimeline extends StatelessWidget {
     ),
   ];
 
-  Widget _bloque(BuildContext context, PlacedBlock b, double area) {
+  Widget _bloque(
+    BuildContext context,
+    PlacedBlock b,
+    double area,
+    List<PlacedBlock> colocados,
+  ) {
     final tema = Theme.of(context);
     final s = b.slice;
     final tarea = tareas[s.occurrence.taskId]!;
@@ -225,8 +233,22 @@ class DayTimeline extends StatelessWidget {
         ? BorderSide(color: tema.colorScheme.outline)
         : BorderSide.none;
     final ancho = area / b.columns;
+    // Un bloque corto se alarga hasta 32 dp (el dibujo deja 1 dp de separación) para que se
+    // pueda tocar, pero sin pasar por encima del siguiente de su columna: si lo tiene
+    // pegado conserva el mínimo de antes (22 dp).
+    final siguiente = colocados
+        .where(
+          (o) =>
+              !o.hidden && o.column == b.column && o.slice.startMinute >= s.endMinute!,
+        )
+        .map((o) => o.slice.startMinute)
+        .fold<int?>(null, (a, m) => a == null || m < a ? m : a);
+    final hastaElSiguiente = siguiente == null
+        ? double.infinity
+        : _y(siguiente) - _y(s.startMinute);
+    final minimo = hastaElSiguiente.clamp(_altoMinimoJunto, _altoMinimoLibre);
     final alto = (_y(s.endMinute!) - _y(s.startMinute)).clamp(
-      _altoMinimo,
+      minimo,
       double.infinity,
     );
     final estilo = tema.textTheme.labelMedium?.copyWith(color: sobre);

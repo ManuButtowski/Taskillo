@@ -318,6 +318,41 @@ void main() {
       },
     );
 
+    pruebaDeVista('un bloque de 15 min mide al menos 32 dp sin tapar al '
+        'siguiente (PU-25)', (tester) async {
+      await _montar(
+        tester,
+        preparar: (r) {
+          r.anadir('a', 'Corto', fecha: hoy, hora: 9 * 60, duracion: 15);
+          r.anadir('c', 'Solo', fecha: hoy, hora: 12 * 60, duracion: 15);
+          r.anadir('d', 'Pegado', fecha: hoy, hora: 12 * 60 + 15, duracion: 60);
+        },
+      );
+      expect(_rect(tester, 'bloque-a').height, greaterThanOrEqualTo(32));
+      // Con otro bloque pegado detrás no crece más allá del mínimo de antes (22 dp).
+      expect(_rect(tester, 'bloque-c').height, lessThanOrEqualTo(22));
+    });
+
+    pruebaDeVista('tras pulsar un hueco, las flechas siguen cambiando de día '
+        '(PU-25)', (tester) async {
+      await _montar(tester);
+      final c = _contenedor(tester);
+      // El foco se ha perdido (p. ej. desapareció el control que lo tenía).
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pump();
+      await tester.tapAt(
+        tester.getTopLeft(find.byKey(const Key('eje-fondo'))) +
+            const Offset(300, 100),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Formulario nuevo'), findsOneWidget);
+      tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+      expect(c.read(viewedDayProvider), hoy.addDays(1));
+    });
+
     pruebaDeVista('las flechas del teclado cambian de día', (tester) async {
       await _montar(tester);
       final c = _contenedor(tester);
