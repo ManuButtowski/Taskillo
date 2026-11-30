@@ -12,7 +12,8 @@ hoy a las 10:00 con 90 min (Casa); otra de hoy a las 10:30 con 60 min (solapada)
 1. **Lista del día (US1, SC-001, SC-002):** abrir la app (con y sin conexión): primero las tareas
    con hora ordenadas y luego las que no la tienen, cada una con el color de su grupo; tocar la
    casilla de una la completa al instante; saltar la recurrente de hoy la quita; moverla a hoy la
-   muestra con su hora nueva. Medir 5 veces el tiempo hasta ver la lista.
+   muestra con su hora nueva. Medir 5 veces el tiempo hasta ver la lista (el banco
+   `apps/app/benchmark/rendimiento_main.dart` ya mide montar la pantalla; a mano queda el arranque en frío).
 2. **Alta rápida:** escribir un título en Hoy y pulsar Intro: se crea con fecha de hoy y el foco
    queda en el campo.
 3. **Sin fecha (US1-5):** abrir "Sin fecha", ver la tarea y asignarle la fecha de hoy: pasa a Hoy.
