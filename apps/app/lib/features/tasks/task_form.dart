@@ -285,27 +285,44 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
 
   void _cancelar() => Navigator.of(context).maybePop();
 
-  /// Títulos de las tareas del día con las que se solaparía la que se guarda (FR-009,
-  /// research R8): solo con fecha, hora y duración; las marcas y la propia tarea no
-  /// cuentan. Es informativo: un fallo al consultar nunca impide guardar.
+  /// Títulos de las tareas con las que se solaparía la que se guarda (FR-009, research R8):
+  /// solo con fecha, hora y duración; las marcas, la propia tarea y las que tienen un
+  /// borrado pendiente ("Deshacer") no cuentan. Si la tarea cruza la medianoche, se compara
+  /// también su cola con lo que empieza el día siguiente. Es informativo: un fallo al
+  /// consultar nunca impide guardar.
   Future<List<String>> _solapadas(TasksRepository repo) async {
     final dia = _soloEsta ? _fechaElegida : _valores().scheduledDate;
     final hora = _horaInicio, duracion = _duracion;
     if (dia == null || hora == null || duracion == null) return const [];
+    final ocultas = ref.read(pendingDeletionsProvider).tareas;
     try {
-      final delDia = await repo
-          .watchOccurrences(DateRange(dia, dia), mode: RangeMode.touches)
-          .first;
-      final titulos = <DaySlice, String>{};
-      for (final o in delDia) {
-        if (o.task.id == widget.tarea?.id) continue;
-        final tramo = sliceForDay(o.occurrence, dia);
-        if (tramo != null) titulos[tramo] = o.task.title;
+      final titulos = <String, String>{};
+      Future<void> comparar(LocalDate d, int desde, int largo) async {
+        final delDia = await repo
+            .watchOccurrences(DateRange(d, d), mode: RangeMode.touches)
+            .first;
+        final porTramo = <DaySlice, String>{};
+        final ids = <DaySlice, String>{};
+        for (final o in delDia) {
+          if (o.task.id == widget.tarea?.id || ocultas.contains(o.task.id)) {
+            continue;
+          }
+          final tramo = sliceForDay(o.occurrence, d);
+          if (tramo == null) continue;
+          porTramo[tramo] = o.task.title;
+          ids[tramo] = o.task.id;
+        }
+        for (final s in overlapsWith(porTramo.keys.toList(), desde, largo)) {
+          titulos[ids[s]!] = porTramo[s]!;
+        }
       }
-      return [
-        for (final s in overlapsWith(titulos.keys.toList(), hora, duracion))
-          titulos[s]!,
-      ];
+
+      await comparar(dia, hora, duracion);
+      final pasaDeMedianoche = hora + duracion - 1440;
+      if (pasaDeMedianoche > 0) {
+        await comparar(dia.addDays(1), 0, pasaDeMedianoche);
+      }
+      return titulos.values.toList();
     } on Exception {
       return const [];
     }

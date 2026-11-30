@@ -418,6 +418,33 @@ void main() {
       expect(find.byKey(const Key('guia-hora')), findsNothing);
     });
 
+    pruebaDeVista('al soltar escribe sobre la fila actual, no sobre la que se '
+        'vio al empezar a arrastrar (PU-27)', (tester) async {
+      final (repo, _) = await montar(
+        tester,
+        (r) => r.anadir('a', 'Dentista', fecha: hoy),
+      );
+      final gesto = await tester.startGesture(
+        tester.getCenter(find.byKey(const Key('sinhora-a'))),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      await gesto.moveTo(enEje(tester, 16, x: 240));
+      await gesto.moveTo(enEje(tester, 16));
+      await tester.pump();
+      // Mientras se arrastra, la sincronización cambia el título de la tarea.
+      await repo.update(
+        'a',
+        TaskValues(title: 'Dentista (cambiado)', scheduledDate: hoy),
+      );
+      await tester.pump();
+      await gesto.up();
+      await tester.pumpAndSettle();
+
+      final escrito = repo.actualizados['a']!;
+      expect(escrito.title, 'Dentista (cambiado)');
+      expect(escrito.startTime, 16 * 60);
+    });
+
     pruebaDeVista('en Windows se arrastra sin pulsación larga', (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.windows;
       addTearDown(() => debugDefaultTargetPlatformOverride = null);

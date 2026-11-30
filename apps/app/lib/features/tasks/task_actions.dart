@@ -190,7 +190,10 @@ class TaskActions {
     int minuto,
     EditScope? alcance,
   ) => escribir(() async {
-    final t = o.task;
+    // Se relee la fila ahora: la sincronización pudo cambiarla desde que se vio
+    // (y si ya no existe, `escribir` lo avisa).
+    final t =
+        await repo.byId(o.task.id) ?? (throw StateError('La tarea no existe'));
     final fecha = o.occurrence.occurrenceDate;
     try {
       if (t.recurrenceType != null && alcance == EditScope.soloEsta) {

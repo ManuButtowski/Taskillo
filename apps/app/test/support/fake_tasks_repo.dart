@@ -148,6 +148,14 @@ class FakeTasksRepo implements TasksRepository {
   }
 
   @override
+  Future<LocalTask?> byId(String id) async {
+    for (final t in tareas) {
+      if (t.$1.id == id) return t.$1;
+    }
+    return null;
+  }
+
+  @override
   Future<void> delete(String id) async {
     borrados.add(id);
     tareas.removeWhere((t) => t.$1.id == id);
