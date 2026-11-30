@@ -8,7 +8,7 @@ void main() {
   testWidgets('la barra superior de inicio muestra el indicador de sincronización',
       (tester) async {
     await montarApp(tester, usuario: usuarioEjemplo());
-    expect(find.text('Hola, Ana'), findsOneWidget);
+    expect(find.byKey(const Key('pantalla-hoy')), findsOneWidget);
     expect(find.byKey(const Key('sync-indicator')), findsOneWidget);
   });
 }

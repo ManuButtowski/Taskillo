@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../alarms/time_zones.dart';
 import '../../data/local/database.dart';
-import '../../domain/occurrences/engine.dart';
 import '../../domain/occurrences/local_date.dart';
 import '../../sync/outbox.dart';
 import '../groups/groups_providers.dart';
@@ -55,23 +54,6 @@ final tasksRepositoryProvider = Provider<TasksRepository>(
     today: ref.watch(todayProvider),
   ),
 );
-
-/// Días que abarca "Próximas" desde hoy (T013).
-const diasProximas = 60;
-
-/// Ocurrencias de hoy a hoy + [diasProximas] días, desde la base local.
-final upcomingProvider = StreamProvider.autoDispose<List<TaskOccurrence>>((
-  ref,
-) {
-  final hoy = ref.watch(todayProvider)();
-  return ref
-      .watch(tasksRepositoryProvider)
-      // `touches`: también lo que empezó ayer y sigue en curso a las 00:30.
-      .watchOccurrences(
-        DateRange(hoy, hoy.addDays(diasProximas)),
-        mode: RangeMode.touches,
-      );
-});
 
 /// Bandeja "Sin fecha".
 final undatedProvider = StreamProvider.autoDispose<List<UndatedTaskEntry>>(

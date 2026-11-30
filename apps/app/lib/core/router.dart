@@ -8,13 +8,15 @@ import 'package:taskillo/features/auth/register_screen.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/features/groups/group_form.dart';
 import 'package:taskillo/features/groups/groups_screen.dart';
-import 'package:taskillo/features/home/home_screen.dart';
 import 'package:taskillo/features/profile/profile_screen.dart';
+import 'package:taskillo/features/schedule/calendar_screen.dart';
+import 'package:taskillo/features/schedule/day_screen.dart';
+import 'package:taskillo/features/schedule/today_screen.dart';
+import 'package:taskillo/features/schedule/undated_screen.dart';
+import 'package:taskillo/features/shell/app_shell.dart';
 import 'package:taskillo/features/tasks/edit_scope_dialog.dart';
 import 'package:taskillo/features/tasks/task_form.dart';
-import 'package:taskillo/features/tasks/tasks_providers.dart';
 import 'package:taskillo/features/tasks/tasks_repository.dart';
-import 'package:taskillo/features/tasks/tasks_screen.dart';
 
 const _publicas = {'/entrar', '/registro', '/olvide'};
 
@@ -38,7 +40,30 @@ final routerProvider = Provider<GoRouter>((ref) {
       };
     },
     routes: [
-      GoRoute(path: '/', builder: (_, _) => const HomeScreen()),
+      StatefulShellRoute.indexedStack(
+        builder: (_, _, shell) => AppShell(navigationShell: shell),
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(path: '/', builder: (_, _) => const TodayScreen()),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(path: '/cuadrante', builder: (_, _) => const DayScreen()),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/calendario',
+                builder: (_, _) => const CalendarScreen(),
+              ),
+            ],
+          ),
+        ],
+      ),
+      GoRoute(path: '/sin-fecha', builder: (_, _) => const UndatedScreen()),
       GoRoute(path: '/cargando', builder: (_, _) => const _Cargando()),
       GoRoute(path: '/entrar', builder: (_, _) => const LoginScreen()),
       GoRoute(path: '/registro', builder: (_, _) => const RegisterScreen()),
@@ -63,30 +88,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/tareas',
-        builder: (context, _) => TasksScreen(
-          onNueva: (titulo) => context.push(
-            '/tareas/nueva',
-            extra: titulo.isEmpty ? null : TaskValues(title: titulo),
-          ),
-          onEditar: (t, ocurrencia) async {
-            if (t.recurrenceType == null) {
-              context.push('/tareas/editar', extra: t);
-              return;
-            }
-            // Recurrente: primero el alcance (solo esta / esta y las
-            // siguientes); el formulario nunca edita su patrón en sitio.
-            if (ocurrencia == null) return;
-            final peticion = await pedirAlcanceDeEdicion(
-              context,
-              tarea: t,
-              ocurrencia: ocurrencia,
-              hoy: ref.read(todayProvider)(),
-            );
-            if (peticion != null && context.mounted) {
-              context.push('/tareas/editar', extra: peticion);
-            }
-          },
-        ),
+        // `/tareas` ya no es una pantalla (la sustituyen Hoy y Sin fecha): solo
+        // quedan el formulario de nueva tarea y el de edición. En el redirect de
+        // esta ruta padre, `matchedLocation` vale '/tareas' también al ir a sus
+        // hijas: hay que mirar la ruta completa.
+        redirect: (_, state) => state.uri.path == '/tareas' ? '/' : null,
         routes: [
           GoRoute(
             path: 'nueva',
@@ -103,7 +109,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                         (state.extra! as LocalTask).recurrenceType == null) ||
                     state.extra is TaskEditRequest
                 ? null
-                : '/tareas',
+                : '/',
             builder: (_, state) {
               final extra = state.extra;
               if (extra is TaskEditRequest) {

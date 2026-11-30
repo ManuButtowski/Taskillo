@@ -146,6 +146,28 @@ y los leen los tests de los dos motores (TS en `apps/api/src/occurrences/engine.
 `apps/app/lib/domain/occurrences/engine.dart`). Un caso nuevo se añade solo ahí (ver
 `packages/contrato/casos/README.md`).
 
+Navegación y vistas (spec 004): la app con sesión tiene tres destinos (Hoy en `/`, Cuadrante en
+`/cuadrante`, Calendario en `/calendario`), con barra inferior por debajo de 600 dp y raíl lateral
+desde ahí (`apps/app/lib/features/shell/app_shell.dart`); cada destino conserva su estado. "Sin fecha",
+Grupos y Perfil cuelgan del menú de la barra superior (`/sin-fecha`, `/grupos`, `/perfil`). **`/tareas`
+ya no es una pantalla** (redirige a `/`): solo quedan `/tareas/nueva` y `/tareas/editar`. La lógica de
+las vistas está en `apps/app/lib/features/schedule/`: los proveedores (día elegido, modo y fecha ancla del
+calendario, ocurrencias por rango, datos del calendario) en `schedule_providers.dart`; el reparto de
+bloques del cuadrante en columnas, la hora de una posición y los solapes en `day_layout.dart` (Dart
+puro, con su test); las pantallas `today_screen.dart`, `day_screen.dart`, `calendar_screen.dart` y
+`undated_screen.dart`. Todas leen las ocurrencias del motor desde la base local; sin red.
+
+Asignar hora desde el cuadrante: arrastrar una tarea de la bandeja "Sin hora" a una franja (con el dedo,
+mantener pulsado), o tocarla y elegir la hora con el selector. Lo hace `assignStartTime` en
+`apps/app/lib/features/tasks/task_actions.dart`; en una recurrente pregunta "Solo esta" o "Esta y las
+siguientes" (`edit_scope_dialog.dart`). Pulsar una franja libre abre `/tareas/nueva` con el día y la
+hora redondeada a 15 minutos.
+
+Banco de rendimiento (spec 004, T015): `apps/app/benchmark/rendimiento_main.dart` monta las pantallas
+reales en modo perfil con una base temporal y 50 recurrentes y escribe líneas `BENCH|...`; no forma parte
+de la app ni de la CI. Desde `apps/app`: `flutter run -d windows --profile -t benchmark/rendimiento_main.dart`
+(o `-d <android>`). Las medidas están en `.claude/informes/004-lista-calendario-cuadrante/`.
+
 Alarmas (spec 003): en Windows solo suenan con la app abierta o minimizada (temporizador propio
 cada 20 s; no hay bandeja del sistema). En Android, `workmanager` renueva las alarmas cada 24 h
 sin sincronizar: solo reprograma las de los próximos 14 días.

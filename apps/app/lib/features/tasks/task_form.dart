@@ -5,6 +5,7 @@ import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/domain/clock_time.dart';
 import 'package:taskillo/domain/occurrences/engine.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
+import 'package:taskillo/features/schedule/day_layout.dart';
 
 import 'edit_scope_dialog.dart';
 import 'pending_deletions.dart';
@@ -284,6 +285,39 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
 
   void _cancelar() => Navigator.of(context).maybePop();
 
+  /// Títulos de las tareas del día con las que se solaparía la que se guarda (FR-009,
+  /// research R8): solo con fecha, hora y duración; las marcas y la propia tarea no
+  /// cuentan. Es informativo: un fallo al consultar nunca impide guardar.
+  Future<List<String>> _solapadas(TasksRepository repo) async {
+    final dia = _soloEsta ? _fechaElegida : _valores().scheduledDate;
+    final hora = _horaInicio, duracion = _duracion;
+    if (dia == null || hora == null || duracion == null) return const [];
+    try {
+      final delDia = await repo
+          .watchOccurrences(DateRange(dia, dia), mode: RangeMode.touches)
+          .first;
+      final titulos = <DaySlice, String>{};
+      for (final o in delDia) {
+        if (o.task.id == widget.tarea?.id) continue;
+        final tramo = sliceForDay(o.occurrence, dia);
+        if (tramo != null) titulos[tramo] = o.task.title;
+      }
+      return [
+        for (final s in overlapsWith(titulos.keys.toList(), hora, duracion))
+          titulos[s]!,
+      ];
+    } on Exception {
+      return const [];
+    }
+  }
+
+  /// "Se solapa con «A»", "«A» y «B»" o "«A», «B» y «C»".
+  String _textoDeSolape(List<String> titulos) {
+    final q = [for (final t in titulos) '«$t»'];
+    if (q.length == 1) return 'Se solapa con ${q.single}';
+    return 'Se solapa con ${q.take(q.length - 1).join(', ')} y ${q.last}';
+  }
+
   Future<void> _guardar() async {
     if (!_valido || _guardando) return;
     setState(() {
@@ -292,7 +326,9 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
     });
     final repo = ref.read(tasksRepositoryProvider);
     final navigator = Navigator.of(context);
+    final mensajes = ScaffoldMessenger.of(context);
     try {
+      final solapadas = await _solapadas(repo);
       final t = widget.tarea;
       final o = widget.ocurrencia;
       if (t == null) {
@@ -314,6 +350,11 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
         }
       } else {
         await repo.update(t.id, _valores());
+      }
+      if (solapadas.isNotEmpty) {
+        mensajes
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(_textoDeSolape(solapadas))));
       }
       if (mounted) navigator.pop();
     } on TaskValidationException catch (e) {

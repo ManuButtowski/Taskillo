@@ -27,10 +27,11 @@ class TaskEditRequest {
 Future<EditScope?> showEditScopeDialog(
   BuildContext context, {
   required bool permiteSiguientes,
+  String titulo = '¿Qué quieres editar?',
 }) => showDialog<EditScope>(
   context: context,
   builder: (context) => SimpleDialog(
-    title: const Text('¿Qué quieres editar?'),
+    title: Text(titulo),
     children: [
       SimpleDialogOption(
         key: const Key('alcance-solo-esta'),

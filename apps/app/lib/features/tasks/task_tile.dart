@@ -14,12 +14,21 @@ String textoDeDuracion(int minutos) {
 }
 
 /// Acciones del menú de una fila. `onEditar` nulo la desactiva; `onSaltar`
-/// nulo la oculta (solo las recurrentes se pueden saltar).
+/// nulo la oculta (solo las recurrentes se pueden saltar); `onAsignarFecha`
+/// nulo la oculta (solo las de "Sin fecha" la ofrecen).
 class AccionesDeTarea {
-  const AccionesDeTarea({this.onEditar, this.onSaltar, required this.onBorrar});
+  const AccionesDeTarea({
+    this.onEditar,
+    this.onSaltar,
+    this.onAsignarFecha,
+    required this.onBorrar,
+  });
 
   final VoidCallback? onEditar;
   final VoidCallback? onSaltar;
+
+  /// Solo en "Sin fecha": elegir la fecha de la tarea.
+  final VoidCallback? onAsignarFecha;
   final VoidCallback onBorrar;
 }
 
@@ -123,6 +132,7 @@ class TaskTile extends StatelessWidget {
         onSelected: (v) => switch (v) {
           'editar' => acciones.onEditar?.call(),
           'saltar' => acciones.onSaltar?.call(),
+          'fecha' => acciones.onAsignarFecha?.call(),
           _ => acciones.onBorrar(),
         },
         itemBuilder: (_) => [
@@ -136,6 +146,8 @@ class TaskTile extends StatelessWidget {
               value: 'saltar',
               child: Text('Saltar esta vez'),
             ),
+          if (acciones.onAsignarFecha != null)
+            const PopupMenuItem(value: 'fecha', child: Text('Asignar fecha')),
           const PopupMenuItem(value: 'borrar', child: Text('Borrar tarea')),
         ],
       ),

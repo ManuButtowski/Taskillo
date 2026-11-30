@@ -20,6 +20,15 @@ class _Repo implements TasksRepository {
   final editados = <(String, TaskValues)>[];
   TaskValidationException? fallo;
 
+  /// Lo que ya hay ese día (para el aviso de solapamiento).
+  final ocurrencias = <TaskOccurrence>[];
+
+  @override
+  Stream<List<TaskOccurrence>> watchOccurrences(
+    DateRange range, {
+    RangeMode mode = RangeMode.belongs,
+  }) => Stream.value(List.of(ocurrencias));
+
   @override
   Future<LocalTask> create(TaskValues values) async {
     if (fallo != null) throw fallo!;
@@ -291,10 +300,7 @@ void main() {
     await _escribir(tester, 'tarea-form-hora', '23:00');
     expect(_k('tarea-form-aviso-fin'), findsNothing);
     await _elegir(tester, 'tarea-form-duracion', '2 horas');
-    expect(
-      find.text('Termina a las 01:00 del día siguiente'),
-      findsOneWidget,
-    );
+    expect(find.text('Termina a las 01:00 del día siguiente'), findsOneWidget);
     // Con 60 minutos acaba a las 00:00 del día siguiente; con 30, el mismo día.
     await _elegir(tester, 'tarea-form-duracion', '30 minutos');
     expect(_k('tarea-form-aviso-fin'), findsNothing);
@@ -305,26 +311,16 @@ void main() {
     await _elegir(tester, 'tarea-form-repeticion', 'Días de la semana');
     await tester.tap(_k('tarea-form-lv'));
     await tester.pump();
-    expect([for (var d = 1; d <= 7; d++) _diaMarcado(tester, d)], [
-      true,
-      true,
-      true,
-      true,
-      true,
-      false,
-      false,
-    ]);
+    expect(
+      [for (var d = 1; d <= 7; d++) _diaMarcado(tester, d)],
+      [true, true, true, true, true, false, false],
+    );
     await tester.tap(_k('tarea-form-sd'));
     await tester.pump();
-    expect([for (var d = 1; d <= 7; d++) _diaMarcado(tester, d)], [
-      false,
-      false,
-      false,
-      false,
-      false,
-      true,
-      true,
-    ]);
+    expect(
+      [for (var d = 1; d <= 7; d++) _diaMarcado(tester, d)],
+      [false, false, false, false, false, true, true],
+    );
     // Sin ningún día no se puede guardar.
     await tester.enterText(_k('tarea-form-titulo'), 'x');
     await tester.tap(_k('tarea-form-dia-6'));
@@ -438,5 +434,119 @@ void main() {
     expect(v.alarmOffsetMinutes, 15);
     expect(v.groupId, 'g1');
     expect(repo.creados, isEmpty);
+  });
+
+  group('aviso de solapamiento (FR-009)', () {
+    /// Ocurrencia del 10-3-2027 con 'id', título, hora y duración.
+    TaskOccurrence otra(String id, String titulo, int hora, {int? duracion}) {
+      final fin = duracion == null ? null : hora + duracion;
+      return TaskOccurrence(
+        LocalTask(id: id, title: titulo),
+        Occurrence(
+          taskId: id,
+          occurrenceDate: hoy,
+          date: hoy,
+          startTime: hora,
+          durationMinutes: duracion,
+          endDate: fin == null ? null : hoy,
+          endTime: fin,
+          moved: false,
+          done: false,
+          groupId: null,
+        ),
+      );
+    }
+
+    Future<_Repo> rellenarYGuardar(
+      WidgetTester tester, {
+      required void Function(_Repo) preparar,
+      String hora = '10:30',
+      bool conDuracion = true,
+    }) async {
+      final repo = await _abrir(tester);
+      preparar(repo);
+      await tester.enterText(_k('tarea-form-titulo'), 'Nueva');
+      await _escribir(tester, 'tarea-form-fecha', '10/03/2027');
+      await _escribir(tester, 'tarea-form-hora', hora);
+      if (conDuracion) {
+        await _elegir(tester, 'tarea-form-duracion', '30 minutos');
+      }
+      await tester.ensureVisible(_guardar);
+      await tester.tap(_guardar);
+      await tester.pumpAndSettle();
+      return repo;
+    }
+
+    _prueba('se solapa con otra con duración: avisa y guarda igual', (
+      tester,
+    ) async {
+      final repo = await rellenarYGuardar(
+        tester,
+        preparar: (r) =>
+            r.ocurrencias.add(otra('a', 'Reunión', 600, duracion: 60)),
+      );
+      expect(find.text('Se solapa con «Reunión»'), findsOneWidget);
+      expect(repo.creados, hasLength(1));
+      expect(find.text('Nueva tarea'), findsNothing); // el formulario se cerró
+    });
+
+    _prueba('una marca sin duración no cuenta', (tester) async {
+      final repo = await rellenarYGuardar(
+        tester,
+        preparar: (r) => r.ocurrencias.add(otra('m', 'Llamar', 10 * 60 + 15)),
+      );
+      expect(find.textContaining('Se solapa'), findsNothing);
+      expect(repo.creados, hasLength(1));
+    });
+
+    _prueba('una tarea sin duración no avisa', (tester) async {
+      final repo = await rellenarYGuardar(
+        tester,
+        conDuracion: false,
+        preparar: (r) =>
+            r.ocurrencias.add(otra('a', 'Reunión', 600, duracion: 60)),
+      );
+      expect(find.textContaining('Se solapa'), findsNothing);
+      expect(repo.creados, hasLength(1));
+    });
+
+    _prueba('bloques consecutivos no se solapan', (tester) async {
+      await rellenarYGuardar(
+        tester,
+        hora: '11:00',
+        preparar: (r) =>
+            r.ocurrencias.add(otra('a', 'Reunión', 600, duracion: 60)),
+      );
+      expect(find.textContaining('Se solapa'), findsNothing);
+    });
+
+    _prueba('varias: las nombra', (tester) async {
+      await rellenarYGuardar(
+        tester,
+        preparar: (r) => r.ocurrencias
+          ..add(otra('a', 'Reunión', 600, duracion: 60))
+          ..add(otra('b', 'Llamada', 10 * 60 + 15, duracion: 30)),
+      );
+      expect(find.text('Se solapa con «Reunión» y «Llamada»'), findsOneWidget);
+    });
+
+    _prueba('al editar, la propia tarea no cuenta', (tester) async {
+      final repo = await _abrir(
+        tester,
+        tarea: const LocalTask(
+          id: 't1',
+          title: 'Reunión',
+          scheduledDate: '2027-03-10',
+          startTime: 600,
+          durationMinutes: 60,
+        ),
+      );
+      repo.ocurrencias.add(otra('t1', 'Reunión', 600, duracion: 60));
+      await tester.ensureVisible(_guardar);
+      await tester.tap(_guardar);
+      await tester.pumpAndSettle();
+      expect(repo.editados, hasLength(1));
+      expect(find.textContaining('Se solapa'), findsNothing);
+    });
   });
 }

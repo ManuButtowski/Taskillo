@@ -12,8 +12,8 @@ Se implementan **en este orden**, porque cada una se apoya en la anterior.
 | :--- | :--- | :--- | :--- |
 | [001-cuenta-y-sesiones](001-cuenta-y-sesiones/spec.md) | M01 (correo y contraseña) + base del monorepo | cerrada (PASS de QA; ver `.claude/informes/001-cuenta-y-sesiones/cierre.md`) | — |
 | [002-grupos-y-sincronizacion](002-grupos-y-sincronizacion/spec.md) | M02 + M05 | cerrada (PASS de QA y CI en verde en el PR #3; ver `.claude/informes/002-grupos-y-sincronizacion/cierre.md`) | 001 |
-| [003-tareas-recurrencias-alarmas](003-tareas-recurrencias-alarmas/spec.md) | M03 | cerrada (PASS de QA y CI en verde en el PR #4; Windows pendiente de verificar a mano, primera tarea de la 004; ver `.claude/informes/003-tareas-recurrencias-alarmas/cierre.md`) | 002 |
-| [004-lista-calendario-cuadrante](004-lista-calendario-cuadrante/spec.md) | M04 | spec escrita | 003 |
+| [003-tareas-recurrencias-alarmas](003-tareas-recurrencias-alarmas/spec.md) | M03 | cerrada (PASS de QA y CI en verde en el PR #4; Windows verificado a mano en la T001 de la 004, punto 18 cerrado; ver `.claude/informes/003-tareas-recurrencias-alarmas/cierre.md` y `verificacion-windows.md`) | 002 |
+| [004-lista-calendario-cuadrante](004-lista-calendario-cuadrante/spec.md) | M04 | cerrada con condiciones (PASS de QA en los 5 bloques; abiertas: T015 en móvil Android real y CI en verde del PR antes del merge; ver `.claude/informes/004-lista-calendario-cuadrante/cierre.md`) | 003 |
 
 **Pasada de pulido tras la 004** (rama propia, antes del primer despliegue real). Al cerrar
 la 004, Claude la abre y la hace sin esperar a que se la pidan (Manuel, 2026-11-27). Incluye
@@ -46,6 +46,14 @@ Y los de la 003 (`.claude/informes/003-tareas-recurrencias-alarmas/cierre.md`):
 - Punto 16: reprogramar las alarmas futuras al arrancar el servicio.
 - Puntos 3, 15, 17 y 19 (c) a (g): `HH:MM` mal formada, zona del dispositivo al volver a primer
   plano, H4 a H7 de T024 y deuda de diseño menor.
+
+Y los de la 004 (`.claude/informes/004-lista-calendario-cuadrante/cierre.md`):
+
+- Instancia única en Windows (mutex en `windows/runner/main.cpp`). **Antes del primer despliegue.**
+- Test con el router real de todas las rutas y sus hijas; una ruta nueva lleva el suyo.
+- V2 a V4, deuda de diseño de T014, tests menores de QA (`localMinuteIn`, borrado durante el
+  arrastre, solapamiento entre días, `writeStartTime`) y valorar mover la base local de Windows.
+- T015: medir SC-003 y el arranque en frío en el móvil de Manuel. **Antes del primer despliegue.**
 
 **Cambio respecto a §6.1 de la especificación:** la sincronización sube del puesto 004 al
 002, junto a los grupos. En un diseño local-first todas las escrituras pasan por la cola

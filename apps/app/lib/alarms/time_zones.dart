@@ -52,6 +52,13 @@ LocalDate localDateIn(String zona, DateTime instante) {
   return LocalDate(t.year, t.month, t.day);
 }
 
+/// Minutos desde las 00:00 de reloj en [zona] para el instante [instante].
+int localMinuteIn(String zona, DateTime instante) {
+  initTimeZones();
+  final t = tz.TZDateTime.from(instante, tz.getLocation(zona));
+  return t.hour * 60 + t.minute;
+}
+
 /// Zona del dispositivo; si no se puede leer, [kZonaPorDefecto].
 final deviceTimeZoneProvider = FutureProvider<String>((ref) async {
   try {
