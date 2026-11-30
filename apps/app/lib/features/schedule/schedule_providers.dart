@@ -6,6 +6,7 @@ import '../../domain/occurrences/local_date.dart';
 import '../tasks/pending_deletions.dart';
 import '../tasks/tasks_providers.dart';
 import '../tasks/tasks_repository.dart';
+import 'calendar_grid.dart';
 
 /// Día que muestra el cuadrante. `null` = "hoy": sigue solo la medianoche (R2).
 final selectedDayProvider = NotifierProvider<SelectedDay, LocalDate?>(
@@ -96,3 +97,36 @@ final dayOccurrencesProvider = Provider.autoDispose
     .family<AsyncValue<List<TaskOccurrence>>, LocalDate>(
       (ref, dia) => ref.watch(rangeOccurrencesProvider((dia, dia))),
     );
+
+/// Rango de días que dibuja el calendario según el modo y el ancla: la cuadrícula de
+/// 42 días (mes) o los 7 de la semana.
+final calendarRangeProvider = Provider.autoDispose<RangeKey>((ref) {
+  final modo = ref.watch(calendarModeProvider);
+  final ancla = ref.watch(calendarAnchorDayProvider);
+  final dias = modo == CalendarMode.month ? monthGrid(ancla) : weekDays(ancla);
+  return (dias.first, dias.last);
+});
+
+/// Lo que dibuja el calendario, calculado una vez por cambio de periodo o de datos y
+/// no en `build` (SC-003).
+class CalendarData {
+  const CalendarData({required this.dots, required this.porDia});
+
+  final Map<LocalDate, DayDots> dots;
+  final Map<LocalDate, List<TaskOccurrence>> porDia;
+
+  bool get vacio => porDia.isEmpty;
+}
+
+final calendarDataProvider = Provider.autoDispose<AsyncValue<CalendarData>>((
+  ref,
+) {
+  final rango = ref.watch(calendarRangeProvider);
+  final r = DateRange(rango.$1, rango.$2);
+  return ref
+      .watch(rangeOccurrencesProvider(rango))
+      .whenData(
+        (l) =>
+            CalendarData(dots: dotsByDay(l, r), porDia: occurrencesByDay(l, r)),
+      );
+});

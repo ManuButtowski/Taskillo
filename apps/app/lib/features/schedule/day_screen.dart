@@ -18,7 +18,7 @@ import 'day_layout.dart';
 import 'day_timeline.dart';
 import 'schedule_providers.dart';
 
-const _diasSemana = [
+const nombresDeDia = [
   'lunes',
   'martes',
   'miércoles',
@@ -28,7 +28,7 @@ const _diasSemana = [
   'domingo',
 ];
 
-const _meses = [
+const nombresDeMes = [
   'enero',
   'febrero',
   'marzo',
@@ -45,7 +45,7 @@ const _meses = [
 
 /// "miércoles 10 de marzo de 2027".
 String textoDeDia(LocalDate d) =>
-    '${_diasSemana[d.isoWeekday - 1]} ${d.day} de ${_meses[d.month - 1]} '
+    '${nombresDeDia[d.isoWeekday - 1]} ${d.day} de ${nombresDeMes[d.month - 1]} '
     'de ${d.year}';
 
 /// Cuadrante del día seleccionado (FR-004 a FR-007): eje de 24 h con las tareas con

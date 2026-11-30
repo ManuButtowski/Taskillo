@@ -38,6 +38,57 @@ class DayDots {
   final int count;
 }
 
+/// [d] desplazado [meses] meses; si el día no existe en el mes de destino, el último.
+LocalDate addMonths(LocalDate d, int meses) {
+  final total = d.year * 12 + (d.month - 1) + meses;
+  final y = total ~/ 12, m = total % 12 + 1;
+  final dia = d.day > LocalDate.daysInMonth(y, m)
+      ? LocalDate.daysInMonth(y, m)
+      : d.day;
+  return LocalDate(y, m, dia);
+}
+
+/// Días que toca una ocurrencia: el de inicio y, si cruza la medianoche, los siguientes.
+/// El fin es exclusivo: acabar a las 00:00 no toca el día siguiente.
+Iterable<LocalDate> _diasTocados(Occurrence o) sync* {
+  yield o.date;
+  final endDate = o.endDate, endTime = o.endTime;
+  if (endDate != null && endTime != null) {
+    final ultimo = endTime == 0 ? endDate.addDays(-1) : endDate;
+    for (var d = o.date.epochDay + 1; d <= ultimo.epochDay; d++) {
+      yield LocalDate.fromEpochDay(d);
+    }
+  }
+}
+
+bool _dentro(LocalDate dia, DateRange range) =>
+    dia.compareTo(range.from) >= 0 && dia.compareTo(range.to) <= 0;
+
+/// Ocurrencias de cada día de [range] (una que cruza la medianoche está en los dos),
+/// con las que tienen hora primero (por hora) y las sin hora después.
+Map<LocalDate, List<TaskOccurrence>> occurrencesByDay(
+  List<TaskOccurrence> occurrences,
+  DateRange range,
+) {
+  final porDia = <LocalDate, List<TaskOccurrence>>{};
+  for (final t in occurrences) {
+    for (final d in _diasTocados(t.occurrence)) {
+      if (_dentro(d, range)) porDia.putIfAbsent(d, () => []).add(t);
+    }
+  }
+  for (final l in porDia.values) {
+    l.sort((a, b) {
+      final ha = a.occurrence.startTime, hb = b.occurrence.startTime;
+      if (ha == null || hb == null) {
+        if (ha == hb) return a.task.id.compareTo(b.task.id);
+        return ha == null ? 1 : -1;
+      }
+      return ha != hb ? ha - hb : a.task.id.compareTo(b.task.id);
+    });
+  }
+  return porDia;
+}
+
 /// Puntos por día de [occurrences] (modo `touches`) dentro de [range]. Una ocurrencia
 /// que cruza la medianoche pone punto en los dos días.
 Map<LocalDate, DayDots> dotsByDay(
@@ -47,23 +98,13 @@ Map<LocalDate, DayDots> dotsByDay(
   final grupos = <LocalDate, List<String?>>{};
   final cuentas = <LocalDate, int>{};
 
-  void poner(LocalDate dia, String? grupo) {
-    if (dia.compareTo(range.from) < 0 || dia.compareTo(range.to) > 0) return;
-    final l = grupos.putIfAbsent(dia, () => []);
-    if (!l.contains(grupo)) l.add(grupo);
-    cuentas[dia] = (cuentas[dia] ?? 0) + 1;
-  }
-
   for (final t in occurrences) {
     final o = t.occurrence;
-    poner(o.date, o.groupId);
-    final endDate = o.endDate, endTime = o.endTime;
-    if (endDate != null && endTime != null) {
-      // El fin es exclusivo: acabar a las 00:00 no toca el día siguiente.
-      final ultimo = endTime == 0 ? endDate.addDays(-1) : endDate;
-      for (var d = o.date.epochDay + 1; d <= ultimo.epochDay; d++) {
-        poner(LocalDate.fromEpochDay(d), o.groupId);
-      }
+    for (final dia in _diasTocados(o)) {
+      if (!_dentro(dia, range)) continue;
+      final l = grupos.putIfAbsent(dia, () => []);
+      if (!l.contains(o.groupId)) l.add(o.groupId);
+      cuentas[dia] = (cuentas[dia] ?? 0) + 1;
     }
   }
 

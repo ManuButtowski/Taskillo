@@ -1,10 +1,358 @@
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:taskillo/data/local/database.dart';
+import 'package:taskillo/domain/occurrences/local_date.dart';
+import 'package:taskillo/features/groups/catalogo.dart';
 
-/// Calendario mensual y semanal. Provisional hasta T011.
-class CalendarScreen extends StatelessWidget {
+import 'package:taskillo/features/tasks/pending_deletions.dart';
+import 'package:taskillo/features/tasks/tasks_providers.dart';
+
+import 'calendar_grid.dart';
+import 'day_screen.dart' show nombresDeDia, nombresDeMes;
+import 'schedule_providers.dart';
+
+/// Ancho máximo del contenido en ventanas anchas.
+const _anchoMaximo = 720.0;
+
+const _inicialesDeDia = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
+
+String _mayuscula(String s) => s[0].toUpperCase() + s.substring(1);
+
+/// Texto del periodo: "Marzo de 2027" (mes) o "7-13 de diciembre" (semana; con los
+/// meses o el año si la semana los cruza).
+String textoDePeriodo(CalendarMode modo, LocalDate ancla) {
+  if (modo == CalendarMode.month) {
+    return '${_mayuscula(nombresDeMes[ancla.month - 1])} de ${ancla.year}';
+  }
+  final dias = weekDays(ancla);
+  final a = dias.first, b = dias.last;
+  String corto(LocalDate d) =>
+      '${d.day} ${nombresDeMes[d.month - 1].substring(0, 3)}';
+  if (a.year != b.year) return '${corto(a)} ${a.year} – ${corto(b)} ${b.year}';
+  if (a.month != b.month) return '${corto(a)} – ${corto(b)} ${b.year}';
+  return '${a.day}-${b.day} de ${nombresDeMes[a.month - 1]}';
+}
+
+/// "3 tareas: Trabajo, Casa" (R12): el color no es la única pista.
+String _resumenDeDia(DayDots d, Map<String, LocalTaskGroup> grupos) {
+  final nombres = [
+    for (final id in d.groupIds)
+      id == null ? 'Sin grupo' : (grupos[id]?.name ?? 'Sin grupo'),
+  ];
+  final mas = d.overflow > 0 ? ' y ${d.overflow} más' : '';
+  final n = d.count == 1 ? '1 tarea' : '${d.count} tareas';
+  return '$n: ${nombres.join(', ')}$mas';
+}
+
+bool get _esEscritorio =>
+    defaultTargetPlatform == TargetPlatform.windows ||
+    defaultTargetPlatform == TargetPlatform.linux ||
+    defaultTargetPlatform == TargetPlatform.macOS;
+
+/// Calendario mensual (research R11): cuadrícula de 42 días de lunes a domingo con
+/// hasta 4 puntos de color por día. Lee de la base local y nunca espera a la red.
+class CalendarScreen extends ConsumerWidget {
   const CalendarScreen({super.key});
 
   @override
-  Widget build(BuildContext context) =>
-      const Center(key: Key('pantalla-calendario'), child: Text('Calendario'));
+  Widget build(BuildContext context, WidgetRef ref) {
+    final modo = ref.watch(calendarModeProvider);
+    final ancla = ref.watch(calendarAnchorDayProvider);
+    final fijada = ref.watch(calendarAnchorProvider) != null;
+    final hoy = ref.watch(todayProvider)();
+    final datos = ref.watch(calendarDataProvider);
+    final grupos = {
+      for (final g
+          in ref.watch(visibleGroupsProvider).value ?? const <LocalTaskGroup>[])
+        g.id: g,
+    };
+
+    void mover(int paso) => ref
+        .read(calendarAnchorProvider.notifier)
+        .set(
+          modo == CalendarMode.month
+              ? addMonths(ancla, paso)
+              : ancla.addDays(7 * paso),
+        );
+
+    return Scaffold(
+      key: const Key('pantalla-calendario'),
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: _anchoMaximo),
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Row(
+                  children: [
+                    IconButton(
+                      key: const Key('calendario-anterior'),
+                      tooltip: modo == CalendarMode.month
+                          ? 'Mes anterior'
+                          : 'Semana anterior',
+                      icon: const Icon(Icons.chevron_left),
+                      onPressed: () => mover(-1),
+                    ),
+                    Expanded(
+                      child: Text(
+                        textoDePeriodo(modo, ancla),
+                        key: const Key('calendario-periodo'),
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
+                    IconButton(
+                      key: const Key('calendario-siguiente'),
+                      tooltip: modo == CalendarMode.month
+                          ? 'Mes siguiente'
+                          : 'Semana siguiente',
+                      icon: const Icon(Icons.chevron_right),
+                      onPressed: () => mover(1),
+                    ),
+                    TextButton(
+                      key: const Key('calendario-hoy'),
+                      onPressed: fijada
+                          ? () => ref
+                                .read(calendarAnchorProvider.notifier)
+                                .set(null)
+                          : null,
+                      child: const Text('Hoy'),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: SegmentedButton<CalendarMode>(
+                  key: const Key('calendario-modo'),
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(
+                      value: CalendarMode.month,
+                      label: Text('Mes'),
+                    ),
+                    ButtonSegment(
+                      value: CalendarMode.week,
+                      label: Text('Semana'),
+                    ),
+                  ],
+                  selected: {modo},
+                  onSelectionChanged: (s) =>
+                      ref.read(calendarModeProvider.notifier).set(s.first),
+                ),
+              ),
+              Expanded(
+                child: datos.hasError
+                    ? const Center(
+                        child: Text('No se pudieron leer las tareas.'),
+                      )
+                    : _Mes(
+                        ancla: ancla,
+                        hoy: hoy,
+                        datos: datos.value,
+                        grupos: grupos,
+                        cargado: datos.hasValue,
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Mes extends StatelessWidget {
+  const _Mes({
+    required this.ancla,
+    required this.hoy,
+    required this.datos,
+    required this.grupos,
+    required this.cargado,
+  });
+
+  final LocalDate ancla;
+  final LocalDate hoy;
+  final CalendarData? datos;
+  final Map<String, LocalTaskGroup> grupos;
+  final bool cargado;
+
+  @override
+  Widget build(BuildContext context) {
+    final dias = monthGrid(ancla);
+    final tema = Theme.of(context);
+    return SingleChildScrollView(
+      child: Column(
+        children: [
+          ExcludeSemantics(
+            child: Row(
+              children: [
+                for (var i = 0; i < 7; i++)
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Text(
+                        _inicialesDeDia[i],
+                        textAlign: TextAlign.center,
+                        semanticsLabel: nombresDeDia[i],
+                        style: tema.textTheme.labelMedium?.copyWith(
+                          color: tema.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          for (var f = 0; f < 6; f++)
+            SizedBox(
+              height: 72,
+              child: Row(
+                children: [
+                  for (var c = 0; c < 7; c++)
+                    Expanded(
+                      child: _Celda(
+                        dia: dias[f * 7 + c],
+                        delMes: dias[f * 7 + c].month == ancla.month,
+                        esHoy: dias[f * 7 + c] == hoy,
+                        puntos: datos?.dots[dias[f * 7 + c]],
+                        grupos: grupos,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          if (cargado && (datos?.vacio ?? true))
+            Padding(
+              key: const Key('calendario-vacio'),
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                'No hay tareas en este mes.',
+                style: tema.textTheme.bodyMedium?.copyWith(
+                  color: tema.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Celda extends StatelessWidget {
+  const _Celda({
+    required this.dia,
+    required this.delMes,
+    required this.esHoy,
+    required this.puntos,
+    required this.grupos,
+  });
+
+  final LocalDate dia;
+  final bool delMes;
+  final bool esHoy;
+  final DayDots? puntos;
+  final Map<String, LocalTaskGroup> grupos;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final colores = tema.colorScheme;
+    final resumen = puntos == null ? null : _resumenDeDia(puntos!, grupos);
+    final etiqueta =
+        '${nombresDeDia[dia.isoWeekday - 1]} ${dia.day} de '
+        '${nombresDeMes[dia.month - 1]}, ${resumen ?? 'sin tareas'}'
+        '${esHoy ? ', hoy' : ''}';
+    final numero = Text(
+      '${dia.day}',
+      style: tema.textTheme.bodyMedium?.copyWith(
+        color: esHoy
+            ? colores.onPrimary
+            : delMes
+            ? colores.onSurface
+            : colores.onSurface.withValues(alpha: 0.38),
+        fontWeight: esHoy ? FontWeight.w700 : null,
+      ),
+    );
+    Widget celda = InkWell(
+      key: Key('dia-$dia'),
+      onTap: () {},
+      child: RepaintBoundary(
+        child: Container(
+          decoration: BoxDecoration(
+            border: Border(
+              top: BorderSide(color: colores.outlineVariant, width: 0.5),
+            ),
+          ),
+          padding: const EdgeInsets.only(top: 6),
+          child: Column(
+            children: [
+              esHoy
+                  ? Container(
+                      key: Key('hoy-$dia'),
+                      constraints: const BoxConstraints(
+                        minWidth: 28,
+                        minHeight: 28,
+                      ),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: colores.primary,
+                        shape: BoxShape.circle,
+                      ),
+                      child: numero,
+                    )
+                  : SizedBox(height: 28, child: Center(child: numero)),
+              const SizedBox(height: 4),
+              if (puntos != null)
+                Opacity(
+                  opacity: delMes ? 1 : 0.5,
+                  child: Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 3,
+                    runSpacing: 3,
+                    children: [
+                      for (var i = 0; i < puntos!.groupIds.length; i++)
+                        Container(
+                          key: Key('punto-$dia-$i'),
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            color: colorDeGrupo(grupos[puntos!.groupIds[i]]),
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      if (puntos!.overflow > 0)
+                        Text(
+                          '+',
+                          key: Key('mas-$dia'),
+                          style: tema.textTheme.labelSmall?.copyWith(
+                            height: 0.9,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (resumen != null && _esEscritorio) {
+      celda = Tooltip(
+        message: resumen,
+        excludeFromSemantics: true,
+        child: celda,
+      );
+    }
+    return Semantics(
+      label: etiqueta,
+      button: true,
+      excludeSemantics: true,
+      child: celda,
+    );
+  }
 }
