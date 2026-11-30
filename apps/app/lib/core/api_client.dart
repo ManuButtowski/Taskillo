@@ -135,7 +135,11 @@ class _AuthInterceptor extends Interceptor {
         data: RefreshRequest(refreshToken: refresh).toJson(),
       );
       final nuevos = RefreshResponse.fromJson(r.data!).tokens;
-      await tokens.save(nuevos);
+      // Comprobación y escritura juntas (serializadas en el almacén): si entró
+      // otra sesión mientras el refresh estaba en vuelo, estos tokens se descartan.
+      if (!await tokens.saveIfRefresh(refresh, nuevos)) {
+        return _Renovacion.caducada;
+      }
       return _Renovacion.ok;
     } on DioException catch (e) {
       final data = e.response?.data;
@@ -145,8 +149,7 @@ class _AuthInterceptor extends Interceptor {
       if (e.response?.statusCode == 401 && codigo == 'invalid_refresh_token') {
         // El refresh pudo tardar: si mientras tanto entró otra sesión (login
         // o registro), el token guardado ya no es el usado y no se toca.
-        if (await tokens.refreshToken() != refresh) return _Renovacion.caducada;
-        await tokens.clear();
+        if (!await tokens.clearIfRefresh(refresh)) return _Renovacion.caducada;
         onSesionCaducada();
         return _Renovacion.caducada;
       }

@@ -288,6 +288,47 @@ void main() {
     },
   );
 
+  test(
+    'un refresh lento que acaba en 200 mientras entra otra cuenta no pisa '
+    'la sesión nueva',
+    () async {
+      storage.value = 'R1';
+      cache.user = usuarioEjemplo();
+      final refrescoLento = Completer<void>();
+      final refrescoEmpezado = Completer<void>();
+      montar((o) async {
+        if (o.path.endsWith('/auth/login')) {
+          return json(200, {
+            'user': {...userJson(), 'id': 'u2', 'username': 'bea'},
+            'tokens': tokensJson('A9', 'R9'),
+          });
+        }
+        if (o.path.endsWith('/auth/refresh')) {
+          refrescoEmpezado.complete();
+          await refrescoLento.future;
+          return json(200, {'tokens': tokensJson('A2', 'R2')});
+        }
+        return json(401, errorJson('unauthorized'));
+      });
+      await ctl().iniciar();
+      final peticion = container.read(dioProvider).get<Object>('/me');
+      final resultado = expectLater(peticion, throwsA(isA<DioException>()));
+      await refrescoEmpezado.future;
+
+      await ctl().iniciarSesion('bea@ejemplo.com', 'x');
+      expect(storage.value, 'R9');
+
+      refrescoLento.complete();
+      await resultado;
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(estado(), isA<SessionActive>());
+      expect((estado() as SessionActive).user.username, 'bea');
+      expect(storage.value, 'R9');
+      expect(container.read(tokenStoreProvider).accessToken, 'A9');
+      expect(cache.user?.username, 'bea');
+    },
+  );
+
   Future<void> grupo(String id) => db
       .into(db.taskGroups)
       .insert(

@@ -20,6 +20,11 @@ void main() {
       acepta('http://127.0.0.1:3000');
     });
 
+    test('esquema y host sin distinguir mayúsculas (Uri los normaliza)', () {
+      acepta('HTTP://LOCALHOST:3000');
+      acepta('HTTPS://API.TASKILLO.APP');
+    });
+
     test('rechaza http contra cualquier otro host, 10.0.2.2 incluido', () {
       rechaza('http://api.taskillo.app');
       rechaza('http://10.0.2.2:3000');
