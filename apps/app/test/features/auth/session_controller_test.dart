@@ -929,6 +929,18 @@ void main() {
       expect(alarmas.started, isFalse);
     });
 
+    test('cerrar sesión normal cancela las alarmas una sola vez (por wipeAll, sin duplicar)', () async {
+      montar((o) => como('ua', o));
+      await ctl().iniciarSesion('ua@ejemplo.com', 'x');
+      await tareaConAlarma('t-a');
+      await container.read(alarmServiceProvider).reconcile();
+      alarmas.calls.clear();
+
+      await ctl().cerrarSesion();
+
+      expect(alarmas.calls.where((c) => c == 'cancelAll'), hasLength(1));
+    });
+
     test('entrar como B cancela las alarmas de A aunque A no cerrara sesión', () async {
       var quien = 'ua';
       montar((o) => como(quien, o));
