@@ -3,7 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:taskillo/core/theme.dart' show contrasteWcag;
+import 'package:taskillo/core/theme.dart' show contrasteWcag, temaOscuro;
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/domain/occurrences/engine.dart';
@@ -20,6 +20,7 @@ Future<FakeTasksRepo> _montar(
   void Function(FakeTasksRepo)? preparar,
   List<LocalTaskGroup> grupos = const [],
   Size tamano = const Size(600, 1400),
+  ThemeData? tema,
 }) async {
   final (repo, _) = await montarVista(
     tester,
@@ -27,6 +28,7 @@ Future<FakeTasksRepo> _montar(
     preparar: preparar,
     grupos: grupos,
     tamano: tamano,
+    tema: tema,
   );
   return repo;
 }
@@ -68,6 +70,135 @@ void _comprobarLunesYJueves(LocalDate desde, LocalDate hasta) {
 }
 
 void main() {
+
+  group('foco del teclado en el mes (PU-25)', () {
+    Future<void> tabularAlMes(WidgetTester tester) async {
+      for (var i = 0; i < 15; i++) {
+        if (find.byKey(const Key('foco-dia-2027-03-10')).evaluate().isNotEmpty) {
+          return;
+        }
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+      }
+    }
+
+    pruebaDeVista('las celdas no son paradas de tabulación: el mes es un solo '
+        'grupo', (tester) async {
+      await _montar(tester);
+      final celdas = tester.widgetList<InkWell>(
+        find.byWidgetPredicate(
+          (w) =>
+              w is InkWell &&
+              w.key is ValueKey &&
+              (w.key! as ValueKey).value.toString().startsWith('dia-'),
+        ),
+      );
+      expect(celdas, hasLength(42));
+      expect(celdas.every((c) => !c.canRequestFocus), isTrue);
+      await tabularAlMes(tester);
+      expect(find.byKey(const Key('foco-dia-2027-03-10')), findsOneWidget);
+    });
+
+    pruebaDeVista('arriba y abajo mueven una semana; izquierda y derecha un día '
+        'dentro del mes', (tester) async {
+      await _montar(tester);
+      await tabularAlMes(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      expect(find.byKey(const Key('foco-dia-2027-03-17')), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pump();
+      expect(find.byKey(const Key('foco-dia-2027-03-16')), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pump();
+      expect(find.byKey(const Key('foco-dia-2027-03-09')), findsOneWidget);
+      expect(find.text('Marzo de 2027'), findsOneWidget);
+    });
+
+    pruebaDeVista('al pasar del último día del mes la vista cambia de mes y el '
+        'foco sigue', (tester) async {
+      await _montar(tester);
+      await tabularAlMes(tester);
+      for (var i = 0; i < 4; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+      // 10-3 + 28 días = 7-4.
+      expect(find.text('Abril de 2027'), findsOneWidget);
+      expect(find.byKey(const Key('foco-dia-2027-04-07')), findsOneWidget);
+    });
+
+    pruebaDeVista('Intro abre el día con el foco', (tester) async {
+      await _montar(tester);
+      await tabularAlMes(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(_contenedor(tester).read(selectedDayProvider), hoy.addDays(1));
+    });
+  });
+
+  group('contraste y "+N" (PU-24)', () {
+    pruebaDeVista('en el tema oscuro los puntos de otro mes mantienen 3:1 y no '
+        'se atenúan', (tester) async {
+      await _montar(
+        tester,
+        tema: temaOscuro(),
+        grupos: [grupoDePrueba('g0', 'G0')],
+        preparar: (r) {
+          r.anadir('t', 'T', fecha: LocalDate(2027, 4, 2), grupo: 'g0');
+        },
+      );
+      // 2-4-2027 cae en la cuadrícula de marzo, pero es de otro mes.
+      final punto = _punto('2027-04-02', 0);
+      expect(punto, findsOneWidget);
+      expect(
+        find.ancestor(of: punto, matching: find.byType(Opacity)),
+        findsNothing,
+      );
+      final deco = tester.widget<Container>(punto).decoration as BoxDecoration;
+      expect(
+        contrasteWcag(deco.color!, temaOscuro().colorScheme.surface),
+        greaterThanOrEqualTo(3.0),
+      );
+    });
+
+    pruebaDeVista('con celdas de 51 dp o más el desbordamiento dice "+N"', (
+      tester,
+    ) async {
+      await _montar(
+        tester,
+        grupos: [for (var i = 0; i < 6; i++) grupoDePrueba('g$i', 'G$i')],
+        preparar: (r) {
+          for (var i = 0; i < 6; i++) {
+            r.anadir('t$i', 'T$i', fecha: hoy, grupo: 'g$i');
+          }
+        },
+      );
+      expect(
+        tester.widget<Text>(find.byKey(const Key('mas-2027-03-10'))).data,
+        '+2',
+      );
+    });
+
+    pruebaDeVista('con celdas estrechas queda el "+" sin número', (tester) async {
+      await _montar(
+        tester,
+        tamano: const Size(330, 1400),
+        grupos: [for (var i = 0; i < 6; i++) grupoDePrueba('g$i', 'G$i')],
+        preparar: (r) {
+          for (var i = 0; i < 6; i++) {
+            r.anadir('t$i', 'T$i', fecha: hoy, grupo: 'g$i');
+          }
+        },
+      );
+      expect(
+        tester.widget<Text>(find.byKey(const Key('mas-2027-03-10'))).data,
+        '+',
+      );
+    });
+  });
   group('calendario: mes (US3)', () {
     pruebaDeVista('cabecera con el periodo y 42 celdas de lunes a domingo', (
       tester,

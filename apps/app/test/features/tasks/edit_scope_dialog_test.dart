@@ -299,9 +299,10 @@ void main() {
     ) async {
       await _abrirFormulario(tester, EditScope.soloEsta);
       expect(_k('tarea-form-solo-esta-aviso'), findsOneWidget);
+      // La explicación sale una sola vez (arriba), no en cada campo.
       expect(
-        find.text('Para cambiar esto, edita esta y las siguientes'),
-        findsWidgets,
+        find.textContaining('edita esta y las siguientes'),
+        findsOneWidget,
       );
       expect(tester.widget<TextField>(_k('tarea-form-titulo')).enabled, false);
       expect(tester.widget<TextField>(_k('tarea-form-notas')).enabled, false);

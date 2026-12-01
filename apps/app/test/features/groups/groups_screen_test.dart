@@ -28,6 +28,15 @@ class _Repo implements GroupsRepository {
   /// Se ejecuta al empezar `reorder`, antes de validar (simula un pull).
   void Function()? alReordenar;
 
+  /// Si no es nulo, `reorder` espera a que se complete (escritura en vuelo).
+  Completer<void>? puerta;
+
+  /// Si es verdadero, la lectura de los grupos falla (error local).
+  bool falla = false;
+
+  /// Si no es nulo, `reorder` falla con este error (no es de lista obsoleta).
+  Object? falloAlReordenar;
+
   void fijar(List<LocalTaskGroup> nuevos) {
     grupos = nuevos;
     _flujo.add(List.of(grupos));
@@ -35,6 +44,7 @@ class _Repo implements GroupsRepository {
 
   @override
   Stream<List<LocalTaskGroup>> watchAll() async* {
+    if (falla) throw StateError('lectura');
     yield List.of(grupos);
     yield* _flujo.stream;
   }
@@ -43,6 +53,8 @@ class _Repo implements GroupsRepository {
   Future<void> reorder(List<String> ids) async {
     llamadas.add(ids);
     alReordenar?.call();
+    await puerta?.future;
+    if (falloAlReordenar != null) throw falloAlReordenar!;
     final actuales = grupos.map((g) => g.id).toSet();
     if (ids.length != actuales.length || !ids.every(actuales.contains)) {
       throw ArgumentError.value(ids, 'ids', 'lista obsoleta');
@@ -146,6 +158,73 @@ void main() {
     expect(find.byIcon(Icons.work), findsOneWidget);
     expect(find.byIcon(Icons.home), findsOneWidget);
     expect(find.byKey(const Key('sync-indicator')), findsOneWidget);
+  });
+
+  _prueba('con dos o más grupos hay una pista para reordenar según la '
+      'plataforma', (tester) async {
+    await _montar(
+      tester,
+      plataforma: TargetPlatform.android,
+      grupos: [_g('a', 'Casa', 0), _g('b', 'Trabajo', 1)],
+    );
+    expect(find.text('Mantén pulsado un grupo para reordenarlo.'),
+        findsOneWidget);
+  });
+
+  _prueba('en escritorio la pista habla del asa y de Alt + flechas', (
+    tester,
+  ) async {
+    await _montar(tester, grupos: [_g('a', 'Casa', 0), _g('b', 'Trabajo', 1)]);
+    expect(find.textContaining('Alt + flechas'), findsWidgets);
+    expect(find.text('Mantén pulsado un grupo para reordenarlo.'),
+        findsNothing);
+  });
+
+  _prueba('con un solo grupo no hay pista de reordenar', (tester) async {
+    await _montar(
+      tester,
+      plataforma: TargetPlatform.android,
+      grupos: [_g('a', 'Casa', 0)],
+    );
+    expect(find.text('Mantén pulsado un grupo para reordenarlo.'),
+        findsNothing);
+  });
+
+  _prueba('el estado vacío explica qué es un grupo', (tester) async {
+    await _montar(tester);
+    expect(find.text('Aún no tienes grupos'), findsOneWidget);
+    expect(find.textContaining('Un grupo reúne tareas del mismo tema'),
+        findsOneWidget);
+  });
+
+  _prueba('el error de lectura local ofrece "Reintentar" y recupera la lista',
+      (tester) async {
+    final db = AppDatabase(NativeDatabase.memory());
+    final repo = _Repo()
+      ..falla = true
+      ..grupos = [_g('a', 'Casa', 0)];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          groupsRepositoryProvider.overrideWithValue(repo),
+          hayRedProvider.overrideWithValue(() async => false),
+          connectivityChangesProvider.overrideWithValue(
+            () => const Stream<List<ConnectivityResult>>.empty(),
+          ),
+        ],
+        child: const MaterialApp(home: GroupsScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No se pudieron leer los grupos'),
+        findsOneWidget);
+
+    repo.falla = false;
+    await tester.tap(find.widgetWithText(TextButton, 'Reintentar'));
+    await tester.pumpAndSettle();
+
+    expect(_nombres(tester), ['Casa']);
   });
 
   _prueba('el color no es la única pista: sin icono se usa la inicial', (
@@ -299,6 +378,69 @@ void main() {
       );
       // Orden real, con el grupo nuevo y sin el reorden obsoleto.
       expect(_nombres(tester), ['Uno', 'Dos', 'Nuevo']);
+    },
+  );
+
+  _prueba(
+    'un error de la base al reordenar (no de lista obsoleta) se avisa y vuelve '
+    'el orden real (T023)',
+    (tester) async {
+      final repo = await _montar(
+        tester,
+        grupos: [_g('a', 'Uno', 0), _g('b', 'Dos', 1)],
+      );
+      repo.falloAlReordenar = StateError('base ocupada');
+
+      await _arrastrar(tester, find.byIcon(Icons.drag_indicator).first, 130);
+
+      expect(tester.takeException(), isNull);
+      expect(
+        find.text('No se ha podido guardar el nuevo orden.'),
+        findsOneWidget,
+      );
+      expect(_nombres(tester), ['Uno', 'Dos']);
+    },
+  );
+
+  _prueba(
+    'un pull que llega mientras se guarda el orden no hace parpadear el orden '
+    'antiguo (T023)',
+    (tester) async {
+      final repo = await _montar(
+        tester,
+        grupos: [_g('a', 'Uno', 0), _g('b', 'Dos', 1)],
+      );
+      repo.puerta = Completer<void>();
+
+      await _arrastrar(tester, find.byIcon(Icons.drag_indicator).first, 130);
+      expect(_nombres(tester), ['Dos', 'Uno']);
+
+      // Llega un pull que cambia un nombre pero aún trae el orden viejo.
+      repo.fijar([_g('a', 'Uno!', 0), _g('b', 'Dos', 1)]);
+      await tester.pumpAndSettle();
+      expect(_nombres(tester), ['Dos', 'Uno!'], reason: 'sin volver al viejo');
+
+      repo.puerta!.complete();
+      await tester.pumpAndSettle();
+      expect(_nombres(tester), ['Dos', 'Uno!']);
+    },
+  );
+
+  _prueba(
+    'tras guardar, un cambio posterior de la base manda sobre el orden '
+    'provisional (T023)',
+    (tester) async {
+      final repo = await _montar(
+        tester,
+        grupos: [_g('a', 'Uno', 0), _g('b', 'Dos', 1)],
+      );
+      await _arrastrar(tester, find.byIcon(Icons.drag_indicator).first, 130);
+      expect(_nombres(tester), ['Dos', 'Uno']);
+
+      repo.fijar([_g('a', 'Uno', 0), _g('b', 'Dos', 1)]);
+      await tester.pumpAndSettle();
+
+      expect(_nombres(tester), ['Uno', 'Dos']);
     },
   );
 }

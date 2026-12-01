@@ -5,7 +5,10 @@ import 'package:taskillo/core/fallo_de_red.dart';
 import 'package:taskillo/data/generated/models/sync_entity.dart';
 import 'package:taskillo/sync/sync_indicator.dart';
 import 'package:taskillo/sync/sync_rejections.dart';
+import 'package:taskillo/sync/sync_scheduler.dart';
 import 'package:taskillo/sync/sync_status.dart';
+
+import '../support/fakes.dart';
 
 class _Fijo extends SyncStatusNotifier {
   _Fijo(this.valor);
@@ -165,5 +168,39 @@ void rechazosTests() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('sync-rejections')), findsNothing);
     expect(find.text('Entendido'), findsNothing);
+  });
+
+  testWidgets('el diálogo de rechazos ofrece "Sincronizar ahora" sin vaciar '
+      'la lista', (tester) async {
+    final p = SchedulerDePrueba();
+    addTearDown(p.scheduler.stop);
+    p.scheduler.start();
+    final antes = p.ciclos; // `start` ya lanza un ciclo
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          syncStatusProvider.overrideWith(
+            () => _Fijo(const SyncStatus(SyncKind.synced, pending: 0)),
+          ),
+          syncRejectionsProvider.overrideWith(() => _Rechazos(const [una])),
+          syncSchedulerProvider.overrideWithValue(p.scheduler),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(body: Center(child: SyncIndicator())),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const Key('sync-rejections')));
+    await tester.pumpAndSettle();
+    expect(find.text('Sincronizar ahora'), findsOneWidget);
+
+    await tester.tap(find.text('Sincronizar ahora'));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+
+    expect(p.ciclos, antes + 1);
+    expect(find.text('Sincronizar ahora'), findsNothing); // diálogo cerrado
+    // Los avisos siguen hasta que se pulse "Entendido".
+    expect(find.byKey(const Key('sync-rejections')), findsOneWidget);
   });
 }

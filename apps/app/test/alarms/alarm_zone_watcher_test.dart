@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -72,5 +73,46 @@ void main() {
     app.container.read(_zona.notifier).poner('America/Bogota');
     await tester.pump();
     expect(servicio.pedidas, 1);
+  });
+
+  // Al volver a primer plano (T025) la zona del dispositivo se lee de nuevo:
+  // si el sistema la cambió mientras la app dormía, se recalculan las alarmas.
+  testWidgets('volver a primer plano relee la zona del dispositivo y pide '
+      'reconciliar si cambió', (tester) async {
+    var zonaDelSistema = 'Europe/Madrid';
+    late _Servicio servicio;
+    final app = await montarApp(
+      tester,
+      overrides: [
+        deviceTimeZoneProvider.overrideWith((ref) async => zonaDelSistema),
+        alarmServiceProvider.overrideWith((ref) {
+          servicio = _Servicio(
+            ref.watch(appDatabaseProvider),
+            ref.watch(alarmSchedulerProvider),
+            ref.read(sharedPreferencesProvider),
+          );
+          ref.onDispose(servicio.dispose);
+          return servicio;
+        }),
+      ],
+    );
+    app.container.read(alarmServiceProvider);
+    await tester.pump();
+    expect(app.container.read(userTimeZoneProvider), 'Europe/Madrid');
+    final antes = servicio.pedidas;
+
+    // Sin cambio de zona, volver no pide nada.
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(app.container.read(userTimeZoneProvider), 'Europe/Madrid');
+    expect(servicio.pedidas, antes);
+
+    zonaDelSistema = 'Asia/Tokyo';
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    await tester.pump();
+
+    expect(app.container.read(userTimeZoneProvider), 'Asia/Tokyo');
+    expect(servicio.pedidas, antes + 1);
   });
 }

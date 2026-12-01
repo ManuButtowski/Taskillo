@@ -83,16 +83,18 @@ class _Renovando extends Notifier<bool> {
   void fijar(bool valor) => state = valor;
 }
 
-final dioProvider = Provider<Dio>(
-  (ref) => crearApiClient(
+final dioProvider = Provider<Dio>((ref) {
+  // Falla al construir el cliente, antes de enviar ninguna credencial.
+  validarApiBaseUrl(apiBaseUrl, release: kReleaseMode);
+  return crearApiClient(
     baseUrl: apiBaseUrl,
     tokens: ref.watch(tokenStoreProvider),
     adapter: ref.watch(httpAdapterProvider),
     onSesionCaducada: () =>
         ref.read(sessionProvider.notifier).sesionCaducada(),
     onRenovando: (v) => ref.read(renovandoSesionProvider.notifier).fijar(v),
-  ),
-);
+  );
+});
 
 final authRepositoryProvider = Provider<AuthRepository>(
   (ref) => AuthRepository(
@@ -270,11 +272,22 @@ class SessionController extends Notifier<SessionState> {
   Future<void> sesionCaducada() async {
     if (state is SessionAnonymous) return;
     ref.read(syncSchedulerProvider).stop();
-    // Sin sesión no debe sonar nada: en un PC compartido saldrían títulos de la
-    // cuenta anterior. Se para el temporizador de Windows (las alarmas y los
-    // datos se conservan: si vuelve a entrar el mismo usuario, `_activar` lo
-    // arranca de nuevo).
-    await ref.read(alarmServiceProvider).stop();
+    // Sin sesión no debe sonar nada: ni en Android (alarmas ya programadas del
+    // sistema) ni en un PC compartido, donde saldrían títulos de la cuenta
+    // anterior. Se cancelan las alarmas, se vacía `scheduled_alarms` y se para
+    // la renovación diaria; los datos de la cuenta se conservan y, si vuelve a
+    // entrar el mismo usuario, `_activar` las reprograma. Un fallo del sistema
+    // no impide caducar la sesión.
+    try {
+      await ref.read(alarmServiceProvider).cancelAll();
+    } catch (e) {
+      debugPrint('alarmas: no se pudieron cancelar al caducar (${e.runtimeType})');
+    }
+    try {
+      await ref.read(alarmRenewalProvider).cancel();
+    } catch (e) {
+      debugPrint('alarmas: no se pudo cancelar la renovación (${e.runtimeType})');
+    }
     // La base se conserva (mismo usuario: la cola sube al volver a entrar):
     // el borrado pendiente se escribe ahora, no se pierde ni se escribe luego
     // en la base de otra cuenta.

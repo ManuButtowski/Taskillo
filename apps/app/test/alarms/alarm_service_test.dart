@@ -375,4 +375,102 @@ void main() {
 
     expect((await filas()).map((f) => f.taskId), ['reciente']);
   });
+
+  group('reprogramar las filas futuras (T018)', () {
+    // Fila vigente en scheduled_alarms pero el sistema se quedó sin la alarma
+    // (reinicio, permiso revocado, datos de la app limpiados).
+    Future<FakeScheduler> conFilasYSistemaVacio() async {
+      final f = FakeScheduler();
+      service = crear(f);
+      await _tarea(db, 't1');
+      await _tarea(db, 't2', fecha: '2027-01-12');
+      await service.reconcile();
+      expect(await filas(), hasLength(2));
+      f.scheduled.clear();
+      f.calls.clear();
+      return f;
+    }
+
+    test('al arrancar el servicio programa las futuras aunque la fila no haya cambiado', () async {
+      final f = await conFilasYSistemaVacio();
+
+      await service.start();
+      await service.reconcile();
+
+      expect(f.scheduled.length, 2);
+      expect(await filas(), hasLength(2));
+    });
+
+    test('sin reprogramar, una reconciliación normal no toca lo que ya está en la tabla', () async {
+      final f = await conFilasYSistemaVacio();
+
+      await service.reconcile();
+
+      expect(f.scheduled, isEmpty);
+    });
+
+    test('al volver a primer plano también y es idempotente', () async {
+      final f = await conFilasYSistemaVacio();
+      await service.start();
+      await service.reconcile();
+      final ids = f.scheduled.keys.toSet();
+
+      f.scheduled.clear();
+      await service.reprogramarFuturas();
+      await service.reprogramarFuturas();
+
+      expect(f.scheduled.keys.toSet(), ids);
+      expect(await filas(), hasLength(2));
+    });
+
+    test('las vencidas no se reprograman', () async {
+      final f = await conFilasYSistemaVacio();
+      // Pasa el momento de la alarma de t1 (2027-01-11 09:50 Madrid).
+      now = DateTime.utc(2027, 1, 11, 9);
+
+      await service.start();
+      await service.reconcile();
+
+      expect(f.scheduled.length, 1);
+      expect((await filas()).map((r) => r.taskId), ['t2']);
+    });
+
+    test('las tareas completadas o borradas mientras tanto no se reprograman', () async {
+      final f = FakeScheduler();
+      service = crear(f);
+      await _tarea(db, 't1');
+      await _tarea(db, 't2', fecha: '2027-01-12');
+      await _tarea(db, 't3', fecha: '2027-01-13');
+      await service.reconcile();
+      expect(await filas(), hasLength(3));
+      f.scheduled.clear();
+      f.calls.clear();
+      // Sin servicio en marcha: t1 se completa y t2 se borra (en local, sin lápidas, la fila desaparece).
+      await db
+          .into(db.taskCompletions)
+          .insert(
+            TaskCompletionsCompanion.insert(
+              id: 'c1',
+              taskId: 't1',
+              occurrenceDate: '2027-01-11',
+              completedAt: _ahora.millisecondsSinceEpoch,
+            ),
+          );
+      await (db.delete(db.tasks)..where((t) => t.id.equals('t2'))).go();
+
+      await service.start();
+      await service.reconcile();
+
+      expect(f.scheduled.length, 1);
+      expect((await filas()).map((r) => r.taskId), ['t3']);
+    });
+
+    test('con el servicio parado no programa nada', () async {
+      final f = await conFilasYSistemaVacio();
+
+      await service.reprogramarFuturas();
+
+      expect(f.scheduled, isEmpty);
+    });
+  });
 }

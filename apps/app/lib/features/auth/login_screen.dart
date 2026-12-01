@@ -87,6 +87,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   textInputAction: TextInputAction.next,
                   autofillHints: const [AutofillHints.email],
                   autocorrect: false,
+                  readOnly: _enviando,
                   validator: validarCorreo,
                   decoration: const InputDecoration(
                     labelText: 'Correo electrónico',
@@ -98,6 +99,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   key: const Key('login-clave'),
                   controller: _clave,
                   etiqueta: 'Contraseña',
+                  readOnly: _enviando,
                   validator: validarClaveLogin,
                   onFieldSubmitted: (_) => _enviar(),
                 ),

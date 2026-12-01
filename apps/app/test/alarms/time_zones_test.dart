@@ -70,6 +70,31 @@ void main() {
     });
   });
 
+  group('localMinuteIn', () {
+    test('un día normal: 00:00 y 23:59 de Madrid', () {
+      expect(localMinuteIn(_madrid, _utc(2027, 1, 10, 23)), 0);
+      expect(localMinuteIn(_madrid, _utc(2027, 1, 11, 22, 59)), 23 * 60 + 59);
+    });
+
+    test('28-3-2027 (cambio a verano): 00:00 y 23:59 locales, y el salto', () {
+      // 00:00 CET = 23:00 UTC del día anterior; 23:59 CEST (UTC+2) = 21:59 UTC.
+      expect(localMinuteIn(_madrid, _utc(2027, 3, 27, 23)), 0);
+      expect(localMinuteIn(_madrid, _utc(2027, 3, 28, 21, 59)), 23 * 60 + 59);
+      // A la 01:00 UTC los relojes pasan de las 01:59 a las 03:00.
+      expect(localMinuteIn(_madrid, _utc(2027, 3, 28, 0, 59)), 1 * 60 + 59);
+      expect(localMinuteIn(_madrid, _utc(2027, 3, 28, 1)), 3 * 60);
+    });
+
+    test('31-10-2027 (cambio a invierno): 00:00 y 23:59 locales, y el salto', () {
+      // 00:00 CEST = 22:00 UTC del día anterior; 23:59 CET (UTC+1) = 22:59 UTC.
+      expect(localMinuteIn(_madrid, _utc(2027, 10, 30, 22)), 0);
+      expect(localMinuteIn(_madrid, _utc(2027, 10, 31, 22, 59)), 23 * 60 + 59);
+      // A la 01:00 UTC los relojes pasan de las 02:59 a las 02:00.
+      expect(localMinuteIn(_madrid, _utc(2027, 10, 31, 0, 59)), 2 * 60 + 59);
+      expect(localMinuteIn(_madrid, _utc(2027, 10, 31, 1)), 2 * 60);
+    });
+  });
+
   group('localDateIn', () {
     test('a las 23:30 UTC ya es el día siguiente en Madrid, no en Bogotá', () {
       final t = _utc(2027, 1, 10, 23, 30);

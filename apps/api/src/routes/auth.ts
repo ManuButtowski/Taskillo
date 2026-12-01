@@ -11,6 +11,7 @@ import { users } from '../db/schema.js';
 import { errorBody, validationHook } from '../lib/errors.js';
 import { startMinDuration } from '../lib/min-duration.js';
 import { clientIp, emailFromBody, LIMITS, rateLimit } from '../lib/rate-limit.js';
+import { isDbUnavailable, ServiceUnavailableError } from '../lib/db-unavailable.js';
 import { alreadyRegisteredEmail, registrationCodeEmail } from '../mail/index.js';
 import { sendInBackground } from '../mail/background.js';
 import { AuthResponseSchema, DeviceSchema, EmailSchema, errorResponse, RefreshResponseSchema, rateLimitedResponse } from './schemas.js';
@@ -120,6 +121,7 @@ const refreshRoute = createRoute({
     200: { description: 'Tokens nuevos', content: { 'application/json': { schema: RefreshResponseSchema } } },
     401: errorResponse('invalid_refresh_token: inválido, caducado, rotado o revocado'),
     422: errorResponse('Datos no válidos'),
+    503: errorResponse('service_unavailable: la base de datos no responde; el cliente reintenta sin cerrar la sesión'),
   },
 });
 
@@ -222,7 +224,10 @@ export function authRoutes(ctx: AppContext) {
   });
 
   r.openapi(refreshRoute, async (c) => {
-    const result = await rotateRefreshToken(ctx.db, c.req.valid('json').refreshToken);
+    const result = await rotateRefreshToken(ctx.db, c.req.valid('json').refreshToken).catch((err: unknown) => {
+      // Sin PostgreSQL no se sabe si la sesión vale: 503 (reintentable), no 500 ni 401.
+      throw isDbUnavailable(err) ? new ServiceUnavailableError() : err;
+    });
     if (!result.ok) {
       return c.json(errorBody('invalid_refresh_token', 'Sesión no válida o caducada.'), 401);
     }

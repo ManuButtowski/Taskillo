@@ -93,6 +93,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
             textInputAction: TextInputAction.done,
             autofillHints: const [AutofillHints.email],
             autocorrect: false,
+            readOnly: _enviando,
             validator: validarCorreo,
             onFieldSubmitted: (_) => _enviar(),
             decoration: const InputDecoration(
@@ -136,13 +137,19 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
       OutlinedButton(
         onPressed: _enviando ? null : () => _enviar(reenvio: true),
         child: _enviando
-            ? const SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(
-                    strokeWidth: 2, semanticsLabel: 'Enviando'),
-              )
+            ? const IndicadorDeEnvio()
             : const Text('Volver a enviar'),
+      ),
+      TextButton(
+        key: const Key('olvide-cambiar-correo'),
+        onPressed: _enviando
+            ? null
+            : () => setState(() {
+                  _enviado = false;
+                  _reenviado = false;
+                  _error = null;
+                }),
+        child: const Text('Cambiar correo'),
       ),
     ];
   }

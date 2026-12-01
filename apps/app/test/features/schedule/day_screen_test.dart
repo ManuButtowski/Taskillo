@@ -208,6 +208,38 @@ void main() {
   });
 
   group('diseño (T014)', () {
+    pruebaDeVista('la marca de las 16:00 no tapa el título del bloque de las '
+        '16:15 (V2)', (tester) async {
+      await _montar(
+        tester,
+        preparar: (r) {
+          r.anadir('m', 'Llamar', fecha: hoy, hora: 16 * 60);
+          r.anadir('b', 'Informe', fecha: hoy, hora: 16 * 60 + 15, duracion: 60);
+        },
+      );
+      final marca = tester.getRect(find.byKey(const Key('marca-m')));
+      final titulo = tester.getRect(find.text('Informe'));
+      expect(
+        marca.overlaps(titulo),
+        isFalse,
+        reason: 'marca $marca sobre título $titulo',
+      );
+    });
+
+    pruebaDeVista('con un bloque justo antes de la marca, la etiqueta queda '
+        'debajo (V2)', (tester) async {
+      await _montar(
+        tester,
+        preparar: (r) {
+          r.anadir('m', 'Llamar', fecha: hoy, hora: 16 * 60);
+          r.anadir('b', 'Informe', fecha: hoy, hora: 15 * 60 + 45, duracion: 15);
+        },
+      );
+      final marca = tester.getRect(find.byKey(const Key('marca-m')));
+      final titulo = tester.getRect(find.text('Informe'));
+      expect(marca.overlaps(titulo), isFalse);
+    });
+
     pruebaDeVista('una marca y un "+N" tienen zona táctil de 48 dp', (
       tester,
     ) async {
@@ -285,6 +317,41 @@ void main() {
         expect(chip.height, greaterThanOrEqualTo(48));
       },
     );
+
+    pruebaDeVista('un bloque de 15 min mide al menos 32 dp sin tapar al '
+        'siguiente (PU-25)', (tester) async {
+      await _montar(
+        tester,
+        preparar: (r) {
+          r.anadir('a', 'Corto', fecha: hoy, hora: 9 * 60, duracion: 15);
+          r.anadir('c', 'Solo', fecha: hoy, hora: 12 * 60, duracion: 15);
+          r.anadir('d', 'Pegado', fecha: hoy, hora: 12 * 60 + 15, duracion: 60);
+        },
+      );
+      expect(_rect(tester, 'bloque-a').height, greaterThanOrEqualTo(32));
+      // Con otro bloque pegado detrás no crece más allá del mínimo de antes (22 dp).
+      expect(_rect(tester, 'bloque-c').height, lessThanOrEqualTo(22));
+    });
+
+    pruebaDeVista('tras pulsar un hueco, las flechas siguen cambiando de día '
+        '(PU-25)', (tester) async {
+      await _montar(tester);
+      final c = _contenedor(tester);
+      // El foco se ha perdido (p. ej. desapareció el control que lo tenía).
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pump();
+      await tester.tapAt(
+        tester.getTopLeft(find.byKey(const Key('eje-fondo'))) +
+            const Offset(300, 100),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Formulario nuevo'), findsOneWidget);
+      tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+      expect(c.read(viewedDayProvider), hoy.addDays(1));
+    });
 
     pruebaDeVista('las flechas del teclado cambian de día', (tester) async {
       await _montar(tester);
@@ -396,6 +463,39 @@ void main() {
       final peticion = aperturas.editar.single as TaskEditRequest;
       expect(peticion.alcance, EditScope.soloEsta);
       expect(peticion.ocurrencia.occurrenceDate, hoy);
+    });
+
+    pruebaDeVista('cancelar el alcance de una recurrente no abre el formulario',
+        (tester) async {
+      final (_, aperturas) = await _montar(
+        tester,
+        preparar: (r) =>
+            r.anadir('d', 'Diaria', hora: 8 * 60, duracion: 30, diaria: true),
+      );
+      await tester.tap(find.byKey(const Key('bloque-d')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('accion-editar')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      expect(aperturas.editar, isEmpty);
+      expect(find.byKey(const Key('pantalla-cuadrante')), findsOneWidget);
+    });
+
+    pruebaDeVista('Editar "esta y las siguientes" desde el cuadrante lleva el '
+        'alcance al formulario', (tester) async {
+      final (_, aperturas) = await _montar(
+        tester,
+        preparar: (r) =>
+            r.anadir('d', 'Diaria', hora: 8 * 60, duracion: 30, diaria: true),
+      );
+      await tester.tap(find.byKey(const Key('bloque-d')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('accion-editar')));
+      await tester.pumpAndSettle();
+      await elegirAlcance(tester, EditScope.estaYSiguientes);
+      expect((aperturas.editar.single as TaskEditRequest).alcance,
+          EditScope.estaYSiguientes);
     });
 
     pruebaDeVista('Saltar esta vez en una recurrente quita la ocurrencia', (

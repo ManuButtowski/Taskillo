@@ -99,6 +99,27 @@ Comprueba de vez en cuando qué modelos incluye el plan Pro y cuánto consume ca
   GitHub Actions; los de producción, en el `.env` del VPS.
 - No leas `.env` (está bloqueado en `.claude/settings.json`); usa `.env.example`.
 
+## Entorno de la app (Windows y Android)
+
+Además de Flutter, un PC limpio necesita tres cosas que `flutter doctor` no siempre avisa. Esta es la
+única guía de entorno; cada una lleva su comprobación (desde Git Bash):
+
+- **Componente «C++ ATL» de Visual Studio Build Tools 2022**
+  (`Microsoft.VisualStudio.Component.VC.ATL`, se añade con el instalador de Visual Studio). Sin él
+  `flutter_secure_storage_windows` no compila (`atlstr.h`). Comprobar: el comando siguiente imprime la
+  ruta de la instalación (vacío = no está).
+  `"/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -products '*' -requires Microsoft.VisualStudio.Component.VC.ATL -property installationPath`
+- **Modo desarrollador de Windows** (Configuración > Sistema > Para programadores): Flutter lo pide
+  para los enlaces simbólicos de los plugins. Comprobar: debe salir `0x1`.
+  `MSYS_NO_PATHCONV=1 reg query 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock' /v AllowDevelopmentWithoutDevLicense`
+- **NDK 28.2.13676358** para el APK de Android. Con las Android CLI nuevas el paquete se llama
+  `ndk/28.2.13676358` (`ndk;28.2...` da «not found»). Comprobar: debe aparecer esa carpeta.
+  `ls "$LOCALAPPDATA/Android/Sdk/ndk"`
+
+Si el repositorio está en una ruta larga (por ejemplo un worktree de Claude Code), MSBuild falla con
+«supera el límite máximo para la ruta de acceso» (260 caracteres): monta una unidad corta con
+`subst W: <ruta del repositorio>` y compila desde `W:\apps\app`.
+
 ## Comandos
 
 Node 24 LTS y pnpm 11 (`.nvmrc` y `engines` lo fijan). En Windows, los scripts de Spec-Kit
@@ -136,6 +157,20 @@ flutter run -d <android> --dart-define=API_BASE_URL=http://10.0.2.2:3000 # emula
 Los modelos de `lib/data/generated/` se generan, **nunca** se editan a mano: si cambia el
 contrato (`pnpm contrato`), ejecuta `dart run swagger_parser` y sube el resultado.
 `API_BASE_URL` es el origen de la API sin `/api/v1`; sin ella la app usa `http://localhost:3000`.
+En un build de **release** (`flutter build ...` sin `--debug`/`--profile`) la app exige `https`; solo se
+admite `http` contra `localhost` y `127.0.0.1` (`10.0.2.2`, el emulador de Android, solo en debug). Si no,
+al crear el cliente HTTP falla con `StateError: API_BASE_URL ...`: compila con
+`--dart-define=API_BASE_URL=https://tu-servidor` (`validarApiBaseUrl` en `apps/app/lib/core/config.dart`).
+
+Rutas de la app: cada ruta nueva de `apps/app/lib/core/router.dart` lleva su caso en
+`apps/app/test/core/router_rutas_test.dart`, con el `routerProvider` real y sesión iniciada
+(comprueba la pantalla que abre y que no cae en otra, p. ej. Hoy). Es parte de la tarea que la crea.
+
+Windows: la app admite una sola instancia por sesión de usuario (mutex `Local\` en
+`apps/app/windows/runner/main.cpp`); un segundo arranque trae al frente la ventana existente y
+termina. La base local vive en el directorio de soporte de la app (no en `Documentos`, que suele
+sincronizar OneDrive); `migrarBaseLocal` (`lib/data/local/ubicacion_base.dart`) mueve una vez la
+antigua `Documentos\taskillo.sqlite` con sus `-wal` y `-shm`. Android no cambia.
 
 Mantenimiento de la sincronización: la purga diaria (`apps/api/src/sync/maintenance.ts`) corre
 dentro del proceso de la API: primera pasada a los 5 minutos de arrancar y luego cada 24 h. No hay

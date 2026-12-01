@@ -226,12 +226,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   Future<bool> _confirmarPerdida(int n) async {
     final cambios = n == 1 ? '1 cambio' : '$n cambios';
+    final perder = n == 1 ? 'perderá' : 'perderán';
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Cambios sin sincronizar'),
         content: Text(
-            'Tienes $cambios sin sincronizar; si cierras sesión se perderán.'),
+            'Tienes $cambios sin sincronizar; si cierras sesión se $perder.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
@@ -393,6 +394,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               TextFormField(
                 key: const Key('perfil-nombre'),
                 controller: _nombre,
+                readOnly: _guardandoNombre,
                 textInputAction: TextInputAction.done,
                 validator: validarNombreVisible,
                 onFieldSubmitted: (_) => _guardarNombre(),
@@ -441,6 +443,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 key: const Key('clave-actual'),
                 controller: _claveActual,
                 etiqueta: 'Contraseña actual',
+                readOnly: _guardandoClave,
                 textInputAction: TextInputAction.next,
                 validator: (v) => (v ?? '').isEmpty
                     ? 'Escribe tu contraseña actual.'
@@ -457,6 +460,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 key: const Key('clave-nueva'),
                 controller: _claveNueva,
                 etiqueta: 'Contraseña nueva',
+                readOnly: _guardandoClave,
                 ayuda: 'Al menos 10 caracteres.',
                 autofillHints: const [AutofillHints.newPassword],
                 validator: validarClaveNueva,

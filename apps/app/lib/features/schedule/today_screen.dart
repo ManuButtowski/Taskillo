@@ -69,6 +69,9 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     _acc.cerrarAvisos();
     final titulo = _campo.text.trim();
     _campo.clear();
+    // Móvil (H4): si el campo conserva el foco, al volver del formulario
+    // Flutter se lo devuelve y sube el teclado sin que nadie lo pida.
+    if (_esMovil) _foco.unfocus();
     context.push(
       '/tareas/nueva',
       extra: TaskValues(
@@ -106,7 +109,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
 
     final lista = ocurrencias.when(
       data: (l) {
-        if (l.isEmpty) return [_VacioDeHoy(onNueva: _nueva)];
+        if (l.isEmpty) return [const _VacioDeHoy()];
         return [
           for (final o in l)
             _fila(o, hoy, grupos),
@@ -200,9 +203,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
 }
 
 class _VacioDeHoy extends StatelessWidget {
-  const _VacioDeHoy({required this.onNueva});
-
-  final VoidCallback onNueva;
+  const _VacioDeHoy();
 
   @override
   Widget build(BuildContext context) {
@@ -221,18 +222,11 @@ class _VacioDeHoy extends StatelessWidget {
           Text('Nada para hoy', style: tema.textTheme.titleMedium),
           const SizedBox(height: 4),
           Text(
-            'Escribe arriba para añadir una tarea o créala con detalles.',
+            'Escribe arriba para añadir una tarea, o pulsa "Nueva tarea" para crearla con detalles.',
             textAlign: TextAlign.center,
             style: tema.textTheme.bodyMedium?.copyWith(
               color: tema.colorScheme.onSurfaceVariant,
             ),
-          ),
-          const SizedBox(height: 16),
-          FilledButton.icon(
-            key: const Key('hoy-vacio-crear'),
-            onPressed: onNueva,
-            icon: const Icon(Icons.add),
-            label: const Text('Crear tarea'),
           ),
         ],
       ),

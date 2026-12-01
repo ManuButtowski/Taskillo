@@ -67,6 +67,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
   /// Día para el que ya se colocó el desplazamiento inicial.
   LocalDate? _colocadoPara;
 
+  final _foco = FocusNode(debugLabel: 'cuadrante');
   final _ejeKey = GlobalKey();
   final _visorKey = GlobalKey();
 
@@ -92,6 +93,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
     _reloj?.cancel();
     _autoScroll?.cancel();
     _scroll.dispose();
+    _foco.dispose();
     super.dispose();
   }
 
@@ -100,8 +102,12 @@ class _DayScreenState extends ConsumerState<DayScreen> {
   int _minutoAhora() =>
       localMinuteIn(ref.read(userTimeZoneProvider), ref.read(clockProvider)());
 
-  void _elegirDia(LocalDate d) =>
-      ref.read(selectedDayProvider.notifier).select(d);
+  /// El selector solo llega a 2000..2100 y la API rechaza fechas fuera de ese
+  /// rango: las flechas de día tampoco salen de él.
+  void _elegirDia(LocalDate d) {
+    if (d.year < 2000 || d.year > 2100) return;
+    ref.read(selectedDayProvider.notifier).select(d);
+  }
 
   Future<void> _elegirFecha(LocalDate actual) async {
     final r = await showDatePicker(
@@ -253,6 +259,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
               _elegirDia(dia.addDays(1)),
         },
         child: Focus(
+          focusNode: _foco,
           autofocus: true,
           child: Column(
             children: [
@@ -297,7 +304,10 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                                 grupos: grupos,
                                 ahora: esHoy ? _minutoAhora() : null,
                                 guia: _guia,
-                                onFondo: (minuto) => _nuevaEn(dia, minuto),
+                                onFondo: (minuto) {
+                                  _foco.requestFocus();
+                                  _nuevaEn(dia, minuto);
+                                },
                                 onAbrir: (s) {
                                   final o =
                                       porClave['${s.occurrence.taskId}|'
@@ -368,7 +378,10 @@ class _DayScreenState extends ConsumerState<DayScreen> {
           ),
         );
       },
-    );
+    ).then((_) {
+      // El bloque pulsado pudo desaparecer con su foco: las flechas siguen actuando.
+      if (mounted) _foco.requestFocus();
+    });
   }
 }
 
@@ -490,7 +503,10 @@ class _Bandeja extends StatelessWidget {
   Widget _chip(BuildContext context, TaskOccurrence o) {
     final tema = Theme.of(context);
     final puede = TaskActions.puedeAsignarHora(o);
-    final color = colorDeGrupo(grupos[o.task.groupId]);
+    final color = colorDeGrupo(
+      grupos[o.task.groupId],
+      brillo: Theme.of(context).brightness,
+    );
     final chip = ActionChip(
       avatar: Icon(Icons.circle, size: 14, color: color),
       label: Text(

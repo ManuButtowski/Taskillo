@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/core/theme.dart';
 import 'package:taskillo/data/local/database.dart';
+import 'package:taskillo/shared/confirmar_salida.dart';
 
 import 'catalogo.dart';
 import 'delete_group.dart';
@@ -11,11 +12,6 @@ import 'groups_repository.dart';
 
 /// Color preseleccionado al crear: solo el nombre es obligatorio.
 final _colorInicial = paletaGrupos[7];
-
-Color _color(String hex) {
-  final v = int.tryParse(hex.substring(1), radix: 16);
-  return v == null ? const Color(0xFF9CA3AF) : Color(0xFF000000 | v);
-}
 
 /// Formulario de crear (sin [grupo]) y editar un grupo. Guarda en la base local
 /// y cierra sin esperar a la red (la sincronización corre aparte). En
@@ -52,6 +48,15 @@ class _GroupFormScreenState extends ConsumerState<GroupFormScreen> {
   }
 
   int get _largo => largoNombreGrupo(_nombre.text);
+
+  /// Hay algo distinto de lo que se abrió (en crear, de lo inicial).
+  bool get _hayCambios {
+    final g = widget.grupo;
+    return _nombre.text.trim() != (g?.name ?? '') ||
+        _colorHex != (g?.colorHex.toUpperCase() ?? _colorInicial) ||
+        _icono != g?.icon;
+  }
+
   bool get _valido => _largo > 0 && _largo <= maxNombreGrupo;
 
   void _cancelar() => Navigator.of(context).maybePop();
@@ -113,115 +118,126 @@ class _GroupFormScreenState extends ConsumerState<GroupFormScreen> {
     final demasiado = _largo > maxNombreGrupo;
     return CallbackShortcuts(
       bindings: {const SingleActivator(LogicalKeyboardKey.escape): _cancelar},
-      child: Scaffold(
-        appBar: AppBar(title: Text(editando ? 'Editar grupo' : 'Nuevo grupo')),
-        body: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                TextField(
-                  key: const Key('grupo-form-nombre'),
-                  controller: _nombre,
-                  autofocus: true,
-                  textInputAction: TextInputAction.done,
-                  onChanged: (_) => setState(() => _error = null),
-                  onSubmitted: (_) => _guardar(),
-                  decoration: InputDecoration(
-                    labelText: 'Nombre',
-                    border: const OutlineInputBorder(),
-                    counterText: '$_largo/$maxNombreGrupo',
-                    counterStyle: demasiado
-                        ? TextStyle(color: Theme.of(context).colorScheme.error)
-                        : null,
-                    errorText: demasiado
-                        ? 'Máximo $maxNombreGrupo caracteres'
-                        : _error,
-                  ),
-                ),
-                const SizedBox(height: 24),
-                Text('Color', style: Theme.of(context).textTheme.titleSmall),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (var i = 0; i < paletaGrupos.length; i++)
-                      _Muestra(
-                        nombre: nombresColoresGrupos[i],
-                        color: _color(paletaGrupos[i]),
-                        seleccionado: _colorHex == paletaGrupos[i],
-                        onTap: () =>
-                            setState(() => _colorHex = paletaGrupos[i]),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 24),
-                Text(
-                  'Icono (opcional)',
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    ChoiceChip(
-                      label: const Text('Sin icono'),
-                      selected: _icono == null,
-                      onSelected: (_) => setState(() => _icono = null),
+      child: ConfirmarSalida(
+        hayCambios: _hayCambios && !_guardando,
+        child: Scaffold(
+          appBar: AppBar(
+            title: Text(editando ? 'Editar grupo' : 'Nuevo grupo'),
+          ),
+          body: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  TextField(
+                    key: const Key('grupo-form-nombre'),
+                    controller: _nombre,
+                    autofocus: true,
+                    textInputAction: TextInputAction.done,
+                    onChanged: (_) => setState(() => _error = null),
+                    onSubmitted: (_) => _guardar(),
+                    decoration: InputDecoration(
+                      labelText: 'Nombre',
+                      border: const OutlineInputBorder(),
+                      counterText: '$_largo/$maxNombreGrupo',
+                      counterStyle: demasiado
+                          ? TextStyle(
+                              color: Theme.of(context).colorScheme.error,
+                            )
+                          : null,
+                      errorText: demasiado
+                          ? 'Máximo $maxNombreGrupo caracteres'
+                          : _error,
                     ),
-                    for (final e in catalogoIconos.entries)
-                      Semantics(
-                        label: nombresIconos[e.key] ?? e.key,
-                        button: true,
-                        selected: _icono == e.key,
-                        excludeSemantics: true,
-                        child: ChoiceChip(
-                          label: Icon(e.value),
+                  ),
+                  const SizedBox(height: 24),
+                  Text('Color', style: Theme.of(context).textTheme.titleSmall),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (var i = 0; i < paletaGrupos.length; i++)
+                        _Muestra(
+                          nombre: nombresColoresGrupos[i],
+                          color: colorDeHex(paletaGrupos[i]),
+                          seleccionado: _colorHex == paletaGrupos[i],
+                          onTap: () =>
+                              setState(() => _colorHex = paletaGrupos[i]),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 24),
+                  Text(
+                    'Icono (opcional)',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      ChoiceChip(
+                        label: const Text('Sin icono'),
+                        selected: _icono == null,
+                        onSelected: (_) => setState(() => _icono = null),
+                      ),
+                      for (final e in catalogoIconos.entries)
+                        Semantics(
+                          label: nombresIconos[e.key] ?? e.key,
+                          button: true,
                           selected: _icono == e.key,
-                          onSelected: (_) => setState(() => _icono = e.key),
+                          excludeSemantics: true,
+                          child: Tooltip(
+                            message: nombresIconos[e.key] ?? e.key,
+                            excludeFromSemantics: true,
+                            child: ChoiceChip(
+                              label: Icon(e.value),
+                              selected: _icono == e.key,
+                              onSelected: (_) => setState(() => _icono = e.key),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 32),
+                  // Wrap: con letra grande o en pantallas estrechas las acciones
+                  // pasan a otra línea en vez de desbordar.
+                  Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      TextButton(
+                        onPressed: _cancelar,
+                        child: const Text('Cancelar'),
+                      ),
+                      FilledButton(
+                        onPressed: _valido && !_guardando ? _guardar : null,
+                        child: const Text('Guardar'),
+                      ),
+                    ],
+                  ),
+                  if (editando) ...[
+                    // Lo destructivo, aparte de las acciones habituales.
+                    const SizedBox(height: 24),
+                    const Divider(),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: _guardando ? null : _borrar,
+                        icon: const Icon(Icons.delete_outline),
+                        label: const Text('Borrar grupo'),
+                        style: TextButton.styleFrom(
+                          foregroundColor: Theme.of(context).colorScheme.error,
                         ),
                       ),
-                  ],
-                ),
-                const SizedBox(height: 32),
-                // Wrap: con letra grande o en pantallas estrechas las acciones
-                // pasan a otra línea en vez de desbordar.
-                Wrap(
-                  alignment: WrapAlignment.end,
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    TextButton(
-                      onPressed: _cancelar,
-                      child: const Text('Cancelar'),
-                    ),
-                    FilledButton(
-                      onPressed: _valido && !_guardando ? _guardar : null,
-                      child: const Text('Guardar'),
                     ),
                   ],
-                ),
-                if (editando) ...[
-                  // Lo destructivo, aparte de las acciones habituales.
-                  const SizedBox(height: 24),
-                  const Divider(),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: _guardando ? null : _borrar,
-                      icon: const Icon(Icons.delete_outline),
-                      label: const Text('Borrar grupo'),
-                      style: TextButton.styleFrom(
-                        foregroundColor: Theme.of(context).colorScheme.error,
-                      ),
-                    ),
-                  ),
                 ],
-              ],
+              ),
             ),
           ),
         ),

@@ -26,15 +26,19 @@ export type RecurrenceTypeName = z.infer<typeof RecurrenceType>;
 export const ExceptionKind = z.enum(['SKIP', 'MOVE']).openapi('ExceptionKind');
 export type ExceptionKindName = z.infer<typeof ExceptionKind>;
 
-/** Fecha de calendario YYYY-MM-DD existente (rechaza 2026-02-30). */
+/** Rango de fechas de calendario que acepta la API (el mismo que ofrecen los selectores de la app). */
+export const MIN_DATE = '2000-01-01';
+export const MAX_DATE = '2100-12-31';
+
+/** Fecha de calendario YYYY-MM-DD existente (rechaza 2026-02-30) entre MIN_DATE y MAX_DATE. */
 const DateOnly = z.string().refine(
   (v) => {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
     if (!m) return false;
     const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
-    return d.toISOString().slice(0, 10) === v;
+    return d.toISOString().slice(0, 10) === v && v >= MIN_DATE && v <= MAX_DATE;
   },
-  { message: 'fecha no válida (YYYY-MM-DD)' },
+  { message: `fecha no válida (YYYY-MM-DD entre ${MIN_DATE} y ${MAX_DATE})` },
 );
 /** Hora de reloj HH:MM. */
 const TimeOfDay = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
@@ -90,7 +94,7 @@ export type TaskGroupRowValue = z.infer<typeof TaskGroupRow>;
 // Tareas, excepciones y completados (003; contracts/api.md, data-model.md, research R12)
 // ---------------------------------------------------------------------------------------------
 
-const DATE_PATTERN = '^\\d{4}-\\d{2}-\\d{2}$';
+const DATE_PATTERN = '^(20\\d{2}|2100)-\\d{2}-\\d{2}$';
 const TIME_PATTERN = '^([01]\\d|2[0-3]):[0-5]\\d$';
 
 /** Forma de una tarea en el sobre del push (publicada como `TaskInput`): solo campos y tipos JSON. */

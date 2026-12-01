@@ -150,6 +150,25 @@ describe('POST /auth/reset-password', () => {
     expect(((await again.json()) as any).error.code).toBe('invalid_token');
   });
 
+  it('dos peticiones simultáneas con el mismo enlace: solo una cambia la contraseña', async () => {
+    const t = build();
+    const ana = await registerAccount(t, 'ana@example.com');
+    const token = await requestLink(t, 'ana@example.com');
+    const A = 'contrasena-ganadora-aaaa-7711';
+    const B = 'contrasena-ganadora-bbbb-7722';
+
+    const [ra, rb] = await Promise.all([reset(t, token, A), reset(t, token, B)]);
+    const estados = [ra.status, rb.status].sort();
+    expect(estados).toEqual([200, 400]);
+    const perdedora = ra.status === 400 ? ra : rb;
+    expect(((await perdedora.json()) as any).error.code).toBe('invalid_token');
+
+    const ganadora = ra.status === 200 ? A : B;
+    const otra = ra.status === 200 ? B : A;
+    expect((await postJson(t.app, '/auth/login', loginBody({ email: ana.email, password: ganadora }), freshIp())).status).toBe(200);
+    expect((await postJson(t.app, '/auth/login', loginBody({ email: ana.email, password: otra }), freshIp())).status).toBe(401);
+  });
+
   it('rechaza un token caducado', async () => {
     const t = build();
     await registerAccount(t, 'ana@example.com');

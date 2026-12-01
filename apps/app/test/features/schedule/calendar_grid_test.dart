@@ -41,6 +41,7 @@ TaskOccurrence _to(
 }
 
 void main() {
+  _anclaDeSemana();
   group('monthGrid', () {
     test('diciembre de 2026: 42 días desde un lunes', () {
       final g = monthGrid(_d('2026-12-15'));
@@ -213,6 +214,64 @@ void main() {
       expect(addMonths(_d('2026-12-15'), 1), _d('2027-01-15'));
       expect(addMonths(_d('2027-01-15'), -1), _d('2026-12-15'));
       expect(addMonths(_d('2027-03-31'), -13), _d('2026-02-28'));
+    });
+  });
+}
+
+void _anclaDeSemana() {
+  group('anclaAlPasarASemana (V3)', () {
+    test('la fecha seleccionada, si está en el mes visible', () {
+      expect(
+        anclaAlPasarASemana(
+          visible: _d('2027-04-10'),
+          seleccionada: _d('2027-04-21'),
+          hoy: _d('2027-04-02'),
+        ),
+        _d('2027-04-21'),
+      );
+    });
+
+    test('si la seleccionada es de otro mes, hoy si está en el mes visible', () {
+      expect(
+        anclaAlPasarASemana(
+          visible: _d('2027-04-10'),
+          seleccionada: _d('2027-03-30'),
+          hoy: _d('2027-04-14'),
+        ),
+        _d('2027-04-14'),
+      );
+    });
+
+    test('sin selección, hoy si está en el mes visible', () {
+      expect(
+        anclaAlPasarASemana(
+          visible: _d('2027-03-25'),
+          seleccionada: null,
+          hoy: _d('2027-03-10'),
+        ),
+        _d('2027-03-10'),
+      );
+    });
+
+    test('si no, la primera semana del mes (mes siguiente desde el 30-11)', () {
+      final a = anclaAlPasarASemana(
+        visible: _d('2027-12-30'),
+        seleccionada: null,
+        hoy: _d('2027-11-30'),
+      );
+      expect(a, _d('2027-12-01'));
+      expect(weekDays(a).first, _d('2027-11-29'));
+    });
+
+    test('el mismo día de otro año no cuenta como el mes visible', () {
+      expect(
+        anclaAlPasarASemana(
+          visible: _d('2028-03-15'),
+          seleccionada: _d('2027-03-20'),
+          hoy: _d('2027-03-10'),
+        ),
+        _d('2028-03-01'),
+      );
     });
   });
 }

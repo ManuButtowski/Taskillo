@@ -13,6 +13,7 @@ import '../data/generated/models/sync_entity.dart';
 import '../data/local/database.dart';
 import '../features/auth/auth_providers.dart';
 import 'outbox.dart';
+import 'retry_after.dart';
 import 'sync_entities.dart';
 import 'sync_rejections.dart';
 
@@ -84,6 +85,12 @@ class SyncEngine {
 
   Future<void>? _current;
   Future<void>? _queued;
+  // Instante (ms) hasta el que el servidor pidió esperar (429 + Retry-After): los
+  // avisos automáticos de [requestSync] no lanzan ciclos antes. 0 = sin espera.
+  int _noAntesDeMs = 0;
+  // El ciclo en cola lo pidió solo [requestSync] (si lo pide además un [sync]
+  // explícito, se hace igualmente).
+  bool _colaAutomatica = false;
   final _events = StreamController<SyncCycleEvent>.broadcast(sync: true);
 
   static final _opciones = Options(
@@ -97,21 +104,38 @@ class SyncEngine {
   /// Hace un ciclo. Si ya hay uno en curso, devuelve un ciclo nuevo que
   /// empieza al acabar el actual (todas las peticiones de mientras comparten
   /// ese ciclo). Termina con el error del ciclo si falla.
-  Future<void> sync() {
+  Future<void> sync() => _sync(automatico: false);
+
+  Future<void> _sync({required bool automatico}) {
     final current = _current;
     if (current == null) return _launch();
+    // Un `sync()` explícito que se suma a la cola le quita el carácter
+    // automático: se hará aunque el servidor haya pedido esperar.
+    _colaAutomatica = _queued == null
+        ? automatico
+        : _colaAutomatica && automatico;
     return _queued ??= current.then<void>((_) {}, onError: (Object _) {}).then((
       _,
     ) {
       _queued = null;
-      return sync();
+      if (_colaAutomatica && _enEspera) return null;
+      return _sync(automatico: false);
     });
   }
 
+  bool get _enEspera => _nowMs() < _noAntesDeMs;
+
   /// Como [sync], pero nunca lanza: el error se registra. Para avisos de
-  /// escrituras locales (un fallo de red no es un error de quien escribe).
+  /// escrituras locales y disparadores del programador (un fallo de red no es
+  /// un error de quien escribe). Si el servidor pidió esperar (429 con
+  /// `Retry-After`), no lanza ciclos hasta que pase la espera: el sondeo sigue
+  /// con su ritmo y el siguiente aviso tras la espera sincroniza.
   void requestSync() {
-    sync().catchError((Object e) {
+    if (_enEspera) {
+      _log('sync: en espera por Retry-After');
+      return;
+    }
+    _sync(automatico: true).catchError((Object e) {
       _log('sync: ciclo fallido (${_describir(e)})');
     });
   }
@@ -130,10 +154,22 @@ class SyncEngine {
     try {
       await _cycle();
     } catch (e) {
+      _anotarEspera(e);
       _events.add(SyncCycleEvent.failed(e));
       rethrow;
     }
+    _noAntesDeMs = 0;
     _events.add(const SyncCycleEvent.succeeded());
+  }
+
+  /// Si el ciclo falló con un 429 y `Retry-After`, apunta hasta cuándo esperar.
+  void _anotarEspera(Object e) {
+    final ahora = _nowMs();
+    final espera = esperaDeRetryAfter(
+      e,
+      DateTime.fromMillisecondsSinceEpoch(ahora, isUtc: true),
+    );
+    if (espera != null) _noAntesDeMs = ahora + espera.inMilliseconds;
   }
 
   Future<void> _cycle() async {
@@ -245,7 +281,12 @@ class SyncEngine {
       await _db.transaction(() async {
         await _comprobarDueno(owner);
         for (final a in _adapters.values) {
-          await a.applyPullPage(_db, pagina, await _pendientes(a.entity));
+          await a.applyPullPage(
+            _db,
+            pagina,
+            await _pendientes(a.entity),
+            log: _log,
+          );
         }
         await _escribirEstado(SyncStateCompanion(cursor: Value(pagina.cursor)));
       });

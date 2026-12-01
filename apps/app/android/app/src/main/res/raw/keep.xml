@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- El icono se pide por nombre desde Dart: sin esto el reductor de recursos
+     de la versión release lo podría quitar por no verlo usado. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/ic_stat_notificacion" />

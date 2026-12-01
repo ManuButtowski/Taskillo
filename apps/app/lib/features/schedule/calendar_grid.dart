@@ -129,3 +129,16 @@ Map<LocalDate, DayDots> dotsByDay(
       ),
   };
 }
+
+/// Ancla al pasar de Mes a Semana (V3): la fecha seleccionada si está en el mes visible;
+/// si no, hoy si está en él; si no, el día 1 (la primera semana del mes).
+LocalDate anclaAlPasarASemana({
+  required LocalDate visible,
+  required LocalDate? seleccionada,
+  required LocalDate hoy,
+}) {
+  bool delMes(LocalDate d) => d.year == visible.year && d.month == visible.month;
+  if (seleccionada != null && delMes(seleccionada)) return seleccionada;
+  if (delMes(hoy)) return hoy;
+  return LocalDate(visible.year, visible.month, 1);
+}

@@ -212,6 +212,123 @@ void main() {
     expect(storage.value, 'R1');
   });
 
+  test(
+    'arranque con refresh 5xx: la sesión sigue y un login de otra cuenta '
+    'persiste tokens y perfil',
+    () async {
+      storage.value = 'R1';
+      cache.user = usuarioEjemplo();
+      montar((o) async {
+        if (o.path.endsWith('/auth/login')) {
+          return json(200, {
+            'user': {...userJson(), 'id': 'u2', 'username': 'bea'},
+            'tokens': tokensJson('A9', 'R9'),
+          });
+        }
+        return o.path.endsWith('/auth/refresh')
+            ? json(503, errorJson('unavailable'))
+            : json(401, errorJson('unauthorized'));
+      });
+      await ctl().iniciar();
+      await expectLater(
+        container.read(dioProvider).get<Object>('/me'),
+        throwsA(isA<DioException>()),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      // Un 5xx al renovar no cierra la sesión ni borra nada.
+      expect(estado(), isA<SessionActive>());
+      expect(storage.value, 'R1');
+      expect(cache.user, isNotNull);
+
+      await ctl().iniciarSesion('bea@ejemplo.com', 'x');
+      expect((estado() as SessionActive).user.username, 'bea');
+      expect(storage.value, 'R9');
+      expect(cache.user?.username, 'bea');
+    },
+  );
+
+  test(
+    'un refresh lento que acaba en 401 invalid_refresh_token mientras termina '
+    'iniciarSesion de otra cuenta conserva la sesión nueva',
+    () async {
+      storage.value = 'R1';
+      cache.user = usuarioEjemplo();
+      final refrescoLento = Completer<void>();
+      final refrescoEmpezado = Completer<void>();
+      montar((o) async {
+        if (o.path.endsWith('/auth/login')) {
+          return json(200, {
+            'user': {...userJson(), 'id': 'u2', 'username': 'bea'},
+            'tokens': tokensJson('A9', 'R9'),
+          });
+        }
+        if (o.path.endsWith('/auth/refresh')) {
+          refrescoEmpezado.complete();
+          await refrescoLento.future;
+          return json(401, errorJson('invalid_refresh_token'));
+        }
+        return json(401, errorJson('unauthorized'));
+      });
+      await ctl().iniciar();
+      final peticion = container.read(dioProvider).get<Object>('/me');
+      final resultado = expectLater(peticion, throwsA(isA<DioException>()));
+      await refrescoEmpezado.future;
+
+      // Mientras el refresh viejo sigue en vuelo, entra otra cuenta.
+      await ctl().iniciarSesion('bea@ejemplo.com', 'x');
+      expect(storage.value, 'R9');
+
+      refrescoLento.complete();
+      await resultado;
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(estado(), isA<SessionActive>());
+      expect((estado() as SessionActive).user.username, 'bea');
+      expect(storage.value, 'R9');
+      expect(cache.user?.username, 'bea');
+    },
+  );
+
+  test(
+    'un refresh lento que acaba en 200 mientras entra otra cuenta no pisa '
+    'la sesión nueva',
+    () async {
+      storage.value = 'R1';
+      cache.user = usuarioEjemplo();
+      final refrescoLento = Completer<void>();
+      final refrescoEmpezado = Completer<void>();
+      montar((o) async {
+        if (o.path.endsWith('/auth/login')) {
+          return json(200, {
+            'user': {...userJson(), 'id': 'u2', 'username': 'bea'},
+            'tokens': tokensJson('A9', 'R9'),
+          });
+        }
+        if (o.path.endsWith('/auth/refresh')) {
+          refrescoEmpezado.complete();
+          await refrescoLento.future;
+          return json(200, {'tokens': tokensJson('A2', 'R2')});
+        }
+        return json(401, errorJson('unauthorized'));
+      });
+      await ctl().iniciar();
+      final peticion = container.read(dioProvider).get<Object>('/me');
+      final resultado = expectLater(peticion, throwsA(isA<DioException>()));
+      await refrescoEmpezado.future;
+
+      await ctl().iniciarSesion('bea@ejemplo.com', 'x');
+      expect(storage.value, 'R9');
+
+      refrescoLento.complete();
+      await resultado;
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(estado(), isA<SessionActive>());
+      expect((estado() as SessionActive).user.username, 'bea');
+      expect(storage.value, 'R9');
+      expect(container.read(tokenStoreProvider).accessToken, 'A9');
+      expect(cache.user?.username, 'bea');
+    },
+  );
+
   Future<void> grupo(String id) => db
       .into(db.taskGroups)
       .insert(
@@ -812,6 +929,18 @@ void main() {
       expect(alarmas.started, isFalse);
     });
 
+    test('cerrar sesión normal cancela las alarmas una sola vez (por wipeAll, sin duplicar)', () async {
+      montar((o) => como('ua', o));
+      await ctl().iniciarSesion('ua@ejemplo.com', 'x');
+      await tareaConAlarma('t-a');
+      await container.read(alarmServiceProvider).reconcile();
+      alarmas.calls.clear();
+
+      await ctl().cerrarSesion();
+
+      expect(alarmas.calls.where((c) => c == 'cancelAll'), hasLength(1));
+    });
+
     test('entrar como B cancela las alarmas de A aunque A no cerrara sesión', () async {
       var quien = 'ua';
       montar((o) => como(quien, o));
@@ -820,8 +949,8 @@ void main() {
       await container.read(alarmServiceProvider).reconcile();
       expect(alarmas.scheduled, hasLength(1));
       await ctl().sesionCaducada();
-      // La sesión caducada no toca las alarmas (los datos se conservan).
-      expect(alarmas.scheduled, hasLength(1));
+      // La sesión caducada cancela las alarmas (T017): nada de A suena.
+      expect(alarmas.scheduled, isEmpty);
 
       quien = 'ub';
       await ctl().iniciarSesion('ub@ejemplo.com', 'x');
@@ -832,7 +961,7 @@ void main() {
       expect(await db.select(db.tasks).get(), isEmpty);
     });
 
-    test('volver a entrar tras caducar con el mismo usuario no cancela sus alarmas', () async {
+    test('volver a entrar tras caducar con el mismo usuario reprograma sus alarmas', () async {
       montar((o) => como('ua', o));
       await ctl().iniciarSesion('ua@ejemplo.com', 'x');
       await tareaConAlarma('t-a');
@@ -847,6 +976,39 @@ void main() {
       expect(alarmas.scheduled, hasLength(1));
     });
 
+    test('la sesión caducada cancela las alarmas, vacía scheduled_alarms y cancela la renovación (T017)', () async {
+      montar((o) => como('ua', o));
+      await ctl().iniciarSesion('ua@ejemplo.com', 'x');
+      await tareaConAlarma('t-a');
+      await container.read(alarmServiceProvider).reconcile();
+      expect(alarmas.scheduled, hasLength(1));
+      alarmas.calls.clear();
+      renovacion.llamadas.clear();
+
+      await ctl().sesionCaducada();
+
+      expect(alarmas.calls, contains('cancelAll'));
+      expect(alarmas.scheduled, isEmpty);
+      expect(await db.select(db.scheduledAlarms).get(), isEmpty);
+      expect(renovacion.llamadas, contains('cancel'));
+      // Los datos de la cuenta se conservan (la cola subirá al volver).
+      expect(await db.select(db.tasks).get(), hasLength(1));
+      expect((estado() as SessionAnonymous).caducada, isTrue);
+    });
+
+    test('si el sistema no cancela las alarmas, la sesión caduca igualmente', () async {
+      montar((o) => como('ua', o));
+      await ctl().iniciarSesion('ua@ejemplo.com', 'x');
+      renovacion.falla = true;
+      alarmas.cancelAllFalla = true;
+
+      await ctl().sesionCaducada();
+
+      expect(estado(), isA<SessionAnonymous>());
+      expect((estado() as SessionAnonymous).caducada, isTrue);
+      expect(renovacion.llamadas, contains('cancel'));
+    });
+
     test('la sesión caducada para el servicio de alarmas hasta que vuelve a entrar alguien', () async {
       montar((o) => como('ua', o));
       await ctl().iniciarSesion('ua@ejemplo.com', 'x');
@@ -856,10 +1018,10 @@ void main() {
 
       await ctl().sesionCaducada();
 
-      // Sin temporizador: en un PC compartido no saldrían títulos de A. Las
-      // alarmas y los datos se conservan.
+      // Sin temporizador ni alarmas: en un PC compartido no saldrían títulos
+      // de A. Los datos se conservan.
       expect(alarmas.started, isFalse);
-      expect(alarmas.scheduled, hasLength(1));
+      expect(alarmas.scheduled, isEmpty);
       expect(await db.select(db.tasks).get(), hasLength(1));
 
       await ctl().iniciarSesion('ua@ejemplo.com', 'x');

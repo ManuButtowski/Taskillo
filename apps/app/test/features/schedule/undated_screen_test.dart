@@ -117,7 +117,7 @@ void main() {
       await _asignarFechaDe(tester, 'Llamar al banco');
       // El selector abre en hoy; "OK" lo acepta.
       expect(find.byType(DatePickerDialog), findsOneWidget);
-      await tester.tap(find.text('OK'));
+      await tester.tap(find.text('ACEPTAR'));
       await tester.pumpAndSettle();
 
       expect(repo.actualizados['a']!.scheduledDate, hoy);
@@ -125,7 +125,7 @@ void main() {
       expect(find.text('Llamar al banco'), findsNothing); // fuera de la bandeja
       expect(find.text('Otra'), findsOneWidget);
 
-      await tester.pageBack();
+      await tester.tap(find.byType(BackButton)); // la localización en español no es "Back"
       await tester.pumpAndSettle();
       expect(find.text('Llamar al banco'), findsOneWidget); // en Hoy
       expect(find.text('Sin fecha (1)'), findsOneWidget);
@@ -140,7 +140,7 @@ void main() {
             r.anadir('a', 'Medicina', grupo: 'g', alarmaFija: 8 * 60),
       );
       await _asignarFechaDe(tester, 'Medicina');
-      await tester.tap(find.text('OK'));
+      await tester.tap(find.text('ACEPTAR'));
       await tester.pumpAndSettle();
       final valores = repo.actualizados['a']!;
       expect(valores.title, 'Medicina');
@@ -155,7 +155,7 @@ void main() {
         preparar: (r) => r.anadir('a', 'Llamar'),
       );
       await _asignarFechaDe(tester, 'Llamar');
-      await tester.tap(find.text('Cancel'));
+      await tester.tap(find.text('Cancelar'));
       await tester.pumpAndSettle();
       expect(repo.actualizados, isEmpty);
       expect(find.text('Llamar'), findsOneWidget);
@@ -170,7 +170,7 @@ void main() {
       );
       await _asignarFechaDe(tester, 'Llamar');
       repo.tareas.clear(); // la borró otro dispositivo sin que la lista lo viera
-      await tester.tap(find.text('OK'));
+      await tester.tap(find.text('ACEPTAR'));
       await tester.pumpAndSettle();
       expect(find.text('Esa tarea ya no existe.'), findsOneWidget);
     });

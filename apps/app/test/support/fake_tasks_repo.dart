@@ -148,6 +148,14 @@ class FakeTasksRepo implements TasksRepository {
   }
 
   @override
+  Future<LocalTask?> byId(String id) async {
+    for (final t in tareas) {
+      if (t.$1.id == id) return t.$1;
+    }
+    return null;
+  }
+
+  @override
   Future<void> delete(String id) async {
     borrados.add(id);
     tareas.removeWhere((t) => t.$1.id == id);
@@ -256,6 +264,7 @@ Future<(FakeTasksRepo, AperturasDeFormulario)> montarVista(
   VoidCallback? alGuardar,
   Map<String, Widget>? ramas,
   String inicial = '/',
+  ThemeData? tema,
 }) async {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
   tester.view.physicalSize = tamano;
@@ -323,7 +332,14 @@ Future<(FakeTasksRepo, AperturasDeFormulario)> montarVista(
           () => const Stream<List<ConnectivityResult>>.empty(),
         ),
       ],
-      child: MaterialApp.router(routerConfig: router),
+      // Como la app real: textos de Material en español ("Aceptar", "Cancelar").
+      child: MaterialApp.router(
+        routerConfig: router,
+        theme: tema,
+        locale: const Locale('es'),
+        supportedLocales: const [Locale('es')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      ),
     ),
   );
   await tester.pumpAndSettle();

@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io' show HttpDate;
 
 import 'package:dio/dio.dart';
 import 'package:drift/drift.dart' hide isNull, isNotNull;
@@ -10,6 +12,7 @@ import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/data/local/local_session.dart';
 import 'package:taskillo/features/groups/groups_repository.dart';
 import 'package:taskillo/sync/outbox.dart';
+import 'package:taskillo/sync/retry_after.dart';
 import 'package:taskillo/sync/sync_engine.dart';
 import 'package:taskillo/sync/sync_entities.dart';
 import 'package:taskillo/sync/sync_rejections.dart';
@@ -1043,6 +1046,42 @@ void main() {
       db.taskCompletions,
     )..where((t) => t.id.equals(id))).getSingleOrNull();
 
+    test('una HH:MM mal formada descarta esa fila con aviso y aplica el resto '
+        'sin abortar el ciclo', () async {
+      servidor.onPull = (since, _) async => json(
+        200,
+        paginaDe(
+          cursor: 40,
+          groups: [fila('g1', name: 'Casa', seq: 31)],
+          tasks: [
+            filaTarea('mala', title: 'Secreto', startTime: '9:5', seq: 32),
+            filaTarea('buena', title: 'Buena', startTime: '09:30', seq: 33),
+            filaTarea('mala2', title: 'Otra', alarmTime: '25:00', seq: 34),
+          ],
+          exceptions: [
+            filaExcepcion('em', newStartTime: 'tarde', seq: 35),
+            filaExcepcion('eb', newStartTime: '20:00', seq: 36),
+          ],
+        ),
+      );
+
+      await motor().sync();
+
+      expect(await tarea('mala'), isNull);
+      expect(await tarea('mala2'), isNull);
+      expect((await tarea('buena'))!.startTime, 570);
+      expect(await excepcion('em'), isNull);
+      expect((await excepcion('eb'))!.newStartTime, 1200);
+      expect((await grupo('g1'))!.name, 'Casa');
+      // El ciclo termina y el cursor avanza: la fila mala no se reintenta.
+      expect((await leerEstado()).cursor, 40);
+      final avisos = logs.where((l) => l.contains('descartada')).toList();
+      expect(avisos, hasLength(3));
+      // El aviso no lleva datos de la fila.
+      expect(avisos.join(), isNot(contains('Secreto')));
+      expect(avisos.join(), isNot(contains('tarde')));
+    });
+
     test('una página con filas de las cuatro entidades las guarda con los '
         'tipos locales', () async {
       servidor.onPull = (since, _) async => json(
@@ -1443,6 +1482,153 @@ void main() {
       expect(logs.single, contains('c1'));
       expect(logs.join(), isNot(contains('t-secreta')));
       expect(logs.join(), isNot(contains('2026-12-07')));
+    });
+  });
+
+  group('Retry-After en 429 (T021)', () {
+    ResponseBody r429(String? retryAfter) => ResponseBody.fromString(
+      jsonEncode({
+        'error': {'code': 'rate_limited', 'message': 'Demasiados intentos.'},
+      }),
+      429,
+      headers: {
+        Headers.contentTypeHeader: ['application/json'],
+        if (retryAfter != null) 'retry-after': [retryAfter],
+      },
+    );
+
+    Future<void> falla429(SyncEngine m, String? retryAfter) async {
+      servidor.onPull = (since, o) async => r429(retryAfter);
+      await expectLater(m.sync(), throwsA(isA<DioException>()));
+    }
+
+    Future<void> pedir(SyncEngine m) async {
+      m.requestSync();
+      await pumpEventQueue();
+    }
+
+    test('con Retry-After en segundos no lanza ciclos automáticos hasta que '
+        'pasa la espera', () async {
+      final m = motor();
+      await falla429(m, '30');
+      final antes = servidor.pullSince.length;
+
+      await pedir(m);
+      reloj += 29000;
+      await pedir(m);
+      expect(servidor.pullSince, hasLength(antes), reason: 'aún en espera');
+
+      servidor.onPull = (since, o) async => json(200, pagina([], cursor: since));
+      reloj += 1000;
+      await pedir(m);
+      expect(servidor.pullSince, hasLength(antes + 1));
+    });
+
+    test('Retry-After en forma de fecha HTTP', () async {
+      final m = motor();
+      final fecha = HttpDate.format(
+        DateTime.fromMillisecondsSinceEpoch(reloj + 45000, isUtc: true),
+      );
+      await falla429(m, fecha);
+      final antes = servidor.pullSince.length;
+
+      reloj += 44000;
+      await pedir(m);
+      expect(servidor.pullSince, hasLength(antes));
+
+      servidor.onPull = (since, o) async => json(200, pagina([], cursor: since));
+      reloj += 1000;
+      await pedir(m);
+      expect(servidor.pullSince, hasLength(antes + 1));
+    });
+
+    test('la espera tiene tope de 5 minutos', () async {
+      final m = motor();
+      await falla429(m, '86400');
+      final antes = servidor.pullSince.length;
+
+      reloj += kRetryAfterMaximo.inMilliseconds - 1;
+      await pedir(m);
+      expect(servidor.pullSince, hasLength(antes));
+
+      servidor.onPull = (since, o) async => json(200, pagina([], cursor: since));
+      reloj += 1;
+      await pedir(m);
+      expect(servidor.pullSince, hasLength(antes + 1));
+    });
+
+    test('sin cabecera, o con una inválida, se mantiene el comportamiento '
+        'actual: el siguiente aviso reintenta', () async {
+      for (final valor in [null, 'pronto', '0', '-5', '']) {
+        final m = motor();
+        servidor.pullSince.clear();
+        await falla429(m, valor);
+        await pedir(m);
+        expect(servidor.pullSince, hasLength(2), reason: 'Retry-After: $valor');
+      }
+    });
+
+    test('un sync() explícito (p. ej. al cerrar sesión) no espera', () async {
+      final m = motor();
+      await falla429(m, '60');
+      servidor.onPull = (since, o) async => json(200, pagina([], cursor: since));
+
+      await m.sync();
+
+      expect(servidor.pullSince, hasLength(2));
+    });
+
+    test('un ciclo en cola que pidió solo requestSync no se lanza si el que '
+        'estaba en curso acaba en 429 con espera', () async {
+      final m = motor();
+      final suelta = Completer<void>();
+      servidor.onPull = (since, o) async {
+        await suelta.future;
+        return r429('30');
+      };
+      m.requestSync();
+      await pumpEventQueue();
+      m.requestSync(); // queda en cola
+      await pumpEventQueue();
+
+      suelta.complete();
+      await pumpEventQueue();
+
+      expect(servidor.pullSince, hasLength(1));
+    });
+
+    test('un ciclo en cola al que se suma un sync() explícito sí se hace', () async {
+      final m = motor();
+      final suelta = Completer<void>();
+      var llamadas = 0;
+      servidor.onPull = (since, o) async {
+        llamadas++;
+        if (llamadas == 1) {
+          await suelta.future;
+          return r429('30');
+        }
+        return json(200, pagina([], cursor: since));
+      };
+      m.requestSync();
+      await pumpEventQueue();
+      m.requestSync();
+      final explicito = m.sync();
+      suelta.complete();
+      await explicito;
+
+      expect(servidor.pullSince, hasLength(2));
+    });
+
+    test('un ciclo correcto borra la espera', () async {
+      final m = motor();
+      await falla429(m, '30');
+      servidor.onPull = (since, o) async => json(200, pagina([], cursor: since));
+      await m.sync();
+      final antes = servidor.pullSince.length;
+
+      await pedir(m);
+
+      expect(servidor.pullSince, hasLength(antes + 1));
     });
   });
 }

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -243,12 +244,15 @@ void main() {
   });
 
   group('estado vacío y accesos', () {
-    pruebaDeVista('estado vacío con botón que abre el formulario de hoy', (
+    pruebaDeVista('estado vacío: un solo botón de crear, el flotante, que abre el formulario de hoy', (
       tester,
     ) async {
       final (_, aperturas) = await _montar(tester);
       expect(find.text('Nada para hoy'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('hoy-vacio-crear')));
+      expect(find.byKey(const Key('hoy-vacio-crear')), findsNothing);
+      expect(find.text('Crear tarea'), findsNothing);
+      expect(find.text('Nueva tarea'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('hoy-nueva-tarea')));
       await tester.pumpAndSettle();
       expect(find.text('Formulario nuevo'), findsOneWidget);
       final valores = aperturas.nueva.single! as TaskValues;
@@ -277,6 +281,33 @@ void main() {
       expect(valores.title, isEmpty);
       expect(valores.scheduledDate, hoy);
       expect(repo.creados, isEmpty); // abrir el formulario no crea nada
+    });
+
+    pruebaDeVista('móvil (H4): al volver del formulario el alta rápida no coge '
+        'el foco ni abre el teclado', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      await _montar(tester);
+      await tester.tap(find.byKey(const Key('alta-rapida')));
+      await tester.pump();
+      expect(
+        tester.widget<EditableText>(find.byType(EditableText)).focusNode
+            .hasFocus,
+        isTrue,
+      );
+
+      await tester.tap(find.byKey(const Key('hoy-nueva-tarea')));
+      await tester.pumpAndSettle();
+      expect(find.text('Formulario nuevo'), findsOneWidget);
+      await tester.binding.handlePopRoute(); // Atrás
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('hoy-nueva-tarea')), findsOneWidget);
+      expect(
+        tester.widget<EditableText>(find.byType(EditableText)).focusNode
+            .hasFocus,
+        isFalse,
+      );
     });
 
     pruebaDeVista('"Sin fecha (N)" cuenta las pendientes y abre la bandeja', (

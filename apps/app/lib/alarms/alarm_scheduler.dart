@@ -84,6 +84,10 @@ class NoopAlarmScheduler implements AlarmScheduler {
 const kAndroidChannelId = 'task_alarms';
 const kAndroidChannelName = 'Alarmas de tareas';
 
+/// Icono monocromo de las notificaciones de Android (T027, H7): recurso
+/// `android/app/src/main/res/drawable/ic_stat_notificacion.xml`.
+const kIconoDeNotificacionAndroid = '@drawable/ic_stat_notificacion';
+
 /// Android: `zonedSchedule` con alarma exacta y, sin el permiso de alarmas
 /// exactas, inexacta. Canal "Alarmas de tareas" de importancia alta y contenido
 /// privado en la pantalla de bloqueo. El plugin reprograma tras reiniciar.
@@ -114,7 +118,7 @@ class AndroidAlarmScheduler implements AlarmScheduler {
   Future<void> _iniciar() async {
     await _plugin.initialize(
       settings: const InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        android: AndroidInitializationSettings(kIconoDeNotificacionAndroid),
       ),
     );
     await _android?.createNotificationChannel(

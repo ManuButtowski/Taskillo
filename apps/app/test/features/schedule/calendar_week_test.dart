@@ -139,10 +139,11 @@ void main() {
           r.anadir('c', 'Fuera', fecha: LocalDate(2027, 4, 5), hora: 600);
         },
       );
+      await _aSemana(tester);
       _contenedor(tester)
           .read(calendarAnchorProvider.notifier)
           .set(LocalDate(2027, 3, 31));
-      await _aSemana(tester);
+      await tester.pumpAndSettle();
       expect(find.text('29 mar – 4 abr 2027'), findsOneWidget);
       expect(find.byKey(const Key('semana-2027-03-29')), findsOneWidget);
       expect(find.byKey(const Key('semana-2027-04-04')), findsOneWidget);
@@ -214,11 +215,33 @@ void main() {
 
     pruebaDeVista('una semana que cruza de año', (tester) async {
       await _montar(tester);
+      await _aSemana(tester);
       _contenedor(tester)
           .read(calendarAnchorProvider.notifier)
           .set(LocalDate(2027, 1, 1));
-      await _aSemana(tester);
+      await tester.pumpAndSettle();
       expect(find.text('28 dic 2026 – 3 ene 2027'), findsOneWidget);
+    });
+
+    pruebaDeVista('mes -> semana: la semana del día seleccionado si es del mes '
+        '(V3)', (tester) async {
+      await _montar(tester);
+      _contenedor(tester)
+          .read(selectedDayProvider.notifier)
+          .select(LocalDate(2027, 3, 21));
+      await _aSemana(tester);
+      expect(find.text('15-21 de marzo'), findsOneWidget);
+    });
+
+    pruebaDeVista('mes -> semana: sin seleccionado del mes, la semana de hoy '
+        '(V3)', (tester) async {
+      await _montar(tester);
+      final c = _contenedor(tester);
+      c.read(selectedDayProvider.notifier).select(LocalDate(2027, 2, 2));
+      c.read(calendarAnchorProvider.notifier).set(LocalDate(2027, 3, 29));
+      await tester.pumpAndSettle();
+      await _aSemana(tester);
+      expect(find.text('8-14 de marzo'), findsOneWidget);
     });
 
     pruebaDeVista('mes -> semana -> mes conserva el periodo (R11)', (
@@ -229,8 +252,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Abril de 2027'), findsOneWidget);
       await _aSemana(tester);
-      // El ancla es el 10-4-2027 (sábado): semana del 5 al 11.
-      expect(find.text('5-11 de abril'), findsOneWidget);
+      // Hoy (10-3) no está en abril y no hay día seleccionado: primera semana de abril
+      // (V3), la que contiene el 1-4-2027 (jueves).
+      expect(find.text('29 mar – 4 abr 2027'), findsOneWidget);
       await _aMes(tester);
       expect(find.text('Abril de 2027'), findsOneWidget);
     });

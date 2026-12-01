@@ -182,6 +182,25 @@ void main() {
     expect(_guardarActivo(tester), isTrue);
   });
 
+  _prueba('las muestras de la paleta se pintan con el color de su hex', (
+    tester,
+  ) async {
+    await _abrir(tester);
+    for (final hex in paletaGrupos) {
+      final color = Color(0xFF000000 | int.parse(hex.substring(1), radix: 16));
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is Container &&
+              w.decoration is BoxDecoration &&
+              (w.decoration! as BoxDecoration).color == color,
+        ),
+        findsOneWidget,
+        reason: hex,
+      );
+    }
+  });
+
   _prueba('solo espacios no es válido', (tester) async {
     await _abrir(tester);
     await tester.enterText(_campo, '    ');
@@ -272,14 +291,98 @@ void main() {
     expect(find.text('Nuevo grupo'), findsOneWidget);
   });
 
-  _prueba('Esc cancela sin guardar', (tester) async {
+  _prueba('Esc sin cambios cierra sin preguntar', (tester) async {
+    final repo = await _abrir(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('Nuevo grupo'), findsNothing);
+    expect(find.text('¿Descartar los cambios?'), findsNothing);
+    expect(repo.creados, isEmpty);
+  });
+
+  _prueba('Esc con cambios pregunta; "Seguir editando" conserva lo escrito', (
+    tester,
+  ) async {
     final repo = await _abrir(tester);
     await tester.enterText(_campo, 'Algo');
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
+    expect(find.text('¿Descartar los cambios?'), findsOneWidget);
+
+    await tester.tap(find.text('Seguir editando'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('¿Descartar los cambios?'), findsNothing);
+    expect(find.text('Nuevo grupo'), findsOneWidget);
+    expect(find.text('Algo'), findsOneWidget);
+    expect(repo.creados, isEmpty);
+  });
+
+  _prueba('Esc con cambios y "Descartar" cierra sin guardar', (tester) async {
+    final repo = await _abrir(tester);
+    await tester.enterText(_campo, 'Algo');
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Descartar'));
+    await tester.pumpAndSettle();
     expect(find.text('Nuevo grupo'), findsNothing);
     expect(repo.creados, isEmpty);
+  });
+
+  _prueba('Atrás del sistema y Cancelar con cambios también preguntan', (
+    tester,
+  ) async {
+    await _abrir(tester);
+    await tester.enterText(_campo, 'Algo');
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('¿Descartar los cambios?'), findsOneWidget);
+    await tester.tap(find.text('Seguir editando'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
+    expect(find.text('¿Descartar los cambios?'), findsOneWidget);
+  });
+
+  _prueba('editar: cambiar y volver al valor original no cuenta como cambio', (
+    tester,
+  ) async {
+    await _abrir(tester, grupo: _g());
+    await tester.enterText(_campo, 'Otro');
+    await tester.enterText(_campo, 'Casa');
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('¿Descartar los cambios?'), findsNothing);
+    expect(find.text('Editar grupo'), findsNothing);
+  });
+
+  _prueba('guardar cierra sin preguntar', (tester) async {
+    final repo = await _abrir(tester);
+    await tester.enterText(_campo, 'Algo');
+    await tester.pump();
+    await tester.tap(_guardar);
+    await tester.pumpAndSettle();
+    expect(find.text('¿Descartar los cambios?'), findsNothing);
+    expect(find.text('Nuevo grupo'), findsNothing);
+    expect(repo.creados, hasLength(1));
+  });
+
+  _prueba('cada icono del selector tiene nombre visible al pasar el ratón', (
+    tester,
+  ) async {
+    await _abrir(tester);
+    for (final e in nombresIconos.entries) {
+      expect(
+        find.byWidgetPredicate((w) => w is Tooltip && w.message == e.value),
+        findsOneWidget,
+        reason: e.key,
+      );
+    }
   });
 
   _prueba('un rechazo del repositorio se muestra y no cierra', (tester) async {

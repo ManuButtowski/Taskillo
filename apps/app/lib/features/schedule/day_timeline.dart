@@ -17,14 +17,47 @@ const anchoDeHoras = 52.0;
 /// Ancho mínimo de una columna de solapamiento (research R5).
 const anchoMinimoDeColumna = 96.0;
 
-/// Alto mínimo de un bloque para poder tocarlo.
-const _altoMinimo = 22.0;
+/// Alto mínimo de un bloque con otro pegado detrás.
+const _altoMinimoJunto = 22.0;
+
+/// Alto mínimo de un bloque con sitio libre debajo (32 dp más 1 de separación).
+const _altoMinimoLibre = 33.0;
 
 /// Lado mínimo de una zona táctil (Material, 48 dp).
 const _ladoTactil = 48.0;
 
 /// Lo que sobra por arriba de una marca de unos 20 dp para llegar a 48 dp.
 const _margenTactil = 14.0;
+
+/// Alto aproximado de la etiqueta de una marca (una línea de `labelMedium` y 2 dp de relleno).
+const _altoDeMarca = 20.0;
+
+/// Alto aproximado del título (una línea) de un bloque, con su relleno superior.
+const _altoDeTitulo = 18.0;
+
+/// Separación entre la línea de una marca y su etiqueta.
+const _huecoDeMarca = 4.0;
+
+/// Marcas cuya etiqueta se dibuja por encima de la línea (V2): las que, debajo, taparían el
+/// título de un bloque que empieza justo después (p. ej. marca a las 16:00 y bloque a las 16:15).
+/// Si arriba también chocara con otro bloque, se queda debajo.
+Set<int> marcasConEtiquetaArriba(
+  Iterable<int> minutosDeMarca,
+  Iterable<int> inicioDeBloques,
+) {
+  bool choca(double desde, double hasta, Iterable<int> inicios) => inicios.any((m) {
+    final y = m / 60 * alturaDeHora;
+    return y + 2 < hasta && y + _altoDeTitulo > desde;
+  });
+  final arriba = <int>{};
+  for (final m in minutosDeMarca) {
+    final y = m / 60 * alturaDeHora;
+    final debajo = choca(y + _huecoDeMarca, y + _huecoDeMarca + _altoDeMarca, inicioDeBloques);
+    final encima = choca(y - _huecoDeMarca - _altoDeMarca, y - _huecoDeMarca, inicioDeBloques);
+    if (debajo && !encima) arriba.add(m);
+  }
+  return arriba;
+}
 
 /// Tiempo que ocupa el eje completo (00:00-24:00).
 const altoDelEje = 24 * alturaDeHora;
@@ -108,6 +141,13 @@ class DayTimeline extends StatelessWidget {
         for (final s in slices) {
           if (s.isMark) (marcas[s.startMinute] ??= []).add(s);
         }
+        final arriba = marcasConEtiquetaArriba(
+          marcas.keys,
+          [
+            for (final b in reparto.placed)
+              if (!b.hidden) b.slice.startMinute,
+          ],
+        );
         return SizedBox(
           key: const Key('cuadrante-eje'),
           height: altoDelEje,
@@ -125,8 +165,9 @@ class DayTimeline extends StatelessWidget {
               ),
               for (var h = 0; h < 24; h++) ..._hora(h, tema),
               for (final b in reparto.placed)
-                if (!b.hidden) _bloque(context, b, area),
-              for (final m in marcas.entries) ..._marca(context, m, tema),
+                if (!b.hidden) _bloque(context, b, area, reparto.placed),
+              for (final m in marcas.entries)
+                ..._marca(context, m, tema, arriba.contains(m.key)),
               for (final g in reparto.overflowGroups)
                 _masChip(context, g, area),
               if (ahora != null) _lineaAhora(tema),
@@ -165,7 +206,12 @@ class DayTimeline extends StatelessWidget {
     ),
   ];
 
-  Widget _bloque(BuildContext context, PlacedBlock b, double area) {
+  Widget _bloque(
+    BuildContext context,
+    PlacedBlock b,
+    double area,
+    List<PlacedBlock> colocados,
+  ) {
     final tema = Theme.of(context);
     final s = b.slice;
     final tarea = tareas[s.occurrence.taskId]!;
@@ -173,7 +219,7 @@ class DayTimeline extends StatelessWidget {
     final hecha = s.occurrence.done;
     // Una hecha se atenúa mezclando su color con la superficie, no con
     // transparencia: así el texto conserva el contraste (>= 4,5:1).
-    final base = colorDeGrupo(grupo);
+    final base = colorDeGrupo(grupo, brillo: tema.brightness);
     final color = hecha
         ? Color.alphaBlend(
             base.withValues(alpha: 0.55),
@@ -187,8 +233,22 @@ class DayTimeline extends StatelessWidget {
         ? BorderSide(color: tema.colorScheme.outline)
         : BorderSide.none;
     final ancho = area / b.columns;
+    // Un bloque corto se alarga hasta 32 dp (el dibujo deja 1 dp de separación) para que se
+    // pueda tocar, pero sin pasar por encima del siguiente de su columna: si lo tiene
+    // pegado conserva el mínimo de antes (22 dp).
+    final siguiente = colocados
+        .where(
+          (o) =>
+              !o.hidden && o.column == b.column && o.slice.startMinute >= s.endMinute!,
+        )
+        .map((o) => o.slice.startMinute)
+        .fold<int?>(null, (a, m) => a == null || m < a ? m : a);
+    final hastaElSiguiente = siguiente == null
+        ? double.infinity
+        : _y(siguiente) - _y(s.startMinute);
+    final minimo = hastaElSiguiente.clamp(_altoMinimoJunto, _altoMinimoLibre);
     final alto = (_y(s.endMinute!) - _y(s.startMinute)).clamp(
-      _altoMinimo,
+      minimo,
       double.infinity,
     );
     final estilo = tema.textTheme.labelMedium?.copyWith(color: sobre);
@@ -267,10 +327,12 @@ class DayTimeline extends StatelessWidget {
     BuildContext context,
     MapEntry<int, List<DaySlice>> entrada,
     ThemeData tema,
+    bool arriba,
   ) {
     final y = _y(entrada.key);
     final color = colorDeGrupo(
       grupos[tareas[entrada.value.first.occurrence.taskId]?.groupId],
+      brillo: tema.brightness,
     );
     return [
       Positioned(
@@ -283,10 +345,16 @@ class DayTimeline extends StatelessWidget {
       Positioned(
         left: anchoDeHoras + 4,
         right: 4,
-        top: y + 2 - _margenTactil,
+        // Debajo de la línea; por encima si debajo taparía el título de un bloque (V2).
+        top: arriba ? null : y + _huecoDeMarca - _margenTactil,
+        bottom: arriba
+            ? altoDelEje - (y - _huecoDeMarca + _margenTactil)
+            : null,
         child: Wrap(
           spacing: 6,
           runSpacing: 2,
+          verticalDirection:
+              arriba ? VerticalDirection.up : VerticalDirection.down,
           children: [
             for (final s in entrada.value) _chipDeMarca(context, s, tema),
           ],
@@ -298,7 +366,7 @@ class DayTimeline extends StatelessWidget {
   Widget _chipDeMarca(BuildContext context, DaySlice s, ThemeData tema) {
     final tarea = tareas[s.occurrence.taskId]!;
     final grupo = grupos[tarea.groupId];
-    final color = colorDeGrupo(grupo);
+    final color = colorDeGrupo(grupo, brillo: tema.brightness);
     return Semantics(
       button: true,
       excludeSemantics: true,
@@ -375,6 +443,7 @@ class DayTimeline extends StatelessWidget {
                   Icons.circle,
                   color: colorDeGrupo(
                     grupos[tareas[s.occurrence.taskId]?.groupId],
+                    brillo: Theme.of(hoja).brightness,
                   ),
                 ),
                 title: Text(tareas[s.occurrence.taskId]!.title),

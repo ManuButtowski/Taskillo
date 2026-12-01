@@ -6,6 +6,7 @@ import 'package:taskillo/domain/clock_time.dart';
 import 'package:taskillo/domain/occurrences/engine.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
 import 'package:taskillo/features/schedule/day_layout.dart';
+import 'package:taskillo/shared/confirmar_salida.dart';
 
 import 'edit_scope_dialog.dart';
 import 'pending_deletions.dart';
@@ -123,6 +124,28 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
   String? _error;
   bool _guardando = false;
 
+  /// Foto de lo que hay en el formulario al abrirlo: salir pregunta solo si
+  /// ahora es distinto (cambiar y devolverlo al valor original no cuenta).
+  late final String _huellaInicial;
+
+  String _huella() => [
+    _titulo.text.trim(),
+    _notas.text.trim(),
+    _grupoId,
+    _rep.name,
+    ([..._dias]..sort()).join(','),
+    _diaMes,
+    _fecha.text.trim(),
+    _fin.text.trim(),
+    _hora.text.trim(),
+    _duracion,
+    _aviso,
+    _alarmaFija,
+    _horaAlarma.text.trim(),
+  ].join('|');
+
+  bool get _hayCambios => _huella() != _huellaInicial;
+
   LocalDate get _hoy => ref.read(todayProvider)();
   bool get _editando => widget.tarea != null;
 
@@ -180,6 +203,7 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
     _horaAlarma = TextEditingController(
       text: fija == null ? '' : formatClockTime(fija),
     );
+    _huellaInicial = _huella();
   }
 
   @override
@@ -195,10 +219,15 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
   int get _largoTitulo => _titulo.text.trim().length;
   bool get _repite => _rep != _Repeticion.no;
 
-  String? _errorFecha(TextEditingController c) =>
-      c.text.trim().isNotEmpty && _leerFecha(c.text) == null
-      ? 'Escribe la fecha como dd/mm/aaaa'
-      : null;
+  String? _errorFecha(TextEditingController c) {
+    if (c.text.trim().isEmpty) return null;
+    final f = _leerFecha(c.text);
+    if (f == null) return 'Escribe la fecha como dd/mm/aaaa';
+    if (f.year < 2000 || f.year > 2100) {
+      return 'La fecha debe estar entre 2000 y 2100';
+    }
+    return null;
+  }
 
   String? _errorHora(TextEditingController c) =>
       c.text.trim().isNotEmpty && _leerHora(c.text) == null
@@ -285,27 +314,44 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
 
   void _cancelar() => Navigator.of(context).maybePop();
 
-  /// Títulos de las tareas del día con las que se solaparía la que se guarda (FR-009,
-  /// research R8): solo con fecha, hora y duración; las marcas y la propia tarea no
-  /// cuentan. Es informativo: un fallo al consultar nunca impide guardar.
+  /// Títulos de las tareas con las que se solaparía la que se guarda (FR-009, research R8):
+  /// solo con fecha, hora y duración; las marcas, la propia tarea y las que tienen un
+  /// borrado pendiente ("Deshacer") no cuentan. Si la tarea cruza la medianoche, se compara
+  /// también su cola con lo que empieza el día siguiente. Es informativo: un fallo al
+  /// consultar nunca impide guardar.
   Future<List<String>> _solapadas(TasksRepository repo) async {
     final dia = _soloEsta ? _fechaElegida : _valores().scheduledDate;
     final hora = _horaInicio, duracion = _duracion;
     if (dia == null || hora == null || duracion == null) return const [];
+    final ocultas = ref.read(pendingDeletionsProvider).tareas;
     try {
-      final delDia = await repo
-          .watchOccurrences(DateRange(dia, dia), mode: RangeMode.touches)
-          .first;
-      final titulos = <DaySlice, String>{};
-      for (final o in delDia) {
-        if (o.task.id == widget.tarea?.id) continue;
-        final tramo = sliceForDay(o.occurrence, dia);
-        if (tramo != null) titulos[tramo] = o.task.title;
+      final titulos = <String, String>{};
+      Future<void> comparar(LocalDate d, int desde, int largo) async {
+        final delDia = await repo
+            .watchOccurrences(DateRange(d, d), mode: RangeMode.touches)
+            .first;
+        final porTramo = <DaySlice, String>{};
+        final ids = <DaySlice, String>{};
+        for (final o in delDia) {
+          if (o.task.id == widget.tarea?.id || ocultas.contains(o.task.id)) {
+            continue;
+          }
+          final tramo = sliceForDay(o.occurrence, d);
+          if (tramo == null) continue;
+          porTramo[tramo] = o.task.title;
+          ids[tramo] = o.task.id;
+        }
+        for (final s in overlapsWith(porTramo.keys.toList(), desde, largo)) {
+          titulos[ids[s]!] = porTramo[s]!;
+        }
       }
-      return [
-        for (final s in overlapsWith(titulos.keys.toList(), hora, duracion))
-          titulos[s]!,
-      ];
+
+      await comparar(dia, hora, duracion);
+      final pasaDeMedianoche = hora + duracion - 1440;
+      if (pasaDeMedianoche > 0) {
+        await comparar(dia.addDays(1), 0, pasaDeMedianoche);
+      }
+      return titulos.values.toList();
     } on Exception {
       return const [];
     }
@@ -480,7 +526,6 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
           initialValue: _rep,
           decoration: InputDecoration(
             labelText: 'Repetir',
-            helperText: _soloEsta ? _ayudaBloqueado : null,
             border: const OutlineInputBorder(),
           ),
           items: [
@@ -587,7 +632,7 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
             clave: const Key('tarea-form-fin'),
             controlador: _fin,
             etiqueta: 'Termina (opcional)',
-            ayuda: _soloEsta ? _ayudaBloqueado : 'dd/mm/aaaa',
+            ayuda: _soloEsta ? null : 'dd/mm/aaaa',
             habilitado: !_soloEsta,
             error: _errorFecha(_fin),
             teclado: TextInputType.datetime,
@@ -611,299 +656,300 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
 
     return CallbackShortcuts(
       bindings: {const SingleActivator(LogicalKeyboardKey.escape): _cancelar},
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(
-            _soloEsta
-                ? 'Editar esta ocurrencia'
-                : _siguientes
-                ? 'Editar esta y las siguientes'
-                : _editando
-                ? 'Editar tarea'
-                : 'Nueva tarea',
+      child: ConfirmarSalida(
+        hayCambios: _hayCambios && !_guardando,
+        child: Scaffold(
+          appBar: AppBar(
+            title: Text(
+              _soloEsta
+                  ? 'Editar esta ocurrencia'
+                  : _siguientes
+                  ? 'Editar esta y las siguientes'
+                  : _editando
+                  ? 'Editar tarea'
+                  : 'Nueva tarea',
+            ),
           ),
-        ),
-        body: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                if (_soloEsta)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 16),
-                    child: Text(
-                      'Solo cambias esta ocurrencia: su fecha, su hora y su '
-                      'duración. $_ayudaBloqueado.',
-                      key: const Key('tarea-form-solo-esta-aviso'),
-                      style: tema.textTheme.bodyMedium,
+          body: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  if (_soloEsta)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: Text(
+                        'Solo cambias esta ocurrencia: su fecha, su hora y su '
+                        'duración. $_ayudaBloqueado.',
+                        key: const Key('tarea-form-solo-esta-aviso'),
+                        style: tema.textTheme.bodyMedium,
+                      ),
                     ),
-                  ),
-                if (_siguientes)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 16),
-                    child: Text(
-                      'Los cambios valen desde esta ocurrencia en adelante; '
-                      'las anteriores se quedan como estaban.',
-                      key: const Key('tarea-form-siguientes-aviso'),
-                      style: tema.textTheme.bodyMedium,
+                  if (_siguientes)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: Text(
+                        'Los cambios valen desde esta ocurrencia en adelante; '
+                        'las anteriores se quedan como estaban.',
+                        key: const Key('tarea-form-siguientes-aviso'),
+                        style: tema.textTheme.bodyMedium,
+                      ),
                     ),
-                  ),
-                TextField(
-                  key: const Key('tarea-form-titulo'),
-                  controller: _titulo,
-                  enabled: !_soloEsta,
-                  autofocus: !_soloEsta,
-                  textInputAction: TextInputAction.done,
-                  onChanged: (_) => _cambio(() {}),
-                  onSubmitted: (_) => _guardar(),
-                  decoration: InputDecoration(
-                    labelText: 'Título',
-                    border: const OutlineInputBorder(),
-                    counterText: '$_largoTitulo/$maxTituloTarea',
-                    counterStyle: demasiado
-                        ? TextStyle(color: tema.colorScheme.error)
-                        : null,
-                    helperText: _soloEsta ? _ayudaBloqueado : null,
-                    errorText: demasiado
-                        ? 'Máximo $maxTituloTarea caracteres'
-                        : null,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                DropdownButtonFormField<String?>(
-                  key: const Key('tarea-form-grupo'),
-                  initialValue: grupos.any((g) => g.id == _grupoId)
-                      ? _grupoId
-                      : null,
-                  decoration: InputDecoration(
-                    labelText: 'Grupo (opcional)',
-                    helperText: _soloEsta ? _ayudaBloqueado : null,
-                    border: const OutlineInputBorder(),
-                  ),
-                  items: [
-                    const DropdownMenuItem<String?>(
-                      value: null,
-                      child: Text('Sin grupo'),
-                    ),
-                    for (final g in grupos)
-                      DropdownMenuItem<String?>(
-                        value: g.id,
-                        child: Text(g.name),
-                      ),
-                  ],
-                  onChanged: _soloEsta
-                      ? null
-                      : (g) => _cambio(() => _grupoId = g),
-                ),
-                _seccion('Cuándo'),
-                _campoTexto(
-                  clave: const Key('tarea-form-fecha'),
-                  controlador: _fecha,
-                  etiqueta: _soloEsta
-                      ? 'Fecha de esta ocurrencia'
-                      : _repite
-                      ? 'Empieza'
-                      : 'Fecha (opcional)',
-                  ayuda: _siguientes ? 'Desde esta ocurrencia' : 'dd/mm/aaaa',
-                  habilitado: !_siguientes,
-                  error: _errorFecha(_fecha),
-                  teclado: TextInputType.datetime,
-                  formateadores: _soloFechaHora,
-                  alElegir: _siguientes ? null : () => _elegirFecha(_fecha),
-                  ayudaElegir: 'Elegir la fecha',
-                ),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    if (!_siguientes)
-                      TextButton(
-                        key: const Key('tarea-form-hoy'),
-                        onPressed: () =>
-                            _cambio(() => _fecha.text = _dmy(_hoy)),
-                        child: const Text('Hoy'),
-                      ),
-                    if (!_siguientes)
-                      TextButton(
-                        key: const Key('tarea-form-manana'),
-                        onPressed: () =>
-                            _cambio(() => _fecha.text = _dmy(_hoy.addDays(1))),
-                        child: const Text('Mañana'),
-                      ),
-                    if (!_repite && !_soloEsta && _fecha.text.isNotEmpty)
-                      TextButton(
-                        key: const Key('tarea-form-sin-fecha'),
-                        onPressed: () => _cambio(_fecha.clear),
-                        child: const Text('Sin fecha'),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                _repeticion(),
-                const SizedBox(height: 16),
-                _campoTexto(
-                  clave: const Key('tarea-form-hora'),
-                  controlador: _hora,
-                  etiqueta: 'Hora de inicio (opcional)',
-                  ayuda: _hayCuando
-                      ? 'HH:MM'
-                      : 'Elige una fecha o una repetición para poner hora',
-                  error: _errorHora(_hora) ?? _errorSoloEsta,
-                  habilitado: _hayCuando,
-                  teclado: TextInputType.datetime,
-                  formateadores: _soloFechaHora,
-                  alElegir: () => _elegirHora(_hora),
-                  ayudaElegir: 'Elegir la hora de inicio',
-                  iconoElegir: Icons.schedule,
-                ),
-                if (hayHora) ...[
-                  const SizedBox(height: 16),
-                  DropdownButtonFormField<int?>(
-                    key: const Key('tarea-form-duracion'),
-                    initialValue: _duracion,
+                  TextField(
+                    key: const Key('tarea-form-titulo'),
+                    controller: _titulo,
+                    enabled: !_soloEsta,
+                    autofocus: !_soloEsta,
+                    textInputAction: TextInputAction.done,
+                    onChanged: (_) => _cambio(() {}),
+                    onSubmitted: (_) => _guardar(),
                     decoration: InputDecoration(
-                      labelText: 'Duración',
-                      helperText:
-                          _soloEsta && widget.tarea!.durationMinutes != null
-                          ? 'La duración de la tarea no se puede quitar solo '
-                                'en esta ocurrencia'
+                      labelText: 'Título',
+                      border: const OutlineInputBorder(),
+                      counterText: '$_largoTitulo/$maxTituloTarea',
+                      counterStyle: demasiado
+                          ? TextStyle(color: tema.colorScheme.error)
                           : null,
+                      errorText: demasiado
+                          ? 'Máximo $maxTituloTarea caracteres'
+                          : null,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  DropdownButtonFormField<String?>(
+                    key: const Key('tarea-form-grupo'),
+                    initialValue: grupos.any((g) => g.id == _grupoId)
+                        ? _grupoId
+                        : null,
+                    decoration: InputDecoration(
+                      labelText: 'Grupo (opcional)',
                       border: const OutlineInputBorder(),
                     ),
                     items: [
-                      if (!(_soloEsta && widget.tarea!.durationMinutes != null))
-                        const DropdownMenuItem<int?>(
-                          value: null,
-                          child: Text('Sin duración'),
-                        ),
-                      for (final m in duraciones)
-                        DropdownMenuItem<int?>(
-                          value: m,
-                          child: Text(_etiquetaDuracion(m)),
+                      const DropdownMenuItem<String?>(
+                        value: null,
+                        child: Text('Sin grupo'),
+                      ),
+                      for (final g in grupos)
+                        DropdownMenuItem<String?>(
+                          value: g.id,
+                          child: Text(g.name),
                         ),
                     ],
-                    onChanged: (m) => _cambio(() => _duracion = m),
+                    onChanged: _soloEsta
+                        ? null
+                        : (g) => _cambio(() => _grupoId = g),
                   ),
-                  if (_avisoFin != null)
+                  _seccion('Cuándo'),
+                  _campoTexto(
+                    clave: const Key('tarea-form-fecha'),
+                    controlador: _fecha,
+                    etiqueta: _soloEsta
+                        ? 'Fecha de esta ocurrencia'
+                        : _repite
+                        ? 'Empieza'
+                        : 'Fecha (opcional)',
+                    ayuda: _siguientes ? 'Desde esta ocurrencia' : 'dd/mm/aaaa',
+                    habilitado: !_siguientes,
+                    error: _errorFecha(_fecha),
+                    teclado: TextInputType.datetime,
+                    formateadores: _soloFechaHora,
+                    alElegir: _siguientes ? null : () => _elegirFecha(_fecha),
+                    ayudaElegir: 'Elegir la fecha',
+                  ),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      if (!_siguientes)
+                        TextButton(
+                          key: const Key('tarea-form-hoy'),
+                          onPressed: () =>
+                              _cambio(() => _fecha.text = _dmy(_hoy)),
+                          child: const Text('Hoy'),
+                        ),
+                      if (!_siguientes)
+                        TextButton(
+                          key: const Key('tarea-form-manana'),
+                          onPressed: () => _cambio(
+                            () => _fecha.text = _dmy(_hoy.addDays(1)),
+                          ),
+                          child: const Text('Mañana'),
+                        ),
+                      if (!_repite && !_soloEsta && _fecha.text.isNotEmpty)
+                        TextButton(
+                          key: const Key('tarea-form-sin-fecha'),
+                          onPressed: () => _cambio(_fecha.clear),
+                          child: const Text('Sin fecha'),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  _repeticion(),
+                  const SizedBox(height: 16),
+                  _campoTexto(
+                    clave: const Key('tarea-form-hora'),
+                    controlador: _hora,
+                    etiqueta: 'Hora de inicio (opcional)',
+                    ayuda: _hayCuando
+                        ? 'HH:MM'
+                        : 'Elige una fecha o una repetición para poner hora',
+                    error: _errorHora(_hora) ?? _errorSoloEsta,
+                    habilitado: _hayCuando,
+                    teclado: TextInputType.datetime,
+                    formateadores: _soloFechaHora,
+                    alElegir: () => _elegirHora(_hora),
+                    ayudaElegir: 'Elegir la hora de inicio',
+                    iconoElegir: Icons.schedule,
+                  ),
+                  if (hayHora) ...[
+                    const SizedBox(height: 16),
+                    DropdownButtonFormField<int?>(
+                      key: const Key('tarea-form-duracion'),
+                      initialValue: _duracion,
+                      decoration: InputDecoration(
+                        labelText: 'Duración',
+                        helperText:
+                            _soloEsta && widget.tarea!.durationMinutes != null
+                            ? 'La duración de la tarea no se puede quitar solo '
+                                  'en esta ocurrencia'
+                            : null,
+                        border: const OutlineInputBorder(),
+                      ),
+                      items: [
+                        if (!(_soloEsta &&
+                            widget.tarea!.durationMinutes != null))
+                          const DropdownMenuItem<int?>(
+                            value: null,
+                            child: Text('Sin duración'),
+                          ),
+                        for (final m in duraciones)
+                          DropdownMenuItem<int?>(
+                            value: m,
+                            child: Text(_etiquetaDuracion(m)),
+                          ),
+                      ],
+                      onChanged: (m) => _cambio(() => _duracion = m),
+                    ),
+                    if (_avisoFin != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            _avisoFin!,
+                            key: const Key('tarea-form-aviso-fin'),
+                            style: tema.textTheme.bodySmall,
+                          ),
+                        ),
+                      ),
+                  ],
+                  _seccion('Alarma'),
+                  if (hayHora)
+                    DropdownButtonFormField<int?>(
+                      key: const Key('tarea-form-aviso'),
+                      initialValue: _aviso,
+                      decoration: InputDecoration(
+                        labelText: 'Avisarme',
+                        border: const OutlineInputBorder(),
+                      ),
+                      items: [
+                        const DropdownMenuItem<int?>(
+                          value: null,
+                          child: Text('Sin alarma'),
+                        ),
+                        for (final m in avisos)
+                          DropdownMenuItem<int?>(
+                            value: m,
+                            child: Text(_etiquetaAviso(m)),
+                          ),
+                      ],
+                      onChanged: _soloEsta
+                          ? null
+                          : (m) => _cambio(() => _aviso = m),
+                    )
+                  else if (_hayCuando) ...[
+                    SwitchListTile(
+                      key: const Key('tarea-form-alarma-fija'),
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Avisarme a una hora'),
+                      value: _alarmaFija,
+                      onChanged: _soloEsta
+                          ? null
+                          : (v) => _cambio(() => _alarmaFija = v),
+                    ),
+                    if (_alarmaFija)
+                      _campoTexto(
+                        clave: const Key('tarea-form-hora-alarma'),
+                        controlador: _horaAlarma,
+                        etiqueta: 'A las',
+                        ayuda: _soloEsta ? null : 'HH:MM',
+                        habilitado: !_soloEsta,
+                        error: _errorHora(_horaAlarma),
+                        teclado: TextInputType.datetime,
+                        formateadores: _soloFechaHora,
+                        alElegir: () => _elegirHora(_horaAlarma),
+                        ayudaElegir: 'Elegir la hora del aviso',
+                        iconoElegir: Icons.schedule,
+                      ),
+                  ] else
+                    Text(
+                      'Sin fecha ni repetición la tarea no puede avisar. '
+                      'Elige una fecha o una repetición para poner alarma.',
+                      key: const Key('tarea-form-alarma-desactivada'),
+                      style: tema.textTheme.bodyMedium,
+                    ),
+                  _seccion('Notas'),
+                  TextField(
+                    key: const Key('tarea-form-notas'),
+                    controller: _notas,
+                    enabled: !_soloEsta,
+                    minLines: 3,
+                    maxLines: 8,
+                    onChanged: (_) => _cambio(() {}),
+                    decoration: InputDecoration(
+                      labelText: 'Notas (opcional)',
+                      border: const OutlineInputBorder(),
+                      counterText: '${_notas.text.length}/$maxNotasTarea',
+                      errorText: _notas.text.length > maxNotasTarea
+                          ? 'Máximo $maxNotasTarea caracteres'
+                          : null,
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  // El error de guardar va junto a "Guardar", que es donde mira
+                  // quien acaba de pulsarlo (el título puede estar fuera de
+                  // pantalla) y se anuncia a los lectores de pantalla.
+                  if (_error != null)
                     Padding(
-                      padding: const EdgeInsets.only(top: 8),
+                      padding: const EdgeInsets.only(bottom: 8),
                       child: Semantics(
                         liveRegion: true,
                         child: Text(
-                          _avisoFin!,
-                          key: const Key('tarea-form-aviso-fin'),
-                          style: tema.textTheme.bodySmall,
+                          _error!,
+                          key: const Key('tarea-form-error'),
+                          style: TextStyle(color: tema.colorScheme.error),
                         ),
                       ),
                     ),
-                ],
-                _seccion('Alarma'),
-                if (hayHora)
-                  DropdownButtonFormField<int?>(
-                    key: const Key('tarea-form-aviso'),
-                    initialValue: _aviso,
-                    decoration: InputDecoration(
-                      labelText: 'Avisarme',
-                      helperText: _soloEsta ? _ayudaBloqueado : null,
-                      border: const OutlineInputBorder(),
-                    ),
-                    items: [
-                      const DropdownMenuItem<int?>(
-                        value: null,
-                        child: Text('Sin alarma'),
+                  Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      TextButton(
+                        onPressed: _cancelar,
+                        child: const Text('Cancelar'),
                       ),
-                      for (final m in avisos)
-                        DropdownMenuItem<int?>(
-                          value: m,
-                          child: Text(_etiquetaAviso(m)),
-                        ),
+                      FilledButton(
+                        onPressed: _valido && !_guardando ? _guardar : null,
+                        child: const Text('Guardar'),
+                      ),
                     ],
-                    onChanged: _soloEsta
-                        ? null
-                        : (m) => _cambio(() => _aviso = m),
-                  )
-                else if (_hayCuando) ...[
-                  SwitchListTile(
-                    key: const Key('tarea-form-alarma-fija'),
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Avisarme a una hora'),
-                    value: _alarmaFija,
-                    onChanged: _soloEsta
-                        ? null
-                        : (v) => _cambio(() => _alarmaFija = v),
                   ),
-                  if (_alarmaFija)
-                    _campoTexto(
-                      clave: const Key('tarea-form-hora-alarma'),
-                      controlador: _horaAlarma,
-                      etiqueta: 'A las',
-                      ayuda: _soloEsta ? _ayudaBloqueado : 'HH:MM',
-                      habilitado: !_soloEsta,
-                      error: _errorHora(_horaAlarma),
-                      teclado: TextInputType.datetime,
-                      formateadores: _soloFechaHora,
-                      alElegir: () => _elegirHora(_horaAlarma),
-                      ayudaElegir: 'Elegir la hora del aviso',
-                      iconoElegir: Icons.schedule,
-                    ),
-                ] else
-                  Text(
-                    'Sin fecha ni repetición la tarea no puede avisar. '
-                    'Elige una fecha o una repetición para poner alarma.',
-                    key: const Key('tarea-form-alarma-desactivada'),
-                    style: tema.textTheme.bodyMedium,
-                  ),
-                _seccion('Notas'),
-                TextField(
-                  key: const Key('tarea-form-notas'),
-                  controller: _notas,
-                  enabled: !_soloEsta,
-                  minLines: 3,
-                  maxLines: 8,
-                  onChanged: (_) => _cambio(() {}),
-                  decoration: InputDecoration(
-                    labelText: 'Notas (opcional)',
-                    border: const OutlineInputBorder(),
-                    helperText: _soloEsta ? _ayudaBloqueado : null,
-                    counterText: '${_notas.text.length}/$maxNotasTarea',
-                    errorText: _notas.text.length > maxNotasTarea
-                        ? 'Máximo $maxNotasTarea caracteres'
-                        : null,
-                  ),
-                ),
-                const SizedBox(height: 24),
-                // El error de guardar va junto a "Guardar", que es donde mira
-                // quien acaba de pulsarlo (el título puede estar fuera de
-                // pantalla) y se anuncia a los lectores de pantalla.
-                if (_error != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        _error!,
-                        key: const Key('tarea-form-error'),
-                        style: TextStyle(color: tema.colorScheme.error),
-                      ),
-                    ),
-                  ),
-                Wrap(
-                  alignment: WrapAlignment.end,
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    TextButton(
-                      onPressed: _cancelar,
-                      child: const Text('Cancelar'),
-                    ),
-                    FilledButton(
-                      onPressed: _valido && !_guardando ? _guardar : null,
-                      child: const Text('Guardar'),
-                    ),
-                  ],
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

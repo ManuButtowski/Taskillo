@@ -15,7 +15,9 @@ Se implementan **en este orden**, porque cada una se apoya en la anterior.
 | [003-tareas-recurrencias-alarmas](003-tareas-recurrencias-alarmas/spec.md) | M03 | cerrada (PASS de QA y CI en verde en el PR #4; Windows verificado a mano en la T001 de la 004, punto 18 cerrado; ver `.claude/informes/003-tareas-recurrencias-alarmas/cierre.md` y `verificacion-windows.md`) | 002 |
 | [004-lista-calendario-cuadrante](004-lista-calendario-cuadrante/spec.md) | M04 | cerrada con condiciones (PASS de QA en los 5 bloques; abiertas: T015 en móvil Android real y CI en verde del PR antes del merge; ver `.claude/informes/004-lista-calendario-cuadrante/cierre.md`) | 003 |
 
-**Pasada de pulido tras la 004** (rama propia, antes del primer despliegue real). Al cerrar
+**Pasada de pulido tras la 004** (rama `pulido-tras-004`; plan en
+[`pulido-tras-004/`](pulido-tras-004/spec.md), sin número de spec; antes del primer despliegue
+real). Al cerrar
 la 004, Claude la abre y la hace sin esperar a que se la pidan (Manuel, 2026-11-27). Incluye
 los pendientes de la 001 (`.claude/informes/001-cuenta-y-sesiones/cierre.md`):
 
@@ -54,6 +56,21 @@ Y los de la 004 (`.claude/informes/004-lista-calendario-cuadrante/cierre.md`):
 - V2 a V4, deuda de diseño de T014, tests menores de QA (`localMinuteIn`, borrado durante el
   arrastre, solapamiento entre días, `writeStartTime`) y valorar mover la base local de Windows.
 - T015: medir SC-003 y el arranque en frío en el móvil de Manuel. **Antes del primer despliegue.**
+
+**Estado de la pasada de pulido (2026-12-01): cerrada con condiciones** (T031 y T033 de Manuel antes del primer despliegue; ver `.claude/informes/pulido-tras-004/cierre.md`). Las tareas de código T001 a T030 están
+hechas, con los seis bloques en PASS de QA y la batería local en verde (app 912, API 831;
+`.claude/informes/pulido-tras-004/t029-bateria-y-deuda.md`). Qué quedó hecho de la lista anterior:
+
+- Hecho: S3, S4, S6, deuda 10 (cuentas) y revisión `/impeccable`; D1, D2, D3, D7, D8, D11 a D15 y D17;
+  puntos 1, 3, 11, 15, 16, 17 y 19 (c) a (g) de la 003; instancia única, test de rutas con el router
+  real, V2 a V4, tests menores y base local de Windows movida (con migración), de la 004.
+- Pendiente, con guiones en `pulido-tras-004/quickstart.md` (pruebas `[MANUEL]` T031 a T038, resultado
+  en `.claude/informes/pulido-tras-004/verificacion-manual.md`):
+  - **T031, antes del primer despliegue:** dos arranques en Windows (cierra V1).
+  - **T033, antes del primer despliegue:** T015 de la 004, SC-003 y arranque en frío en el móvil.
+  - T032 (S7, SC-001 de la 001 con cronómetro), T034 (sonido en Windows), T035 (alarmas en Android y
+    TalkBack), T036 (base movida), T037 (pasada visual), T038 (SC-001 de la 002 y arranque sin red).
+- Deuda que sigue abierta (solo leves y P3 11 a 14 de `impeccable.md`): ver el informe de T029.
 
 **Cambio respecto a §6.1 de la especificación:** la sincronización sube del puesto 004 al
 002, junto a los grupos. En un diseño local-first todas las escrituras pasan por la cola

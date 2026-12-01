@@ -6,6 +6,7 @@ import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/domain/occurrences/engine.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
 import 'package:taskillo/features/groups/groups_providers.dart';
+import 'package:taskillo/features/tasks/pending_deletions.dart';
 import 'package:taskillo/features/tasks/task_form.dart';
 import 'package:taskillo/features/tasks/tasks_providers.dart';
 import 'package:taskillo/features/tasks/tasks_repository.dart';
@@ -27,7 +28,12 @@ class _Repo implements TasksRepository {
   Stream<List<TaskOccurrence>> watchOccurrences(
     DateRange range, {
     RangeMode mode = RangeMode.belongs,
-  }) => Stream.value(List.of(ocurrencias));
+  }) => Stream.value([
+    for (final o in ocurrencias)
+      if (o.occurrence.occurrenceDate.compareTo(range.from) >= 0 &&
+          o.occurrence.occurrenceDate.compareTo(range.to) <= 0)
+        o,
+  ]);
 
   @override
   Future<LocalTask> create(TaskValues values) async {
@@ -168,13 +174,63 @@ void main() {
     expect(repo.creados, hasLength(1));
   });
 
-  _prueba('Esc cancela sin guardar', (tester) async {
+  _prueba('Esc sin cambios cierra sin preguntar', (tester) async {
     final repo = await _abrir(tester);
-    await tester.enterText(_k('tarea-form-titulo'), 'Algo');
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expect(find.text('Nueva tarea'), findsNothing);
+    expect(find.text('¿Descartar los cambios?'), findsNothing);
     expect(repo.creados, isEmpty);
+  });
+
+  _prueba('Esc con cambios pregunta; "Seguir editando" conserva lo escrito', (
+    tester,
+  ) async {
+    final repo = await _abrir(tester);
+    await tester.enterText(_k('tarea-form-titulo'), 'Algo');
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('¿Descartar los cambios?'), findsOneWidget);
+
+    await tester.tap(find.text('Seguir editando'));
+    await tester.pumpAndSettle();
+    expect(find.text('¿Descartar los cambios?'), findsNothing);
+    expect(find.text('Nueva tarea'), findsOneWidget);
+    expect(find.text('Algo'), findsOneWidget);
+    expect(repo.creados, isEmpty);
+  });
+
+  _prueba('Esc con cambios y "Descartar" cierra sin guardar', (tester) async {
+    final repo = await _abrir(tester);
+    await tester.enterText(_k('tarea-form-titulo'), 'Algo');
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Descartar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nueva tarea'), findsNothing);
+    expect(repo.creados, isEmpty);
+  });
+
+  _prueba('Atrás del sistema con cambios también pregunta', (tester) async {
+    await _abrir(tester);
+    await tester.enterText(_k('tarea-form-titulo'), 'Algo');
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('¿Descartar los cambios?'), findsOneWidget);
+  });
+
+  _prueba('guardar cierra sin preguntar', (tester) async {
+    final repo = await _abrir(tester);
+    await tester.enterText(_k('tarea-form-titulo'), 'Algo');
+    await tester.pump();
+    await tester.tap(_guardar);
+    await tester.pumpAndSettle();
+    expect(find.text('¿Descartar los cambios?'), findsNothing);
+    expect(find.text('Nueva tarea'), findsNothing);
+    expect(repo.creados, hasLength(1));
   });
 
   _prueba('tarea completa: grupo, fecha, hora, duración, aviso y notas', (
@@ -340,6 +396,38 @@ void main() {
     expect(_guardarActivo(tester), isFalse);
   });
 
+  _prueba('una fecha fuera de 2000-2100 desactiva Guardar y lo explica', (
+    tester,
+  ) async {
+    await _abrir(tester);
+    await tester.enterText(_k('tarea-form-titulo'), 'x');
+    const aviso = 'La fecha debe estar entre 2000 y 2100';
+    for (final f in ['15/03/1990', '01/01/2101']) {
+      await _escribir(tester, 'tarea-form-fecha', f);
+      expect(find.text(aviso), findsOneWidget);
+      expect(_guardarActivo(tester), isFalse);
+    }
+    for (final f in ['01/01/2000', '31/12/2100']) {
+      await _escribir(tester, 'tarea-form-fecha', f);
+      expect(find.text(aviso), findsNothing);
+      expect(_guardarActivo(tester), isTrue);
+    }
+  });
+
+  _prueba('el fin de la repetición fuera de 2000-2100 también se rechaza', (
+    tester,
+  ) async {
+    await _abrir(tester);
+    await tester.enterText(_k('tarea-form-titulo'), 'x');
+    await _escribir(tester, 'tarea-form-fecha', '15/03/2027');
+    await _elegir(tester, 'tarea-form-repeticion', 'Días de la semana');
+    await tester.tap(_k('tarea-form-lv'));
+    await tester.pump();
+    await _escribir(tester, 'tarea-form-fin', '01/01/2150');
+    expect(find.text('La fecha debe estar entre 2000 y 2100'), findsOneWidget);
+    expect(_guardarActivo(tester), isFalse);
+  });
+
   _prueba('el mensaje del repositorio se muestra y no se cierra', (
     tester,
   ) async {
@@ -438,17 +526,24 @@ void main() {
 
   group('aviso de solapamiento (FR-009)', () {
     /// Ocurrencia del 10-3-2027 con 'id', título, hora y duración.
-    TaskOccurrence otra(String id, String titulo, int hora, {int? duracion}) {
+    TaskOccurrence otra(
+      String id,
+      String titulo,
+      int hora, {
+      int? duracion,
+      LocalDate? dia,
+    }) {
+      final d = dia ?? hoy;
       final fin = duracion == null ? null : hora + duracion;
       return TaskOccurrence(
         LocalTask(id: id, title: titulo),
         Occurrence(
           taskId: id,
-          occurrenceDate: hoy,
-          date: hoy,
+          occurrenceDate: d,
+          date: d,
           startTime: hora,
           durationMinutes: duracion,
-          endDate: fin == null ? null : hoy,
+          endDate: fin == null ? null : d,
           endTime: fin,
           moved: false,
           done: false,
@@ -462,6 +557,7 @@ void main() {
       required void Function(_Repo) preparar,
       String hora = '10:30',
       bool conDuracion = true,
+      String duracion = '30 minutos',
     }) async {
       final repo = await _abrir(tester);
       preparar(repo);
@@ -469,7 +565,7 @@ void main() {
       await _escribir(tester, 'tarea-form-fecha', '10/03/2027');
       await _escribir(tester, 'tarea-form-hora', hora);
       if (conDuracion) {
-        await _elegir(tester, 'tarea-form-duracion', '30 minutos');
+        await _elegir(tester, 'tarea-form-duracion', duracion);
       }
       await tester.ensureVisible(_guardar);
       await tester.tap(_guardar);
@@ -528,6 +624,55 @@ void main() {
           ..add(otra('b', 'Llamada', 10 * 60 + 15, duracion: 30)),
       );
       expect(find.text('Se solapa con «Reunión» y «Llamada»'), findsOneWidget);
+    });
+
+    _prueba('una tarea que cruza la medianoche avisa de lo que hay a primera '
+        'hora del día siguiente (PU-27)', (tester) async {
+      final repo = await rellenarYGuardar(
+        tester,
+        hora: '23:00',
+        duracion: '2 horas',
+        preparar: (r) => r.ocurrencias.add(
+          otra('a', 'Madrugador', 30, duracion: 30, dia: hoy.addDays(1)),
+        ),
+      );
+      expect(find.text('Se solapa con «Madrugador»'), findsOneWidget);
+      expect(repo.creados, hasLength(1));
+    });
+
+    _prueba('lo del día siguiente fuera del tramo que cruza no avisa', (
+      tester,
+    ) async {
+      await rellenarYGuardar(
+        tester,
+        hora: '23:00',
+        duracion: '2 horas', // acaba a las 01:00
+        preparar: (r) => r.ocurrencias.add(
+          otra('a', 'Tarde', 60, duracion: 30, dia: hoy.addDays(1)),
+        ),
+      );
+      expect(find.textContaining('Se solapa'), findsNothing);
+    });
+
+    _prueba('una tarea con borrado pendiente ("Deshacer") no cuenta (PU-27)', (
+      tester,
+    ) async {
+      final repo = await _abrir(tester);
+      repo.ocurrencias.add(otra('a', 'Reunión', 600, duracion: 60));
+      final borrados = ProviderScope.containerOf(
+        tester.element(find.byType(TaskFormScreen)),
+      ).read(pendingDeletionsProvider.notifier);
+      await borrados.programar(tareas: {'a'}, escribir: () async {});
+      await tester.enterText(_k('tarea-form-titulo'), 'Nueva');
+      await _escribir(tester, 'tarea-form-fecha', '10/03/2027');
+      await _escribir(tester, 'tarea-form-hora', '10:30');
+      await _elegir(tester, 'tarea-form-duracion', '30 minutos');
+      await tester.ensureVisible(_guardar);
+      await tester.tap(_guardar);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Se solapa'), findsNothing);
+      expect(repo.creados, hasLength(1));
+      await borrados.confirmar();
     });
 
     _prueba('al editar, la propia tarea no cuenta', (tester) async {

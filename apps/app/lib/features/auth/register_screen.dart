@@ -98,6 +98,15 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
         alExito: () => _info = aviso,
       );
 
+  /// Vuelve al paso 1 conservando el correo escrito, para corregirlo.
+  void _cambiarCorreo() => setState(() {
+        _paso = _Paso.correo;
+        _error = null;
+        _info = null;
+        _errorUsuario = null;
+        _errorClave = null;
+      });
+
   Future<void> _completar() {
     if (!_formDatos.currentState!.validate()) return Future.value();
     return _ejecutar(
@@ -160,6 +169,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             textInputAction: TextInputAction.done,
             autofillHints: const [AutofillHints.email],
             autocorrect: false,
+            readOnly: _enviando,
             validator: validarCorreo,
             onFieldSubmitted: (_) => _pedirCodigo(),
             decoration: const InputDecoration(
@@ -209,6 +219,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           child: const Text('Volver a enviar'),
         ),
         TextButton(
+          key: const Key('reg-cambiar-correo'),
+          onPressed: _enviando ? null : _cambiarCorreo,
+          child: const Text('Cambiar correo'),
+        ),
+        TextButton(
           onPressed: _enviando ? null : () => context.go('/entrar'),
           child: const Text('Iniciar sesión'),
         ),
@@ -232,6 +247,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
               textInputAction: TextInputAction.next,
               autocorrect: false,
               enableSuggestions: false,
+              readOnly: _enviando,
               textCapitalization: TextCapitalization.characters,
               validator: validarCodigo,
               decoration: const InputDecoration(
@@ -248,6 +264,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
               autofillHints: const [AutofillHints.newUsername],
               autocorrect: false,
               enableSuggestions: false,
+              readOnly: _enviando,
               validator: validarUsuario,
               forceErrorText: _errorUsuario,
               onChanged: (_) {
@@ -267,6 +284,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
               controller: _nombre,
               textInputAction: TextInputAction.next,
               autofillHints: const [AutofillHints.name],
+              readOnly: _enviando,
               validator: validarNombreVisible,
               decoration: const InputDecoration(
                 labelText: 'Nombre visible',
@@ -278,6 +296,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
               key: const Key('reg-clave'),
               controller: _clave,
               etiqueta: 'Contraseña',
+              readOnly: _enviando,
               ayuda: 'Al menos 10 caracteres.',
               autofillHints: const [AutofillHints.newPassword],
               validator: validarClaveNueva,
@@ -303,6 +322,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       _reenviar(aviso: 'Te hemos enviado un código nuevo.');
                     },
               child: const Text('Pedir otro código'),
+            ),
+            TextButton(
+              key: const Key('reg-cambiar-correo-datos'),
+              onPressed: _enviando ? null : _cambiarCorreo,
+              child: const Text('Cambiar correo'),
             ),
           ],
         ),
