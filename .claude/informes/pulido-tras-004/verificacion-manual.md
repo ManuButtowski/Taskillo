@@ -144,3 +144,13 @@ escritorio.
 4. **T034:** oír la notificación con la ventana abierta y minimizada.
 5. **T037 en PC:** foco con Tab y Mayús+Tab y tema oscuro. En el móvil: lo que no se pudo probar,
    más volver a mirar el cuadrante cuando esté la corrección.
+
+## T045 · Cuadrante tras T042 y T043 (2026-12-02, emulador)
+
+APK debug nuevo, mismos datos (Alarma C 16:26, G 16:42 y E 17:00 en la misma columna):
+
+- **Letra al 130 % y tema oscuro:** sin la banda de desborde. C y G muestran el título entero en
+  letra más pequeña y no se montan. Entre C, G y E se ve un hueco.
+- **Letra al 100 % y tema claro:** igual, con separación visible entre bloques contiguos.
+
+**Pasa.** Tras la prueba el emulador quedó con letra al 100 % y tema claro.
