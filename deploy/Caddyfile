@@ -7,5 +7,10 @@
 	encode zstd gzip
 	# Caddy descarta el X-Forwarded-For que traiga el cliente y pone el suyo: por eso la API puede
 	# fiarse de él con TRUST_PROXY=true.
+	# Defensa en profundidad: Caddy corta cualquier cuerpo de más de 2 MB antes de que llegue a la API.
+	# La API aplica además 64 KB en general y 2 MB solo en POST /sync/push (apps/api/src/lib/body-limit.ts).
+	request_body {
+		max_size 2MB
+	}
 	reverse_proxy api:3000
 }
