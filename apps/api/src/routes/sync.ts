@@ -1,7 +1,7 @@
 // POST /sync/push y GET /sync/pull (spec 002, contracts/api.md). Un solo camino de escritura y de
 // lectura para todas las entidades sincronizables. El `user_id` sale siempre del token.
 import { createRoute, OpenAPIHono } from '@hono/zod-openapi';
-import { bodyLimit } from 'hono/body-limit';
+import { limitBody, MAX_PUSH_BYTES } from '../lib/body-limit.js';
 import type { AppContext } from '../app.js';
 import { requireAuth, type AuthVariables } from '../auth/middleware.js';
 import { errorBody, jsonError, validationHook } from '../lib/errors.js';
@@ -12,7 +12,6 @@ import { PullQuery, PullResponse, PushRequest, PushResponse } from '../sync/sche
 import { errorResponse, rateLimitedResponse, unauthorizedResponse } from './schemas.js';
 
 const security = [{ bearerAuth: [] }];
-const MAX_PUSH_BYTES = 1024 * 1024;
 
 const pushRoute = createRoute({
   method: 'post',
@@ -61,13 +60,7 @@ export function syncRoutes(ctx: AppContext) {
 
   r.use('/sync/push', auth);
   r.use('/sync/push', perUser('sync-push', LIMITS.syncPush));
-  r.use(
-    '/sync/push',
-    bodyLimit({
-      maxSize: MAX_PUSH_BYTES,
-      onError: (c) => jsonError(c, 413, 'payload_too_large', 'El cuerpo de la petición supera 1 MiB.'),
-    }),
-  );
+  r.use('/sync/push', limitBody(MAX_PUSH_BYTES, ctx.logger));
   r.use('/sync/pull', auth);
   r.use('/sync/pull', perUser('sync-pull', LIMITS.syncPull));
 

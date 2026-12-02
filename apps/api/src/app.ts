@@ -2,6 +2,7 @@ import { OpenAPIHono } from '@hono/zod-openapi';
 import { HTTPException } from 'hono/http-exception';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import type { Database } from './db/client.js';
+import { limitBody, MAX_BODY_BYTES } from './lib/body-limit.js';
 import { errorBody, validationHook } from './lib/errors.js';
 import { ServiceUnavailableError } from './lib/db-unavailable.js';
 import { requestLogger, type Logger } from './lib/logger.js';
@@ -71,6 +72,8 @@ export function createApp(deps: AppDeps) {
     bearerFormat: 'JWT',
   });
   app.use(requestLogger(deps.logger));
+  // 64 KB para todo salvo push, que monta su propio tope de 2 MB (routes/sync.ts).
+  app.use(limitBody(MAX_BODY_BYTES, deps.logger, true));
   app.route('/', health);
   app.route('/api/v1', authRoutes(ctx));
   app.route('/api/v1', recoveryRoutes(ctx));
