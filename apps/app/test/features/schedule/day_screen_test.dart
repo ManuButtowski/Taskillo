@@ -329,8 +329,8 @@ void main() {
         },
       );
       expect(_rect(tester, 'bloque-a').height, greaterThanOrEqualTo(32));
-      // Con otro bloque pegado detrás no crece más allá del mínimo de antes (22 dp).
-      expect(_rect(tester, 'bloque-c').height, lessThanOrEqualTo(22));
+      // Con otro bloque pegado detrás se queda en su hora (14 dp) y no invade al siguiente.
+      expect(_rect(tester, 'bloque-c').height, lessThanOrEqualTo(15));
     });
 
     pruebaDeVista('tras pulsar un hueco, las flechas siguen cambiando de día '

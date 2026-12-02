@@ -17,11 +17,14 @@ const anchoDeHoras = 52.0;
 /// Ancho mínimo de una columna de solapamiento (research R5).
 const anchoMinimoDeColumna = 96.0;
 
-/// Alto mínimo de un bloque con otro pegado detrás.
-const _altoMinimoJunto = 22.0;
+/// Separación entre un bloque y lo que hay justo debajo, en dp (T043).
+const _separacion = 2.0;
 
-/// Alto mínimo de un bloque con sitio libre debajo (32 dp más 1 de separación).
-const _altoMinimoLibre = 33.0;
+/// Alto mínimo de un bloque con sitio libre debajo (32 dp más la separación).
+const _altoMinimoLibre = 32.0 + _separacion;
+
+/// Letra mínima de un bloque tan corto que no cabe una línea con la letra normal (T042).
+const _letraMinimaDeBloque = 9.0;
 
 /// Lado mínimo de una zona táctil (Material, 48 dp).
 const _ladoTactil = 48.0;
@@ -233,9 +236,9 @@ class DayTimeline extends StatelessWidget {
         ? BorderSide(color: tema.colorScheme.outline)
         : BorderSide.none;
     final ancho = area / b.columns;
-    // Un bloque corto se alarga hasta 32 dp (el dibujo deja 1 dp de separación) para que se
+    // Un bloque corto se alarga hasta 32 dp (el dibujo deja 2 dp de separación) para que se
     // pueda tocar, pero sin pasar por encima del siguiente de su columna: si lo tiene
-    // pegado conserva el mínimo de antes (22 dp).
+    // pegado se queda en su hora (nunca invade al siguiente).
     final siguiente = colocados
         .where(
           (o) =>
@@ -246,18 +249,22 @@ class DayTimeline extends StatelessWidget {
     final hastaElSiguiente = siguiente == null
         ? double.infinity
         : _y(siguiente) - _y(s.startMinute);
-    final minimo = hastaElSiguiente.clamp(_altoMinimoJunto, _altoMinimoLibre);
-    final alto = (_y(s.endMinute!) - _y(s.startMinute)).clamp(
-      minimo,
-      double.infinity,
-    );
+    final minimo = hastaElSiguiente < _altoMinimoLibre
+        ? hastaElSiguiente
+        : _altoMinimoLibre;
+    final natural = _y(s.endMinute!) - _y(s.startMinute);
+    final alto = natural > minimo ? natural : minimo;
+    final altoDibujado = alto - _separacion;
     final estilo = tema.textTheme.labelMedium?.copyWith(color: sobre);
     // Líneas que caben (con la letra del sistema ya aplicada): el título puede
     // tomar 2 si hay sitio para la hora debajo, y el grupo va después de la hora.
     final altoDeLinea =
         MediaQuery.textScalerOf(context).scale(estilo?.fontSize ?? 12) *
         (estilo?.height ?? 1.4);
-    final lineas = ((alto - 1 - 4) / altoDeLinea).floor();
+    final lineas = ((altoDibujado - 4) / altoDeLinea).floor();
+    // Bloque tan corto que no cabe ni una línea con relleno: el título va solo, sin relleno
+    // vertical y con la letra reducida para que quepa (el título completo está en Semantics).
+    final diminuto = lineas < 1;
     final lineasDeTitulo = lineas >= 3 ? 2 : 1;
     final conHora = lineas > lineasDeTitulo;
     final conGrupo =
@@ -268,7 +275,7 @@ class DayTimeline extends StatelessWidget {
       left: anchoDeHoras + b.column * ancho,
       top: _y(s.startMinute),
       width: ancho - 2,
-      height: alto - 1,
+      height: altoDibujado,
       child: Semantics(
         button: true,
         excludeSemantics: true,
@@ -285,9 +292,14 @@ class DayTimeline extends StatelessWidget {
           child: InkWell(
             onTap: () => onAbrir(s),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              padding: EdgeInsets.symmetric(
+                horizontal: 6,
+                vertical: diminuto ? 0 : 2,
+              ),
               child: ClipRect(
-                child: Column(
+                child: diminuto
+                    ? _tituloDiminuto(tarea.title, estilo, altoDibujado, hecha)
+                    : Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
@@ -318,6 +330,35 @@ class DayTimeline extends StatelessWidget {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  /// Título de un bloque de menos de una línea de alto: una sola línea con la letra ajustada
+  /// al alto disponible (mínimo 9) y sin escalar, para que no desborde (T042).
+  Widget _tituloDiminuto(
+    String titulo,
+    TextStyle? estilo,
+    double alto,
+    bool hecha,
+  ) {
+    const alturaDeLinea = 1.1;
+    final base = estilo?.fontSize ?? 12;
+    final letra = (alto / alturaDeLinea).clamp(_letraMinimaDeBloque, base);
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Text(
+        titulo,
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+        textScaler: TextScaler.noScaling,
+        style: estilo?.copyWith(
+          fontSize: letra,
+          height: alturaDeLinea,
+          fontWeight: FontWeight.w600,
+          decoration: hecha ? TextDecoration.lineThrough : null,
         ),
       ),
     );

@@ -2000,7 +2000,7 @@
             }
           },
           "413": {
-            "description": "payload_too_large: cuerpo de más de 1 MiB",
+            "description": "payload_too_large: cuerpo de más de 2 MiB",
             "content": {
               "application/json": {
                 "schema": {

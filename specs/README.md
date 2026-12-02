@@ -70,6 +70,15 @@ hechas, con los seis bloques en PASS de QA y la batería local en verde (app 912
   - **T033, antes del primer despliegue:** T015 de la 004, SC-003 y arranque en frío en el móvil.
   - T032 (S7, SC-001 de la 001 con cronómetro), T034 (sonido en Windows), T035 (alarmas en Android y
     TalkBack), T036 (base movida), T037 (pasada visual), T038 (SC-001 de la 002 y arranque sin red).
+- **Verificación manual y seguridad (2026-12-02):** Claude hizo T035, T036 y T038 (pasan), T031 (salvo
+  "pasa al frente") y T037 (falla el cuadrante). Siguen para Manuel: T031 paso 2, **T033 (obligatoria
+  antes del despliegue)**, T032, T034 y T037 en PC y lo no probado en móvil. El bloque 7 de
+  `pulido-tras-004/tasks.md` (T039 a T045) corrige S1 (límite de cuerpo en API y Caddy), el cuadrante
+  a 130 % y sin separación entre bloques, y el guion de T035. Antes del primer despliegue: bloque 7 en
+  PASS y auditoría completa con `/security-audit`.
+- **Deuda de seguridad aplazada:** S2, que la API rechace en `sync/*` los tokens de una familia de
+  sesión revocada (ventana de hasta 15 min tras "cerrar sesión en todos"); spec futura, ver
+  `.claude/informes/pulido-tras-004/decisiones.md`. S3 (Argon2id, mensaje de `push`) informativo.
 - Deuda que sigue abierta (solo leves y P3 11 a 14 de `impeccable.md`): ver el informe de T029.
 
 **Cambio respecto a §6.1 de la especificación:** la sincronización sube del puesto 004 al

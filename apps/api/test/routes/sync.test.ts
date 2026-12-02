@@ -64,12 +64,12 @@ describe('autenticación', () => {
 });
 
 describe('POST /sync/push: sobre', () => {
-  it('413 payload_too_large con un cuerpo de más de 1 MiB', async () => {
+  it('413 payload_too_large con un cuerpo de más de 2 MiB', async () => {
     const { t, ana } = await twoUsers();
     const res = await postJson(
       t.app,
       '/sync/push',
-      { changes: [upsert({ ...GYM, name: 'x'.repeat(1_100_000) })] },
+      { changes: [upsert({ ...GYM, name: 'x'.repeat(2_200_000) })] },
       bearer(ana.accessToken),
     );
     expect(res.status).toBe(413);
