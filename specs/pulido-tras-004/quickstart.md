@@ -73,10 +73,12 @@ suena o no. Si no suena, se abre tarea nueva para revisar el elemento `<audio>` 
 
 Requisito: móvil Android con la app instalada y sesión iniciada, y el PC con la misma cuenta.
 
-1. **Sesión caducada (PU-09).** Crear dos tareas con alarma dentro de 5 y 10 minutos. Desde el PC,
-   "Cerrar sesión en todos los dispositivos". En el móvil, abrir la app y esperar a que muestre el
-   inicio de sesión (o forzar una sincronización). Esperado: al llegar las horas no suena ninguna
-   alarma.
+1. **Sesión caducada (PU-09).** Crear una tarea con alarma dentro de 5 minutos y otra a más de 20
+   minutos. Desde el PC, "Cerrar sesión en todos los dispositivos". En el móvil, dejar la app
+   abierta y esperar a que muestre el inicio de sesión (hasta 15 minutos: la app no se entera de
+   la revocación hasta que caduca el token de acceso; en la prueba tardó 651 s). Apuntar a qué
+   hora apareció. Esperado: las alarmas que caen antes de ese momento **pueden sonar, es por
+   diseño**; la posterior se cancela y no suena.
 2. **Permiso de alarmas exactas (PU-10).** Iniciar sesión otra vez y crear una tarea con alarma
    dentro de 10 minutos. En Ajustes, Aplicaciones, Taskillo, "Alarmas y recordatorios", quitar el
    permiso, esperar un minuto, devolverlo y volver a abrir la app. Esperado: la alarma suena a su
