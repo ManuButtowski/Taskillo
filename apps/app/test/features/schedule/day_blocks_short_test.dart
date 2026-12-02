@@ -1,7 +1,6 @@
 // T042 y T043: bloques cortos del cuadrante con letra al 100 % y al 130 %.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:taskillo/domain/occurrences/local_date.dart';
 import 'package:taskillo/features/schedule/day_screen.dart';
 
 import '../../support/fake_tasks_repo.dart';
