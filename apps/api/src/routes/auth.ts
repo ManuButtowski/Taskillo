@@ -10,7 +10,7 @@ import { completeRegistration } from '../auth/registration.js';
 import { users } from '../db/schema.js';
 import { errorBody, validationHook } from '../lib/errors.js';
 import { startMinDuration } from '../lib/min-duration.js';
-import { clientIp, emailFromBody, LIMITS, rateLimit } from '../lib/rate-limit.js';
+import { clientIp, emailFromBody, LIMITS, rateLimit, rateLimitFailures } from '../lib/rate-limit.js';
 import { isDbUnavailable, ServiceUnavailableError } from '../lib/db-unavailable.js';
 import { alreadyRegisteredEmail, registrationCodeEmail } from '../mail/index.js';
 import { sendInBackground } from '../mail/background.js';
@@ -144,12 +144,20 @@ export function authRoutes(ctx: AppContext) {
 
   r.use('/auth/register/complete', rateLimit(ctx.limiter, [{ name: 'register-complete:ip', limit: LIMITS.registerCompleteIp, key: ip }]));
 
+  r.use('/auth/login', rateLimit(ctx.limiter, [{ name: 'login:ip', limit: LIMITS.loginIp, key: ip }]));
+  // Solo cuentan los fallos de credenciales (401), por correo + IP: quien teclea mal desde otra IP
+  // no puede bloquear a la víctima, y un login correcto no gasta cupo.
   r.use(
     '/auth/login',
-    rateLimit(ctx.limiter, [
-      { name: 'login:ip', limit: LIMITS.loginIp, key: ip },
-      { name: 'login:email', limit: LIMITS.loginEmail, key: emailFromBody },
-    ]),
+    rateLimitFailures(ctx.limiter, {
+      name: 'login:fail',
+      limit: LIMITS.loginFailures,
+      failureStatus: 401,
+      key: async (c) => {
+        const email = await emailFromBody(c);
+        return email === null ? null : `${email}|${ip(c)}`;
+      },
+    }),
   );
 
   r.openapi(registerRoute, async (c) => {

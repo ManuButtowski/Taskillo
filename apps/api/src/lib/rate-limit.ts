@@ -14,7 +14,8 @@ export interface Limit {
 /** Política de research.md. */
 export const LIMITS = {
   loginIp: { max: 10, windowMs: 15 * MINUTE },
-  loginEmail: { max: 5, windowMs: 15 * MINUTE },
+  /** Solo cuentan los fallos de credenciales, por correo + IP (un anónimo no bloquea a la víctima). */
+  loginFailures: { max: 5, windowMs: 15 * MINUTE },
   registerEmail: { max: 3, windowMs: HOUR },
   registerIp: { max: 10, windowMs: HOUR },
   registerCompleteIp: { max: 10, windowMs: 15 * MINUTE },
@@ -126,6 +127,33 @@ export function rateLimit(limiter: SlidingWindowLimiter, rules: RateLimitRule[])
       }
     }
     await next();
+  };
+}
+
+/**
+ * Middleware que solo cuenta las respuestas con `failureStatus`: reserva el intento antes (atómico, las
+ * peticiones simultáneas no superan el máximo) y lo devuelve si la respuesta es otra. Bloquea con 429
+ * cuando ya se han acumulado los fallos permitidos, aunque la petición actual fuera correcta.
+ */
+export function rateLimitFailures(
+  limiter: SlidingWindowLimiter,
+  rule: RateLimitRule & { failureStatus: number },
+): MiddlewareHandler {
+  return async (c, next) => {
+    const value = await rule.key(c);
+    if (value === null) return next();
+    const reservation = limiter.reserve(`${rule.name}:${value}`, rule.limit);
+    if (!reservation.allowed) {
+      c.header('Retry-After', String(reservation.retryAfterSeconds));
+      return jsonError(c, 429, 'rate_limited', 'Demasiados intentos. Inténtalo de nuevo más tarde.');
+    }
+    let failed = false;
+    try {
+      await next();
+      failed = c.res.status === rule.failureStatus;
+    } finally {
+      if (!failed) reservation.release();
+    }
   };
 }
 

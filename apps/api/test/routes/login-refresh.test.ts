@@ -113,19 +113,44 @@ describe('POST /auth/login', () => {
     }
   });
 
-  it('limita por correo: el 6.º intento en 15 min → 429 aunque la contraseña sea correcta', async () => {
+  it('5 fallos desde la misma IP y correo → el 6.º intento, incluso correcto, da 429 con Retry-After', async () => {
     const t = buildTestApp({ db });
     const ana = await registerAccount(t, 'ana@example.com');
+    const headers = { 'x-forwarded-for': '9.9.9.1' };
     for (let i = 0; i < 5; i++) {
-      const res = await postJson(t.app, '/auth/login', loginBody({ ...ana, password: WRONG }), freshIp());
+      const res = await postJson(t.app, '/auth/login', loginBody({ ...ana, password: WRONG }), headers);
       expect(res.status).toBe(401);
     }
-    const res = await postJson(t.app, '/auth/login', loginBody(ana), freshIp());
+    const res = await postJson(t.app, '/auth/login', loginBody(ana), headers);
     expect(res.status).toBe(429);
     expect(Number(res.headers.get('retry-after'))).toBeGreaterThan(0);
     // Otro correo desde otra IP no se ve afectado.
     const bea = await registerAccount(t, 'bea@example.com');
     expect((await postJson(t.app, '/auth/login', loginBody(bea), freshIp())).status).toBe(200);
+  });
+
+  it('5 fallos desde la IP A no dan 429 a un login correcto de la víctima desde la IP B', async () => {
+    const t = buildTestApp({ db });
+    const ana = await registerAccount(t, 'ana@example.com');
+    for (let i = 0; i < 5; i++) {
+      const res = await postJson(t.app, '/auth/login', loginBody({ ...ana, password: WRONG }), { 'x-forwarded-for': '9.9.9.2' });
+      expect(res.status).toBe(401);
+    }
+    const ok = await postJson(t.app, '/auth/login', loginBody(ana), { 'x-forwarded-for': '9.9.9.3' });
+    expect(ok.status).toBe(200);
+  });
+
+  it('un login correcto no gasta cupo de fallos', async () => {
+    const t = buildTestApp({ db });
+    const ana = await registerAccount(t, 'ana@example.com');
+    const headers = { 'x-forwarded-for': '9.9.9.4' };
+    for (let i = 0; i < 4; i++) {
+      expect((await postJson(t.app, '/auth/login', loginBody(ana), headers)).status).toBe(200);
+    }
+    for (let i = 0; i < 5; i++) {
+      expect((await postJson(t.app, '/auth/login', loginBody({ ...ana, password: WRONG }), headers)).status).toBe(401);
+    }
+    expect((await postJson(t.app, '/auth/login', loginBody(ana), headers)).status).toBe(429);
   });
 
   it('limita por IP: el 11.º intento desde la misma IP → 429', async () => {
