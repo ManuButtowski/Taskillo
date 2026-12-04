@@ -5,7 +5,7 @@ import type { AppContext } from '../app.js';
 import { createRegisterToken, purgeExpiredRegisterTokens } from '../auth/email-tokens.js';
 import { buildTokens } from '../auth/issue.js';
 import { hashPassword, verifyPassword } from '../auth/passwords.js';
-import { createSession, DeviceIdConflictError, rotateRefreshToken } from '../auth/sessions.js';
+import { createSession, DeviceIdConflictError, familyOfRefreshToken, rotateRefreshToken } from '../auth/sessions.js';
 import { completeRegistration } from '../auth/registration.js';
 import { users } from '../db/schema.js';
 import { errorBody, validationHook } from '../lib/errors.js';
@@ -121,6 +121,7 @@ const refreshRoute = createRoute({
     200: { description: 'Tokens nuevos', content: { 'application/json': { schema: RefreshResponseSchema } } },
     401: errorResponse('invalid_refresh_token: inválido, caducado, rotado o revocado'),
     422: errorResponse('Datos no válidos'),
+    429: rateLimitedResponse(),
     503: errorResponse('service_unavailable: la base de datos no responde; el cliente reintenta sin cerrar la sesión'),
   },
 });
@@ -231,11 +232,26 @@ export function authRoutes(ctx: AppContext) {
     }
   });
 
+  r.use('/auth/refresh', rateLimit(ctx.limiter, [{ name: 'refresh:ip', limit: LIMITS.refreshIp, key: ip }]));
+
   r.openapi(refreshRoute, async (c) => {
-    const result = await rotateRefreshToken(ctx.db, c.req.valid('json').refreshToken).catch((err: unknown) => {
+    const { refreshToken } = c.req.valid('json');
+    const result = await (async () => {
+      // Límite por familia, antes de rotar: un 429 no consume ni revoca el token (el cliente reintenta).
+      const familyId = await familyOfRefreshToken(ctx.db, refreshToken);
+      if (familyId !== null) {
+        const hit = ctx.limiter.hit(`refresh:family:${familyId}`, LIMITS.refreshFamily);
+        if (!hit.allowed) return hit;
+      }
+      return rotateRefreshToken(ctx.db, refreshToken);
+    })().catch((err: unknown) => {
       // Sin PostgreSQL no se sabe si la sesión vale: 503 (reintentable), no 500 ni 401.
       throw isDbUnavailable(err) ? new ServiceUnavailableError() : err;
     });
+    if ('retryAfterSeconds' in result) {
+      c.header('Retry-After', String(result.retryAfterSeconds));
+      return c.json(errorBody('rate_limited', 'Demasiados intentos. Inténtalo de nuevo más tarde.'), 429);
+    }
     if (!result.ok) {
       return c.json(errorBody('invalid_refresh_token', 'Sesión no válida o caducada.'), 401);
     }

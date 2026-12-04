@@ -25,6 +25,9 @@ export const LIMITS = {
   changePasswordFailures: { max: 5, windowMs: 15 * MINUTE },
   /** Cambios de contraseña correctos, por user_id (una sesión robada no puede cambiarla sin parar). */
   changePasswordSuccesses: { max: 10, windowMs: HOUR },
+  /** /auth/refresh: holgado (NAT con varios dispositivos), solo frena bucles y abuso. */
+  refreshIp: { max: 60, windowMs: MINUTE },
+  refreshFamily: { max: 30, windowMs: MINUTE },
   resetPasswordIp: { max: 20, windowMs: 15 * MINUTE },
   /** Por user_id (spec 002). */
   syncPush: { max: 60, windowMs: MINUTE },

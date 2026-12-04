@@ -20,6 +20,23 @@ export interface MaintenanceResult {
   purged: Record<string, number>;
   syncChanges: number;
   devices: number;
+  /** Sesiones rotadas de más de 24 h borradas. */
+  sessions: number;
+}
+
+/** Borra un lote de sesiones rotadas hace más de 24 h (la vigente de cada familia no está rotada). */
+async function purgeRotatedSessionsBatch(db: Database['db'], batchSize: number): Promise<number> {
+  return db.transaction(async (tx) => {
+    const rows = await tx.execute(sql`
+      WITH d AS (
+        DELETE FROM sessions
+        WHERE id IN (SELECT id FROM sessions
+                     WHERE rotated_at IS NOT NULL AND rotated_at < now() - interval '24 hours'
+                     ORDER BY rotated_at LIMIT ${batchSize})
+        RETURNING 1)
+      SELECT count(*)::int AS n FROM d`);
+    return Number((rows as unknown as { n: number }[])[0]?.n ?? 0);
+  });
 }
 
 /** Purga un lote de la tabla de la entidad; devuelve cuántas filas ha borrado. */
@@ -67,6 +84,13 @@ export async function runSyncMaintenance(
     purged[entity.name] = total;
   }
 
+  let rotatedSessions = 0;
+  for (;;) {
+    const n = await purgeRotatedSessionsBatch(db, batchSize);
+    rotatedSessions += n;
+    if (n < batchSize) break;
+  }
+
   const changes = await db.execute(sql`
     WITH d AS (DELETE FROM sync_changes WHERE received_at < now() - interval '90 days' RETURNING 1)
     SELECT count(*)::int AS n FROM d`);
@@ -86,6 +110,7 @@ export async function runSyncMaintenance(
     purged,
     syncChanges: Number((changes as unknown as { n: number }[])[0]?.n ?? 0),
     devices: Number((devs as unknown as { n: number }[])[0]?.n ?? 0),
+    sessions: rotatedSessions,
   };
   options.logger?.info('sync_maintenance', { ...result });
   return result;

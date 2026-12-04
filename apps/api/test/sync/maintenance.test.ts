@@ -182,6 +182,56 @@ describe('T020: varios usuarios en un lote', () => {
   });
 });
 
+describe('purga de sesiones rotadas (P6)', () => {
+  /** Familia con una sesión rotada hace `rotatedHoursAgo` y, si se pide, la vigente. */
+  async function insertFamily(userId: string, rotatedHoursAgo: number[], live = true) {
+    const deviceId = randomUUID();
+    const familyId = randomUUID();
+    await main.client`INSERT INTO devices (id, user_id, platform) VALUES (${deviceId}, ${userId}, 'windows')`;
+    const hash = () => randomUUID().replaceAll('-', '') + randomUUID().replaceAll('-', '');
+    for (const h of rotatedHoursAgo) {
+      await main.client`
+        INSERT INTO sessions (id, user_id, device_id, family_id, refresh_token_hash, created_at, expires_at, rotated_at)
+        VALUES (${randomUUID()}, ${userId}, ${deviceId}, ${familyId}, ${hash()},
+                now() - make_interval(secs => ${(h + 1) * 3600}), now() + interval '20 days', now() - make_interval(secs => ${h * 3600}))`;
+    }
+    let liveId: string | null = null;
+    if (live) {
+      liveId = randomUUID();
+      await main.client`
+        INSERT INTO sessions (id, user_id, device_id, family_id, refresh_token_hash, expires_at)
+        VALUES (${liveId}, ${userId}, ${deviceId}, ${familyId}, ${hash()}, now() + interval '20 days')`;
+    }
+    return { liveId };
+  }
+  const sessionCount = async () => Number((await main.client<{ n: string }[]>`SELECT count(*) AS n FROM sessions`)[0]!.n);
+
+  it('borra las rotadas de más de 24 h, conserva la vigente y las rotadas recientes', async () => {
+    const u = await insertUser();
+    const fam = await insertFamily(u, [48, 30, 2]);
+    const result = await runSyncMaintenance(main.db);
+    expect(result.sessions).toBe(2);
+    expect(await sessionCount()).toBe(2);
+    const left = await main.client<{ id: string; rotated_at: Date | null }[]>`SELECT id, rotated_at FROM sessions`;
+    expect(left.some((r) => r.id === fam.liveId && r.rotated_at === null)).toBe(true);
+  });
+
+  it('respeta batchSize: purga todas aunque haya más que el tamaño del lote', async () => {
+    const u = await insertUser();
+    await insertFamily(u, [100, 90, 80, 70, 60]);
+    const result = await runSyncMaintenance(main.db, { batchSize: 2 });
+    expect(result.sessions).toBe(5);
+    expect(await sessionCount()).toBe(1);
+  });
+
+  it('un refresh legítimo repetido tras 14 min sigue funcionando (la vigente no se toca)', async () => {
+    const u = await insertUser();
+    await insertFamily(u, [0.25]);
+    await runSyncMaintenance(main.db);
+    expect(await sessionCount()).toBe(2);
+  });
+});
+
 describe('T020: el log no lleva datos de filas', () => {
   it('solo registra recuentos', async () => {
     const lines: string[] = [];

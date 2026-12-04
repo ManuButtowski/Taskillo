@@ -99,6 +99,15 @@ export async function createSession(ex: DbExecutor, input: NewSessionInput): Pro
   });
 }
 
+/** Familia de un refresh token presentado (vigente o ya rotado); `null` si no existe. Para limitar por familia. */
+export async function familyOfRefreshToken(db: Db, refreshToken: string): Promise<string | null> {
+  const [row] = await db
+    .select({ familyId: sessions.familyId })
+    .from(sessions)
+    .where(eq(sessions.refreshTokenHash, hashRefreshToken(refreshToken)));
+  return row?.familyId ?? null;
+}
+
 /**
  * Rota un refresh token. Necesita la base de datos raíz (no una transacción): la revocación por
  * reutilización se confirma por su cuenta antes de devolver el fallo. READ COMMITTED a propósito:

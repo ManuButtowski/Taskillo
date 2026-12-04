@@ -176,6 +176,48 @@ describe('POST /auth/login', () => {
   });
 });
 
+describe('POST /auth/refresh · límites (P6)', () => {
+  it('la petición 61 desde la misma IP en un minuto da 429 con Retry-After; otra IP no se ve afectada', async () => {
+    const t = buildTestApp({ db });
+    const headers = { 'x-forwarded-for': '8.8.8.8' };
+    for (let i = 0; i < 60; i++) {
+      expect((await postJson(t.app, '/auth/refresh', { refreshToken: `basura-${i}` }, headers)).status).toBe(401);
+    }
+    const res = await postJson(t.app, '/auth/refresh', { refreshToken: 'basura-final' }, headers);
+    expect(res.status).toBe(429);
+    expect(Number(res.headers.get('retry-after'))).toBeGreaterThan(0);
+    expect((await postJson(t.app, '/auth/refresh', { refreshToken: 'basura' }, { 'x-forwarded-for': '8.8.8.9' })).status).toBe(401);
+  });
+
+  it('la petición 31 de una misma familia en un minuto da 429 aunque cambie la IP', async () => {
+    const t = buildTestApp({ db });
+    const ana = await registerAccount(t, 'ana@example.com');
+    let refresh = ana.refreshToken;
+    for (let i = 0; i < 30; i++) {
+      const res = await postJson(t.app, '/auth/refresh', { refreshToken: refresh }, freshIp());
+      expect(res.status).toBe(200);
+      refresh = ((await res.json()) as { tokens: Tokens }).tokens.refreshToken;
+    }
+    const res = await postJson(t.app, '/auth/refresh', { refreshToken: refresh }, freshIp());
+    expect(res.status).toBe(429);
+    expect(Number(res.headers.get('retry-after'))).toBeGreaterThan(0);
+    // El 429 no rota ni revoca: el refresh sigue siendo válido más tarde (otra aplicación = límite nuevo).
+    const t2 = buildTestApp({ db });
+    expect((await postJson(t2.app, '/auth/refresh', { refreshToken: refresh }, freshIp())).status).toBe(200);
+  });
+
+  it('otra familia no comparte el cupo de la familia', async () => {
+    const t = buildTestApp({ db });
+    const ana = await registerAccount(t, 'ana@example.com');
+    const bea = await registerAccount(t, 'bea@example.com');
+    let refresh = ana.refreshToken;
+    for (let i = 0; i < 30; i++) {
+      refresh = ((await (await postJson(t.app, '/auth/refresh', { refreshToken: refresh }, freshIp())).json()) as { tokens: Tokens }).tokens.refreshToken;
+    }
+    expect((await postJson(t.app, '/auth/refresh', { refreshToken: bea.refreshToken }, freshIp())).status).toBe(200);
+  });
+});
+
 describe('POST /auth/refresh', () => {
   it('rota el refresh token: devuelve tokens nuevos, mantiene la familia y actualiza last_seen_at', async () => {
     const t = buildTestApp({ db });

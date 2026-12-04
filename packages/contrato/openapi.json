@@ -1393,6 +1393,24 @@
               }
             }
           },
+          "429": {
+            "description": "Demasiados intentos (cabecera Retry-After)",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos que hay que esperar",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "503": {
             "description": "service_unavailable: la base de datos no responde; el cliente reintenta sin cerrar la sesión",
             "content": {
