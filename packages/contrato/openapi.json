@@ -965,6 +965,7 @@
             "items": {
               "type": "integer"
             },
+            "maxItems": 7,
             "description": "WEEKLY: 1..7 (1 = lunes). MONTHLY: un día 1..31. DAILY: null."
           },
           "recurrenceStartDate": {

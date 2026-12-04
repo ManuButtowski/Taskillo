@@ -197,6 +197,18 @@ describe('POST /sync/push: tareas (422 de sobre y rejected de fila)', () => {
     await expect422(t, ana, taskChange(TASK, { taskCompletion: completion }));
   });
 
+  it('422 con 8 recurrenceDays en el sobre y 200 con 7; el rechazo no llega al servicio', async () => {
+    const { t, ana } = await twoUsers();
+    const semanal = { ...TASK, recurrenceType: 'WEEKLY', recurrenceStartDate: '2026-12-01' };
+    await expect422(t, ana, taskChange({ ...semanal, recurrenceDays: [1, 2, 3, 4, 5, 6, 7, 1] }));
+    const ok = await push(t, ana, [taskChange({ ...semanal, recurrenceDays: [1, 2, 3, 4, 5, 6, 7] })]);
+    expect(ok.status).toBe(200);
+    expect(((await ok.json()) as any).results[0].status).toBe('applied');
+    // El 422 sale del sobre: solo existe la fila del lote correcto.
+    const filas = await sql`SELECT count(*)::int AS n FROM tasks`;
+    expect(filas[0]!.n).toBe(1);
+  });
+
   it('422 con recurrenceType YEARLY', async () => {
     const { t, ana } = await twoUsers();
     await expect422(t, ana, taskChange({ ...TASK, recurrenceType: 'YEARLY' }));
