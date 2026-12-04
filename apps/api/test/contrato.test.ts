@@ -68,11 +68,12 @@ describe('cobertura de contracts/api.md (T019)', () => {
     expect(esErrorComun(ops['DELETE /api/v1/me/sessions/{deviceId}'].responses['404'])).toBe(true);
   });
 
-  it('503 service_unavailable solo en POST /auth/refresh (T027b): el resto no lo emite', () => {
+  it('503 service_unavailable solo en POST /auth/refresh (T027b) y POST /sync/push (T007): el resto no lo emite', () => {
     const { ops } = operaciones();
     expect(esErrorComun(ops['POST /api/v1/auth/refresh'].responses['503'])).toBe(true);
     const con503 = Object.entries(ops).filter(([, op]) => op.responses['503']).map(([k]) => k);
-    expect(con503).toEqual(['POST /api/v1/auth/refresh']);
+    expect(esErrorComun(ops['POST /api/v1/sync/push'].responses['503'])).toBe(true);
+    expect(con503).toEqual(['POST /api/v1/auth/refresh', 'POST /api/v1/sync/push']);
   });
 
   it('422 con el esquema de error en toda ruta con cuerpo o parámetros validados', () => {

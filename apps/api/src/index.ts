@@ -9,7 +9,7 @@ import { scheduleSyncMaintenance } from './sync/maintenance.js';
 
 const config = loadConfig();
 const logger = createLogger({ level: config.NODE_ENV === 'production' ? 'info' : 'debug' });
-const database = createDb(config.DATABASE_URL);
+const database = createDb(config.DATABASE_URL, { max: config.DB_POOL_MAX });
 const limiter = new SlidingWindowLimiter();
 // Purga periódica del limitador; el timer no impide cerrar el proceso.
 schedulePrune(limiter);

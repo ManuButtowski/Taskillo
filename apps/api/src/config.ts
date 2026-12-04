@@ -12,6 +12,7 @@ const envSchema = z
     PUBLIC_BASE_URL: z.url().default('http://localhost:3000'),
     TRUST_PROXY: booleanString.default(false),
     DATABASE_URL: z.string().min(1),
+    DB_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
     TEST_DATABASE_URL: z.string().min(1).optional(),
     JWT_SECRET: z.string().min(32),
     MAIL_DRIVER: z.enum(['smtp', 'resend']).default('smtp'),

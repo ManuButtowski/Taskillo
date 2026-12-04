@@ -14,6 +14,7 @@ import type { Database } from '../db/client.js';
 import { syncChanges } from '../db/schema.js';
 import { getSyncEntity, type SyncEntityDef } from './entities.js';
 import { lockUserSync } from './lock.js';
+import { DEFAULT_PUSH_TIMEOUTS, type PushTimeouts } from './push-gate.js';
 import type { PushResultValue, PushStatusName, SyncOpName } from './schemas.js';
 
 /**
@@ -192,8 +193,13 @@ export async function pushChanges(
   db: Db,
   userId: string,
   changes: readonly PushChangeInput[],
+  timeouts: PushTimeouts = DEFAULT_PUSH_TIMEOUTS,
 ): Promise<PushResultValue[]> {
   return db.transaction(async (tx) => {
+    // Límites de espera solo de esta transacción: si otra conexión retiene el cerrojo o una consulta
+    // se eterniza, el push falla limpio (55P03 / 57014) y devuelve la conexión al pool.
+    await tx.execute(sql`SELECT set_config('lock_timeout', ${String(timeouts.lockTimeoutMs)}, true),
+      set_config('statement_timeout', ${String(timeouts.statementTimeoutMs)}, true)`);
     await lockUserSync(tx, userId);
     const results: PushResultValue[] = [];
     for (const change of changes) results.push(toResult(change, await applyChange(tx, userId, change)));

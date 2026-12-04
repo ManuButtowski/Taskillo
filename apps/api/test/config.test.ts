@@ -15,6 +15,13 @@ describe('loadConfig', () => {
     expect(c.MAIL_DRIVER).toBe('smtp');
   });
 
+  it('DB_POOL_MAX vale 10 por defecto, es configurable y rechaza valores absurdos', () => {
+    expect(loadConfig(base).DB_POOL_MAX).toBe(10);
+    expect(loadConfig({ ...base, DB_POOL_MAX: '4' }).DB_POOL_MAX).toBe(4);
+    expect(() => loadConfig({ ...base, DB_POOL_MAX: '0' })).toThrow(/DB_POOL_MAX/);
+    expect(() => loadConfig({ ...base, DB_POOL_MAX: 'mucho' })).toThrow(/DB_POOL_MAX/);
+  });
+
   it('falla si falta JWT_SECRET', () => {
     expect(() => loadConfig({ DATABASE_URL: base.DATABASE_URL })).toThrow(/JWT_SECRET/);
   });

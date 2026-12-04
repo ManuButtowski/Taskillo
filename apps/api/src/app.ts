@@ -15,6 +15,7 @@ import { meRoutes } from './routes/me.js';
 import { recoveryRoutes } from './routes/recovery.js';
 import { sessionRoutes } from './routes/sessions.js';
 import { syncRoutes } from './routes/sync.js';
+import { DEFAULT_PUSH_TIMEOUTS, PushGate, type PushTimeouts } from './sync/push-gate.js';
 
 export interface AppDeps {
   logger: Logger;
@@ -31,6 +32,8 @@ export interface AppDeps {
   limiter?: SlidingWindowLimiter;
   /** Reloj y suelo de tiempo de respuesta del registro (los tests inyectan un reloj falso). */
   timing?: Timing;
+  /** Esperas máximas de la transacción del push (los tests las acortan). */
+  syncPush?: Partial<PushTimeouts>;
 }
 
 /** Dependencias ya resueltas que reciben los módulos de rutas. */
@@ -43,6 +46,8 @@ export interface AppContext {
   publicBaseUrl: string;
   limiter: SlidingWindowLimiter;
   timing: Timing;
+  pushGate: PushGate;
+  pushTimeouts: PushTimeouts;
 }
 
 function unavailable<T extends object>(name: string): T {
@@ -63,6 +68,8 @@ export function createApp(deps: AppDeps) {
     publicBaseUrl: deps.publicBaseUrl ?? 'http://localhost:3000',
     limiter: deps.limiter ?? new SlidingWindowLimiter(),
     timing: deps.timing ?? defaultTiming,
+    pushGate: new PushGate(),
+    pushTimeouts: { ...DEFAULT_PUSH_TIMEOUTS, ...deps.syncPush },
   };
 
   const app = new OpenAPIHono({ defaultHook: validationHook });
