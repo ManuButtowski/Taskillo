@@ -98,14 +98,47 @@ export class SlidingWindowLimiter {
   }
 }
 
+/**
+ * Clave de límite de una IP: IPv4 tal cual; IPv6 agrupada por /64 (cada abonado recibe un /64 entero y
+ * rotar dentro de él no debe evadir el límite). IPv4 mapeada en IPv6 (::ffff:a.b.c.d) cuenta como IPv4.
+ * Lo que no parece una IP se devuelve igual.
+ */
+export function normalizeIp(ip: string): string {
+  const value = ip.split('%')[0]!.trim().toLowerCase();
+  if (!value.includes(':')) return value;
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(value);
+  if (mapped) return mapped[1]!;
+  if (!/^[0-9a-f:]+$/.test(value) || (value.match(/::/g) ?? []).length > 1) return value;
+  const [head = '', tail] = value.split('::');
+  const headParts = head === '' ? [] : head.split(':');
+  const tailParts = tail === undefined || tail === '' ? [] : tail.split(':');
+  const missing = tail === undefined ? 0 : 8 - headParts.length - tailParts.length;
+  const groups = [...headParts, ...Array<string>(Math.max(0, missing)).fill('0'), ...tailParts];
+  if (groups.length !== 8 || groups.some((g) => g === '' || g.length > 4)) return value;
+  return `${groups.slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(':')}::/64`;
+}
+
+/**
+ * Correo para las claves de límite: minúsculas y sin `+etiqueta` en la parte local (los puntos no se
+ * tocan). Solo sirve de clave; el correo guardado y al que se escribe no cambia.
+ */
+export function emailLimitKey(email: string): string {
+  const value = email.trim().toLowerCase();
+  const at = value.lastIndexOf('@');
+  if (at <= 0) return value;
+  const local = value.slice(0, at);
+  const plus = local.indexOf('+');
+  return `${plus > 0 ? local.slice(0, plus) : local}${value.slice(at)}`;
+}
+
 /** IP del cliente. Con `trustProxy` usa el primer valor de X-Forwarded-For (Caddy); si no, la conexión. */
 export function clientIp(c: Context, trustProxy: boolean): string {
   if (trustProxy) {
     const forwarded = c.req.header('x-forwarded-for')?.split(',')[0]?.trim();
-    if (forwarded) return forwarded;
+    if (forwarded) return normalizeIp(forwarded);
   }
   try {
-    return getConnInfo(c).remote.address ?? 'unknown';
+    return normalizeIp(getConnInfo(c).remote.address ?? 'unknown');
   } catch {
     return 'unknown';
   }
@@ -162,11 +195,11 @@ export function rateLimitFailures(
   };
 }
 
-/** Correo del cuerpo JSON (recortado y en minúsculas) para limitar por correo; `null` si no hay. */
+/** Correo del cuerpo JSON normalizado con `emailLimitKey` para limitar por correo; `null` si no hay. */
 export async function emailFromBody(c: Context): Promise<string | null> {
   try {
     const body = (await c.req.json()) as { email?: unknown };
-    return typeof body?.email === 'string' && body.email.trim() ? body.email.trim().toLowerCase().slice(0, 254) : null;
+    return typeof body?.email === 'string' && body.email.trim() ? emailLimitKey(body.email.slice(0, 254)) : null;
   } catch {
     return null;
   }

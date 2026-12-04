@@ -10,7 +10,7 @@ import { completeRegistration } from '../auth/registration.js';
 import { users } from '../db/schema.js';
 import { errorBody, validationHook } from '../lib/errors.js';
 import { startMinDuration } from '../lib/min-duration.js';
-import { clientIp, emailFromBody, LIMITS, rateLimit, rateLimitFailures } from '../lib/rate-limit.js';
+import { clientIp, emailFromBody, emailLimitKey, LIMITS, rateLimit, rateLimitFailures } from '../lib/rate-limit.js';
 import { isDbUnavailable, ServiceUnavailableError } from '../lib/db-unavailable.js';
 import { alreadyRegisteredEmail, registrationCodeEmail } from '../mail/index.js';
 import { sendInBackground } from '../mail/background.js';
@@ -163,7 +163,7 @@ export function authRoutes(ctx: AppContext) {
     // Mismo trabajo visible en los dos casos: una consulta y un envío sin esperar.
     const [account] = await ctx.db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
     // Superado el cupo de envíos de este correo no se crea código ni se envía nada, pero se responde igual.
-    const mayEmail = ctx.limiter.hit(`register:email:${email}`, LIMITS.registerEmail).allowed;
+    const mayEmail = ctx.limiter.hit(`register:email:${emailLimitKey(email)}`, LIMITS.registerEmail).allowed;
     const message = !mayEmail
       ? null
       : account

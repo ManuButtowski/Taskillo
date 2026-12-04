@@ -1,6 +1,52 @@
 import { Hono } from 'hono';
 import { describe, expect, it, vi } from 'vitest';
-import { clientIp, LIMITS, MAX_WINDOW_MS, rateLimit, schedulePrune, SlidingWindowLimiter } from '../../src/lib/rate-limit.js';
+import {
+  clientIp,
+  emailLimitKey,
+  LIMITS,
+  MAX_WINDOW_MS,
+  normalizeIp,
+  rateLimit,
+  schedulePrune,
+  SlidingWindowLimiter,
+} from '../../src/lib/rate-limit.js';
+
+describe('normalizeIp (IPv6 por /64)', () => {
+  it('dos IPv6 del mismo /64 comparten clave y de /64 distintos no', () => {
+    expect(normalizeIp('2001:db8:1:2:aaaa:bbbb:cccc:dddd')).toBe(normalizeIp('2001:db8:1:2::1'));
+    expect(normalizeIp('2001:db8:1:2::1')).not.toBe(normalizeIp('2001:db8:1:3::1'));
+    expect(normalizeIp('2001:DB8:1:2:0:0:0:9')).toBe(normalizeIp('2001:db8:1:2::9'));
+  });
+  it('expande la compresión :: y quita la zona', () => {
+    expect(normalizeIp('::1')).toBe(normalizeIp('0:0:0:0:5:6:7:8'));
+    expect(normalizeIp('fe80::1%eth0')).toBe(normalizeIp('fe80:0:0:0::2'));
+  });
+  it('IPv4 y IPv4 mapeada en IPv6 quedan como IPv4; lo desconocido no cambia', () => {
+    expect(normalizeIp('1.2.3.4')).toBe('1.2.3.4');
+    expect(normalizeIp('::ffff:1.2.3.4')).toBe('1.2.3.4');
+    expect(normalizeIp('unknown')).toBe('unknown');
+  });
+  it('clientIp agrupa por /64 con X-Forwarded-For', async () => {
+    const app = new Hono();
+    app.get('/ip', (c) => c.text(clientIp(c, true)));
+    const get = async (ip: string) => (await app.request('/ip', { headers: { 'x-forwarded-for': ip } })).text();
+    expect(await get('2001:db8:1:2:1:2:3:4')).toBe(await get('2001:db8:1:2:ffff::1'));
+    expect(await get('2001:db8:1:2::1')).not.toBe(await get('2001:db8:1:9::1'));
+    expect(await get('9.9.9.9')).toBe('9.9.9.9');
+  });
+});
+
+describe('emailLimitKey', () => {
+  it('a+x@d.com y a@d.com comparten clave; los puntos y el dominio se respetan', () => {
+    expect(emailLimitKey('a+x@d.com')).toBe(emailLimitKey('a@d.com'));
+    expect(emailLimitKey('A+otra+mas@D.com')).toBe(emailLimitKey('a@d.com'));
+    expect(emailLimitKey('a.b@d.com')).not.toBe(emailLimitKey('ab@d.com'));
+    expect(emailLimitKey('a@d.com')).not.toBe(emailLimitKey('a@e.com'));
+  });
+  it('un correo que empieza por + no se vacía', () => {
+    expect(emailLimitKey('+x@d.com')).toBe('+x@d.com');
+  });
+});
 
 const limit = { max: 3, windowMs: 60_000 };
 

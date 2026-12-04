@@ -8,7 +8,7 @@ import { isResetTokenValid, resetPassword } from '../auth/password-reset.js';
 import { users } from '../db/schema.js';
 import { errorBody, validationHook } from '../lib/errors.js';
 import { startMinDuration } from '../lib/min-duration.js';
-import { clientIp, LIMITS, rateLimit } from '../lib/rate-limit.js';
+import { clientIp, emailLimitKey, LIMITS, rateLimit } from '../lib/rate-limit.js';
 import { passwordResetEmail } from '../mail/index.js';
 import { sendInBackground } from '../mail/background.js';
 import { EmailSchema, errorResponse, rateLimitedResponse } from './schemas.js';
@@ -108,7 +108,7 @@ export function recoveryRoutes(ctx: AppContext) {
       .limit(1);
     // Superado el cupo de envíos de este correo no se crea enlace ni se envía nada, pero se responde igual:
     // así nadie puede bloquear la recuperación de una víctima ni distinguir cuentas por la respuesta.
-    const mayEmail = ctx.limiter.hit(`forgot:email:${email}`, LIMITS.forgotEmail).allowed;
+    const mayEmail = ctx.limiter.hit(`forgot:email:${emailLimitKey(email)}`, LIMITS.forgotEmail).allowed;
     if (account && mayEmail) {
       const { token } = await createResetToken(ctx.db, account.id, account.email);
       const link = `${ctx.publicBaseUrl.replace(/\/+$/, '')}/api/v1/auth/reset-password?token=${token}`;

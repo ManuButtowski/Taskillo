@@ -153,6 +153,19 @@ describe('POST /auth/register', () => {
     expect(mailer.to('ana@example.com')).toHaveLength(3);
   });
 
+  it('las variantes +tag del correo comparten el cupo de envío y la cuenta real conserva su correo', async () => {
+    const { app, mailer } = build();
+    const variants = ['ana+a@example.com', 'ana+b@example.com', 'ana@example.com', 'ana+c@example.com'];
+    for (const [i, email] of variants.entries()) {
+      expect((await postJson(app, '/auth/register', { email }, { 'x-forwarded-for': `10.1.0.${i}` })).status).toBe(202);
+    }
+    await new Promise((r) => setTimeout(r, 20));
+    expect(mailer.sent).toHaveLength(3);
+    expect(mailer.sent.map((m) => m.to)).toEqual(['ana+a@example.com', 'ana+b@example.com', 'ana@example.com']);
+    const [row] = await sql`SELECT count(*)::int AS n FROM users`;
+    expect(row).toEqual({ n: 0 });
+  });
+
   it('limita por IP: la 11.ª petición con correos distintos → 429', async () => {
     const { app } = build();
     for (let i = 0; i < 10; i++) {
