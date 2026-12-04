@@ -22,6 +22,12 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ ...base, DB_POOL_MAX: 'mucho' })).toThrow(/DB_POOL_MAX/);
   });
 
+  it('DB_STATEMENT_TIMEOUT_MS vale 30000 por defecto y rechaza valores no válidos', () => {
+    expect(loadConfig(base).DB_STATEMENT_TIMEOUT_MS).toBe(30_000);
+    expect(loadConfig({ ...base, DB_STATEMENT_TIMEOUT_MS: '5000' }).DB_STATEMENT_TIMEOUT_MS).toBe(5000);
+    expect(() => loadConfig({ ...base, DB_STATEMENT_TIMEOUT_MS: '0' })).toThrow(/DB_STATEMENT_TIMEOUT_MS/);
+  });
+
   it('falla si falta JWT_SECRET', () => {
     expect(() => loadConfig({ DATABASE_URL: base.DATABASE_URL })).toThrow(/JWT_SECRET/);
   });

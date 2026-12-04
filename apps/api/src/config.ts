@@ -13,6 +13,7 @@ const envSchema = z
     TRUST_PROXY: booleanString.default(false),
     DATABASE_URL: z.string().min(1),
     DB_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
+    DB_STATEMENT_TIMEOUT_MS: z.coerce.number().int().min(100).max(600_000).default(30_000),
     TEST_DATABASE_URL: z.string().min(1).optional(),
     JWT_SECRET: z.string().min(32),
     MAIL_DRIVER: z.enum(['smtp', 'resend']).default('smtp'),
