@@ -23,6 +23,8 @@ export const LIMITS = {
   forgotIp: { max: 10, windowMs: HOUR },
   /** Solo cuentan los fallos de contraseña actual, por user_id. */
   changePasswordFailures: { max: 5, windowMs: 15 * MINUTE },
+  /** Cambios de contraseña correctos, por user_id (una sesión robada no puede cambiarla sin parar). */
+  changePasswordSuccesses: { max: 10, windowMs: HOUR },
   resetPasswordIp: { max: 20, windowMs: 15 * MINUTE },
   /** Por user_id (spec 002). */
   syncPush: { max: 60, windowMs: MINUTE },

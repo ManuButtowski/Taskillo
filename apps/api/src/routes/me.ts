@@ -110,12 +110,22 @@ export function meRoutes(ctx: AppContext) {
       c.header('Retry-After', String(reservation.retryAfterSeconds));
       return jsonError(c, 429, 'rate_limited', 'Demasiados intentos. Inténtalo de nuevo más tarde.');
     }
+    // Además, tope de cambios correctos por hora; también reservado antes y devuelto salvo en un 204.
+    const successes = ctx.limiter.reserve(`change-password-ok:${c.get('userId')}`, LIMITS.changePasswordSuccesses);
+    if (!successes.allowed) {
+      reservation.release();
+      c.header('Retry-After', String(successes.retryAfterSeconds));
+      return jsonError(c, 429, 'rate_limited', 'Demasiados intentos. Inténtalo de nuevo más tarde.');
+    }
     let failed = false;
+    let changed = false;
     try {
       await next();
       failed = c.res.status === 403;
+      changed = c.res.status === 204;
     } finally {
       if (!failed) reservation.release();
+      if (!changed) successes.release();
     }
   });
 
