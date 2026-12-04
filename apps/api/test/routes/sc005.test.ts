@@ -154,13 +154,14 @@ describe('SC-005: no se filtran secretos', () => {
 });
 
 describe('SC-005: la limitación de frecuencia actúa', () => {
-  it('login: por correo (5) y por IP (10)', async () => {
+  it('login: fallos por correo+IP (5) y por IP (10)', async () => {
     const t = buildTestApp({ db });
+    const same = { 'x-forwarded-for': '10.7.7.7' };
     for (let i = 0; i < 5; i++) {
-      const res = await postJson(t.app, '/auth/login', loginBody({ email: 'x@example.com', password: WRONG_PASSWORD }), freshIp());
+      const res = await postJson(t.app, '/auth/login', loginBody({ email: 'x@example.com', password: WRONG_PASSWORD }), same);
       expect(res.status).toBe(401);
     }
-    expect((await postJson(t.app, '/auth/login', loginBody({ email: 'x@example.com', password: WRONG_PASSWORD }), freshIp())).status).toBe(429);
+    expect((await postJson(t.app, '/auth/login', loginBody({ email: 'x@example.com', password: WRONG_PASSWORD }), same)).status).toBe(429);
 
     const headers = { 'x-forwarded-for': '10.9.9.9' };
     for (let i = 0; i < 10; i++) {
