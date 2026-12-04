@@ -134,13 +134,9 @@ export function authRoutes(ctx: AppContext) {
   const r = new OpenAPIHono({ defaultHook: validationHook });
   const ip = (c: Parameters<typeof clientIp>[0]) => clientIp(c, ctx.trustProxy);
 
-  r.use(
-    '/auth/register',
-    rateLimit(ctx.limiter, [
-      { name: 'register:email', limit: LIMITS.registerEmail, key: emailFromBody },
-      { name: 'register:ip', limit: LIMITS.registerIp, key: ip },
-    ]),
-  );
+  // Solo la IP responde 429. El límite por correo no se nota fuera: limita el envío (ver el manejador)
+  // y la respuesta es siempre 202, para que un anónimo no pueda agotar el cupo de una víctima.
+  r.use('/auth/register', rateLimit(ctx.limiter, [{ name: 'register:ip', limit: LIMITS.registerIp, key: ip }]));
 
   r.use('/auth/register/complete', rateLimit(ctx.limiter, [{ name: 'register-complete:ip', limit: LIMITS.registerCompleteIp, key: ip }]));
 
@@ -165,9 +161,13 @@ export function authRoutes(ctx: AppContext) {
     const waitFloor = startMinDuration(ctx.timing);
     // Mismo trabajo visible en los dos casos: una consulta y un envío sin esperar.
     const [account] = await ctx.db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
-    const message = account
-      ? alreadyRegisteredEmail()
-      : await createRegisterToken(ctx.db, email).then((t) => (t ? registrationCodeEmail(t.code) : null));
+    // Superado el cupo de envíos de este correo no se crea código ni se envía nada, pero se responde igual.
+    const mayEmail = ctx.limiter.hit(`register:email:${email}`, LIMITS.registerEmail).allowed;
+    const message = !mayEmail
+      ? null
+      : account
+        ? alreadyRegisteredEmail()
+        : await createRegisterToken(ctx.db, email).then((t) => (t ? registrationCodeEmail(t.code) : null));
     await purgeExpiredRegisterTokens(ctx.db);
     if (message) sendInBackground(ctx.mailer, ctx.logger, { to: email, ...message });
     // Suelo fijo: la diferencia de trabajo entre cuenta existente y correo nuevo no se nota fuera.

@@ -170,10 +170,11 @@ describe('SC-005: la limitación de frecuencia actúa', () => {
     expect((await postJson(t.app, '/auth/login', loginBody({ email: 'y99@example.com', password: WRONG_PASSWORD }), headers)).status).toBe(429);
   });
 
-  it('registro paso 1: por correo (3) y por IP (10)', async () => {
+  it('registro paso 1: envío por correo (3, siempre 202) y por IP (10)', async () => {
     const t = buildTestApp({ db });
-    for (let i = 0; i < 3; i++) expect((await postJson(t.app, '/auth/register', { email: 'a@example.com' }, freshIp())).status).toBe(202);
-    expect((await postJson(t.app, '/auth/register', { email: 'a@example.com' }, freshIp())).status).toBe(429);
+    for (let i = 0; i < 4; i++) expect((await postJson(t.app, '/auth/register', { email: 'a@example.com' }, freshIp())).status).toBe(202);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(t.mailer.to('a@example.com')).toHaveLength(3);
 
     const headers = { 'x-forwarded-for': '10.8.8.8' };
     for (let i = 0; i < 10; i++) expect((await postJson(t.app, '/auth/register', { email: `b${i}@example.com` }, headers)).status).toBe(202);
@@ -193,12 +194,9 @@ describe('SC-005: la limitación de frecuencia actúa', () => {
     expect(res.headers.get('retry-after')).not.toBeNull();
   });
 
-  it('recuperación de contraseña: por correo (3) y por IP (10)', async () => {
+  it('recuperación de contraseña: envío por correo (3, siempre 202) y por IP (10)', async () => {
     const t = buildTestApp({ db });
-    for (let i = 0; i < 3; i++) expect((await postJson(t.app, '/auth/forgot-password', { email: 'a@example.com' }, freshIp())).status).toBe(202);
-    const blocked = await postJson(t.app, '/auth/forgot-password', { email: 'a@example.com' }, freshIp());
-    expect(blocked.status).toBe(429);
-    expect(blocked.headers.get('retry-after')).not.toBeNull();
+    for (let i = 0; i < 4; i++) expect((await postJson(t.app, '/auth/forgot-password', { email: 'a@example.com' }, freshIp())).status).toBe(202);
 
     const headers = { 'x-forwarded-for': '10.6.6.6' };
     for (let i = 0; i < 10; i++) expect((await postJson(t.app, '/auth/forgot-password', { email: `c${i}@example.com` }, headers)).status).toBe(202);
