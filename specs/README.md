@@ -81,6 +81,14 @@ hechas, con los seis bloques en PASS de QA y la batería local en verde (app 912
   `.claude/informes/pulido-tras-004/decisiones.md`. S3 (Argon2id, mensaje de `push`) informativo.
 - Deuda que sigue abierta (solo leves y P3 11 a 14 de `impeccable.md`): ver el informe de T029.
 
+**Pasada de seguridad antes del despliegue** (rama `seguridad-antes-despliegue`; plan en
+[`seguridad-antes-despliegue/`](seguridad-antes-despliegue/spec.md), sin número de spec; **antes del
+primer despliegue**). Corrige los hallazgos 1 a 4 y los pendientes 6, 7 (parcial) y 8 de la auditoría
+completa (`.claude/informes/seguridad/auditoria-completa-2026-12-04.md`) y aplica el endurecimiento de
+producción: 21 tareas en 5 bloques (T001 a T021; T018 a T020 son `[MANUEL]`). Aplazados: pendiente 5,
+tope global de envíos y cadena de suministro (ver `.claude/informes/seguridad-antes-despliegue/decisiones.md`).
+Estado: planificada (2026-12-04).
+
 **Cambio respecto a §6.1 de la especificación:** la sincronización sube del puesto 004 al
 002, junto a los grupos. En un diseño local-first todas las escrituras pasan por la cola
 de sincronización; montándola pronto, con la entidad más sencilla, las tareas y las vistas
