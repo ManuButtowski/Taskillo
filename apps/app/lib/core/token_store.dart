@@ -10,7 +10,6 @@ abstract interface class RefreshTokenStorage {
 }
 /// Implementación real sobre `flutter_secure_storage`. En Windows (11.2.0) usa un
 /// fichero protegido con DPAPI, no Credential Locker; en Android, Keystore.
-/// Windows con flutter_secure_storage 11.2.0, no Credential Locker; Keystore en Android).
 class SecureRefreshTokenStorage implements RefreshTokenStorage {
   SecureRefreshTokenStorage([FlutterSecureStorage? storage])
       : _storage = storage ?? const FlutterSecureStorage();
