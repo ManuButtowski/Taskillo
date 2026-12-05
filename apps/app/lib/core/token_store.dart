@@ -8,6 +8,7 @@ abstract interface class RefreshTokenStorage {
   Future<void> write(String token);
   Future<void> delete();
 }
+
 /// Implementación real sobre `flutter_secure_storage`. En Windows (11.2.0) usa un
 /// fichero protegido con DPAPI, no Credential Locker; en Android, Keystore.
 class SecureRefreshTokenStorage implements RefreshTokenStorage {
