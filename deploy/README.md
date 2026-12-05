@@ -50,7 +50,8 @@ publicado) -> PostgreSQL en Neon`. Todo con `deploy/docker-compose.prod.yml`. Lo
    Variables a fijar en el `.env` del VPS: `API_DOMAIN`, `ACME_EMAIL`, `API_IMAGE`,
    `PUBLIC_BASE_URL=https://<API_DOMAIN>`, `DATABASE_URL` (Neon, con `?sslmode=require`),
    `JWT_SECRET` real, `MAIL_DRIVER`, `MAIL_FROM`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`,
-   `SMTP_USER`, `SMTP_PASSWORD`.
+   `SMTP_USER`, `SMTP_PASSWORD`. `SMTP_REQUIRE_TLS` vale `true` por defecto en producción: con
+   `SMTP_SECURE=false` (puerto 587) la API exige STARTTLS y no envía correo en claro.
    Variables opcionales de la base de datos (con defecto):
 
    - `DB_POOL_MAX` (defecto 10, de 1 a 100): conexiones máximas del pool de la API. Neon gratuito

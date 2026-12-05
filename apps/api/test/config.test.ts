@@ -163,3 +163,25 @@ describe('loadConfig: PUBLIC_BASE_URL en producción (T012)', () => {
     );
   });
 });
+
+describe('loadConfig: SMTP_REQUIRE_TLS (T014)', () => {
+  const prod = {
+    ...base,
+    DATABASE_URL: SSL_URL,
+    NODE_ENV: 'production',
+    JWT_SECRET: 'q'.repeat(48),
+    PUBLIC_BASE_URL: 'https://api.ejemplo.es',
+  };
+
+  it('por defecto es true en producción y false en el resto', () => {
+    expect(loadConfig(prod).SMTP_REQUIRE_TLS).toBe(true);
+    expect(loadConfig(base).SMTP_REQUIRE_TLS).toBe(false);
+    expect(loadConfig({ ...base, NODE_ENV: 'test' }).SMTP_REQUIRE_TLS).toBe(false);
+  });
+
+  it('el valor explícito manda en ambos sentidos', () => {
+    expect(loadConfig({ ...prod, SMTP_REQUIRE_TLS: 'false' }).SMTP_REQUIRE_TLS).toBe(false);
+    expect(loadConfig({ ...base, SMTP_REQUIRE_TLS: 'true' }).SMTP_REQUIRE_TLS).toBe(true);
+    expect(() => loadConfig({ ...base, SMTP_REQUIRE_TLS: 'quizá' })).toThrow(/SMTP_REQUIRE_TLS/);
+  });
+});
