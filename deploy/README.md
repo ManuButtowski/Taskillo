@@ -16,6 +16,9 @@ publicado) -> PostgreSQL en Neon`. Todo con `deploy/docker-compose.prod.yml`. Lo
 - **Tope del cuerpo de las peticiones:** Caddy corta a 2 MiB (`request_body { max_size 2MiB }` en el
   Caddyfile) y la API aplica 64 KB en general y 2 MiB solo en `POST /sync/push`; por encima responde
   `413 payload_too_large`. Si se sube uno, hay que subir el otro.
+- **`PUBLIC_BASE_URL` obligatoria en producción**, con `https` y solo el origen
+  (`https://<API_DOMAIN>`, sin ruta, parámetros ni credenciales): los enlaces de los correos salen
+  de ella y la API no arranca si falta o no cumple.
 - El `.env` del VPS contiene secretos: legible solo por el usuario de despliegue (`chmod 600`).
 
 ## Preparar el VPS (una vez, lo hace quien administra el VPS)

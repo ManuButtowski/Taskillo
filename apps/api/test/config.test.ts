@@ -87,7 +87,7 @@ describe('loadConfig en producción', () => {
   });
 
   it('acepta un secreto real en producción', () => {
-    const c = loadConfig({ ...base, NODE_ENV: 'production', JWT_SECRET: 'q'.repeat(48) });
+    const c = loadConfig({ ...base, NODE_ENV: 'production', JWT_SECRET: 'q'.repeat(48), PUBLIC_BASE_URL: 'https://api.ejemplo.es' });
     expect(c.NODE_ENV).toBe('production');
   });
 
@@ -112,6 +112,52 @@ describe('loadConfig en producción: otros secretos de ejemplo del repositorio',
     expect(secreto.length).toBeGreaterThanOrEqual(32);
     expect(() => loadConfig({ ...base, NODE_ENV: 'production', JWT_SECRET: secreto })).toThrow(
       /JWT_SECRET/,
+    );
+  });
+});
+
+describe('loadConfig: PUBLIC_BASE_URL en producción (T012)', () => {
+  const prod = { ...base, NODE_ENV: 'production', JWT_SECRET: 'q'.repeat(48) };
+
+  it('es obligatoria en producción', () => {
+    expect(() => loadConfig(prod)).toThrow(/PUBLIC_BASE_URL/);
+  });
+
+  it('en producción exige https', () => {
+    expect(() => loadConfig({ ...prod, PUBLIC_BASE_URL: 'http://api.ejemplo.es' })).toThrow(
+      /PUBLIC_BASE_URL.*https/,
+    );
+  });
+
+  it.each([
+    ['con ruta', 'https://api.ejemplo.es/v1'],
+    ['con credenciales', 'https://usuario:clave-secreta@api.ejemplo.es'],
+    ['con consulta', 'https://api.ejemplo.es?x=1'],
+    ['con fragmento', 'https://api.ejemplo.es/#x'],
+  ])('en producción rechaza una URL %s, sin imprimir su valor', (_n, url) => {
+    let msg = '';
+    try {
+      loadConfig({ ...prod, PUBLIC_BASE_URL: url });
+    } catch (e) {
+      msg = (e as Error).message;
+    }
+    expect(msg).toMatch(/PUBLIC_BASE_URL/);
+    expect(msg).not.toContain('clave-secreta');
+    expect(msg).not.toContain(url);
+  });
+
+  it('en producción acepta https://api.ejemplo.es (con o sin barra final)', () => {
+    expect(loadConfig({ ...prod, PUBLIC_BASE_URL: 'https://api.ejemplo.es' }).PUBLIC_BASE_URL).toBe(
+      'https://api.ejemplo.es',
+    );
+    expect(() => loadConfig({ ...prod, PUBLIC_BASE_URL: 'https://api.ejemplo.es/' })).not.toThrow();
+  });
+
+  it('en desarrollo y test sigue el defecto local y admite http', () => {
+    expect(loadConfig(base).PUBLIC_BASE_URL).toBe('http://localhost:3000');
+    expect(loadConfig({ ...base, NODE_ENV: 'test' }).PUBLIC_BASE_URL).toBe('http://localhost:3000');
+    expect(loadConfig({ ...base, PUBLIC_BASE_URL: 'http://10.0.2.2:3000' }).PUBLIC_BASE_URL).toBe(
+      'http://10.0.2.2:3000',
     );
   });
 });

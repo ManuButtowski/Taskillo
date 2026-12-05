@@ -9,7 +9,8 @@ const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
-    PUBLIC_BASE_URL: z.url().default('http://localhost:3000'),
+    // Obligatoria en producción (ver refine); en desarrollo vale el defecto local.
+    PUBLIC_BASE_URL: z.url().optional(),
     TRUST_PROXY: booleanString.default(false),
     DATABASE_URL: z.string().min(1),
     DB_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
@@ -37,12 +38,26 @@ const envSchema = z
     path: ['JWT_SECRET'],
     message: 'es un valor de ejemplo de .env.example; genera uno real (openssl rand -base64 48)',
   })
+  .superRefine((e, ctx) => {
+    if (e.NODE_ENV !== 'production') return;
+    const fallo = (message: string) =>
+      ctx.addIssue({ code: 'custom', path: ['PUBLIC_BASE_URL'], message });
+    if (!e.PUBLIC_BASE_URL) return fallo('obligatoria en producción (https://tu-dominio)');
+    // Los enlaces de los correos salen de aquí: solo origen https, sin credenciales ni ruta.
+    const u = new URL(e.PUBLIC_BASE_URL);
+    if (u.protocol !== 'https:') return fallo('en producción debe usar https');
+    if (u.username || u.password || u.search || u.hash || u.pathname !== '/') {
+      return fallo('debe ser solo el origen (https://dominio), sin credenciales, ruta ni parámetros');
+    }
+  })
   .refine((e) => e.MAIL_DRIVER !== 'resend' || !!e.RESEND_API_KEY, {
     path: ['RESEND_API_KEY'],
     message: 'obligatoria con MAIL_DRIVER=resend',
   });
 
-export type Config = z.infer<typeof envSchema>;
+export type Config = Omit<z.infer<typeof envSchema>, 'PUBLIC_BASE_URL'> & { PUBLIC_BASE_URL: string };
+
+const BASE_URL_LOCAL = 'http://localhost:3000';
 
 /**
  * Valida las variables de entorno. Si falla, el mensaje nombra las variables
@@ -60,5 +75,5 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       .join('; ');
     throw new Error(`Configuración de entorno no válida: ${detalle}`);
   }
-  return result.data;
+  return { ...result.data, PUBLIC_BASE_URL: result.data.PUBLIC_BASE_URL ?? BASE_URL_LOCAL };
 }
