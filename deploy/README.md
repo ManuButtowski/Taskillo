@@ -122,6 +122,12 @@ Requisitos:
 
 Comprobación: `curl https://<API_DOMAIN>/health`.
 
+Orden en el VPS: `pull` y migraciones con la imagen nueva pasada por el entorno; solo si las
+migraciones terminan bien se reescribe `API_IMAGE` en el `.env` y se hace `up -d`. Si migra mal, el
+contenedor en marcha y el `.env` quedan como estaban. Un tag `v*` solo despliega si su commit está en
+`main` (el job `imagen` lo comprueba con `git merge-base --is-ancestor`); es una defensa propia mientras
+los tags no estén protegidos en GitHub.
+
 El workflow escribe la imagen desplegada (`API_IMAGE=ghcr.io/<owner>/taskillo-api:sha-<sha>`) en el
 `.env` del VPS y guarda la anterior en `<DEPLOY_PATH>/.deploy-previous-image`. Tras desplegar, solo
 se conservan en el VPS la imagen actual y la anterior; el resto de imágenes de la API se borran
