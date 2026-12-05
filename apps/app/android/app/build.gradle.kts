@@ -1,7 +1,29 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+// Firma de release: apps/app/android/key.properties (ignorado por Git; plantilla en
+// key.properties.example). Sin él, el build de release falla; debug y la CI no lo necesitan.
+val keyPropertiesFile = rootProject.file("key.properties")
+val keyProperties = Properties()
+if (keyPropertiesFile.exists()) {
+    keyPropertiesFile.inputStream().use { keyProperties.load(it) }
+}
+val pideRelease = gradle.startParameter.taskNames.any { it.contains("release", ignoreCase = true) }
+if (pideRelease) {
+    val faltan = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+        .filter { keyProperties.getProperty(it).isNullOrBlank() }
+    if (faltan.isNotEmpty()) {
+        throw GradleException(
+            "Build de release sin firma: falta apps/app/android/key.properties o sus claves " +
+                "(${faltan.joinToString()}). Copia key.properties.example a key.properties y " +
+                "rellénalo con tu keystore (ver deploy/README.md). Nunca se firma con la clave de debug."
+        )
+    }
 }
 
 android {
@@ -31,11 +53,22 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (pideRelease) {
+            create("release") {
+                storeFile = rootProject.file(keyProperties.getProperty("storeFile"))
+                storePassword = keyProperties.getProperty("storePassword")
+                keyAlias = keyProperties.getProperty("keyAlias")
+                keyPassword = keyProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            if (pideRelease) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 }

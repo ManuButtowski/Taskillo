@@ -161,3 +161,18 @@ anterior=$(cat .deploy-previous-image)
 sed -i "s|^API_IMAGE=.*|API_IMAGE=${anterior}|" .env
 docker compose -f docker-compose.prod.yml up -d --wait --wait-timeout 120
 ```
+
+## APK de release firmado
+
+El APK de release se firma con un keystore propio, **nunca** con la clave de debug ni desde el
+repositorio:
+
+1. Genera el keystore fuera del repositorio y guarda una copia de seguridad (si lo pierdes no podrás
+   actualizar la app instalada): `keytool -genkeypair -v -keystore <RUTA_FUERA_DEL_REPO>/taskillo-release.jks -alias taskillo -keyalg RSA -keysize 2048 -validity 10000`.
+2. Copia `apps/app/android/key.properties.example` a `apps/app/android/key.properties` y rellénalo
+   (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). `key.properties` y `*.jks` están en
+   `.gitignore`: no los subas ni los pegues en ningún log.
+3. Compila: `flutter build apk --release` (desde `apps/app`).
+
+Sin `key.properties` (o con alguna clave vacía) el build de release **falla** con un mensaje claro. El
+build debug y la CI no lo necesitan y siguen funcionando.

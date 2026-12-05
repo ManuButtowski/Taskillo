@@ -1,0 +1,7 @@
+# Plantilla de la firma de release. Copia este fichero a key.properties (ignorado por Git) y rellénalo.
+# El keystore (.jks) y sus contraseñas NUNCA van al repositorio.
+# storeFile: ruta absoluta al keystore, o relativa a esta carpeta (apps/app/android)
+storeFile=C:/ruta/fuera/del/repositorio/taskillo-release.jks
+storePassword=<CONTRASEÑA_DEL_KEYSTORE>
+keyAlias=taskillo
+keyPassword=<CONTRASEÑA_DE_LA_CLAVE>
