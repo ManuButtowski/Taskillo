@@ -162,6 +162,7 @@ void main() {
         ? json(401, errorJson('invalid_refresh_token'))
         : json(401, errorJson('unauthorized')));
     await expectLater(dio.get<Object>('/me'), throwsA(isA<DioException>()));
+    await Future<void>.delayed(Duration.zero); // el aviso sale tras limpiar
     expect(caducadas, 1);
     expect(storage.value, isNull);
     expect(tokens.accessToken, isNull);
@@ -172,6 +173,7 @@ void main() {
     montar((o) async => json(401, errorJson('unauthorized')));
     await expectLater(dio.get<Object>('/me'), throwsA(isA<DioException>()));
     expect(adapter.to('/auth/refresh'), isEmpty);
+    await Future<void>.delayed(Duration.zero); // el aviso sale tras limpiar
     expect(caducadas, 1);
   });
 

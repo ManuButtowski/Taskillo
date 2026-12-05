@@ -139,16 +139,31 @@ describe('POST /auth/register', () => {
     expect(logs.some((l) => l.includes('mail_send_failed'))).toBe(true);
   });
 
-  it('limita por correo: la 4.ª petición en una hora → 429 con Retry-After', async () => {
-    const { app } = build();
-    for (let i = 0; i < 3; i++) {
-      const res = await postJson(app, '/auth/register', { email: 'ana@example.com' }, { 'x-forwarded-for': `10.0.0.${i}` });
+  it('limita solo el envío por correo: la 4.ª petición en una hora también da 202 con el mismo cuerpo, pero no envía', async () => {
+    const { app, mailer } = build();
+    let first = '';
+    for (let i = 0; i < 4; i++) {
+      const res = await postJson(app, '/auth/register', { email: i === 3 ? 'ANA@example.com' : 'ana@example.com' }, { 'x-forwarded-for': `10.0.0.${i}` });
       expect(res.status).toBe(202);
+      const body = await res.text();
+      if (i === 0) first = body;
+      expect(body).toBe(first);
     }
-    const res = await postJson(app, '/auth/register', { email: 'ANA@example.com' }, { 'x-forwarded-for': '10.0.0.99' });
-    expect(res.status).toBe(429);
-    expect(Number(res.headers.get('retry-after'))).toBeGreaterThan(0);
-    expect(((await res.json()) as { error: { code: string } }).error.code).toBe('rate_limited');
+    await new Promise((r) => setTimeout(r, 20));
+    expect(mailer.to('ana@example.com')).toHaveLength(3);
+  });
+
+  it('las variantes +tag del correo comparten el cupo de envío y la cuenta real conserva su correo', async () => {
+    const { app, mailer } = build();
+    const variants = ['ana+a@example.com', 'ana+b@example.com', 'ana@example.com', 'ana+c@example.com'];
+    for (const [i, email] of variants.entries()) {
+      expect((await postJson(app, '/auth/register', { email }, { 'x-forwarded-for': `10.1.0.${i}` })).status).toBe(202);
+    }
+    await new Promise((r) => setTimeout(r, 20));
+    expect(mailer.sent).toHaveLength(3);
+    expect(mailer.sent.map((m) => m.to)).toEqual(['ana+a@example.com', 'ana+b@example.com', 'ana@example.com']);
+    const [row] = await sql`SELECT count(*)::int AS n FROM users`;
+    expect(row).toEqual({ n: 0 });
   });
 
   it('limita por IP: la 11.ª petición con correos distintos → 429', async () => {

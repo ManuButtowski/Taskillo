@@ -111,6 +111,7 @@ export const TaskInputBody = z
     recurrenceType: RecurrenceType.nullable(),
     recurrenceDays: z
       .array(z.number().int())
+      .max(7)
       .nullable()
       .openapi({ description: 'WEEKLY: 1..7 (1 = lunes). MONTHLY: un día 1..31. DAILY: null.' }),
     recurrenceStartDate: z.string().nullable().openapi({ pattern: DATE_PATTERN }),
@@ -136,6 +137,7 @@ export const TaskInput = z
     recurrenceType: RecurrenceType.nullable(),
     recurrenceDays: z
       .array(z.number().int())
+      .max(7)
       .nullable()
       .transform((v) => (v === null ? null : [...new Set(v)].sort((a, b) => a - b))),
     recurrenceStartDate: DateOnly.nullable(),

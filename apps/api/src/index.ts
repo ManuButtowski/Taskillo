@@ -1,7 +1,8 @@
 import { serve } from '@hono/node-server';
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
-import { createDb } from './db/client.js';
+import { createDb, dbOptions } from './db/client.js';
+import { installProcessGuards } from './lib/process-guards.js';
 import { createLogger } from './lib/logger.js';
 import { schedulePrune, SlidingWindowLimiter } from './lib/rate-limit.js';
 import { createMailer } from './mail/index.js';
@@ -9,7 +10,7 @@ import { scheduleSyncMaintenance } from './sync/maintenance.js';
 
 const config = loadConfig();
 const logger = createLogger({ level: config.NODE_ENV === 'production' ? 'info' : 'debug' });
-const database = createDb(config.DATABASE_URL);
+const database = createDb(config.DATABASE_URL, dbOptions(config));
 const limiter = new SlidingWindowLimiter();
 // Purga periódica del limitador; el timer no impide cerrar el proceso.
 schedulePrune(limiter);
@@ -30,11 +31,12 @@ const server = serve({ fetch: app.fetch, port: config.PORT }, (info) => {
 
 const stopMaintenance = scheduleSyncMaintenance(database.db, logger);
 
-const shutdown = () => {
+const shutdown = (exitCode = 0) => {
   stopMaintenance();
   server.close(() => {
-    void database.client.end().finally(() => process.exit(0));
+    void database.client.end().finally(() => process.exit(exitCode));
   });
 };
-process.on('SIGTERM', shutdown);
-process.on('SIGINT', shutdown);
+process.on('SIGTERM', () => shutdown());
+process.on('SIGINT', () => shutdown());
+installProcessGuards({ proc: process, logger, shutdown, forceExit: (code) => process.exit(code) });

@@ -60,6 +60,39 @@ describe('POST /auth/forgot-password', () => {
     expect(t.mailer.to('nadie@example.com')).toHaveLength(0);
   });
 
+  it('4 solicitudes al mismo correo desde IPs distintas: todas 202, pero solo se envían 3 correos', async () => {
+    const t = build();
+    await registerAccount(t, 'ana@example.com');
+    t.mailer.clear();
+    const bodies: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      const res = await postJson(t.app, '/auth/forgot-password', { email: 'ana@example.com' }, freshIp());
+      expect(res.status).toBe(202);
+      bodies.push(await res.text());
+    }
+    expect(new Set(bodies).size).toBe(1);
+    await flush();
+    expect(t.mailer.to('ana@example.com')).toHaveLength(3);
+  });
+
+  it('tras el abuso desde otra IP, la víctima sigue pudiendo hacer login y recuperar desde la suya', async () => {
+    const t = build();
+    const ana = await registerAccount(t, 'ana@example.com');
+    const atacante = { 'x-forwarded-for': '66.6.6.6' };
+    for (let i = 0; i < 6; i++) expect((await postJson(t.app, '/auth/forgot-password', { email: 'ana@example.com' }, atacante)).status).toBe(202);
+    expect((await postJson(t.app, '/auth/login', loginBody(ana), freshIp())).status).toBe(200);
+    const res = await postJson(t.app, '/auth/forgot-password', { email: 'ana@example.com' }, freshIp());
+    expect(res.status).toBe(202);
+  });
+
+  it('el correo del enlace solo se agota por el límite de envío, no por 429', async () => {
+    const t = build();
+    await registerAccount(t, 'ana@example.com');
+    for (let i = 0; i < 5; i++) {
+      expect((await postJson(t.app, '/auth/forgot-password', { email: 'ana@example.com' }, freshIp())).status).toBe(202);
+    }
+  });
+
   it('el correo lleva un enlace /auth/reset-password?token= y en la base solo hay el hash', async () => {
     const t = build();
     await registerAccount(t, 'ana@example.com');

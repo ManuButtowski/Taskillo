@@ -5,12 +5,12 @@ import type { AppContext } from '../app.js';
 import { createRegisterToken, purgeExpiredRegisterTokens } from '../auth/email-tokens.js';
 import { buildTokens } from '../auth/issue.js';
 import { hashPassword, verifyPassword } from '../auth/passwords.js';
-import { createSession, DeviceIdConflictError, rotateRefreshToken } from '../auth/sessions.js';
+import { createSession, DeviceIdConflictError, familyOfRefreshToken, rotateRefreshToken } from '../auth/sessions.js';
 import { completeRegistration } from '../auth/registration.js';
 import { users } from '../db/schema.js';
 import { errorBody, validationHook } from '../lib/errors.js';
 import { startMinDuration } from '../lib/min-duration.js';
-import { clientIp, emailFromBody, LIMITS, rateLimit } from '../lib/rate-limit.js';
+import { clientIp, emailFromBody, emailLimitKey, LIMITS, rateLimit, rateLimitFailures } from '../lib/rate-limit.js';
 import { isDbUnavailable, ServiceUnavailableError } from '../lib/db-unavailable.js';
 import { alreadyRegisteredEmail, registrationCodeEmail } from '../mail/index.js';
 import { sendInBackground } from '../mail/background.js';
@@ -121,6 +121,7 @@ const refreshRoute = createRoute({
     200: { description: 'Tokens nuevos', content: { 'application/json': { schema: RefreshResponseSchema } } },
     401: errorResponse('invalid_refresh_token: inválido, caducado, rotado o revocado'),
     422: errorResponse('Datos no válidos'),
+    429: rateLimitedResponse(),
     503: errorResponse('service_unavailable: la base de datos no responde; el cliente reintenta sin cerrar la sesión'),
   },
 });
@@ -134,22 +135,26 @@ export function authRoutes(ctx: AppContext) {
   const r = new OpenAPIHono({ defaultHook: validationHook });
   const ip = (c: Parameters<typeof clientIp>[0]) => clientIp(c, ctx.trustProxy);
 
-  r.use(
-    '/auth/register',
-    rateLimit(ctx.limiter, [
-      { name: 'register:email', limit: LIMITS.registerEmail, key: emailFromBody },
-      { name: 'register:ip', limit: LIMITS.registerIp, key: ip },
-    ]),
-  );
+  // Solo la IP responde 429. El límite por correo no se nota fuera: limita el envío (ver el manejador)
+  // y la respuesta es siempre 202, para que un anónimo no pueda agotar el cupo de una víctima.
+  r.use('/auth/register', rateLimit(ctx.limiter, [{ name: 'register:ip', limit: LIMITS.registerIp, key: ip }]));
 
   r.use('/auth/register/complete', rateLimit(ctx.limiter, [{ name: 'register-complete:ip', limit: LIMITS.registerCompleteIp, key: ip }]));
 
+  r.use('/auth/login', rateLimit(ctx.limiter, [{ name: 'login:ip', limit: LIMITS.loginIp, key: ip }]));
+  // Solo cuentan los fallos de credenciales (401), por correo + IP: quien teclea mal desde otra IP
+  // no puede bloquear a la víctima, y un login correcto no gasta cupo.
   r.use(
     '/auth/login',
-    rateLimit(ctx.limiter, [
-      { name: 'login:ip', limit: LIMITS.loginIp, key: ip },
-      { name: 'login:email', limit: LIMITS.loginEmail, key: emailFromBody },
-    ]),
+    rateLimitFailures(ctx.limiter, {
+      name: 'login:fail',
+      limit: LIMITS.loginFailures,
+      failureStatus: 401,
+      key: async (c) => {
+        const email = await emailFromBody(c);
+        return email === null ? null : `${email}|${ip(c)}`;
+      },
+    }),
   );
 
   r.openapi(registerRoute, async (c) => {
@@ -157,9 +162,13 @@ export function authRoutes(ctx: AppContext) {
     const waitFloor = startMinDuration(ctx.timing);
     // Mismo trabajo visible en los dos casos: una consulta y un envío sin esperar.
     const [account] = await ctx.db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
-    const message = account
-      ? alreadyRegisteredEmail()
-      : await createRegisterToken(ctx.db, email).then((t) => (t ? registrationCodeEmail(t.code) : null));
+    // Superado el cupo de envíos de este correo no se crea código ni se envía nada, pero se responde igual.
+    const mayEmail = ctx.limiter.hit(`register:email:${emailLimitKey(email)}`, LIMITS.registerEmail).allowed;
+    const message = !mayEmail
+      ? null
+      : account
+        ? alreadyRegisteredEmail()
+        : await createRegisterToken(ctx.db, email).then((t) => (t ? registrationCodeEmail(t.code) : null));
     await purgeExpiredRegisterTokens(ctx.db);
     if (message) sendInBackground(ctx.mailer, ctx.logger, { to: email, ...message });
     // Suelo fijo: la diferencia de trabajo entre cuenta existente y correo nuevo no se nota fuera.
@@ -223,11 +232,26 @@ export function authRoutes(ctx: AppContext) {
     }
   });
 
+  r.use('/auth/refresh', rateLimit(ctx.limiter, [{ name: 'refresh:ip', limit: LIMITS.refreshIp, key: ip }]));
+
   r.openapi(refreshRoute, async (c) => {
-    const result = await rotateRefreshToken(ctx.db, c.req.valid('json').refreshToken).catch((err: unknown) => {
+    const { refreshToken } = c.req.valid('json');
+    const result = await (async () => {
+      // Límite por familia, antes de rotar: un 429 no consume ni revoca el token (el cliente reintenta).
+      const familyId = await familyOfRefreshToken(ctx.db, refreshToken);
+      if (familyId !== null) {
+        const hit = ctx.limiter.hit(`refresh:family:${familyId}`, LIMITS.refreshFamily);
+        if (!hit.allowed) return hit;
+      }
+      return rotateRefreshToken(ctx.db, refreshToken);
+    })().catch((err: unknown) => {
       // Sin PostgreSQL no se sabe si la sesión vale: 503 (reintentable), no 500 ni 401.
       throw isDbUnavailable(err) ? new ServiceUnavailableError() : err;
     });
+    if ('retryAfterSeconds' in result) {
+      c.header('Retry-After', String(result.retryAfterSeconds));
+      return c.json(errorBody('rate_limited', 'Demasiados intentos. Inténtalo de nuevo más tarde.'), 429);
+    }
     if (!result.ok) {
       return c.json(errorBody('invalid_refresh_token', 'Sesión no válida o caducada.'), 401);
     }

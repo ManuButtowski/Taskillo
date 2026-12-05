@@ -7,10 +7,12 @@ import { requireAuth, type AuthVariables } from '../auth/middleware.js';
 import { errorBody, jsonError, validationHook } from '../lib/errors.js';
 import { LIMITS, rateLimit, type Limit } from '../lib/rate-limit.js';
 import { pullChanges, ResyncRequiredError } from '../sync/pull.js';
+import { isPushTimeout } from '../sync/push-gate.js';
 import { pushChanges, type PushChangeInput } from '../sync/push.js';
 import { PullQuery, PullResponse, PushRequest, PushResponse } from '../sync/schemas.js';
 import { errorResponse, rateLimitedResponse, unauthorizedResponse } from './schemas.js';
 
+const PUSH_RETRY_AFTER_SECONDS = 5;
 const security = [{ bearerAuth: [] }];
 
 const pushRoute = createRoute({
@@ -32,7 +34,10 @@ const pushRoute = createRoute({
     422: errorResponse(
       'validation_error: sobre no válido (0 o más de 200 cambios, changeId repetido, campos que faltan o sobran, payload de otra entidad o en un delete, valor fuera de un enum)',
     ),
-    429: rateLimitedResponse('Más de 60 peticiones por minuto del mismo usuario'),
+    429: rateLimitedResponse('Más de 60 peticiones por minuto del mismo usuario, o ya hay un push de ese usuario en curso'),
+    503: errorResponse('service_unavailable: la transacción venció por lock_timeout o statement_timeout; el cliente reintenta (cabecera Retry-After)', {
+      'Retry-After': { description: 'Segundos que hay que esperar', schema: { type: 'string' } },
+    }),
   },
 });
 
@@ -66,8 +71,23 @@ export function syncRoutes(ctx: AppContext) {
 
   r.openapi(pushRoute, async (c) => {
     const { changes } = c.req.valid('json');
-    const results = await pushChanges(ctx.db, c.get('userId'), changes as PushChangeInput[]);
-    return c.json({ results }, 200);
+    // Un solo push en vuelo por usuario: el segundo espera fuera, no ocupa conexión del pool.
+    const turn = ctx.pushGate.tryAcquire(c.get('userId'));
+    if (!turn) {
+      c.header('Retry-After', String(PUSH_RETRY_AFTER_SECONDS));
+      return c.json(errorBody('rate_limited', 'Ya hay una sincronización en curso. Inténtalo de nuevo en unos segundos.'), 429);
+    }
+    try {
+      const results = await pushChanges(ctx.db, c.get('userId'), changes as PushChangeInput[], ctx.pushTimeouts);
+      return c.json({ results }, 200);
+    } catch (err) {
+      if (!isPushTimeout(err)) throw err;
+      ctx.logger.warn('sync_push_timeout', {});
+      c.header('Retry-After', String(PUSH_RETRY_AFTER_SECONDS));
+      return c.json(errorBody('service_unavailable', 'La sincronización tardó demasiado. Inténtalo de nuevo en unos segundos.'), 503);
+    } finally {
+      turn.release();
+    }
   });
 
   r.openapi(pullRoute, async (c) => {

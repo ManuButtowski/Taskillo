@@ -16,6 +16,17 @@ publicado) -> PostgreSQL en Neon`. Todo con `deploy/docker-compose.prod.yml`. Lo
 - **Tope del cuerpo de las peticiones:** Caddy corta a 2 MiB (`request_body { max_size 2MiB }` en el
   Caddyfile) y la API aplica 64 KB en general y 2 MiB solo en `POST /sync/push`; por encima responde
   `413 payload_too_large`. Si se sube uno, hay que subir el otro.
+- **Recursos, salud y logs (compose de producción):** la API tiene `mem_limit: 512m`, `cpus: 1.0` y
+  `pids_limit: 200`; Caddy `256m`, `0.5` y `100`. Los dos servicios rotan logs con `json-file`
+  (`max-size: 10m`, `max-file: 5`, máximo 50 MB por servicio) y la API declara un `healthcheck`
+  contra `/health` (`docker compose ps` muestra `healthy`). Si el VPS tiene poca RAM, ajusta los
+  topes en el compose. Puertos y redes no cambian.
+- **`PUBLIC_BASE_URL` obligatoria en producción**, con `https` y solo el origen
+  (`https://<API_DOMAIN>`, sin ruta, parámetros ni credenciales): los enlaces de los correos salen
+  de ella y la API no arranca si falta o no cumple.
+- **`DATABASE_URL` con TLS:** en producción debe llevar `sslmode=require` (o `verify-ca` /
+  `verify-full`); la API y `node dist/migrate.js` se niegan a arrancar con `disable`, `prefer` o sin
+  `sslmode`. El error no imprime la URL.
 - El `.env` del VPS contiene secretos: legible solo por el usuario de despliegue (`chmod 600`).
 
 ## Preparar el VPS (una vez, lo hace quien administra el VPS)
@@ -44,7 +55,19 @@ publicado) -> PostgreSQL en Neon`. Todo con `deploy/docker-compose.prod.yml`. Lo
    Variables a fijar en el `.env` del VPS: `API_DOMAIN`, `ACME_EMAIL`, `API_IMAGE`,
    `PUBLIC_BASE_URL=https://<API_DOMAIN>`, `DATABASE_URL` (Neon, con `?sslmode=require`),
    `JWT_SECRET` real, `MAIL_DRIVER`, `MAIL_FROM`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`,
-   `SMTP_USER`, `SMTP_PASSWORD`.
+   `SMTP_USER`, `SMTP_PASSWORD`. `SMTP_REQUIRE_TLS` vale `true` por defecto en producción: con
+   `SMTP_SECURE=false` (puerto 587) la API exige STARTTLS y no envía correo en claro.
+   Variables opcionales de la base de datos (con defecto):
+
+   - `DB_POOL_MAX` (defecto 10, de 1 a 100): conexiones máximas del pool de la API. Neon gratuito
+     admite pocas conexiones directas; baja el valor si ves `too many connections`.
+   - `DB_STATEMENT_TIMEOUT_MS` (opcional, de 100 a 600000; vacío o `0` = no se envía): tope por
+     sentencia como parámetro de arranque de la conexión. **Nota de Neon:** el pooler (host con
+     `-pooler`, PgBouncer) solo admite unos pocos parámetros de arranque y puede rechazar la
+     conexión con «unsupported startup parameter». Con `-pooler` deja la variable vacía y fija el
+     tope en el servidor: `ALTER ROLE <rol> SET statement_timeout = '30s';`; o usa la URL directa
+     (sin `-pooler`) y entonces sí puedes darle valor. El push de sincronización lleva además sus
+     propios `lock_timeout` y `statement_timeout` con `SET LOCAL`, que funcionan también con el pooler.
 6. Huella del servidor para `DEPLOY_KNOWN_HOSTS` (se obtiene desde un equipo de confianza, mejor
    comparándola con la que muestra el panel del proveedor):
    `ssh-keyscan -t ed25519 <DEPLOY_HOST>`.
@@ -104,6 +127,12 @@ Requisitos:
 
 Comprobación: `curl https://<API_DOMAIN>/health`.
 
+Orden en el VPS: `pull` y migraciones con la imagen nueva pasada por el entorno; solo si las
+migraciones terminan bien se reescribe `API_IMAGE` en el `.env` y se hace `up -d`. Si migra mal, el
+contenedor en marcha y el `.env` quedan como estaban. Un tag `v*` solo despliega si su commit está en
+`main` (el job `imagen` lo comprueba con `git merge-base --is-ancestor`); es una defensa propia mientras
+los tags no estén protegidos en GitHub.
+
 El workflow escribe la imagen desplegada (`API_IMAGE=ghcr.io/<owner>/taskillo-api:sha-<sha>`) en el
 `.env` del VPS y guarda la anterior en `<DEPLOY_PATH>/.deploy-previous-image`. Tras desplegar, solo
 se conservan en el VPS la imagen actual y la anterior; el resto de imágenes de la API se borran
@@ -132,3 +161,18 @@ anterior=$(cat .deploy-previous-image)
 sed -i "s|^API_IMAGE=.*|API_IMAGE=${anterior}|" .env
 docker compose -f docker-compose.prod.yml up -d --wait --wait-timeout 120
 ```
+
+## APK de release firmado
+
+El APK de release se firma con un keystore propio, **nunca** con la clave de debug ni desde el
+repositorio:
+
+1. Genera el keystore fuera del repositorio y guarda una copia de seguridad (si lo pierdes no podrás
+   actualizar la app instalada): `keytool -genkeypair -v -keystore <RUTA_FUERA_DEL_REPO>/taskillo-release.jks -alias taskillo -keyalg RSA -keysize 2048 -validity 10000`.
+2. Copia `apps/app/android/key.properties.example` a `apps/app/android/key.properties` y rellénalo
+   (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). `key.properties` y `*.jks` están en
+   `.gitignore`: no los subas ni los pegues en ningún log.
+3. Compila: `flutter build apk --release` (desde `apps/app`).
+
+Sin `key.properties` (o con alguna clave vacía) el build de release **falla** con un mensaje claro. El
+build debug y la CI no lo necesitan y siguen funcionando.

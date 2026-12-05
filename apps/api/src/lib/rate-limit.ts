@@ -14,7 +14,8 @@ export interface Limit {
 /** Política de research.md. */
 export const LIMITS = {
   loginIp: { max: 10, windowMs: 15 * MINUTE },
-  loginEmail: { max: 5, windowMs: 15 * MINUTE },
+  /** Solo cuentan los fallos de credenciales, por correo + IP (un anónimo no bloquea a la víctima). */
+  loginFailures: { max: 5, windowMs: 15 * MINUTE },
   registerEmail: { max: 3, windowMs: HOUR },
   registerIp: { max: 10, windowMs: HOUR },
   registerCompleteIp: { max: 10, windowMs: 15 * MINUTE },
@@ -22,6 +23,11 @@ export const LIMITS = {
   forgotIp: { max: 10, windowMs: HOUR },
   /** Solo cuentan los fallos de contraseña actual, por user_id. */
   changePasswordFailures: { max: 5, windowMs: 15 * MINUTE },
+  /** Cambios de contraseña correctos, por user_id (una sesión robada no puede cambiarla sin parar). */
+  changePasswordSuccesses: { max: 10, windowMs: HOUR },
+  /** /auth/refresh: holgado (NAT con varios dispositivos), solo frena bucles y abuso. */
+  refreshIp: { max: 60, windowMs: MINUTE },
+  refreshFamily: { max: 30, windowMs: MINUTE },
   resetPasswordIp: { max: 20, windowMs: 15 * MINUTE },
   /** Por user_id (spec 002). */
   syncPush: { max: 60, windowMs: MINUTE },
@@ -92,14 +98,47 @@ export class SlidingWindowLimiter {
   }
 }
 
+/**
+ * Clave de límite de una IP: IPv4 tal cual; IPv6 agrupada por /64 (cada abonado recibe un /64 entero y
+ * rotar dentro de él no debe evadir el límite). IPv4 mapeada en IPv6 (::ffff:a.b.c.d) cuenta como IPv4.
+ * Lo que no parece una IP se devuelve igual.
+ */
+export function normalizeIp(ip: string): string {
+  const value = ip.split('%')[0]!.trim().toLowerCase();
+  if (!value.includes(':')) return value;
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(value);
+  if (mapped) return mapped[1]!;
+  if (!/^[0-9a-f:]+$/.test(value) || (value.match(/::/g) ?? []).length > 1) return value;
+  const [head = '', tail] = value.split('::');
+  const headParts = head === '' ? [] : head.split(':');
+  const tailParts = tail === undefined || tail === '' ? [] : tail.split(':');
+  const missing = tail === undefined ? 0 : 8 - headParts.length - tailParts.length;
+  const groups = [...headParts, ...Array<string>(Math.max(0, missing)).fill('0'), ...tailParts];
+  if (groups.length !== 8 || groups.some((g) => g === '' || g.length > 4)) return value;
+  return `${groups.slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(':')}::/64`;
+}
+
+/**
+ * Correo para las claves de límite: minúsculas y sin `+etiqueta` en la parte local (los puntos no se
+ * tocan). Solo sirve de clave; el correo guardado y al que se escribe no cambia.
+ */
+export function emailLimitKey(email: string): string {
+  const value = email.trim().toLowerCase();
+  const at = value.lastIndexOf('@');
+  if (at <= 0) return value;
+  const local = value.slice(0, at);
+  const plus = local.indexOf('+');
+  return `${plus > 0 ? local.slice(0, plus) : local}${value.slice(at)}`;
+}
+
 /** IP del cliente. Con `trustProxy` usa el primer valor de X-Forwarded-For (Caddy); si no, la conexión. */
 export function clientIp(c: Context, trustProxy: boolean): string {
   if (trustProxy) {
     const forwarded = c.req.header('x-forwarded-for')?.split(',')[0]?.trim();
-    if (forwarded) return forwarded;
+    if (forwarded) return normalizeIp(forwarded);
   }
   try {
-    return getConnInfo(c).remote.address ?? 'unknown';
+    return normalizeIp(getConnInfo(c).remote.address ?? 'unknown');
   } catch {
     return 'unknown';
   }
@@ -129,11 +168,38 @@ export function rateLimit(limiter: SlidingWindowLimiter, rules: RateLimitRule[])
   };
 }
 
-/** Correo del cuerpo JSON (recortado y en minúsculas) para limitar por correo; `null` si no hay. */
+/**
+ * Middleware que solo cuenta las respuestas con `failureStatus`: reserva el intento antes (atómico, las
+ * peticiones simultáneas no superan el máximo) y lo devuelve si la respuesta es otra. Bloquea con 429
+ * cuando ya se han acumulado los fallos permitidos, aunque la petición actual fuera correcta.
+ */
+export function rateLimitFailures(
+  limiter: SlidingWindowLimiter,
+  rule: RateLimitRule & { failureStatus: number },
+): MiddlewareHandler {
+  return async (c, next) => {
+    const value = await rule.key(c);
+    if (value === null) return next();
+    const reservation = limiter.reserve(`${rule.name}:${value}`, rule.limit);
+    if (!reservation.allowed) {
+      c.header('Retry-After', String(reservation.retryAfterSeconds));
+      return jsonError(c, 429, 'rate_limited', 'Demasiados intentos. Inténtalo de nuevo más tarde.');
+    }
+    let failed = false;
+    try {
+      await next();
+      failed = c.res.status === rule.failureStatus;
+    } finally {
+      if (!failed) reservation.release();
+    }
+  };
+}
+
+/** Correo del cuerpo JSON normalizado con `emailLimitKey` para limitar por correo; `null` si no hay. */
 export async function emailFromBody(c: Context): Promise<string | null> {
   try {
     const body = (await c.req.json()) as { email?: unknown };
-    return typeof body?.email === 'string' && body.email.trim() ? body.email.trim().toLowerCase().slice(0, 254) : null;
+    return typeof body?.email === 'string' && body.email.trim() ? emailLimitKey(body.email.slice(0, 254)) : null;
   } catch {
     return null;
   }

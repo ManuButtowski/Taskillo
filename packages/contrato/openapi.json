@@ -965,6 +965,7 @@
             "items": {
               "type": "integer"
             },
+            "maxItems": 7,
             "description": "WEEKLY: 1..7 (1 = lunes). MONTHLY: un día 1..31. DAILY: null."
           },
           "recurrenceStartDate": {
@@ -1385,6 +1386,24 @@
           },
           "422": {
             "description": "Datos no válidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiados intentos (cabecera Retry-After)",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos que hay que esperar",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -2020,7 +2039,25 @@
             }
           },
           "429": {
-            "description": "Más de 60 peticiones por minuto del mismo usuario (cabecera Retry-After)",
+            "description": "Más de 60 peticiones por minuto del mismo usuario, o ya hay un push de ese usuario en curso (cabecera Retry-After)",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos que hay que esperar",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "service_unavailable: la transacción venció por lock_timeout o statement_timeout; el cliente reintenta (cabecera Retry-After)",
             "headers": {
               "Retry-After": {
                 "description": "Segundos que hay que esperar",

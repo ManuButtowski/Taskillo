@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { assertSecureDatabaseUrl } from './db/database-url.js';
 
 const booleanString = z.enum(['true', 'false']).transform((v) => v === 'true');
 
@@ -9,9 +10,19 @@ const envSchema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
-    PUBLIC_BASE_URL: z.url().default('http://localhost:3000'),
+    // Obligatoria en producción (ver refine); en desarrollo vale el defecto local.
+    PUBLIC_BASE_URL: z.url().optional(),
     TRUST_PROXY: booleanString.default(false),
     DATABASE_URL: z.string().min(1),
+    DB_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
+    // Opcional: vacío o 0 = no se envía (el pooler de Neon puede rechazar el parámetro de arranque).
+    DB_STATEMENT_TIMEOUT_MS: z.coerce
+      .number()
+      .int()
+      .max(600_000)
+      .refine((v) => v === 0 || v >= 100, 'debe ser 0 (sin tope) o al menos 100')
+      .transform((v) => (v === 0 ? undefined : v))
+      .optional(),
     TEST_DATABASE_URL: z.string().min(1).optional(),
     JWT_SECRET: z.string().min(32),
     MAIL_DRIVER: z.enum(['smtp', 'resend']).default('smtp'),
@@ -19,6 +30,8 @@ const envSchema = z
     SMTP_HOST: z.string().default('localhost'),
     SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(1025),
     SMTP_SECURE: booleanString.default(false),
+    // Exigir STARTTLS cuando SMTP_SECURE=false. Defecto: true en producción, false en el resto (Mailpit).
+    SMTP_REQUIRE_TLS: booleanString.optional(),
     SMTP_USER: z.string().optional(),
     SMTP_PASSWORD: z.string().optional(),
     RESEND_API_KEY: z.string().optional(),
@@ -28,12 +41,37 @@ const envSchema = z
     path: ['JWT_SECRET'],
     message: 'es un valor de ejemplo de .env.example; genera uno real (openssl rand -base64 48)',
   })
+  .superRefine((e, ctx) => {
+    try {
+      assertSecureDatabaseUrl(e.DATABASE_URL, e.NODE_ENV);
+    } catch (err) {
+      const message = (err as Error).message.replace(/^DATABASE_URL: /, '');
+      ctx.addIssue({ code: 'custom', path: ['DATABASE_URL'], message });
+    }
+  })
+  .superRefine((e, ctx) => {
+    if (e.NODE_ENV !== 'production') return;
+    const fallo = (message: string) =>
+      ctx.addIssue({ code: 'custom', path: ['PUBLIC_BASE_URL'], message });
+    if (!e.PUBLIC_BASE_URL) return fallo('obligatoria en producción (https://tu-dominio)');
+    // Los enlaces de los correos salen de aquí: solo origen https, sin credenciales ni ruta.
+    const u = new URL(e.PUBLIC_BASE_URL);
+    if (u.protocol !== 'https:') return fallo('en producción debe usar https');
+    if (u.username || u.password || u.search || u.hash || u.pathname !== '/') {
+      return fallo('debe ser solo el origen (https://dominio), sin credenciales, ruta ni parámetros');
+    }
+  })
   .refine((e) => e.MAIL_DRIVER !== 'resend' || !!e.RESEND_API_KEY, {
     path: ['RESEND_API_KEY'],
     message: 'obligatoria con MAIL_DRIVER=resend',
   });
 
-export type Config = z.infer<typeof envSchema>;
+export type Config = Omit<z.infer<typeof envSchema>, 'PUBLIC_BASE_URL' | 'SMTP_REQUIRE_TLS'> & {
+  PUBLIC_BASE_URL: string;
+  SMTP_REQUIRE_TLS: boolean;
+};
+
+const BASE_URL_LOCAL = 'http://localhost:3000';
 
 /**
  * Valida las variables de entorno. Si falla, el mensaje nombra las variables
@@ -51,5 +89,10 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       .join('; ');
     throw new Error(`Configuración de entorno no válida: ${detalle}`);
   }
-  return result.data;
+  const d = result.data;
+  return {
+    ...d,
+    PUBLIC_BASE_URL: d.PUBLIC_BASE_URL ?? BASE_URL_LOCAL,
+    SMTP_REQUIRE_TLS: d.SMTP_REQUIRE_TLS ?? d.NODE_ENV === 'production',
+  };
 }

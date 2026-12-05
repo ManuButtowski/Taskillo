@@ -229,4 +229,28 @@ describe('POST /me/password · límite por usuario (T019a)', () => {
       current = next;
     }
   });
+
+  it('el 11.º cambio correcto en una hora da 429 con Retry-After; los fallos siguen con su reserva propia', async () => {
+    const t = buildTestApp({ db });
+    const ana = await registerAccount(t, 'ana@example.com');
+    const luis = await registerAccount(t, 'luis@example.com');
+    let current = PASSWORD;
+    for (let i = 0; i < 10; i++) {
+      const next = `contrasena-nueva-numero-${i}-9031`;
+      expect((await changePassword(t, ana, current, next)).status).toBe(204);
+      current = next;
+    }
+    const res = await changePassword(t, ana, current, NEW_PASSWORD);
+    expect(res.status).toBe(429);
+    expect(Number(res.headers.get('retry-after'))).toBeGreaterThan(0);
+    // Otro usuario no se ve afectado.
+    expect((await changePassword(t, luis, PASSWORD, NEW_PASSWORD)).status).toBe(204);
+  });
+
+  it('los fallos de otro usuario o los cambios correctos no se mezclan: 5 fallos dan 429 aunque queden cambios', async () => {
+    const t = buildTestApp({ db });
+    const ana = await registerAccount(t, 'ana@example.com');
+    for (let i = 0; i < 5; i++) expect((await changePassword(t, ana, 'no-es-la-actual-123', NEW_PASSWORD)).status).toBe(403);
+    expect((await changePassword(t, ana, PASSWORD, NEW_PASSWORD)).status).toBe(429);
+  });
 });

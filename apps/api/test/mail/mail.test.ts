@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { loadConfig } from '../../src/config.js';
 import { createMailer } from '../../src/mail/index.js';
 import { ResendMailer } from '../../src/mail/resend-mailer.js';
-import { SmtpMailer } from '../../src/mail/smtp-mailer.js';
+import { SmtpMailer, smtpTransportOptions } from '../../src/mail/smtp-mailer.js';
 import {
   alreadyRegisteredEmail,
   formatRegistrationCode,
@@ -127,5 +127,33 @@ describe.skipIf(!mailpitUp)('SmtpMailer contra Mailpit', () => {
     expect(body.messages[0]!.Subject).toBe(subject);
     const full = (await (await fetch(`${MAILPIT_URL}/api/v1/message/${body.messages[0]!.ID}`)).json()) as { Text: string };
     expect(full.Text).toContain('ABCD-EFGH');
+  });
+});
+
+describe('opciones del transporte SMTP (T014)', () => {
+  const comun = { from: 'Taskillo <no-reply@devkomp.es>', host: 'smtp.ejemplo.es', port: 587 };
+
+  it('con SMTP_SECURE=false y requireTls exige STARTTLS (requireTLS: true)', () => {
+    const o = smtpTransportOptions({ ...comun, secure: false, requireTls: true });
+    expect(o.secure).toBe(false);
+    expect(o.requireTLS).toBe(true);
+  });
+
+  it('sin requireTls (Mailpit local) no lo exige', () => {
+    const o = smtpTransportOptions({ ...comun, port: 1025, secure: false, requireTls: false });
+    expect(o.requireTLS).toBeUndefined();
+    expect(smtpTransportOptions({ ...comun, secure: false }).requireTLS).toBeUndefined();
+  });
+
+  it('con TLS implícito (secure=true) no hace falta requireTLS', () => {
+    const o = smtpTransportOptions({ ...comun, port: 465, secure: true, requireTls: true });
+    expect(o.secure).toBe(true);
+    expect(o.requireTLS).toBeUndefined();
+  });
+
+  it('createMailer pasa SMTP_REQUIRE_TLS al transporte', () => {
+    const cfg = loadConfig({ ...baseEnv, SMTP_REQUIRE_TLS: 'true' });
+    expect(createMailer(cfg)).toBeInstanceOf(SmtpMailer);
+    expect(cfg.SMTP_REQUIRE_TLS).toBe(true);
   });
 });

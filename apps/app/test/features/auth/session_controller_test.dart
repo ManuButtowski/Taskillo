@@ -742,13 +742,16 @@ void main() {
     });
     await ctl().iniciarSesion('ana@ejemplo.com', 'x');
     final ciclo = container.read(syncEngineProvider).sync();
+    final cancelado = expectLater(ciclo, throwsA(anything));
     await enVuelo.future;
 
     await ctl().cerrarSesion();
     await ctl().iniciarSesion('ana@ejemplo.com', 'x');
     puerta.complete();
 
-    await expectLater(ciclo, throwsA(isA<StateError>()));
+    // Al cerrar sesión la petición en vuelo se cancela (DioException); el
+    // guardián del motor (StateError) queda como segunda barrera.
+    await cancelado;
     expect(await ids(), isEmpty);
     final st = await db.select(db.syncState).getSingle();
     expect(st.ownerUserId, 'u1');

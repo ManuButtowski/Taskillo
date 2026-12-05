@@ -29,6 +29,19 @@ jobs:
       imagen: ${{ steps.nombre.outputs.imagen }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # historial completo: hace falta para comprobar que el tag está en main
+
+      # Un tag v* solo despliega si su commit ya está en main (defensa propia mientras los tags
+      # no estén protegidos en GitHub). Si falla, no se publica imagen ni se despliega.
+      - name: El tag debe apuntar a un commit de main
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::El tag $GITHUB_REF_NAME apunta a un commit que no está en main; no se despliega."
+            exit 1
+          fi
 
       - name: Nombre de la imagen (GHCR exige minúsculas)
         id: nombre
@@ -102,6 +115,13 @@ jobs:
           cd "$DEPLOY_PATH"
           dc="docker compose -f docker-compose.prod.yml"
 
+          # La imagen nueva se pasa por el entorno a pull y migraciones (mandan sobre el .env); el .env
+          # solo se reescribe cuando la migración ha terminado bien. Si migra mal, el contenedor en
+          # marcha y el .env quedan como estaban.
+          API_IMAGE="$API_IMAGE" $dc pull
+          # -T y </dev/null: sin esto, "compose run" lee el resto de este script de la entrada estándar
+          API_IMAGE="$API_IMAGE" $dc run --rm -T api node dist/migrate.js </dev/null
+
           # Imagen desplegada: se escribe en el .env del VPS (el despliegue manual usa la misma).
           # La anterior se guarda en .deploy-previous-image para poder volver atrás.
           anterior=$(grep -E '^API_IMAGE=' .env | head -1 | cut -d= -f2- || true)
@@ -115,9 +135,6 @@ jobs:
             echo "API_IMAGE=${API_IMAGE}" >> .env
           fi
 
-          $dc pull
-          # -T y </dev/null: sin esto, "compose run" lee el resto de este script de la entrada estándar
-          $dc run --rm -T api node dist/migrate.js </dev/null
           # --wait: falla si la API no queda sana (healthcheck de la imagen)
           $dc up -d --remove-orphans --wait --wait-timeout 120 </dev/null
 

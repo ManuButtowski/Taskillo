@@ -22,6 +22,27 @@ services:
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
+    # Topes de recursos: una API descontrolada no se lleva el VPS.
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 200
+    # Salud contra /health (misma comprobación que la imagen, visible en "docker compose ps").
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    # Rotación de logs: sin ella el disco del VPS acaba lleno.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
 
   caddy:
     image: caddy:2.10-alpine
@@ -38,6 +59,14 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data # certificados: no borrar, hay límites de emisión de Let's Encrypt
       - caddy_config:/config
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 100
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
 
 volumes:
   caddy_data:
