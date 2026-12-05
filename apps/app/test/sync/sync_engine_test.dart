@@ -825,6 +825,49 @@ void main() {
       },
     );
 
+    test('barrera de respaldo (sin CancelToken): si cambia el dueño con el push '
+        'en vuelo, falla con StateError y la base y la cola del nuevo dueño '
+        'quedan intactas', () async {
+      await sembrar('x');
+      await editar('x', 'Casa');
+      final enVuelo = Completer<void>();
+      final puerta = Completer<void>();
+      servidor.onPush = (body, _) async {
+        enVuelo.complete();
+        await puerta.future;
+        return json(200, servidor.aplicarTodo(body));
+      };
+
+      final ciclo = motor().sync();
+      final fallo = expectLater(
+        ciclo,
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            contains('cambió de dueño'),
+          ),
+        ),
+      );
+      await enVuelo.future;
+      // Cierre de sesión de u1 y entrada de u2, que ya tiene datos y cola.
+      final sesion = LocalSession(db);
+      await sesion.wipeAll();
+      await sesion.ensureOwner('u2');
+      await sembrar('mio', name: 'De u2');
+      await editar('mio', 'Editado por u2');
+      final colaAntes = [for (final e in await cola()) (e.seq, e.rowId)];
+      expect(colaAntes, isNotEmpty);
+      puerta.complete();
+
+      await fallo;
+      expect((await leerEstado()).ownerUserId, 'u2');
+      expect((await grupo('mio'))!.name, 'Editado por u2');
+      expect(await grupo('x'), isNull);
+      expect([for (final e in await cola()) (e.seq, e.rowId)], colaAntes);
+      expect(servidor.pullSince, isEmpty);
+    });
+
     test('cierre y nueva entrada del MISMO usuario con el pull en vuelo: no '
         'guarda la página ni el cursor en la base nueva', () async {
       final puerta = Completer<void>();
