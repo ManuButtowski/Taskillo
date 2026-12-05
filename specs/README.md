@@ -87,7 +87,10 @@ primer despliegue**). Corrige los hallazgos 1 a 4 y los pendientes 6, 7 (parcial
 completa (`.claude/informes/seguridad/auditoria-completa-2026-12-04.md`) y aplica el endurecimiento de
 producción: 21 tareas en 5 bloques (T001 a T021; T018 a T020 son `[MANUEL]`). Aplazados: pendiente 5,
 tope global de envíos y cadena de suministro (ver `.claude/informes/seguridad-antes-despliegue/decisiones.md`).
-Estado: planificada (2026-12-04).
+Estado: **cerrada con condiciones (2026-12-05)**; código terminado y cuatro bloques en PASS
+(ver `.claude/informes/seguridad-antes-despliegue/cierre.md`). Antes del primer despliegue quedan para Manuel:
+T018 (keystore de release), T019 (proteger tags `v*`), T020 (IP real y AAAA en el VPS), la prueba de
+`statement_timeout` contra Neon y T033 del pulido.
 
 **Cambio respecto a §6.1 de la especificación:** la sincronización sube del puesto 004 al
 002, junto a los grupos. En un diseño local-first todas las escrituras pasan por la cola
