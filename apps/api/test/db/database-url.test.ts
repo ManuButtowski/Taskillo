@@ -71,3 +71,20 @@ describe('loadConfig aplica la misma validación', () => {
     ).not.toThrow();
   });
 });
+
+describe('sslmode repetido', () => {
+  it('rechaza un sslmode repetido aunque el primero sea seguro (postgres.js usa el último)', () => {
+    expect(() =>
+      assertSecureDatabaseUrl(`${U}?sslmode=require&sslmode=disable`, 'production'),
+    ).toThrow(/DATABASE_URL/);
+    expect(() =>
+      assertSecureDatabaseUrl(`${U}?sslmode=require&sslmode=require`, 'production'),
+    ).toThrow(/DATABASE_URL/);
+  });
+
+  it('el error no incluye la URL', () => {
+    expect(() =>
+      assertSecureDatabaseUrl(`${U}?sslmode=require&sslmode=disable`, 'production'),
+    ).toThrow(expect.objectContaining({ message: expect.not.stringContaining('@') }));
+  });
+});

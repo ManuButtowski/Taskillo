@@ -5,15 +5,17 @@ const SSLMODE_SEGUROS = new Set(['require', 'verify-ca', 'verify-full']);
 
 export function assertSecureDatabaseUrl(url: string, nodeEnv: string | undefined): void {
   if (nodeEnv !== 'production') return;
-  let sslmode: string | null;
+  let valores: string[];
   try {
-    sslmode = new URL(url).searchParams.get('sslmode');
+    valores = new URL(url).searchParams.getAll('sslmode');
   } catch {
     throw new Error('DATABASE_URL: no es una URL válida');
   }
+  // Un solo sslmode: si se repite, postgres.js usa el último y podría desactivar el cifrado.
+  const sslmode = valores.length === 1 ? valores[0] : undefined;
   if (!sslmode || !SSLMODE_SEGUROS.has(sslmode)) {
     throw new Error(
-      'DATABASE_URL: en producción debe llevar sslmode=require (o verify-ca / verify-full)',
+      'DATABASE_URL: en producción debe llevar un único sslmode=require (o verify-ca / verify-full)',
     );
   }
 }

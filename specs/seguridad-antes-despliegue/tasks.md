@@ -44,6 +44,7 @@ ambos resultados). Los límites nuevos no deben dejar claves con datos personale
 - [ ] T017 APK de release firmado con keystore propio: en `apps/app/android/app/build.gradle*` leer `key.properties` (ignorado por Git, plantilla `key.properties.example` sin secretos) y que `flutter build apk --release` falle si falta, sin romper el debug de la CI. Documentar en `deploy/README.md`. `.gitignore` incluye `key.properties` y `*.jks`. Prueba: `flutter build apk --debug` sigue pasando; release sin `key.properties` falla con mensaje claro.
 - [x] T012a (QA bloque 3) Test del guardián del motor de sync (`apps/app/test/sync/sync_engine_test.dart`): con un Dio sin `CancelToken`, el dueño cambia en `syncState` con el push en vuelo; el ciclo falla con `StateError` y la base y la cola del nuevo dueño quedan intactas. No se toca `lib/sync`.
 - [x] T012b (QA bloque 2) `DB_STATEMENT_TIMEOUT_MS` opcional: sin valor o 0 no se envía como parámetro de arranque (el pooler de Neon puede rechazarlo). Documentar `DB_POOL_MAX` y `DB_STATEMENT_TIMEOUT_MS` en `deploy/README.md` con la nota de Neon.
+- [x] T012c (QA cierre) `assertSecureDatabaseUrl` exige un único `sslmode` seguro: con `sslmode` repetido (p. ej. `require&sslmode=disable`, donde postgres.js usaría el último) falla. Test en `apps/api/test/db/database-url.test.ts`.
 
 ## Bloque 5 — Manuel y cierre
 
