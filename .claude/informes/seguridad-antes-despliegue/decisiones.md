@@ -16,3 +16,4 @@
 | 2026-12-04 | `deploy.yml`: `API_IMAGE` tras migrar, y comprobar que el tag `v*` está en `main` | Defensa propia en el flujo mientras Manuel protege los tags (T019); no depende de ajustes de GitHub | Sonnet |
 | 2026-12-04 | Firma de release: la configuración Gradle es código (T017); generar el keystore es de Manuel (T018) | Los secretos y la clave no pueden estar en el repositorio | Sonnet |
 | 2026-12-04 | Los `[MANUEL]` (T018 a T020) no bloquean el cierre del código pero sí el primer despliegue | Dependen de VPS, GitHub y keystore | Sonnet |
+| 2026-12-05 | P8 reproducido por T009: con Dio real y adaptador simulado, el 401 del push de A tras cerrar A y entrar B se reintenta con el `Bearer` de B. T010 sigue adelante | Confirma la carrera; el test queda con `skip` hasta T010 para no commitear en rojo | Sonnet |
