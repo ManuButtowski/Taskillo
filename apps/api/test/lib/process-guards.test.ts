@@ -1,7 +1,7 @@
 // Cierre ordenado ante promesas rechazadas o excepciones sin capturar, y statement_timeout (T008).
 import { EventEmitter } from 'node:events';
 import { afterAll, describe, expect, it, vi } from 'vitest';
-import { createDb } from '../../src/db/client.js';
+import { createDb, dbOptions } from '../../src/db/client.js';
 import { installProcessGuards } from '../../src/lib/process-guards.js';
 import { createLogger } from '../../src/lib/logger.js';
 import { testDatabaseUrl } from '../support/db.js';
@@ -91,5 +91,19 @@ describe('statement_timeout de la conexión', () => {
     const d = createDb(testDatabaseUrl(), { ...quiet, max: 1, connection: { statement_timeout: 5000 } });
     dbs.push(d);
     expect((await d.client`SHOW timezone`)[0]).toEqual({ TimeZone: 'UTC' });
+  });
+});
+
+describe('dbOptions (parámetros de arranque de la conexión)', () => {
+  it('sin DB_STATEMENT_TIMEOUT_MS no envía statement_timeout (el pooler de Neon puede rechazarlo)', () => {
+    const o = dbOptions({ DB_POOL_MAX: 10, DB_STATEMENT_TIMEOUT_MS: undefined });
+    expect(o.max).toBe(10);
+    expect(o.connection).toBeUndefined();
+  });
+
+  it('con valor lo envía como parámetro de arranque', () => {
+    const o = dbOptions({ DB_POOL_MAX: 4, DB_STATEMENT_TIMEOUT_MS: 5000 });
+    expect(o.max).toBe(4);
+    expect(o.connection).toEqual({ statement_timeout: 5000 });
   });
 });

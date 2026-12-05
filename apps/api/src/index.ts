@@ -1,7 +1,7 @@
 import { serve } from '@hono/node-server';
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
-import { createDb } from './db/client.js';
+import { createDb, dbOptions } from './db/client.js';
 import { installProcessGuards } from './lib/process-guards.js';
 import { createLogger } from './lib/logger.js';
 import { schedulePrune, SlidingWindowLimiter } from './lib/rate-limit.js';
@@ -10,11 +10,7 @@ import { scheduleSyncMaintenance } from './sync/maintenance.js';
 
 const config = loadConfig();
 const logger = createLogger({ level: config.NODE_ENV === 'production' ? 'info' : 'debug' });
-const database = createDb(config.DATABASE_URL, {
-  max: config.DB_POOL_MAX,
-  // Tope por sentencia en toda conexión; el push lo acota aún más con SET LOCAL.
-  connection: { statement_timeout: config.DB_STATEMENT_TIMEOUT_MS },
-});
+const database = createDb(config.DATABASE_URL, dbOptions(config));
 const limiter = new SlidingWindowLimiter();
 // Purga periódica del limitador; el timer no impide cerrar el proceso.
 schedulePrune(limiter);

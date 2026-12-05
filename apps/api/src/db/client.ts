@@ -21,3 +21,20 @@ export function createDb(url: string, options: postgres.Options<{}> = {}) {
 }
 
 export type Database = ReturnType<typeof createDb>;
+
+/**
+ * Opciones del pool a partir de la configuración. `statement_timeout` solo se envía como
+ * parámetro de arranque si se configuró: el pooler de Neon (PgBouncer, host `-pooler`)
+ * puede rechazarlo. Sin valor, el tope se fija en el servidor (`ALTER ROLE ... SET`).
+ */
+export function dbOptions(c: {
+  DB_POOL_MAX: number;
+  DB_STATEMENT_TIMEOUT_MS?: number | undefined;
+}): postgres.Options<{}> {
+  return {
+    max: c.DB_POOL_MAX,
+    ...(c.DB_STATEMENT_TIMEOUT_MS
+      ? { connection: { statement_timeout: c.DB_STATEMENT_TIMEOUT_MS } }
+      : {}),
+  };
+}

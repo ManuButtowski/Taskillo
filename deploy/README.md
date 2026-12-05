@@ -45,6 +45,17 @@ publicado) -> PostgreSQL en Neon`. Todo con `deploy/docker-compose.prod.yml`. Lo
    `PUBLIC_BASE_URL=https://<API_DOMAIN>`, `DATABASE_URL` (Neon, con `?sslmode=require`),
    `JWT_SECRET` real, `MAIL_DRIVER`, `MAIL_FROM`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`,
    `SMTP_USER`, `SMTP_PASSWORD`.
+   Variables opcionales de la base de datos (con defecto):
+
+   - `DB_POOL_MAX` (defecto 10, de 1 a 100): conexiones máximas del pool de la API. Neon gratuito
+     admite pocas conexiones directas; baja el valor si ves `too many connections`.
+   - `DB_STATEMENT_TIMEOUT_MS` (opcional, de 100 a 600000; vacío o `0` = no se envía): tope por
+     sentencia como parámetro de arranque de la conexión. **Nota de Neon:** el pooler (host con
+     `-pooler`, PgBouncer) solo admite unos pocos parámetros de arranque y puede rechazar la
+     conexión con «unsupported startup parameter». Con `-pooler` deja la variable vacía y fija el
+     tope en el servidor: `ALTER ROLE <rol> SET statement_timeout = '30s';`; o usa la URL directa
+     (sin `-pooler`) y entonces sí puedes darle valor. El push de sincronización lleva además sus
+     propios `lock_timeout` y `statement_timeout` con `SET LOCAL`, que funcionan también con el pooler.
 6. Huella del servidor para `DEPLOY_KNOWN_HOSTS` (se obtiene desde un equipo de confianza, mejor
    comparándola con la que muestra el panel del proveedor):
    `ssh-keyscan -t ed25519 <DEPLOY_HOST>`.

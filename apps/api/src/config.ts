@@ -13,7 +13,14 @@ const envSchema = z
     TRUST_PROXY: booleanString.default(false),
     DATABASE_URL: z.string().min(1),
     DB_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
-    DB_STATEMENT_TIMEOUT_MS: z.coerce.number().int().min(100).max(600_000).default(30_000),
+    // Opcional: vacío o 0 = no se envía (el pooler de Neon puede rechazar el parámetro de arranque).
+    DB_STATEMENT_TIMEOUT_MS: z.coerce
+      .number()
+      .int()
+      .max(600_000)
+      .refine((v) => v === 0 || v >= 100, 'debe ser 0 (sin tope) o al menos 100')
+      .transform((v) => (v === 0 ? undefined : v))
+      .optional(),
     TEST_DATABASE_URL: z.string().min(1).optional(),
     JWT_SECRET: z.string().min(32),
     MAIL_DRIVER: z.enum(['smtp', 'resend']).default('smtp'),
