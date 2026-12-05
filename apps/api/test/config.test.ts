@@ -7,6 +7,8 @@ const base = {
   JWT_SECRET: 'x'.repeat(32),
 };
 
+const SSL_URL = 'postgres://u:p@db.ejemplo.es:5432/db?sslmode=require';
+
 describe('loadConfig', () => {
   it('acepta una configuración mínima y aplica valores por defecto', () => {
     const c = loadConfig(base);
@@ -87,7 +89,7 @@ describe('loadConfig en producción', () => {
   });
 
   it('acepta un secreto real en producción', () => {
-    const c = loadConfig({ ...base, NODE_ENV: 'production', JWT_SECRET: 'q'.repeat(48), PUBLIC_BASE_URL: 'https://api.ejemplo.es' });
+    const c = loadConfig({ ...base, NODE_ENV: 'production', DATABASE_URL: SSL_URL, JWT_SECRET: 'q'.repeat(48), PUBLIC_BASE_URL: 'https://api.ejemplo.es' });
     expect(c.NODE_ENV).toBe('production');
   });
 
@@ -117,7 +119,7 @@ describe('loadConfig en producción: otros secretos de ejemplo del repositorio',
 });
 
 describe('loadConfig: PUBLIC_BASE_URL en producción (T012)', () => {
-  const prod = { ...base, NODE_ENV: 'production', JWT_SECRET: 'q'.repeat(48) };
+  const prod = { ...base, DATABASE_URL: SSL_URL, NODE_ENV: 'production', JWT_SECRET: 'q'.repeat(48) };
 
   it('es obligatoria en producción', () => {
     expect(() => loadConfig(prod)).toThrow(/PUBLIC_BASE_URL/);

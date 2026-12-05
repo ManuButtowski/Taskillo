@@ -5,6 +5,7 @@ import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import type postgres from 'postgres';
 import { createSqlClient } from './db/client.js';
+import { assertSecureDatabaseUrl } from './db/database-url.js';
 import { createLogger } from './lib/logger.js';
 
 // Desde src/ y desde dist/ la carpeta queda en el mismo sitio relativo.
@@ -32,6 +33,7 @@ if (isMain) {
     process.exit(1);
   }
   try {
+    assertSecureDatabaseUrl(url, process.env.NODE_ENV);
     await runMigrations(url, { onnotice: () => {} });
     logger.info('migraciones aplicadas');
   } catch (err) {

@@ -19,6 +19,9 @@ publicado) -> PostgreSQL en Neon`. Todo con `deploy/docker-compose.prod.yml`. Lo
 - **`PUBLIC_BASE_URL` obligatoria en producción**, con `https` y solo el origen
   (`https://<API_DOMAIN>`, sin ruta, parámetros ni credenciales): los enlaces de los correos salen
   de ella y la API no arranca si falta o no cumple.
+- **`DATABASE_URL` con TLS:** en producción debe llevar `sslmode=require` (o `verify-ca` /
+  `verify-full`); la API y `node dist/migrate.js` se niegan a arrancar con `disable`, `prefer` o sin
+  `sslmode`. El error no imprime la URL.
 - El `.env` del VPS contiene secretos: legible solo por el usuario de despliegue (`chmod 600`).
 
 ## Preparar el VPS (una vez, lo hace quien administra el VPS)

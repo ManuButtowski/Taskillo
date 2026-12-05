@@ -1,13 +1,16 @@
-import { z } from 'zod';
+import { z } from "zod";
+import { assertSecureDatabaseUrl } from "./db/database-url.js";
 
-const booleanString = z.enum(['true', 'false']).transform((v) => v === 'true');
+const booleanString = z.enum(["true", "false"]).transform((v) => v === "true");
 
 // Marcas de los secretos de ejemplo del repo (.env.example, ci.yml): en producción no se admite ninguno.
 const JWT_SECRET_DE_EJEMPLO = /ejemplo|example|cambialo|changeme/i;
 
 const envSchema = z
   .object({
-    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    NODE_ENV: z
+      .enum(["development", "test", "production"])
+      .default("development"),
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
     // Obligatoria en producción (ver refine); en desarrollo vale el defecto local.
     PUBLIC_BASE_URL: z.url().optional(),
@@ -19,14 +22,17 @@ const envSchema = z
       .number()
       .int()
       .max(600_000)
-      .refine((v) => v === 0 || v >= 100, 'debe ser 0 (sin tope) o al menos 100')
+      .refine(
+        (v) => v === 0 || v >= 100,
+        "debe ser 0 (sin tope) o al menos 100",
+      )
       .transform((v) => (v === 0 ? undefined : v))
       .optional(),
     TEST_DATABASE_URL: z.string().min(1).optional(),
     JWT_SECRET: z.string().min(32),
-    MAIL_DRIVER: z.enum(['smtp', 'resend']).default('smtp'),
-    MAIL_FROM: z.string().min(1).default('Taskillo <no-reply@devkomp.es>'),
-    SMTP_HOST: z.string().default('localhost'),
+    MAIL_DRIVER: z.enum(["smtp", "resend"]).default("smtp"),
+    MAIL_FROM: z.string().min(1).default("Taskillo <no-reply@devkomp.es>"),
+    SMTP_HOST: z.string().default("localhost"),
     SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(1025),
     SMTP_SECURE: booleanString.default(false),
     SMTP_USER: z.string().optional(),
@@ -34,46 +40,72 @@ const envSchema = z
     RESEND_API_KEY: z.string().optional(),
     MAILPIT_URL: z.string().optional(),
   })
-  .refine((e) => e.NODE_ENV !== 'production' || !JWT_SECRET_DE_EJEMPLO.test(e.JWT_SECRET), {
-    path: ['JWT_SECRET'],
-    message: 'es un valor de ejemplo de .env.example; genera uno real (openssl rand -base64 48)',
-  })
+  .refine(
+    (e) =>
+      e.NODE_ENV !== "production" || !JWT_SECRET_DE_EJEMPLO.test(e.JWT_SECRET),
+    {
+      path: ["JWT_SECRET"],
+      message:
+        "es un valor de ejemplo de .env.example; genera uno real (openssl rand -base64 48)",
+    },
+  )
   .superRefine((e, ctx) => {
-    if (e.NODE_ENV !== 'production') return;
-    const fallo = (message: string) =>
-      ctx.addIssue({ code: 'custom', path: ['PUBLIC_BASE_URL'], message });
-    if (!e.PUBLIC_BASE_URL) return fallo('obligatoria en producción (https://tu-dominio)');
-    // Los enlaces de los correos salen de aquí: solo origen https, sin credenciales ni ruta.
-    const u = new URL(e.PUBLIC_BASE_URL);
-    if (u.protocol !== 'https:') return fallo('en producción debe usar https');
-    if (u.username || u.password || u.search || u.hash || u.pathname !== '/') {
-      return fallo('debe ser solo el origen (https://dominio), sin credenciales, ruta ni parámetros');
+    try {
+      assertSecureDatabaseUrl(e.DATABASE_URL, e.NODE_ENV);
+    } catch (err) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["DATABASE_URL"],
+        message: (err as Error).message.replace(/^DATABASE_URL: /, ""),
+      });
     }
   })
-  .refine((e) => e.MAIL_DRIVER !== 'resend' || !!e.RESEND_API_KEY, {
-    path: ['RESEND_API_KEY'],
-    message: 'obligatoria con MAIL_DRIVER=resend',
+  .superRefine((e, ctx) => {
+    if (e.NODE_ENV !== "production") return;
+    const fallo = (message: string) =>
+      ctx.addIssue({ code: "custom", path: ["PUBLIC_BASE_URL"], message });
+    if (!e.PUBLIC_BASE_URL)
+      return fallo("obligatoria en producción (https://tu-dominio)");
+    // Los enlaces de los correos salen de aquí: solo origen https, sin credenciales ni ruta.
+    const u = new URL(e.PUBLIC_BASE_URL);
+    if (u.protocol !== "https:") return fallo("en producción debe usar https");
+    if (u.username || u.password || u.search || u.hash || u.pathname !== "/") {
+      return fallo(
+        "debe ser solo el origen (https://dominio), sin credenciales, ruta ni parámetros",
+      );
+    }
+  })
+  .refine((e) => e.MAIL_DRIVER !== "resend" || !!e.RESEND_API_KEY, {
+    path: ["RESEND_API_KEY"],
+    message: "obligatoria con MAIL_DRIVER=resend",
   });
 
-export type Config = Omit<z.infer<typeof envSchema>, 'PUBLIC_BASE_URL'> & { PUBLIC_BASE_URL: string };
+export type Config = Omit<z.infer<typeof envSchema>, "PUBLIC_BASE_URL"> & {
+  PUBLIC_BASE_URL: string;
+};
 
-const BASE_URL_LOCAL = 'http://localhost:3000';
+const BASE_URL_LOCAL = "http://localhost:3000";
 
 /**
  * Valida las variables de entorno. Si falla, el mensaje nombra las variables
  * erróneas pero nunca sus valores (podrían ser secretos).
  */
-export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
+export function loadConfig(
+  env: Record<string, string | undefined> = process.env,
+): Config {
   // Una variable vacía (p. ej. `SMTP_USER=` en .env) cuenta como ausente.
   const cleaned = Object.fromEntries(
-    Object.entries(env).filter(([, v]) => v !== undefined && v !== ''),
+    Object.entries(env).filter(([, v]) => v !== undefined && v !== ""),
   );
   const result = envSchema.safeParse(cleaned);
   if (!result.success) {
     const detalle = result.error.issues
-      .map((i) => `${i.path.join('.') || '(general)'}: ${i.message}`)
-      .join('; ');
+      .map((i) => `${i.path.join(".") || "(general)"}: ${i.message}`)
+      .join("; ");
     throw new Error(`Configuración de entorno no válida: ${detalle}`);
   }
-  return { ...result.data, PUBLIC_BASE_URL: result.data.PUBLIC_BASE_URL ?? BASE_URL_LOCAL };
+  return {
+    ...result.data,
+    PUBLIC_BASE_URL: result.data.PUBLIC_BASE_URL ?? BASE_URL_LOCAL,
+  };
 }
