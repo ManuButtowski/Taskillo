@@ -16,6 +16,11 @@ publicado) -> PostgreSQL en Neon`. Todo con `deploy/docker-compose.prod.yml`. Lo
 - **Tope del cuerpo de las peticiones:** Caddy corta a 2 MiB (`request_body { max_size 2MiB }` en el
   Caddyfile) y la API aplica 64 KB en general y 2 MiB solo en `POST /sync/push`; por encima responde
   `413 payload_too_large`. Si se sube uno, hay que subir el otro.
+- **Recursos, salud y logs (compose de producción):** la API tiene `mem_limit: 512m`, `cpus: 1.0` y
+  `pids_limit: 200`; Caddy `256m`, `0.5` y `100`. Los dos servicios rotan logs con `json-file`
+  (`max-size: 10m`, `max-file: 5`, máximo 50 MB por servicio) y la API declara un `healthcheck`
+  contra `/health` (`docker compose ps` muestra `healthy`). Si el VPS tiene poca RAM, ajusta los
+  topes en el compose. Puertos y redes no cambian.
 - **`PUBLIC_BASE_URL` obligatoria en producción**, con `https` y solo el origen
   (`https://<API_DOMAIN>`, sin ruta, parámetros ni credenciales): los enlaces de los correos salen
   de ella y la API no arranca si falta o no cumple.
