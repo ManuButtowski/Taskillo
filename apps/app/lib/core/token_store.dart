@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:taskillo/data/generated/exports.dart';
 
@@ -36,6 +37,14 @@ class TokenStore {
   final RefreshTokenStorage _storage;
   String? accessToken;
   Future<void> _cola = Future<void>.value();
+  int _sesion = 0;
+
+  /// Identifica la sesión vigente: cambia al iniciar y al cerrar sesión, no al
+  /// rotar los tokens en una renovación.
+  int get sesion => _sesion;
+
+  /// Las peticiones autenticadas lo llevan; se cancela al cerrar la sesión.
+  CancelToken cancelToken = CancelToken();
 
   Future<T> _serializar<T>(Future<T> Function() accion) {
     final resultado = _cola.then((_) => accion());
@@ -45,7 +54,11 @@ class TokenStore {
 
   Future<String?> refreshToken() => _serializar(_storage.read);
 
-  Future<void> save(Tokens tokens) => _serializar(() => _guardar(tokens));
+  /// Inicio de sesión (login o registro): empieza una sesión nueva.
+  Future<void> save(Tokens tokens) => _serializar(() async {
+        _sesion++;
+        await _guardar(tokens);
+      });
 
   Future<void> _guardar(Tokens tokens) async {
     accessToken = tokens.accessToken;
@@ -55,6 +68,11 @@ class TokenStore {
   Future<void> clear() => _serializar(_borrar);
 
   Future<void> _borrar() async {
+    // Fin de sesión: lo que siga en vuelo deja de ser de nadie y se cancela.
+    _sesion++;
+    final viejo = cancelToken;
+    cancelToken = CancelToken();
+    viejo.cancel('sesión cerrada');
     accessToken = null;
     await _storage.delete();
   }

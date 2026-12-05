@@ -11,6 +11,9 @@ const extraPublica = 'publica';
 
 const _extraReintentada = 'reintentada';
 
+/// Sesión del `TokenStore` con la que salió la petición.
+const _extraSesion = 'sesion';
+
 /// Crea el cliente HTTP de la API con renovación transparente de sesión.
 Dio crearApiClient({
   required String baseUrl,
@@ -66,11 +69,19 @@ class _AuthInterceptor extends Interceptor {
 
   bool _esPublica(RequestOptions o) => o.extra[extraPublica] == true;
 
+  bool _esDeOtraSesion(RequestOptions o) {
+    final sesion = o.extra[_extraSesion];
+    return sesion != null && sesion != tokens.sesion;
+  }
+
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
     final access = tokens.accessToken;
     if (!_esPublica(options) && access != null) {
       options.headers['Authorization'] = 'Bearer $access';
+      options.extra[_extraSesion] ??= tokens.sesion;
+      // Al cerrar la sesión, lo que siga en vuelo se cancela.
+      options.cancelToken ??= tokens.cancelToken;
     }
     handler.next(options);
   }
@@ -85,6 +96,10 @@ class _AuthInterceptor extends Interceptor {
       return handler.next(err);
     }
 
+    // La petición salió con la sesión de otra cuenta (se cerró y entró otra
+    // mientras volaba): ni se renueva ni se reintenta con el token vigente.
+    if (_esDeOtraSesion(o)) return handler.next(err);
+
     final usado = o.headers['Authorization'];
     final actual = tokens.accessToken;
     // Si otra petición ya renovó mientras esta volaba, basta con reintentar.
@@ -98,6 +113,7 @@ class _AuthInterceptor extends Interceptor {
     }));
     switch (resultado) {
       case _Renovacion.ok:
+        if (_esDeOtraSesion(o)) return handler.next(err);
         return _reintentar(o, err, handler);
       case _Renovacion.caducada:
         return handler.next(err);
