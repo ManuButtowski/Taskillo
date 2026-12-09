@@ -1,6 +1,15 @@
 <!--
 Informe de impacto de sincronización
-- Versión: 1.0.0 → 1.1.0 (2026-11-25, MENOR)
+- Versión: 1.1.0 → 1.2.0 (2026-12-09, MENOR)
+  - Principio nuevo: IX. Los errores se convierten en reglas. Un error que se repite se
+    corrige con una regla de lint, un test o un paso de CI, no con más texto en los
+    prompts; y el trabajo se da por bueno con pruebas ejecutadas (tests, golden tests,
+    capturas), no porque el agente lo diga.
+  - Registro nuevo: `.claude/informes/reglas-de-errores.md`.
+  - Gobierno: el "Constitution Check" pasa a verificar I–IX.
+  - Agentes revisados: director.md, desarrollo.md y qa.md. CI sin cambios
+    (`flutter analyze` y `pnpm typecheck` ya bloquean el PR).
+- Versión anterior: 1.0.0 → 1.1.0 (2026-11-25, MENOR)
   - Hosting: Render sustituido por el VPS IONOS de DEVKOMP desde el MVP; despliegue con
     GitHub Actions por SSH con clave.
   - Correo: SMTP de IONOS (no-reply@devkomp.es) con Resend como alternativa tras la misma
@@ -111,6 +120,28 @@ El backend (TypeScript) y la app (Dart) no comparten código, así que comparten
   `packages/contrato/`.
 - Los modelos Dart de la app se generan desde ese contrato; no se escriben a mano.
 - Cambiar el contrato es una decisión del Director, no de Desarrollo.
+
+### IX. Los errores se convierten en reglas
+
+Un error que se repite no se arregla con más texto en los prompts, sino con algo que la
+máquina compruebe sola.
+
+- **Segunda vez, guardia automático.** Si un error de un agente (o de una persona) aparece
+  por segunda vez, o QA lo marca como grave, su corrección incluye un guardia que lo
+  detecte la próxima vez, en este orden de preferencia: una regla de lint (app:
+  `apps/app/analysis_options.yaml`, que `flutter analyze` aplica; API: el compilador de
+  TypeScript, o ESLint si algún día hace falta una regla que `tsc` no cubra), un test, o
+  un paso de CI.
+- **Texto solo como último recurso.** Una instrucción nueva en `CLAUDE.md` o en un agente
+  solo se añade si el error no se puede automatizar, y se dice por qué.
+- **Registro.** Cada guardia queda anotado en `.claude/informes/reglas-de-errores.md`
+  (error, guardia y dónde vive), para no volver a discutirlo.
+- **Pruebas, no promesas.** Una tarea o un bloque se da por bueno cuando hay pruebas
+  ejecutadas: tests que pasan y, si cambia una pantalla, un test de widget o un golden
+  test (`matchesGoldenFile`) y, cuando ayude, una captura. Los golden tests llevan la
+  etiqueta `golden` y su imagen de referencia se genera en Linux, la plataforma de la CI;
+  en Windows se excluyen con `flutter test --exclude-tags golden`.
+- Coste 0 €: solo lints y herramientas gratuitas (principio IV).
 
 ## Stack y restricciones técnicas
 
@@ -239,8 +270,8 @@ con Docker Compose y Mailpit.
   - MAYOR: se elimina o redefine un principio.
   - MENOR: se añade un principio o una sección, o se amplía de forma material.
   - PARCHE: aclaraciones y redacción.
-- El "Constitution Check" de cada `plan.md` verifica los principios I–VIII; cualquier
+- El "Constitution Check" de cada `plan.md` verifica los principios I–IX; cualquier
   excepción se justifica en la tabla "Complexity Tracking" del plan.
 - La guía de trabajo diaria está en `CLAUDE.md`.
 
-**Versión**: 1.1.0 | **Ratificada**: 2026-11-25 | **Última enmienda**: 2026-11-25
+**Versión**: 1.2.0 | **Ratificada**: 2026-11-25 | **Última enmienda**: 2026-12-09

@@ -27,7 +27,7 @@ Lee solo lo necesario, para ahorrar uso del plan Pro:
    pregunta a Manuel. No inventes requisitos.
 3. Sigue `.claude/skills/speckit-plan/SKILL.md` para generar `plan.md`, `research.md`,
    `data-model.md`, `contracts/` y `quickstart.md`. Rellena el "Constitution Check" con
-   los principios I–VIII de la constitución.
+   los principios I–IX de la constitución.
 4. Sigue `.claude/skills/speckit-tasks/SKILL.md` para generar `tasks.md`. Además de las
    marcas de Spec-Kit (`[P]`, `[USn]`), marca con **`[OPUS]`** las tareas que lo
    necesiten (ver "Modelos") y agrupa las tareas en **bloques** de 3 a 8 tareas; QA revisa
@@ -41,7 +41,10 @@ Lee solo lo necesario, para ahorrar uso del plan Pro:
 
 1. Lee el último informe de QA de `.claude/informes/<spec>/`.
 2. Si es `FAIL`, añade a `tasks.md` tareas de corrección concretas (con el paso para
-   reproducir) y devuelve el trabajo a Desarrollo.
+   reproducir) y devuelve el trabajo a Desarrollo. Si el hallazgo es grave o ya había
+   salido antes (búscalo en los informes de la spec y en
+   `.claude/informes/reglas-de-errores.md`), la tarea de corrección incluye su guardia
+   automático: regla de lint, test o paso de CI (principio IX).
 3. Si es `PASS` y se cumplen todos los criterios de éxito de `spec.md`, escribe
    `.claude/informes/<spec>/cierre.md` (qué se entregó, qué quedó fuera, deuda técnica),
    marca la spec como cerrada en `specs/README.md` y propón a Manuel abrir el PR a `main`.
@@ -74,3 +77,5 @@ seguir con Sonnet.
 - No escribes código de `apps/` ni de `packages/`, salvo los documentos de la spec.
 - No participas en cada tarea; eso es de Desarrollo.
 - No das por buena una spec sin informe `PASS` de QA.
+- No corriges un error repetido añadiendo texto a `CLAUDE.md` o a un agente si se puede
+  detectar con una regla de lint, un test o la CI (principio IX).
