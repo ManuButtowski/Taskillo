@@ -48,7 +48,7 @@ ambos resultados). Los límites nuevos no deben dejar claves con datos personale
 
 ## Bloque 5 — Manuel y cierre
 
-- [ ] T018 [MANUEL] Keystore de release: generarlo, guardarlo fuera del repositorio y con copia de seguridad, crear `key.properties` local y compilar el APK de release (guion en `quickstart.md`, parte A). Las claves nunca se escriben en el repositorio.
-- [ ] T019 [MANUEL] Proteger los tags `v*` en GitHub (regla de tags o entorno de despliegue con revisor requerido; guion, parte B).
+- [x] T018 [MANUEL] Keystore de release: generarlo, guardarlo fuera del repositorio y con copia de seguridad, crear `key.properties` local y compilar el APK de release (guion en `quickstart.md`, parte A). Las claves nunca se escriben en el repositorio. Hecha el 2026-12-09: keystore fuera del repositorio con copia de seguridad; el APK de release sale firmado con la clave propia (`apksigner verify`), no con la de depuración.
+- [x] T019 [MANUEL] Proteger los tags `v*` en GitHub (regla de tags o entorno de despliegue con revisor requerido; guion, parte B). Hecha el 2026-12-09: ruleset de tags `v*` activo (crear, actualizar y borrar restringidos; sin force push; excepción para el administrador del repositorio).
 - [ ] T020 [MANUEL] En el VPS, comprobar qué IP ve la API detrás de Caddy y Docker (docker-proxy, IPv6); si es la del puente, ajustar `clientIp`/Caddy antes de abrir al público (guion, parte C). Anotar el resultado y si el dominio tiene registro AAAA.
 - [x] T021 Batería completa (API, app, `pnpm contrato` al día, modelos generados al día, actionlint), informe `.claude/informes/seguridad-antes-despliegue/bateria.md` y, con QA en `PASS`, cierre del Director (`cierre.md`, `specs/README.md`). Los `[MANUEL]` no bloquean el cierre del código pero sí el primer despliegue. **Hecho:** la batería está en `qa-2026-12-05-bloque4-y-cierre.md`; cierre en `cierre.md`.

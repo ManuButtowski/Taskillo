@@ -88,9 +88,11 @@ completa (`.claude/informes/seguridad/auditoria-completa-2026-12-04.md`) y aplic
 producción: 21 tareas en 5 bloques (T001 a T021; T018 a T020 son `[MANUEL]`). Aplazados: pendiente 5,
 tope global de envíos y cadena de suministro (ver `.claude/informes/seguridad-antes-despliegue/decisiones.md`).
 Estado: **cerrada con condiciones (2026-12-05)**; código terminado y cuatro bloques en PASS
-(ver `.claude/informes/seguridad-antes-despliegue/cierre.md`). Antes del primer despliegue quedan para Manuel:
-T018 (keystore de release), T019 (proteger tags `v*`), T020 (IP real y AAAA en el VPS), la prueba de
-`statement_timeout` contra Neon y T033 del pulido.
+(ver `.claude/informes/seguridad-antes-despliegue/cierre.md`). Hechas el 2026-12-09: T018 (keystore de
+release; APK firmado con la clave propia), T019 (regla de tags `v*` activa en GitHub) y la prueba de Neon
+(`statement_timeout` y `TimeZone` fijados con `ALTER DATABASE`, migraciones por el pooler; ver
+`deploy/README.md`). Antes del primer despliegue quedan: T020 (IP real y AAAA en el VPS), el correo de
+IONOS (`SMTP_*`) y T033 del pulido.
 
 **Cambio respecto a §6.1 de la especificación:** la sincronización sube del puesto 004 al
 002, junto a los grupos. En un diseño local-first todas las escrituras pasan por la cola
