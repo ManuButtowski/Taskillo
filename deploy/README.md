@@ -62,12 +62,30 @@ publicado) -> PostgreSQL en Neon`. Todo con `deploy/docker-compose.prod.yml`. Lo
    - `DB_POOL_MAX` (defecto 10, de 1 a 100): conexiones máximas del pool de la API. Neon gratuito
      admite pocas conexiones directas; baja el valor si ves `too many connections`.
    - `DB_STATEMENT_TIMEOUT_MS` (opcional, de 100 a 600000; vacío o `0` = no se envía): tope por
-     sentencia como parámetro de arranque de la conexión. **Nota de Neon:** el pooler (host con
-     `-pooler`, PgBouncer) solo admite unos pocos parámetros de arranque y puede rechazar la
-     conexión con «unsupported startup parameter». Con `-pooler` deja la variable vacía y fija el
-     tope en el servidor: `ALTER ROLE <rol> SET statement_timeout = '30s';`; o usa la URL directa
-     (sin `-pooler`) y entonces sí puedes darle valor. El push de sincronización lleva además sus
-     propios `lock_timeout` y `statement_timeout` con `SET LOCAL`, que funcionan también con el pooler.
+     sentencia como parámetro de arranque de la conexión. Sirve en un PostgreSQL propio, **no en
+     Neon**: en producción déjala vacía. El push de sincronización lleva además sus propios
+     `lock_timeout` y `statement_timeout` con `SET LOCAL`, que funcionan también con el pooler.
+
+   **Neon (comprobado el 2026-12-09, PostgreSQL 16.16, Frankfurt).**
+
+   - `DATABASE_URL`: la cadena del **pooler** (host con `-pooler`) tal como la da Neon, con
+     `?sslmode=require&channel_binding=require`. postgres.js admite las dos opciones.
+   - Neon **ignora en silencio** los parámetros de arranque de la conexión (`statement_timeout` y
+     `TimeZone`), por el pooler y también por la conexión directa: no da error, pero no los aplica.
+     Por eso se fijan una vez en la base de datos, desde el SQL Editor de Neon:
+
+     ```sql
+     ALTER DATABASE taskillo SET statement_timeout = '30s';
+     ALTER DATABASE taskillo SET "TimeZone" = 'UTC';
+     ```
+
+     Las conexiones que ya tenía abiertas el pooler conservan los valores antiguos hasta que el
+     cómputo se suspende o se reinicia. Comprobación: `SHOW statement_timeout;` y `SHOW TimeZone;`
+     por el pooler deben dar `30s` y `UTC`.
+   - Las migraciones (`dist/migrate.js`) funcionan a través del pooler: se aplicaron las 5 y una
+     segunda ejecución no cambió nada. No hace falta una URL directa aparte para migrar.
+   - SSL: desde PostgreSQL, `pg_stat_ssl` muestra `ssl=false` porque el TLS termina en el proxy de
+     Neon; el tramo de la API al proxy va cifrado (Neon rechaza conexiones sin TLS).
 6. Huella del servidor para `DEPLOY_KNOWN_HOSTS` (se obtiene desde un equipo de confianza, mejor
    comparándola con la que muestra el panel del proveedor):
    `ssh-keyscan -t ed25519 <DEPLOY_HOST>`.
