@@ -43,6 +43,10 @@ contexto. La sesión principal usa Sonnet (`.claude/settings.json`).
 5. **Cerrar:** con todos los bloques en `PASS`, "usa el agente director para cerrar la
    spec". Después, PR de la rama de la spec a `main`.
 
+**Errores que se repiten** (principio IX de la constitución): se corrigen con una regla de
+lint (`apps/app/analysis_options.yaml`), un test o un paso de CI, no añadiendo texto a este
+fichero ni a los agentes. Cada guardia se anota en `.claude/informes/reglas-de-errores.md`.
+
 Para textos sin lógica (resumen de un informe, descripción del PR, notas de versión):
 "usa el agente redactor".
 

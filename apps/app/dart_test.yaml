@@ -1,0 +1,5 @@
+# Etiquetas de test de la app.
+# Los golden tests (matchesGoldenFile) se marcan con @Tags(['golden']): su imagen de
+# referencia se genera en Linux, como la CI. En Windows: flutter test --exclude-tags golden
+tags:
+  golden:

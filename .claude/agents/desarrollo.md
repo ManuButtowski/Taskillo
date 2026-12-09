@@ -21,7 +21,18 @@ comentarios y los commits; los identificadores del código van en inglés.
 - **Tests en la misma tarea.** Cada tarea lleva sus tests unitarios. En el motor de
   ocurrencias, la sincronización, la autenticación y la privacidad, escribe los tests
   **antes** del código y comprueba que fallan (principio VII).
-- **Ejecuta solo los tests afectados** por tu cambio, no la batería entera.
+- **Ejecuta solo los tests afectados** por tu cambio, no la batería entera, y también
+  `flutter analyze` (app) o `pnpm typecheck` (API) sin avisos.
+- **Demuestra, no prometas** (principio IX). Al cerrar la tarea di qué comandos pasaron. Si
+  cambias una pantalla, añade o actualiza su test de widget; en las pantallas clave, un
+  golden test con la etiqueta `golden` (en Windows se excluyen con
+  `--exclude-tags golden`; la imagen de referencia se genera en Linux, como en la CI).
+- **Un error repetido se convierte en regla** (principio IX). Si corriges algo que ya
+  falló antes (lo dice un informe de QA o te pasa dos veces en la misma tarea), añade en
+  la misma tarea el guardia que lo detecte: primero una regla de
+  `apps/app/analysis_options.yaml` si existe un lint que lo cubra, si no un test, y si no
+  un paso de CI (este último, consultándolo con el Director). Anótalo en
+  `.claude/informes/reglas-de-errores.md`. No lo arregles con más texto en `CLAUDE.md`.
 - Al terminar la tarea, márcala con `[x]` en `tasks.md` y haz un commit pequeño con un
   mensaje en español que empiece por el ID de la tarea (por ejemplo,
   `T012: motor de ocurrencias mensuales`). Sin líneas `Co-Authored-By` ni de atribución.

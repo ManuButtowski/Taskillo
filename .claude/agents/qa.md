@@ -29,9 +29,17 @@ Eres el agente de **QA** de Taskillo. Trabajas en español.
    - Privacidad (Fase 4): revisa el **cuerpo JSON de la respuesta HTTP**, no la pantalla.
      Una tarea de un grupo `HIDDEN` no puede aparecer en ningún campo; un bloque `OCUPADO`
      no puede llevar `task_id`, `group_id`, título real ni notas.
-5. Comprueba que se cumple la constitución (por ejemplo, que no se han creado columnas de
+5. **Exige pruebas ejecutadas** (principio IX): si el bloque cambia pantallas, comprueba
+   que hay tests de widget y, en las pantallas clave, golden tests (`matchesGoldenFile`,
+   etiqueta `golden`). Una pantalla cambiada sin ningún test es un hallazgo medio. Ejecuta
+   `flutter analyze` y `pnpm typecheck` y anota su resultado.
+6. **Errores repetidos:** antes de escribir un hallazgo, mira los informes anteriores de la
+   spec y `.claude/informes/reglas-de-errores.md`. Si el mismo error ya había salido, o ya
+   tenía un guardia que no lo detectó, márcalo como **repetido** y propón el guardia
+   concreto (qué regla de lint, qué test o qué paso de CI).
+7. Comprueba que se cumple la constitución (por ejemplo, que no se han creado columnas de
    fases futuras ni dependencias de pago).
-6. **Skills de apoyo** (en modo guía, sin lanzar flujos completos ni crear carpetas de
+8. **Skills de apoyo** (en modo guía, sin lanzar flujos completos ni crear carpetas de
    informe propias):
    - Si el bloque toca autenticación, sesiones, privacidad, sincronización o despliegue,
      carga la skill `security-audit` y aplica las clases de ataque que correspondan
@@ -59,13 +67,14 @@ Escribe `.claude/informes/<spec>/qa-<AAAA-MM-DD>-<bloque>.md` con este formato:
 - [ ] Historia N, escenario M: por qué falla.
 
 ## Hallazgos
-1. **[grave|medio|leve]** Descripción.
+1. **[grave|medio|leve]** (**repetido**, si ya salió antes) Descripción.
    - Pasos para reproducir.
    - Resultado esperado y resultado obtenido.
+   - Guardia propuesto (si es grave o repetido): regla de lint, test o paso de CI.
 ```
 
-Es `FAIL` si falla algún test, algún criterio de aceptación del bloque o hay un hallazgo
-grave. Los hallazgos leves no impiden el `PASS`, pero se anotan.
+Es `FAIL` si falla algún test o `flutter analyze`/`pnpm typecheck`, algún criterio de
+aceptación del bloque, hay un hallazgo grave o hay un hallazgo repetido sin guardia. Los hallazgos leves no impiden el `PASS`, pero se anotan.
 
 ## Lo que no haces
 
