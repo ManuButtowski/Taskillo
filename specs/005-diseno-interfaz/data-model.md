@@ -12,7 +12,7 @@ es estado de interfaz y funciones puras.
 | `calendarAnchorProvider` | `LocalDate?` | Ya existe; periodo visible |
 | `selectedDayProvider` | `LocalDate?` | Ya existe; día del Cuadrante |
 | `scheduleModeProvider` | `ScheduleMode` (`day`, `week`) | Nuevo; modo del Cuadrante |
-| `selectedOccurrenceProvider(Destino)` | `OccurrenceKey?` = `(taskId, occurrenceDate)` | Nuevo; detalle abierto en Calendario o Cuadrante (research R4) |
+| `selectedOccurrenceProvider(DetailDestination)` | `OccurrenceKey?` = `(taskId, occurrenceDate, date)`; `date` es el día en que se ve la ocurrencia (una movida no obliga a recorrer meses) | Nuevo; detalle abierto en Calendario, Cuadrante o Sin fecha (`DetailDestination.undated`, para que al volver de Sin fecha no quede abierto en Calendario) (research R4; QA bloque 3) |
 | `selectedGroupProvider` | `String?` (id o "nuevo") | Nuevo; grupo en el editor de la vista amplia |
 | `recurringTasksProvider` | `Stream<List<LocalTask>>` | Nuevo; `TasksRepository.watchRecurring()` |
 | `pendingTaskIdsProvider` | `Stream<Set<String>>` | Nuevo; `Outbox.watchPendingTaskIds()` (solo lectura) |
