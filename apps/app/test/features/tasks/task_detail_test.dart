@@ -1,4 +1,5 @@
 import 'package:drift/drift.dart' show Value;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -265,6 +266,91 @@ void main() {
     await tester.tap(find.byKey(const Key('detalle-cerrar')));
     await tester.pumpAndSettle();
     expect(_detalle, findsNothing);
+  });
+
+  // QA del bloque 3, hallazgo 2: en compacto la hoja es modal para el teclado
+  // y el lector de pantalla (FR-025).
+  group('hoja modal en compacto', () {
+    bool focoEnLaHoja() {
+      final c = FocusManager.instance.primaryFocus?.context;
+      if (c == null) return false;
+      var dentro = false;
+      c.visitAncestorElements((e) {
+        if (e.widget.key == const Key('detalle-hoja')) dentro = true;
+        return !dentro;
+      });
+      return dentro;
+    }
+
+    pruebaDeVista('al abrirse el foco entra en la hoja y Tab no sale', (
+      tester,
+    ) async {
+      await _montar(tester);
+      await _abrir(tester, 'Revisar API del backend');
+      expect(focoEnLaHoja(), isTrue);
+      for (var i = 0; i < 20; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        expect(focoEnLaHoja(), isTrue, reason: 'tras $i Tab');
+      }
+      for (var i = 0; i < 5; i++) {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shift);
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shift);
+        await tester.pump();
+        expect(focoEnLaHoja(), isTrue, reason: 'tras $i Mayús+Tab');
+      }
+    });
+
+    pruebaDeVista('Escape la cierra y devuelve el foco a la fila', (
+      tester,
+    ) async {
+      await _montar(tester);
+      final fila = Focus.of(tester.element(find.text('Puntual')));
+      fila.requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(_hoja, findsOneWidget);
+      expect(focoEnLaHoja(), isTrue);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(_detalle, findsNothing);
+      expect(FocusManager.instance.primaryFocus, same(fila));
+    });
+
+    pruebaDeVista('lo de detrás queda fuera de la semántica', (tester) async {
+      final semantica = tester.ensureSemantics();
+      await _montar(tester);
+      expect(find.semantics.byLabel(RegExp('Puntual')), findsWidgets);
+      await _abrir(tester, 'Revisar API del backend');
+      expect(find.semantics.byLabel(RegExp('Puntual')), findsNothing);
+      expect(
+        find.semantics.byLabel(RegExp('Revisar API del backend')),
+        findsWidgets,
+      );
+      expect(find.semantics.byLabel('Cerrar el detalle'), findsOneWidget);
+      semantica.dispose();
+    });
+
+    pruebaDeVista('800 dp: Escape también cierra el panel', (tester) async {
+      await _montar(tester, ancho: 800);
+      await _abrir(tester, 'Puntual');
+      // Foco en la X del panel (no modal: Tab no tiene por qué entrar antes).
+      Focus.of(
+        tester.element(
+          find.descendant(
+            of: find.byKey(const Key('detalle-cerrar')),
+            matching: find.byType(Icon),
+          ),
+        ),
+      ).requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(_detalle, findsNothing);
+    });
   });
 
   group('textos', () {

@@ -1,6 +1,7 @@
 // Detalle de tarea (FR-010, research R4; láminas 8 y 12): estado por destino, no ruta. En
 // compacto es una hoja inferior propia; en medio y amplio, un panel lateral. Al cruzar
 // 600 dp la selección se conserva y el detalle cambia de forma solo.
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
@@ -131,12 +132,63 @@ class _TaskDetailHostState extends ConsumerState<TaskDetailHost> {
   /// Desplazamiento de la hoja mientras se arrastra hacia abajo.
   double _arrastre = 0;
 
+  /// La pantalla conserva su estado (y sus nodos de foco) al pasar de sola a
+  /// pila o fila cuando se abre o se cierra el detalle.
+  final _clavePantalla = GlobalKey(debugLabel: 'pantalla-con-detalle');
+
+  /// La hoja de compacto estaba abierta en el último `build`.
+  bool _modal = false;
+
+  /// Lo que tenía el foco al abrirse la hoja: lo recupera al cerrarse.
+  FocusNode? _focoPrevio;
+
+  /// Alcance de foco de la hoja: el foco entra al abrirse y Tab no sale.
+  final _alcanceHoja = FocusScopeNode(debugLabel: 'hoja-de-detalle');
+
+  @override
+  void dispose() {
+    _alcanceHoja.dispose();
+    super.dispose();
+  }
+
   void _cerrar() {
     ref
         .read(selectedOccurrenceProvider(widget.destination).notifier)
         .select(null);
     if (_arrastre != 0) setState(() => _arrastre = 0);
   }
+
+  /// La hoja de compacto es modal (QA del bloque 3, hallazgo 2): al abrirse
+  /// guarda el foco de la pantalla; al cerrarse, se lo devuelve.
+  void _cambioModal(bool modal) {
+    if (modal == _modal) return;
+    _modal = modal;
+    if (modal) {
+      _focoPrevio = FocusManager.instance.primaryFocus;
+      // Tras montarse la hoja: el foco va a su primer control (la X).
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_modal) return;
+        _alcanceHoja.requestFocus();
+        _alcanceHoja.nextFocus();
+      });
+      return;
+    }
+    final previo = _focoPrevio;
+    _focoPrevio = null;
+    if (previo == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || previo.context == null || !previo.canRequestFocus) {
+        return;
+      }
+      previo.requestFocus();
+    });
+  }
+
+  /// Escape cierra el detalle cuando el foco está dentro.
+  Widget _conEscape(Widget hijo) => CallbackShortcuts(
+    bindings: {const SingleActivator(LogicalKeyboardKey.escape): _cerrar},
+    child: hijo,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -155,22 +207,36 @@ class _TaskDetailHostState extends ConsumerState<TaskDetailHost> {
     final t = objetivo.value;
     final abierto = clave != null && t != null;
     final clase = windowClassOf(context);
+    final modal = abierto && clase == WindowClass.compact;
+    _cambioModal(modal);
 
-    Widget contenido(bool hoja) => TaskDetailContent(
-      key: const Key('detalle-tarea'),
-      target: t!,
-      onClose: _cerrar,
-      sheet: hoja,
+    Widget contenido(bool hoja) => _conEscape(
+      TaskDetailContent(
+        key: const Key('detalle-tarea'),
+        target: t!,
+        onClose: _cerrar,
+        sheet: hoja,
+      ),
+    );
+
+    // Con la hoja abierta, la pantalla de detrás no recibe el foco ni se lee
+    // con el lector de pantalla (FR-025).
+    final pantalla = KeyedSubtree(
+      key: _clavePantalla,
+      child: ExcludeFocus(
+        excluding: modal,
+        child: ExcludeSemantics(excluding: modal, child: widget.child),
+      ),
     );
 
     final Widget cuerpo;
     if (!abierto) {
-      cuerpo = widget.child;
+      cuerpo = pantalla;
     } else if (clase == WindowClass.compact) {
       final alto = MediaQuery.sizeOf(context).height;
       cuerpo = Stack(
         children: [
-          widget.child,
+          pantalla,
           Positioned.fill(
             child: Semantics(
               label: 'Cerrar el detalle',
@@ -204,16 +270,22 @@ class _TaskDetailHostState extends ConsumerState<TaskDetailHost> {
                 },
                 child: ConstrainedBox(
                   constraints: BoxConstraints(maxHeight: alto * 0.85),
-                  child: Material(
-                    elevation: 8,
-                    color: Theme.of(context).colorScheme.surface,
-                    shape: const RoundedRectangleBorder(
-                      borderRadius: BorderRadius.vertical(
-                        top: Radius.circular(28),
+                  // Modal para el teclado: el foco entra al abrirse y Tab da la
+                  // vuelta dentro (lo de detrás está en `ExcludeFocus`).
+                  child: FocusScope(
+                    node: _alcanceHoja,
+                    autofocus: true,
+                    child: Material(
+                      elevation: 8,
+                      color: Theme.of(context).colorScheme.surface,
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: BorderRadius.vertical(
+                          top: Radius.circular(28),
+                        ),
                       ),
+                      clipBehavior: Clip.antiAlias,
+                      child: contenido(true),
                     ),
-                    clipBehavior: Clip.antiAlias,
-                    child: contenido(true),
                   ),
                 ),
               ),
@@ -224,7 +296,7 @@ class _TaskDetailHostState extends ConsumerState<TaskDetailHost> {
     } else if (clase == WindowClass.medium) {
       cuerpo = Stack(
         children: [
-          widget.child,
+          pantalla,
           Positioned(
             top: 0,
             bottom: 0,
@@ -241,12 +313,12 @@ class _TaskDetailHostState extends ConsumerState<TaskDetailHost> {
       );
     } else if (widget.inlineWhenExpanded) {
       // La pantalla pone el detalle en su propia columna (`TaskDetailPanel`).
-      cuerpo = widget.child;
+      cuerpo = pantalla;
     } else {
       final borde = Theme.of(context).colorScheme.outlineVariant;
       cuerpo = Row(
         children: [
-          Expanded(child: widget.child),
+          Expanded(child: pantalla),
           DecoratedBox(
             key: const Key('detalle-panel'),
             decoration: BoxDecoration(
