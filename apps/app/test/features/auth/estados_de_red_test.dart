@@ -34,7 +34,7 @@ void main() {
           findsOneWidget);
       caido = false;
       await tocar(tester, find.text('Reintentar'));
-      expect(find.byKey(const Key('pantalla-hoy')), findsOneWidget);
+      expect(find.byKey(const Key('pantalla-calendario')), findsOneWidget);
     });
 
     testWidgets('login: 502 de un proxy (sin JSON) también se trata como caída',
@@ -69,7 +69,7 @@ void main() {
       expect(find.textContaining('No hay conexión a internet'), findsOneWidget);
       cae = false;
       await tocar(tester, find.text('Reintentar'));
-      expect(find.byKey(const Key('pantalla-hoy')), findsOneWidget);
+      expect(find.byKey(const Key('pantalla-calendario')), findsOneWidget);
     });
 
     testWidgets('registro paso 2: servidor caído conserva los datos y reintenta',
@@ -96,7 +96,7 @@ void main() {
       expect(find.text('ana_01'), findsOneWidget);
       caido = false;
       await tocar(tester, find.text('Reintentar'));
-      expect(find.byKey(const Key('pantalla-hoy')), findsOneWidget);
+      expect(find.byKey(const Key('pantalla-calendario')), findsOneWidget);
     });
   });
 
@@ -111,7 +111,7 @@ void main() {
             'POST /auth/refresh': (o) async =>
                 json(401, errorJson('invalid_refresh_token')),
           }));
-      await elegirDelMenu(tester, 'Perfil');
+      await irAPestana(tester, 'Perfil');
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('login-correo')), findsOneWidget);
       expect(find.text('Tu sesión ha caducado. Inicia sesión de nuevo.'),
@@ -128,7 +128,7 @@ void main() {
             'GET /me/sessions': (o) async => json(200, {'sessions': []}),
             'POST /auth/logout': (o) async => ResponseBody.fromString('', 204),
           }));
-      await elegirDelMenu(tester, 'Perfil');
+      await irAPestana(tester, 'Perfil');
       await tocar(tester, find.byKey(const Key('cerrar-local')));
       expect(find.byKey(const Key('login-correo')), findsOneWidget);
       expect(find.textContaining('ha caducado'), findsNothing);
@@ -145,11 +145,11 @@ void main() {
                 json(401, errorJson('invalid_refresh_token')),
             'POST /auth/login': (o) async => json(200, _auth()),
           }));
-      await elegirDelMenu(tester, 'Perfil');
+      await irAPestana(tester, 'Perfil');
       await tester.pumpAndSettle();
       await _rellenarLogin(tester);
       await tocar(tester, find.byKey(const Key('login-enviar')));
-      expect(find.byKey(const Key('pantalla-hoy')), findsOneWidget);
+      expect(find.byKey(const Key('pantalla-calendario')), findsOneWidget);
       expect(app.container.read(sessionProvider), isA<SessionActive>());
       expect(find.textContaining('ha caducado'), findsNothing);
     });
@@ -168,7 +168,7 @@ void main() {
                 : json(401, errorJson('unauthorized')),
             'POST /auth/refresh': (o) => refresco.future,
           }));
-      await elegirDelMenu(tester, 'Perfil', asentar: false);
+      await irAPestana(tester, 'Perfil', asentar: false);
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump(const Duration(milliseconds: 100));
       expect(find.byType(LinearProgressIndicator), findsOneWidget);
@@ -194,7 +194,7 @@ void main() {
                 throw DioException.connectionError(
                     requestOptions: o, reason: 'sin red'),
           }));
-      await elegirDelMenu(tester, 'Perfil');
+      await irAPestana(tester, 'Perfil');
       await tester.pumpAndSettle();
       expect(find.byType(LinearProgressIndicator), findsNothing);
       expect(app.container.read(sessionProvider), isA<SessionActive>());

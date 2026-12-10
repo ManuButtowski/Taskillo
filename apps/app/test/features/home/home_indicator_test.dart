@@ -5,10 +5,10 @@ import '../../support/app_harness.dart';
 import '../../support/fakes.dart';
 
 void main() {
-  testWidgets('la barra superior de inicio muestra el indicador de sincronización',
+  testWidgets('la barra superior del Calendario (inicio) muestra el indicador de sincronización',
       (tester) async {
     await montarApp(tester, usuario: usuarioEjemplo());
-    expect(find.byKey(const Key('pantalla-hoy')), findsOneWidget);
+    expect(find.byKey(const Key('pantalla-calendario')), findsOneWidget);
     expect(find.byKey(const Key('sync-indicator')), findsOneWidget);
   });
 }

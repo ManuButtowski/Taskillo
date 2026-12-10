@@ -10,6 +10,8 @@ import 'package:taskillo/features/groups/catalogo.dart';
 
 import 'package:taskillo/features/tasks/pending_deletions.dart';
 import 'package:taskillo/features/tasks/tasks_providers.dart';
+import 'package:taskillo/shared/ui/top_bar.dart';
+import 'package:taskillo/sync/sync_indicator.dart';
 
 import 'calendar_grid.dart';
 import 'calendar_week.dart';
@@ -80,6 +82,7 @@ class CalendarScreen extends ConsumerWidget {
 
     return Scaffold(
       key: const Key('pantalla-calendario'),
+      appBar: const TopBar(title: 'Calendario', sync: SyncIndicator()),
       body: CallbackShortcuts(
         bindings: {
           const SingleActivator(LogicalKeyboardKey.arrowLeft): () => mover(-1),

@@ -7,9 +7,9 @@ import '../support/app_harness.dart';
 import '../support/fake_adapter.dart';
 import '../support/fakes.dart';
 
-/// Recorre cada ruta con el router real (`routerProvider`) y sesión iniciada:
-/// una ruta nueva sin su caso aquí puede acabar en la pantalla equivocada sin
-/// que ningún test lo note.
+/// Recorre cada ruta de `specs/005-diseno-interfaz/contracts/README.md` con el
+/// router real (`routerProvider`) y sesión iniciada: una ruta nueva sin su caso
+/// aquí puede acabar en la pantalla equivocada sin que ningún test lo note.
 void main() {
   Future<AppDePrueba> montar(WidgetTester tester) => montarApp(
         tester,
@@ -28,30 +28,62 @@ void main() {
   Finder titulo(String texto) =>
       find.descendant(of: find.byType(AppBar), matching: find.text(texto));
 
-  testWidgets('las pestañas principales muestran su pantalla', (tester) async {
+  // Pestaña marcada en el raíl (la app de prueba mide 1000 dp: raíl).
+  int pestana(WidgetTester tester) => tester
+      .widget<NavigationRail>(find.byKey(const Key('nav-rail')))
+      .selectedIndex!;
+
+  testWidgets('las cinco pestañas muestran su pantalla', (tester) async {
     final app = await montar(tester);
     await ir(app, tester, '/');
-    expect(find.byKey(const Key('pantalla-hoy')), findsOneWidget);
+    expect(find.byKey(const Key('pantalla-calendario')), findsOneWidget);
+    expect(pestana(tester), 0);
     await ir(app, tester, '/cuadrante');
     expect(find.byKey(const Key('pantalla-cuadrante')), findsOneWidget);
-    await ir(app, tester, '/calendario');
-    expect(find.byKey(const Key('pantalla-calendario')), findsOneWidget);
+    expect(pestana(tester), 1);
+    await ir(app, tester, '/grupos');
+    expect(titulo('Grupos'), findsOneWidget);
+    expect(pestana(tester), 2);
+    await ir(app, tester, '/social');
+    expect(find.byKey(const Key('pantalla-social')), findsOneWidget);
+    expect(pestana(tester), 3);
+    await ir(app, tester, '/perfil');
+    expect(titulo('Perfil'), findsOneWidget);
+    expect(find.text('Dispositivos'), findsOneWidget);
+    expect(pestana(tester), 4);
   });
 
-  testWidgets('/sin-fecha muestra Sin fecha', (tester) async {
+  testWidgets('/sin-fecha y /plantillas cuelgan de Calendario, con la barra',
+      (tester) async {
     final app = await montar(tester);
     await ir(app, tester, '/sin-fecha');
     expect(find.byKey(const Key('pantalla-sin-fecha')), findsOneWidget);
+    expect(find.byKey(const Key('nav-rail')), findsOneWidget);
+    expect(pestana(tester), 0);
+    expect(find.byType(BackButton), findsOneWidget);
+
+    await ir(app, tester, '/plantillas');
+    expect(find.byKey(const Key('pantalla-plantillas')), findsOneWidget);
+    expect(find.byKey(const Key('nav-rail')), findsOneWidget);
+    expect(pestana(tester), 0);
+    expect(find.byType(BackButton), findsOneWidget);
   });
 
-  testWidgets('/grupos, /grupos/nuevo y /grupos/editar', (tester) async {
+  testWidgets('/calendario redirige al Calendario de inicio', (tester) async {
     final app = await montar(tester);
-    await ir(app, tester, '/grupos');
-    expect(titulo('Grupos'), findsOneWidget);
+    await ir(app, tester, '/perfil');
+    await ir(app, tester, '/calendario');
+    expect(find.byKey(const Key('pantalla-calendario')), findsOneWidget);
+    expect(pestana(tester), 0);
+  });
 
+  testWidgets('/grupos/nuevo y /grupos/editar, a pantalla completa',
+      (tester) async {
+    final app = await montar(tester);
     await ir(app, tester, '/grupos/nuevo');
     expect(titulo('Nuevo grupo'), findsOneWidget);
     expect(find.byKey(const Key('grupo-form-nombre')), findsOneWidget);
+    expect(find.byKey(const Key('nav-rail')).hitTestable(), findsNothing);
 
     const grupo = LocalTaskGroup(
       id: 'g1',
@@ -61,6 +93,7 @@ void main() {
     );
     await ir(app, tester, '/grupos/editar', extra: grupo);
     expect(titulo('Editar grupo'), findsOneWidget);
+    expect(find.byKey(const Key('nav-rail')).hitTestable(), findsNothing);
   });
 
   testWidgets('/grupos/editar sin grupo vuelve a la lista', (tester) async {
@@ -70,34 +103,56 @@ void main() {
     expect(titulo('Editar grupo'), findsNothing);
   });
 
-  testWidgets('/tareas/nueva abre el formulario y no acaba en Hoy',
+  testWidgets('/tareas/nueva abre el formulario a pantalla completa',
       (tester) async {
     final app = await montar(tester);
     await ir(app, tester, '/tareas/nueva');
     expect(titulo('Nueva tarea'), findsOneWidget);
     expect(find.byKey(const Key('tarea-form-titulo')), findsOneWidget);
-    expect(find.byKey(const Key('pantalla-hoy')), findsNothing);
+    expect(find.byKey(const Key('pantalla-calendario')), findsNothing);
+    expect(find.byKey(const Key('nav-rail')).hitTestable(), findsNothing);
   });
 
-  testWidgets('/tareas/editar abre la tarea; sin ella vuelve a Hoy',
+  testWidgets('/tareas/editar abre la tarea; sin ella vuelve al Calendario',
       (tester) async {
     final app = await montar(tester);
     await ir(app, tester, '/tareas/editar',
         extra: const LocalTask(id: 't1', title: 'Pagar luz'));
     expect(titulo('Editar tarea'), findsOneWidget);
     expect(find.byKey(const Key('tarea-form-titulo')), findsOneWidget);
+    expect(find.byKey(const Key('nav-rail')).hitTestable(), findsNothing);
 
     await ir(app, tester, '/tareas/editar');
-    expect(find.byKey(const Key('pantalla-hoy')), findsOneWidget);
+    expect(find.byKey(const Key('pantalla-calendario')), findsOneWidget);
   });
 
-  testWidgets('/tareas redirige a Hoy y /perfil muestra el perfil',
-      (tester) async {
+  testWidgets('/tareas redirige al Calendario', (tester) async {
     final app = await montar(tester);
     await ir(app, tester, '/tareas');
-    expect(find.byKey(const Key('pantalla-hoy')), findsOneWidget);
-    await ir(app, tester, '/perfil');
-    expect(titulo('Perfil'), findsOneWidget);
-    expect(find.text('Dispositivos'), findsOneWidget);
+    expect(find.byKey(const Key('pantalla-calendario')), findsOneWidget);
+  });
+
+  testWidgets('con sesión, las rutas de acceso llevan al Calendario',
+      (tester) async {
+    final app = await montar(tester);
+    for (final ruta in ['/cargando', '/entrar', '/registro', '/olvide']) {
+      await ir(app, tester, ruta);
+      expect(find.byKey(const Key('pantalla-calendario')), findsOneWidget,
+          reason: ruta);
+    }
+  });
+
+  testWidgets('sin sesión, /entrar, /registro y /olvide muestran su pantalla',
+      (tester) async {
+    final app = await montarApp(tester);
+    await ir(app, tester, '/registro');
+    expect(find.byKey(const Key('reg-correo')), findsOneWidget);
+    expect(find.byKey(const Key('login-correo')), findsNothing);
+    expect(find.byKey(const Key('nav-rail')), findsNothing);
+    await ir(app, tester, '/olvide');
+    expect(find.byKey(const Key('olvide-correo')), findsOneWidget);
+    expect(find.byKey(const Key('login-correo')), findsNothing);
+    await ir(app, tester, '/entrar');
+    expect(find.byKey(const Key('login-correo')), findsOneWidget);
   });
 }

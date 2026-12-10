@@ -22,10 +22,11 @@ Future<FakeTasksRepo> _montar(
 }) async {
   final (repo, _) = await montarVista(
     tester,
+    // Mismo orden que las pestañas del armazón (Calendario, Cuadrante...).
     ramas: const {
-      '/': SizedBox(),
-      '/cuadrante': DayScreen(),
       '/calendario': CalendarScreen(),
+      '/cuadrante': DayScreen(),
+      '/': SizedBox(),
     },
     inicial: '/calendario',
     preparar: preparar,

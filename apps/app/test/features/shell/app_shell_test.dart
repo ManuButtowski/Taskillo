@@ -59,6 +59,8 @@ void main() {
               ('/', 'A'),
               ('/b', 'B'),
               ('/c', 'C'),
+              ('/d', 'D'),
+              ('/e', 'E'),
             ])
               StatefulShellBranch(
                 routes: [
@@ -90,35 +92,42 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   }
 
-  testWidgets('tres destinos: Hoy, Cuadrante y Calendario', (tester) async {
+  const nombres = ['Calendario', 'Cuadrante', 'Grupos', 'Social', 'Perfil'];
+
+  testWidgets('cinco destinos: Calendario, Cuadrante, Grupos, Social y Perfil',
+      (tester) async {
     await montarArmazon(tester, tamano: const Size(400, 800));
     final barra = find.byKey(const Key('nav-bar'));
     expect(barra, findsOneWidget);
-    for (final d in ['Hoy', 'Cuadrante', 'Calendario']) {
+    for (final d in nombres) {
       expect(find.descendant(of: barra, matching: find.text(d)), findsOneWidget);
     }
-    expect(find.byType(NavigationDestination), findsNWidgets(3));
+    expect(find.byType(NavigationDestination), findsNWidgets(5));
+    // Sin menú en la barra superior: Grupos y Perfil son pestañas.
+    expect(find.byKey(const Key('menu-principal')), findsNothing);
     await desmontar(tester);
   });
 
-  testWidgets('a 400 dp hay barra inferior y a 800 dp raíl lateral', (
+  testWidgets('a 400 dp hay barra inferior y a 800 dp raíl con el logo', (
     tester,
   ) async {
     await montarArmazon(tester, tamano: const Size(400, 800));
     expect(find.byKey(const Key('nav-bar')), findsOneWidget);
     expect(find.byKey(const Key('nav-rail')), findsNothing);
+    expect(find.byKey(const Key('nav-rail-logo')), findsNothing);
 
     tester.view.physicalSize = const Size(800, 800);
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('nav-rail')), findsOneWidget);
+    final rail = find.byKey(const Key('nav-rail'));
+    expect(rail, findsOneWidget);
     expect(find.byKey(const Key('nav-bar')), findsNothing);
     expect(
-      find.descendant(
-        of: find.byKey(const Key('nav-rail')),
-        matching: find.text('Calendario'),
-      ),
+      find.descendant(of: rail, matching: find.byKey(const Key('nav-rail-logo'))),
       findsOneWidget,
     );
+    for (final d in nombres) {
+      expect(find.descendant(of: rail, matching: find.text(d)), findsOneWidget);
+    }
     await desmontar(tester);
   });
 
@@ -156,83 +165,89 @@ void main() {
     await tester.pump();
     expect(find.text('B: 1'), findsOneWidget);
 
-    await tester.tap(find.text('Hoy'));
+    await tester.tap(find.text('Perfil'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('contador-E')));
+    await tester.pump();
+    expect(find.text('E: 1'), findsOneWidget);
+
+    await tester.tap(find.text('Calendario'));
     await tester.pumpAndSettle();
     expect(find.text('A: 2'), findsOneWidget);
 
     await tester.tap(find.text('Cuadrante'));
     await tester.pumpAndSettle();
     expect(find.text('B: 1'), findsOneWidget);
+
+    await tester.tap(find.text('Perfil'));
+    await tester.pumpAndSettle();
+    expect(find.text('E: 1'), findsOneWidget);
     await desmontar(tester);
   });
 
-  testWidgets('el título de la barra sigue al destino', (tester) async {
-    await montarArmazon(tester, tamano: const Size(800, 800));
-    String titulo() => tester
-        .widget<Text>(
-          find
-              .descendant(of: find.byType(AppBar), matching: find.byType(Text))
-              .first,
-        )
-        .data!;
-    expect(titulo(), 'Hoy');
-    await tester.tap(find.descendant(
-      of: find.byKey(const Key('nav-rail')),
-      matching: find.text('Calendario'),
-    ));
+  testWidgets('el destino elegido se marca en la barra y en el raíl', (
+    tester,
+  ) async {
+    await montarArmazon(tester, tamano: const Size(400, 800));
+    await tester.tap(find.text('Social'));
     await tester.pumpAndSettle();
-    expect(titulo(), 'Calendario');
+    expect(
+      tester.widget<NavigationBar>(find.byKey(const Key('nav-bar'))).selectedIndex,
+      3,
+    );
+    tester.view.physicalSize = const Size(800, 800);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<NavigationRail>(find.byKey(const Key('nav-rail')))
+          .selectedIndex,
+      3,
+    );
+    expect(find.text('D: 0'), findsOneWidget);
     await desmontar(tester);
   });
 
   group('con la app completa', () {
-    testWidgets('arranca en Hoy con el indicador de sincronización', (
+    testWidgets('arranca en Calendario con el indicador de sincronización', (
       tester,
     ) async {
       await montarApp(tester, usuario: usuarioEjemplo());
-      expect(find.byKey(const Key('pantalla-hoy')), findsOneWidget);
+      expect(find.byKey(const Key('pantalla-calendario')), findsOneWidget);
       expect(find.byKey(const Key('sync-indicator')), findsOneWidget);
     });
 
-    testWidgets('el menú abre Sin fecha, Grupos y Perfil', (tester) async {
-      final a = await montarApp(
+    testWidgets('las pestañas abren Grupos, Social y Perfil', (tester) async {
+      await montarApp(
         tester,
         usuario: usuarioEjemplo(),
         handler: rutas({
           'GET /me/sessions': (o) async => json(200, {'sessions': []}),
         }),
       );
-      await tester.tap(find.byKey(const Key('menu-principal')));
-      await tester.pumpAndSettle();
-      for (final o in ['Sin fecha', 'Grupos', 'Perfil']) {
-        expect(find.widgetWithText(ListTile, o), findsOneWidget);
-      }
-      await tester.tapAt(const Offset(5, 5)); // cierra el menú
-      await tester.pumpAndSettle();
-
-      final router = a.container.read(routerProvider);
-      await elegirDelMenu(tester, 'Grupos');
-      expect(find.text('Grupos'), findsOneWidget);
-      router.pop();
-      await tester.pumpAndSettle();
-
-      await elegirDelMenu(tester, 'Perfil');
+      expect(find.byKey(const Key('menu-principal')), findsNothing);
+      await irAPestana(tester, 'Grupos');
+      expect(
+        find.descendant(of: find.byType(AppBar), matching: find.text('Grupos')),
+        findsOneWidget,
+      );
+      await irAPestana(tester, 'Social');
+      expect(find.byKey(const Key('pantalla-social')), findsOneWidget);
+      await irAPestana(tester, 'Perfil');
       expect(find.text('Dispositivos'), findsOneWidget);
-      router.pop();
-      await tester.pumpAndSettle();
-
-      await elegirDelMenu(tester, 'Sin fecha');
-      expect(find.byKey(const Key('pantalla-sin-fecha')), findsOneWidget);
+      await irAPestana(tester, 'Calendario');
+      expect(find.byKey(const Key('pantalla-calendario')), findsOneWidget);
     });
 
-    testWidgets('/tareas ya no es una pantalla: lleva a Hoy', (tester) async {
+    testWidgets('/tareas ya no es una pantalla: lleva al Calendario', (
+      tester,
+    ) async {
       final a = await montarApp(tester, usuario: usuarioEjemplo());
       a.container.read(routerProvider).go('/tareas');
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('pantalla-hoy')), findsOneWidget);
+      expect(find.byKey(const Key('pantalla-calendario')), findsOneWidget);
     });
 
-    testWidgets('/tareas/nueva abre el formulario (no lo redirige a Hoy)',
+    testWidgets('/tareas/nueva abre el formulario (no lo redirige al inicio)',
         (tester) async {
       final a = await montarApp(tester, usuario: usuarioEjemplo());
       a.container.read(routerProvider).push('/tareas/nueva');

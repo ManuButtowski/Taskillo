@@ -46,7 +46,7 @@ Future<AppDePrueba> _perfil(
         'POST /auth/logout': (o) async => ResponseBody.fromString('', 204),
         ...extra,
       }));
-  await elegirDelMenu(tester, 'Perfil');
+  await irAPestana(tester, 'Perfil');
   return app;
 }
 
@@ -391,7 +391,7 @@ Future<AppDePrueba> _perfilConZona(
       overrides: [
         deviceTimeZoneProvider.overrideWith((ref) async => zonaDispositivo),
       ]);
-  await elegirDelMenu(tester, 'Perfil');
+  await irAPestana(tester, 'Perfil');
   return app;
 }
 

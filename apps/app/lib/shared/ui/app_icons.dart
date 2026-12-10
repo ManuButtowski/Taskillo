@@ -11,6 +11,13 @@ abstract final class AppIcons {
   static const IconData today = Symbols.today_rounded;
   static const IconData check = Symbols.check_rounded;
 
+  // Destinos de la navegación (láminas 9, 10 y 12); el elegido, con relleno.
+  static const IconData navCalendar = Symbols.calendar_month_rounded;
+  static const IconData navSchedule = Symbols.view_week_rounded;
+  static const IconData navGroups = Symbols.folder_rounded;
+  static const IconData navSocial = Symbols.group_rounded;
+  static const IconData navProfile = Symbols.account_circle_rounded;
+
   // Estado de la sincronización (barra superior).
   static const IconData synced = Symbols.cloud_done_rounded;
   static const IconData syncing = Symbols.sync_rounded;

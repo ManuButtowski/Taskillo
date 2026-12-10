@@ -97,7 +97,7 @@ void main() {
     await _irAlPaso2(tester);
     await _rellenarPaso2(tester, codigo: 'abcdefgh');
     await tocar(tester, find.byKey(const Key('reg-completar')));
-    expect(find.byKey(const Key('pantalla-hoy')), findsOneWidget);
+    expect(find.byKey(const Key('pantalla-calendario')), findsOneWidget);
     final cuerpo = app.adapter.to('/auth/register/complete').single.data;
     final m = (cuerpo is String ? jsonDecode(cuerpo) : cuerpo) as Map;
     expect(m['email'], 'ana@ejemplo.com');
