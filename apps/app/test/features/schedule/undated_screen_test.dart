@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:taskillo/features/schedule/today_screen.dart';
+import 'package:taskillo/features/schedule/calendar_screen.dart';
 import 'package:taskillo/features/schedule/undated_screen.dart';
 import 'package:taskillo/features/tasks/edit_scope_dialog.dart';
 
@@ -8,18 +8,18 @@ import '../../support/fake_tasks_repo.dart';
 
 final hoy = hoyDePrueba;
 
-/// Monta Hoy en `/` y "Sin fecha" en `/sin-fecha`, y entra en la bandeja.
+/// Monta el Calendario en `/` y "Sin fecha" en `/sin-fecha`, y entra en la bandeja.
 Future<(FakeTasksRepo, AperturasDeFormulario)> _montarBandeja(
   WidgetTester tester, {
   void Function(FakeTasksRepo)? preparar,
 }) async {
   final r = await montarVista(
     tester,
-    pantalla: const TodayScreen(),
+    pantalla: const CalendarScreen(),
     sinFecha: const UndatedScreen(),
     preparar: preparar,
   );
-  await tester.tap(find.byKey(const Key('acceso-sin-fecha')));
+  await tester.tap(find.byKey(const Key('atajo-sin-fecha')));
   await tester.pumpAndSettle();
   return r;
 }
@@ -127,8 +127,8 @@ void main() {
 
       await tester.tap(find.byType(BackButton)); // la localización en español no es "Back"
       await tester.pumpAndSettle();
-      expect(find.text('Llamar al banco'), findsOneWidget); // en Hoy
-      expect(find.text('Sin fecha (1)'), findsOneWidget);
+      expect(find.text('Llamar al banco'), findsOneWidget); // en el Calendario
+      expect(find.text('Sin fecha · 1'), findsOneWidget);
     });
 
     pruebaDeVista('asignar fecha conserva el resto, también la alarma a una hora', (

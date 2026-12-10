@@ -1,4 +1,4 @@
-// Proveedores compartidos por Hoy, Cuadrante y Calendario (research R2, R3 y R11).
+// Proveedores compartidos por Calendario y Cuadrante (research R2, R3 y R11 de la 004 y R2 de la 005).
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/occurrences/engine.dart';
@@ -26,9 +26,28 @@ final viewedDayProvider = Provider<LocalDate>(
   (ref) => ref.watch(selectedDayProvider) ?? ref.watch(todayProvider)(),
 );
 
+/// Día elegido en el Calendario (research R2 de la 005). `null` = "hoy": sigue la
+/// medianoche. No se comparte con el Cuadrante ([selectedDayProvider]): cada pestaña
+/// conserva el suyo (SC-003).
+final calendarSelectedDayProvider =
+    NotifierProvider<CalendarSelectedDay, LocalDate?>(CalendarSelectedDay.new);
+
+class CalendarSelectedDay extends Notifier<LocalDate?> {
+  @override
+  LocalDate? build() => null;
+
+  /// Fija el día; `null` vuelve a "hoy".
+  void select(LocalDate? dia) => state = dia;
+}
+
+/// Día que muestra de verdad la lista del Calendario.
+final calendarDayProvider = Provider<LocalDate>(
+  (ref) => ref.watch(calendarSelectedDayProvider) ?? ref.watch(todayProvider)(),
+);
+
 enum CalendarMode { month, week }
 
-/// Mes o semana del calendario (R11).
+/// Mes o semana del calendario (R11); Semana por defecto (research R2 de la 005).
 final calendarModeProvider =
     NotifierProvider<CalendarModeNotifier, CalendarMode>(
       CalendarModeNotifier.new,
@@ -36,7 +55,7 @@ final calendarModeProvider =
 
 class CalendarModeNotifier extends Notifier<CalendarMode> {
   @override
-  CalendarMode build() => CalendarMode.month;
+  CalendarMode build() => CalendarMode.week;
 
   void set(CalendarMode modo) => state = modo;
 }

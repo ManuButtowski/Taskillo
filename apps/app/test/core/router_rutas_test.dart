@@ -69,6 +69,24 @@ void main() {
     expect(find.byType(BackButton), findsOneWidget);
   });
 
+  testWidgets('los atajos del Calendario abren /sin-fecha y /plantillas y '
+      'la flecha atrás vuelve (FR-005)', (tester) async {
+    final app = await montar(tester);
+    await ir(app, tester, '/');
+    for (final (atajo, pantalla) in [
+      ('atajo-sin-fecha', 'pantalla-sin-fecha'),
+      ('atajo-plantillas', 'pantalla-plantillas'),
+    ]) {
+      await tester.tap(find.byKey(Key(atajo)));
+      await tester.pumpAndSettle();
+      expect(find.byKey(Key(pantalla)), findsOneWidget);
+      expect(pestana(tester), 0);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('pantalla-calendario')), findsOneWidget);
+    }
+  });
+
   testWidgets('/calendario redirige al Calendario de inicio', (tester) async {
     final app = await montar(tester);
     await ir(app, tester, '/perfil');

@@ -77,15 +77,16 @@ void main() {
 
   group('calendario (R11)', () {
     test('modo y fecha ancla se conservan; el ancla null sigue a hoy', () {
+      // Semana por defecto (research R2 de la 005).
       final c = ProviderContainer(
         overrides: [todayProvider.overrideWithValue(() => hoy)],
       );
       addTearDown(c.dispose);
-      expect(c.read(calendarModeProvider), CalendarMode.month);
-      expect(c.read(calendarAnchorDayProvider), hoy);
-      c.read(calendarModeProvider.notifier).set(CalendarMode.week);
-      c.read(calendarAnchorProvider.notifier).set(LocalDate(2027, 4, 2));
       expect(c.read(calendarModeProvider), CalendarMode.week);
+      expect(c.read(calendarAnchorDayProvider), hoy);
+      c.read(calendarModeProvider.notifier).set(CalendarMode.month);
+      c.read(calendarAnchorProvider.notifier).set(LocalDate(2027, 4, 2));
+      expect(c.read(calendarModeProvider), CalendarMode.month);
       expect(c.read(calendarAnchorDayProvider), LocalDate(2027, 4, 2));
       c.read(calendarAnchorProvider.notifier).set(null);
       expect(c.read(calendarAnchorDayProvider), hoy);

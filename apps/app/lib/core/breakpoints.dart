@@ -23,3 +23,7 @@ WindowClass windowClassFor(double width) {
 /// Clase de ventana del contexto, por el ancho de la ventana.
 WindowClass windowClassOf(BuildContext context) =>
     windowClassFor(MediaQuery.sizeOf(context).width);
+
+/// Ancho máximo de las listas en una columna (Calendario en compacto y medio,
+/// Sin fecha) en ventanas anchas (punto 19 b de la 003).
+const anchoMaximoDeLista = 720.0;

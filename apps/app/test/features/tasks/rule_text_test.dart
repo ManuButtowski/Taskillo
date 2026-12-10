@@ -33,17 +33,14 @@ const _diaria = LocalTask(
   recurrenceStartDate: '2026-01-01',
 );
 
-LocalTaskException _excepcion(
-  String fecha,
-  String kind, {
-  String? nueva,
-}) => LocalTaskException(
-  id: 'e-$fecha',
-  taskId: 't',
-  occurrenceDate: fecha,
-  kind: kind,
-  newDate: nueva,
-);
+LocalTaskException _excepcion(String fecha, String kind, {String? nueva}) =>
+    LocalTaskException(
+      id: 'e-$fecha',
+      taskId: 't',
+      occurrenceDate: fecha,
+      kind: kind,
+      newDate: nueva,
+    );
 
 void main() {
   group('describeRule', () {
@@ -84,16 +81,16 @@ void main() {
     });
 
     test('puntual: cadena vacía', () {
-      expect(
-        describeRule(const LocalTask(id: 't', title: 't')),
-        isEmpty,
-      );
+      expect(describeRule(const LocalTask(id: 't', title: 't')), isEmpty);
     });
   });
 
   group('shortMonthNote', () {
     test('día 31 lleva nota', () {
-      expect(shortMonthNote(_mensual(31)), 'En meses más cortos, el último día');
+      expect(
+        shortMonthNote(_mensual(31)),
+        'En meses más cortos, el último día',
+      );
     });
 
     test('días 29 y 30 también', () {
@@ -143,10 +140,7 @@ void main() {
     });
 
     test('"Hasta" pasado: null', () {
-      expect(
-        nextOccurrence(_semanal('[1]', hasta: '2026-11-30'), hoy),
-        isNull,
-      );
+      expect(nextOccurrence(_semanal('[1]', hasta: '2026-11-30'), hoy), isNull);
     });
 
     test('regla que empieza en el futuro', () {

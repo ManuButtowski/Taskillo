@@ -257,6 +257,7 @@ Future<(FakeTasksRepo, AperturasDeFormulario)> montarVista(
   WidgetTester tester, {
   Widget? pantalla,
   Widget? sinFecha,
+  Widget? plantillas,
   void Function(FakeTasksRepo)? preparar,
   List<LocalTaskGroup> grupos = const [],
   DateTime Function()? reloj,
@@ -289,6 +290,8 @@ Future<(FakeTasksRepo, AperturasDeFormulario)> montarVista(
         )
       else
         GoRoute(path: '/', builder: (_, _) => pantalla!),
+      if (plantillas != null)
+        GoRoute(path: '/plantillas', builder: (_, _) => plantillas),
       if (sinFecha != null)
         GoRoute(path: '/sin-fecha', builder: (_, _) => sinFecha),
       GoRoute(

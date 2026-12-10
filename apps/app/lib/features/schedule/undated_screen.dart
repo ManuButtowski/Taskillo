@@ -11,7 +11,7 @@ import 'package:taskillo/features/tasks/tasks_providers.dart';
 import 'package:taskillo/features/tasks/tasks_repository.dart';
 import 'package:taskillo/sync/sync_indicator.dart';
 
-import 'today_screen.dart' show anchoMaximoDeLista;
+import 'package:taskillo/core/breakpoints.dart';
 
 /// Bandeja "Sin fecha" (FR-002): las tareas sin fecha ni repetición, en orden
 /// de creación (ids UUIDv7), con alta rápida sin fecha y la acción "Asignar

@@ -24,7 +24,6 @@ import 'package:taskillo/features/schedule/calendar_grid.dart';
 import 'package:taskillo/features/schedule/calendar_screen.dart';
 import 'package:taskillo/features/schedule/day_screen.dart';
 import 'package:taskillo/features/schedule/schedule_providers.dart';
-import 'package:taskillo/features/schedule/today_screen.dart';
 import 'package:taskillo/features/tasks/tasks_providers.dart';
 import 'package:taskillo/features/tasks/tasks_repository.dart';
 
@@ -264,10 +263,10 @@ Future<void> main() async {
       await _fotograma();
       await Future<void>.delayed(const Duration(milliseconds: 300));
       final reloj = Stopwatch()..start();
-      _pantalla.value = const TodayScreen();
+      _pantalla.value = const CalendarScreen();
       lista.add(
         await _hasta(
-          () => _hay((w) => _claveEmpieza(w, 'hoy-') && w is! Container),
+          () => _hay((w) => _claveEmpieza(w, 'fila-') && w is! Container),
           reloj,
         ),
       );

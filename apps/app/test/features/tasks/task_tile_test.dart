@@ -174,10 +174,7 @@ void main() {
 
   group('grupo e iconos', () {
     testWidgets('con grupo: su etiqueta', (tester) async {
-      await _fila(
-        tester,
-        _tile(tarea, occ: _occ(hora: 540), grupo: _trabajo),
-      );
+      await _fila(tester, _tile(tarea, occ: _occ(hora: 540), grupo: _trabajo));
       expect(find.byType(GroupChip), findsOneWidget);
       expect(find.text('Trabajo'), findsOneWidget);
     });
@@ -397,7 +394,11 @@ void main() {
       escala: 1.3,
     );
     expect(tester.takeException(), isNull);
-    for (final t in ['09:00 – 11:00', 'Proyecto de la comunidad', 'Sin subir']) {
+    for (final t in [
+      '09:00 – 11:00',
+      'Proyecto de la comunidad',
+      'Sin subir',
+    ]) {
       final r = tester.getRect(find.text(t));
       expect(r.right, lessThanOrEqualTo(360), reason: t);
       // Una sola línea a su ancho natural: no hay corte ni puntos suspensivos.
