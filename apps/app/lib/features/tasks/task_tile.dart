@@ -64,6 +64,7 @@ class TaskTile extends ConsumerStatefulWidget {
     this.onTap,
     this.showNoGroup = false,
     this.selected = false,
+    this.trailing,
   });
 
   final LocalTask task;
@@ -87,6 +88,9 @@ class TaskTile extends ConsumerStatefulWidget {
 
   /// Fila elegida (su detalle está abierto en la vista amplia).
   final bool selected;
+
+  /// Botón propio de la pantalla antes del menú (el de dar fecha en "Sin fecha").
+  final Widget? trailing;
 
   /// Notas tras el horario: cruce de medianoche y ocurrencia movida.
   List<String> get _notas {
@@ -115,9 +119,7 @@ class TaskTile extends ConsumerStatefulWidget {
     final tema = Theme.of(context);
     final esquema = tema.colorScheme;
     final sinSubir = ref.watch(
-      pendingTaskIdsProvider.select(
-        (s) => s.value?.contains(task.id) ?? false,
-      ),
+      pendingTaskIdsProvider.select((s) => s.value?.contains(task.id) ?? false),
     );
     final atenuado = esquema.onSurfaceVariant;
     final secundario = tema.textTheme.bodySmall!.copyWith(color: atenuado);
@@ -201,6 +203,7 @@ class TaskTile extends ConsumerStatefulWidget {
             ),
           ),
           if (!letraGrande) ...iconos,
+          ?trailing,
           PopupMenuButton<String>(
             key: menu,
             // Nombra la tarea: con un lector de pantalla, varias filas dirían
@@ -295,9 +298,8 @@ class _SinSubir extends StatelessWidget {
           const SizedBox(width: 2),
           Text(
             'Sin subir',
-            style: Theme.of(
-              context,
-            ).textTheme.labelMedium!.copyWith(color: color),
+            style: Theme.of(context).textTheme.labelMedium!
+                .copyWith(color: color),
           ),
         ],
       ),

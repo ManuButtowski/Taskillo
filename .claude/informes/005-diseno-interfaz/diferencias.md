@@ -18,3 +18,6 @@ aceptada / a corregir"). Cada tarea que cambia una pantalla añade aquí lo suyo
 | 10 | 12 | Orden de la barra superior en amplio: Mes/Semana, Hoy, indicador | "Hoy" va antes del selector Mes/Semana: `TopBar` pone su botón "Hoy" delante de las acciones en todos los destinos | T014 |
 | 11 | 12 | Atajo "Plantillas · 4 tareas que se repiten" | De momento dice "Tareas que se repiten" sin número: el recuento (`recurringTasksProvider`) llega con Plantillas en T022 | T014 (T022) |
 | 12 | 12 | Detalle fijo sin tarea elegida | La lámina siempre muestra una. Sin elección, la columna dice "Ninguna tarea elegida · Toca una tarea de la lista para ver su detalle" | T014 |
+| 13 | 6 | "Sin fecha": alta rápida en línea de la 004 | Se retira, como en el Calendario: la lámina tiene el botón +, que abre el formulario sin fecha | T015 |
+| 14 | 6 | "Sin fecha": filas solo con el botón de calendario | Además del botón de calendario ("Dar fecha a «título»"), cada fila conserva el botón "⋮" con Editar y Borrar (ver la diferencia 2) | T015 |
+| 15 | — | Detalle abierto desde "Sin fecha" | "Sin fecha" tiene su propio estado de detalle (`DetailDestination.undated`, además de Calendario y Cuadrante del `data-model.md`) para que, al volver al Calendario, no quede abierta una tarea sin fecha | T015 |

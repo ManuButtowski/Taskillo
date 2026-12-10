@@ -8,12 +8,27 @@ import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/domain/occurrences/engine.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
 import 'package:taskillo/features/schedule/calendar_screen.dart';
+import 'package:taskillo/features/schedule/undated_screen.dart';
 
 import '../support/fake_tasks_repo.dart';
 
 final _hoy = LocalDate(2026, 12, 9);
 
 const _grupos = [
+  LocalTaskGroup(
+    id: 'casa',
+    name: 'Casa',
+    colorHex: '#168F3F',
+    icon: 'home',
+    sortOrder: 2,
+  ),
+  LocalTaskGroup(
+    id: 'estudios',
+    name: 'Estudios',
+    colorHex: '#8B5CF6',
+    icon: 'school',
+    sortOrder: 3,
+  ),
   LocalTaskGroup(
     id: 'trabajo',
     name: 'Trabajo',
@@ -194,6 +209,34 @@ void main() {
       find.byType(MaterialApp),
       matchesGoldenFile('referencias/calendario_amplio_claro.png'),
     );
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('Sin fecha en compacto (lámina 6), claro', (tester) async {
+    debugDisableShadows = false;
+    await montarVista(
+      tester,
+      pantalla: const CalendarScreen(),
+      sinFecha: const UndatedScreen(),
+      tamano: const Size(400, 860),
+      tema: temaClaro(),
+      reloj: () => DateTime.utc(2026, 12, 9, 9, 15),
+      grupos: _grupos,
+      preparar: (r) {
+        r.anadir('a', 'Actualizar la documentación', grupo: 'trabajo');
+        r.anadir('b', 'Cambiar el filtro del agua', grupo: 'casa');
+        r.anadir('c', 'Comprar regalo de cumpleaños');
+        r.anadir('d', 'Leer apuntes de arquitectura', grupo: 'estudios');
+      },
+    );
+    await tester.tap(find.byKey(const Key('atajo-sin-fecha')));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(UndatedScreen),
+      matchesGoldenFile('referencias/sin_fecha_compacto.png'),
+    );
+    debugDisableShadows = true;
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
   });

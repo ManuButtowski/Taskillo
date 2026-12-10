@@ -21,8 +21,10 @@ import 'task_actions.dart';
 import 'task_tile.dart';
 import 'tasks_repository.dart';
 
-/// Destinos con detalle propio: cada uno conserva el suyo (SC-003).
-enum DetailDestination { calendar, schedule }
+/// Destinos con detalle propio: cada uno conserva el suyo (SC-003). "Sin fecha"
+/// lleva el suyo para que, al volver al Calendario, no quede abierta una tarea
+/// sin fecha en su detalle.
+enum DetailDestination { calendar, undated, schedule }
 
 /// Ocurrencia elegida: la tarea, la fecha original de la ocurrencia y el día en que
 /// se ve (para encontrarla sin recorrer meses si está movida). Con las dos fechas
