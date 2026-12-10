@@ -7,6 +7,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/core/fallo_de_red.dart';
 import 'package:taskillo/data/local/database.dart';
@@ -155,8 +156,8 @@ void main() {
     );
 
     expect(_nombres(tester), ['Trabajo', 'Casa']);
-    expect(find.byIcon(Icons.work), findsOneWidget);
-    expect(find.byIcon(Icons.home), findsOneWidget);
+    expect(find.byIcon(Symbols.work_rounded), findsOneWidget);
+    expect(find.byIcon(Symbols.home_rounded), findsOneWidget);
     expect(find.byKey(const Key('sync-indicator')), findsOneWidget);
   });
 

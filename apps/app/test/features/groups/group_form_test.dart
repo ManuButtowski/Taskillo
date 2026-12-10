@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/features/groups/catalogo.dart';
@@ -232,7 +233,7 @@ void main() {
     final repo = await _abrir(tester);
     await tester.enterText(_campo, 'Gimnasio');
     await tester.tap(find.bySemanticsLabel(RegExp('Rojo')));
-    await tester.tap(find.byIcon(Icons.fitness_center));
+    await tester.tap(find.byIcon(Symbols.fitness_center_rounded));
     await tester.pump();
     await tester.tap(_guardar);
     await tester.pumpAndSettle();

@@ -18,7 +18,14 @@ Future<void> cargarFuentes() async {
   final manifiesto =
       json.decode(await rootBundle.loadString('FontManifest.json')) as List;
   for (final familia in manifiesto.cast<Map<String, dynamic>>()) {
-    final cargador = FontLoader(familia['family'] as String);
+    final nombre = familia['family'] as String;
+    // La app solo usa el estilo redondeado de Material Symbols (research R7);
+    // los otros dos pesan ~20 MB y alargarían cada fichero de test.
+    if (nombre.endsWith('MaterialSymbolsOutlined') ||
+        nombre.endsWith('MaterialSymbolsSharp')) {
+      continue;
+    }
+    final cargador = FontLoader(nombre);
     for (final fuente in (familia['fonts'] as List).cast<Map>()) {
       cargador.addFont(rootBundle.load(fuente['asset'] as String));
     }

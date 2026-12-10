@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/domain/occurrences/engine.dart';
@@ -204,7 +205,7 @@ void main() {
         preparar: (r) => r.anadir('a', 'Informe', fecha: hoy, grupo: 'g'),
       );
       expect(find.text('Trabajo'), findsOneWidget);
-      expect(find.byIcon(Icons.work), findsOneWidget);
+      expect(find.byIcon(Symbols.work_rounded), findsOneWidget);
     });
 
     pruebaDeVista('cambia de día al pasar la medianoche con la app abierta', (

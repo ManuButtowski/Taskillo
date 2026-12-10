@@ -1,3 +1,4 @@
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/core/theme.dart';
 import 'package:taskillo/data/local/database.dart';
@@ -27,29 +28,30 @@ const List<String> paletaGrupos = [
 ];
 
 /// Iconos que puede elegir un grupo: clave guardada (`^[a-z0-9_]{1,50}$`) y el
-/// icono de Material que la representa. Una clave desconocida se muestra sin
+/// icono de Material Symbols Rounded que la representa (research R7; las
+/// claves guardadas no cambian, FR-026). Una clave desconocida se muestra sin
 /// icono (`iconoDeGrupo` devuelve null).
 const Map<String, IconData> catalogoIconos = {
-  'work': Icons.work,
-  'home': Icons.home,
-  'school': Icons.school,
-  'fitness_center': Icons.fitness_center,
-  'shopping_cart': Icons.shopping_cart,
-  'favorite': Icons.favorite,
-  'flight': Icons.flight,
-  'restaurant': Icons.restaurant,
-  'savings': Icons.savings,
-  'pets': Icons.pets,
-  'directions_car': Icons.directions_car,
-  'build': Icons.build,
-  'code': Icons.code,
-  'book': Icons.book,
-  'music_note': Icons.music_note,
-  'palette': Icons.palette,
-  'celebration': Icons.celebration,
-  'medical_services': Icons.medical_services,
-  'group': Icons.group,
-  'star': Icons.star,
+  'work': Symbols.work_rounded,
+  'home': Symbols.home_rounded,
+  'school': Symbols.school_rounded,
+  'fitness_center': Symbols.fitness_center_rounded,
+  'shopping_cart': Symbols.shopping_cart_rounded,
+  'favorite': Symbols.favorite_rounded,
+  'flight': Symbols.flight_rounded,
+  'restaurant': Symbols.restaurant_rounded,
+  'savings': Symbols.savings_rounded,
+  'pets': Symbols.pets_rounded,
+  'directions_car': Symbols.directions_car_rounded,
+  'build': Symbols.build_rounded,
+  'code': Symbols.code_rounded,
+  'book': Symbols.book_rounded,
+  'music_note': Symbols.music_note_rounded,
+  'palette': Symbols.palette_rounded,
+  'celebration': Symbols.celebration_rounded,
+  'medical_services': Symbols.medical_services_rounded,
+  'group': Symbols.group_rounded,
+  'star': Symbols.star_rounded,
 };
 
 IconData? iconoDeGrupo(String? clave) =>
