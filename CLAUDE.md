@@ -158,6 +158,12 @@ flutter run -d windows --dart-define=API_BASE_URL=http://localhost:3000   # app 
 flutter run -d <android> --dart-define=API_BASE_URL=http://10.0.2.2:3000 # emulador Android (10.0.2.2 = PC anfitrión)
 ```
 
+Golden tests (spec 005): `@Tags(['golden'])` en `apps/app/test/goldens/`, referencias en `test/goldens/referencias/`.
+Se generan **solo en Linux**, desde la raíz y con Docker en marcha: `scripts/goldens.sh` (regenera todas),
+`scripts/goldens.sh --check` (solo compara) o `scripts/goldens.sh test/goldens/<fichero>`. Construye la imagen
+`taskillo-goldens:3.50.1` (Ubuntu + Flutter 3.50.1, `scripts/goldens.Dockerfile`) la primera vez. En Windows:
+`flutter test --exclude-tags golden`. `test/flutter_test_config.dart` carga las fuentes del `FontManifest.json`.
+
 Los modelos de `lib/data/generated/` se generan, **nunca** se editan a mano: si cambia el
 contrato (`pnpm contrato`), ejecuta `dart run swagger_parser` y sube el resultado.
 `API_BASE_URL` es el origen de la API sin `/api/v1`; sin ella la app usa `http://localhost:3000`.

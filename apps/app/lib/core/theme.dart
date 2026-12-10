@@ -110,6 +110,9 @@ const _tokensOscuros = AppTokens(
   onErrorSoft: Color(0xFFFBD0CC),
 );
 
+/// Familia declarada en `pubspec.yaml` (`assets/fonts/`).
+const String fuenteApp = 'Roboto';
+
 ThemeData temaClaro() => _tema(_esquemaClaro, _tokensClaros);
 
 ThemeData temaOscuro() => _tema(_esquemaOscuro, _tokensOscuros);
@@ -223,6 +226,8 @@ ThemeData _tema(ColorScheme esquema, AppTokens tokens) {
   return ThemeData(
     colorScheme: esquema,
     useMaterial3: true,
+    // Roboto empaquetada (research R6): la misma letra en Windows y Android.
+    fontFamily: fuenteApp,
     extensions: [tokens],
     scaffoldBackgroundColor: esquema.surface,
     // En Windows Flutter encoge por defecto casillas, chips e iconos a ~32 dp;
