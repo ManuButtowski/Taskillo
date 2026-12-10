@@ -4,6 +4,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -266,6 +267,9 @@ Future<(FakeTasksRepo, AperturasDeFormulario)> montarVista(
   Map<String, Widget>? ramas,
   String inicial = '/',
   ThemeData? tema,
+  /// Proveedores fijados además de los del arnés (p. ej. el estado de
+  /// sincronización en los goldens).
+  List<Override> overrides = const [],
 }) async {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
   tester.view.physicalSize = tamano;
@@ -334,6 +338,7 @@ Future<(FakeTasksRepo, AperturasDeFormulario)> montarVista(
         connectivityChangesProvider.overrideWithValue(
           () => const Stream<List<ConnectivityResult>>.empty(),
         ),
+        ...overrides,
       ],
       // Como la app real: textos de Material en español ("Aceptar", "Cancelar").
       child: MaterialApp.router(

@@ -9,10 +9,20 @@ import 'package:taskillo/domain/occurrences/engine.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
 import 'package:taskillo/features/schedule/calendar_screen.dart';
 import 'package:taskillo/features/schedule/undated_screen.dart';
+import 'package:taskillo/sync/sync_status.dart';
 
 import '../support/fake_tasks_repo.dart';
 
 final _hoy = LocalDate(2026, 12, 9);
+
+/// Las láminas 6, 8 y 12 muestran el estado sincronizado: el arnés no tiene
+/// red y, sin fijarlo, saldría "Sin conexión" (QA del bloque 3, hallazgo 3).
+class _Sincronizado extends SyncStatusNotifier {
+  @override
+  SyncStatus build() => const SyncStatus(SyncKind.synced, pending: 0);
+}
+
+final _sincronizado = [syncStatusProvider.overrideWith(_Sincronizado.new)];
 
 const _grupos = [
   LocalTaskGroup(
@@ -124,6 +134,7 @@ void main() {
         reloj: () => DateTime.utc(2026, 12, 9, 9, 15),
         grupos: _grupos,
         preparar: _laminaSeis,
+        overrides: _sincronizado,
       );
       await expectLater(
         find.byType(CalendarScreen),
@@ -145,6 +156,7 @@ void main() {
         reloj: () => DateTime.utc(2026, 12, 9, 9, 15),
         grupos: _grupos,
         preparar: _laminaSeis,
+        overrides: _sincronizado,
       );
       await tester.tap(find.text('Mes'));
       await tester.pumpAndSettle();
@@ -170,6 +182,7 @@ void main() {
         reloj: () => DateTime.utc(2026, 12, 9, 9, 15),
         grupos: _grupos,
         preparar: _laminaSeis,
+        overrides: _sincronizado,
       );
       await tester.tap(find.text('Revisar API del backend'));
       await tester.pumpAndSettle();
@@ -200,6 +213,7 @@ void main() {
       reloj: () => DateTime.utc(2026, 12, 9, 9, 15),
       grupos: _grupos,
       preparar: _laminaSeis,
+      overrides: _sincronizado,
     );
     await tester.tap(find.text('Mes'));
     await tester.pumpAndSettle();
@@ -223,6 +237,7 @@ void main() {
       tema: temaClaro(),
       reloj: () => DateTime.utc(2026, 12, 9, 9, 15),
       grupos: _grupos,
+      overrides: _sincronizado,
       preparar: (r) {
         r.anadir('a', 'Actualizar la documentación', grupo: 'trabajo');
         r.anadir('b', 'Cambiar el filtro del agua', grupo: 'casa');
