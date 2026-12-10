@@ -10,6 +10,19 @@ abstract final class AppIcons {
   // Acciones generales.
   static const IconData today = Symbols.today_rounded;
   static const IconData check = Symbols.check_rounded;
+  static const IconData add = Symbols.add_rounded;
+  static const IconData previous = Symbols.chevron_left_rounded;
+  static const IconData next = Symbols.chevron_right_rounded;
+
+  // Fila de tarea y su menú (láminas 6, 10 y 11).
+  static const IconData repeats = Symbols.repeat_rounded;
+  static const IconData alarm = Symbols.notifications_rounded;
+  static const IconData notUploaded = Symbols.cloud_upload_rounded;
+  static const IconData more = Symbols.more_vert_rounded;
+  static const IconData edit = Symbols.edit_rounded;
+  static const IconData skip = Symbols.event_busy_rounded;
+  static const IconData delete = Symbols.delete_rounded;
+  static const IconData setDate = Symbols.edit_calendar_rounded;
 
   // Destinos de la navegación (láminas 9, 10 y 12); el elegido, con relleno.
   static const IconData navCalendar = Symbols.calendar_month_rounded;

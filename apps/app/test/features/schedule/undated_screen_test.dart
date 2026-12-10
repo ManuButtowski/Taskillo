@@ -188,7 +188,7 @@ void main() {
       );
       await tester.tap(find.byTooltip('Acciones de «Una»'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Borrar tarea'));
+      await tester.tap(find.text('Borrar'));
       await tester.pumpAndSettle();
       expect(find.text('Tarea borrada.'), findsOneWidget);
       expect(find.text('Una'), findsNothing);
@@ -201,7 +201,7 @@ void main() {
 
       await tester.tap(find.byTooltip('Acciones de «Una»'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Borrar tarea'));
+      await tester.tap(find.text('Borrar'));
       await tester.pumpAndSettle();
       await tester.pump(const Duration(seconds: 7));
       expect(repo.borrados, ['a']);
@@ -214,7 +214,7 @@ void main() {
       expect(find.text('Saltar esta vez'), findsNothing);
       expect(find.text('Editar'), findsOneWidget);
       expect(find.text('Asignar fecha'), findsOneWidget);
-      expect(find.text('Borrar tarea'), findsOneWidget);
+      expect(find.text('Borrar'), findsOneWidget);
     });
 
     pruebaDeVista('editar abre el formulario con la tarea', (tester) async {

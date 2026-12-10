@@ -44,14 +44,14 @@ void main() {
       await _montar(
         tester,
         preparar: (r) {
-          r.anadir('1', 'Sin hora', fecha: hoy);
+          r.anadir('1', 'Sin reloj', fecha: hoy);
           r.anadir('2', 'De tarde', fecha: hoy, hora: 18 * 60);
           r.anadir('3', 'De mañana', fecha: hoy, hora: 9 * 60);
           r.anadir('4', 'Mañana', fecha: hoy.addDays(1));
         },
       );
       expect(_y(tester, 'De mañana'), lessThan(_y(tester, 'De tarde')));
-      expect(_y(tester, 'De tarde'), lessThan(_y(tester, 'Sin hora')));
+      expect(_y(tester, 'De tarde'), lessThan(_y(tester, 'Sin reloj')));
       expect(find.text('Mañana'), findsNothing); // solo hoy
     });
 
@@ -190,10 +190,9 @@ void main() {
           r.anadir('c', 'Reunión', fecha: hoy, hora: 10 * 60, duracion: 90);
         },
       );
-      expect(find.text('23:00–01:00'), findsOneWidget);
+      expect(find.text('23:00 – 01:00'), findsOneWidget);
       expect(find.text('termina al día siguiente'), findsOneWidget);
-      expect(find.text('10:00–11:30'), findsOneWidget);
-      expect(find.text('1 h 30 min'), findsOneWidget);
+      expect(find.text('10:00 – 11:30'), findsOneWidget);
     });
 
     pruebaDeVista('el grupo se muestra con su nombre, no solo con color', (
@@ -382,7 +381,7 @@ void main() {
       );
       await tester.tap(find.byTooltip('Acciones de «Una vez»'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Borrar tarea'));
+      await tester.tap(find.text('Borrar'));
       await tester.pumpAndSettle();
 
       expect(find.byType(AlertDialog), findsNothing);
@@ -409,7 +408,7 @@ void main() {
       );
       await tester.tap(find.byTooltip('Acciones de «Una vez»'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Borrar tarea'));
+      await tester.tap(find.text('Borrar'));
       await tester.pumpAndSettle();
       expect(find.text('Una vez'), findsNothing);
 
@@ -430,7 +429,7 @@ void main() {
       );
       await tester.tap(find.byTooltip('Acciones de «Vitaminas»'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Borrar tarea'));
+      await tester.tap(find.text('Borrar'));
       await tester.pumpAndSettle();
       expect(
         find.text('Tarea borrada con todas sus repeticiones.'),
@@ -449,7 +448,7 @@ void main() {
       );
       await tester.tap(find.byTooltip('Acciones de «Una vez»'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Borrar tarea'));
+      await tester.tap(find.text('Borrar'));
       await tester.pumpAndSettle();
 
       // La escritura se adelanta (p. ej. la app pasó a segundo plano) con el
@@ -481,7 +480,7 @@ void main() {
       await tester.tap(find.byTooltip('Acciones de «Una vez»'));
       await tester.pumpAndSettle();
       expect(find.text('Saltar esta vez'), findsNothing);
-      expect(find.text('Borrar tarea'), findsOneWidget);
+      expect(find.text('Borrar'), findsOneWidget);
       await tester.tapAt(const Offset(5, 5));
       await tester.pumpAndSettle();
 

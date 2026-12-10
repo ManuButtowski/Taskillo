@@ -1,0 +1,11 @@
+# Diferencias con las láminas · 005-diseno-interfaz
+
+Registro de los detalles de las láminas que no se han hecho tal cual, o que se han hecho de otra
+forma, con el motivo. Lo usa T033 para la comparación lado a lado con Manuel ("igual / diferencia
+aceptada / a corregir"). Cada tarea que cambia una pantalla añade aquí lo suyo.
+
+| N.º | Lámina | Detalle | Qué se ha hecho y por qué | Tarea |
+| :--- | :--- | :--- | :--- | :--- |
+| 1 | 10 | Marca "Sin subir" en la fila tras desmarcar un completado o borrar una excepción | Desmarcar un completado o deshacer una excepción no marca su tarea como "Sin subir": la entrada de la cola de ese borrado no trae `taskId` (solo el id de la fila borrada) y sacarlo exigiría cambiar el esquema o la cola, fuera del alcance (FR-026). El recuento del aviso "Sin conexión · N cambios pendientes" sí lo cuenta. Hallazgo 5 del QA del bloque 2 | T009, T011 |
+| 2 | 6, 10, 11 | Fila de tarea sin botón visible de menú; el menú sale sobre la fila | La fila lleva un botón "⋮" a la derecha ("Acciones de «título»") para que el menú se pueda abrir con el teclado y el lector de pantalla (FR-025); mantener pulsada la fila abre el mismo menú, como en la lámina 11 | T011 |
+| 3 | 6, 10 | Iconos de repetición y alarma a la derecha de la fila | Con la letra a más del 115 % bajan a la línea del horario, para que el horario y la etiqueta del grupo no se corten a 360 dp | T011 |
