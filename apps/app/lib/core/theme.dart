@@ -85,6 +85,7 @@ const _tokensClaros = AppTokens(
   successSoft: Color(0xFFE8F5E9),
   onSuccessSoft: Color(0xFF1B5E20),
   warning: Color(0xFFB26A00),
+  warningText: Color(0xFF8A5300),
   warningSoft: Color(0xFFFFF4DC),
   onWarningSoft: Color(0xFF6B4200),
   info: Color(0xFF1565C0),
@@ -101,6 +102,7 @@ const _tokensOscuros = AppTokens(
   successSoft: Color(0xFF11301A),
   onSuccessSoft: Color(0xFFB9E6BD),
   warning: Color(0xFFFFB74D),
+  warningText: Color(0xFFFFB74D),
   warningSoft: Color(0xFF3A2A0B),
   onWarningSoft: Color(0xFFFFE0A8),
   info: Color(0xFF90C2F9),
@@ -129,6 +131,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
     required this.successSoft,
     required this.onSuccessSoft,
     required this.warning,
+    required this.warningText,
     required this.warningSoft,
     required this.onWarningSoft,
     required this.info,
@@ -144,6 +147,11 @@ class AppTokens extends ThemeExtension<AppTokens> {
   final Color successSoft;
   final Color onSuccessSoft;
   final Color warning;
+
+  /// Texto ámbar sobre superficie, fondo de página o `warningSoft` (4,5:1):
+  /// "Sin conexión" del indicador y la etiqueta "Sin subir". `warning` solo
+  /// llega a 3:1 en claro y queda para iconos y bordes.
+  final Color warningText;
   final Color warningSoft;
   final Color onWarningSoft;
   final Color info;
@@ -160,6 +168,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
     Color? successSoft,
     Color? onSuccessSoft,
     Color? warning,
+    Color? warningText,
     Color? warningSoft,
     Color? onWarningSoft,
     Color? info,
@@ -174,6 +183,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
     successSoft: successSoft ?? this.successSoft,
     onSuccessSoft: onSuccessSoft ?? this.onSuccessSoft,
     warning: warning ?? this.warning,
+    warningText: warningText ?? this.warningText,
     warningSoft: warningSoft ?? this.warningSoft,
     onWarningSoft: onWarningSoft ?? this.onWarningSoft,
     info: info ?? this.info,
@@ -194,6 +204,7 @@ class AppTokens extends ThemeExtension<AppTokens> {
       successSoft: l(successSoft, other.successSoft),
       onSuccessSoft: l(onSuccessSoft, other.onSuccessSoft),
       warning: l(warning, other.warning),
+      warningText: l(warningText, other.warningText),
       warningSoft: l(warningSoft, other.warningSoft),
       onWarningSoft: l(onWarningSoft, other.onWarningSoft),
       info: l(info, other.info),
@@ -274,9 +285,7 @@ ThemeData _tema(ColorScheme esquema, AppTokens tokens) {
       focusedBorder: campo.copyWith(
         borderSide: BorderSide(color: esquema.primary, width: 2),
       ),
-      errorBorder: campo.copyWith(
-        borderSide: BorderSide(color: esquema.error),
-      ),
+      errorBorder: campo.copyWith(borderSide: BorderSide(color: esquema.error)),
       focusedErrorBorder: campo.copyWith(
         borderSide: BorderSide(color: esquema.error, width: 2),
       ),

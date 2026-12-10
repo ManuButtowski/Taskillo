@@ -85,11 +85,17 @@ class _SyncIndicatorState extends ConsumerState<SyncIndicator> {
     final esquema = Theme.of(context).colorScheme;
     final t = context.tokens;
     final amplio = windowClassOf(context) == WindowClass.expanded;
-    final (icono, color) = switch (estado.kind) {
-      SyncKind.synced => (AppIcons.synced, t.success),
-      SyncKind.syncing => (AppIcons.syncing, esquema.onSurfaceVariant),
-      SyncKind.offline => (AppIcons.offline, t.warning),
-      SyncKind.error => (AppIcons.syncError, esquema.error),
+    // El icono va a 3:1 (componente); el texto, a 4,5:1 (QA del bloque 2,
+    // hallazgo 2): en "Sin conexión" el texto usa `warningText`, no `warning`.
+    final (icono, color, colorTexto) = switch (estado.kind) {
+      SyncKind.synced => (AppIcons.synced, t.success, t.success),
+      SyncKind.syncing => (
+        AppIcons.syncing,
+        esquema.onSurfaceVariant,
+        esquema.onSurfaceVariant,
+      ),
+      SyncKind.offline => (AppIcons.offline, t.warning, t.warningText),
+      SyncKind.error => (AppIcons.syncError, esquema.error, esquema.error),
     };
     final estadoWidget = Semantics(
       key: const Key('sync-indicator'),
@@ -121,11 +127,8 @@ class _SyncIndicatorState extends ConsumerState<SyncIndicator> {
                     Text(
                       etiquetaDeEstado(estado.kind),
                       key: const Key('sync-indicator-texto'),
-                      style: Theme.of(context).textTheme.labelLarge!.copyWith(
-                        color: estado.kind == SyncKind.syncing
-                            ? esquema.onSurfaceVariant
-                            : color,
-                      ),
+                      style: Theme.of(context).textTheme.labelLarge!
+                          .copyWith(color: colorTexto),
                     ),
                   ],
                 ],

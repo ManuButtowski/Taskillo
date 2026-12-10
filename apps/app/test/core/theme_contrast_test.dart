@@ -48,8 +48,11 @@ void main() {
         texto(e.primary, e.surface, 'enlace sobre superficie');
         texto(e.primary, t.page, 'enlace sobre fondo de página');
         texto(e.onPrimaryContainer, e.primaryContainer, 'botón flotante');
-        texto(e.onSecondaryContainer, e.secondaryContainer,
-            'segmento elegido e indicador de navegación');
+        texto(
+          e.onSecondaryContainer,
+          e.secondaryContainer,
+          'segmento elegido e indicador de navegación',
+        );
         texto(e.onSecondary, e.secondary, 'secundario');
         texto(e.onTertiary, e.tertiary, 'terciario');
         texto(e.onTertiaryContainer, e.tertiaryContainer, 'terciario suave');
@@ -73,6 +76,29 @@ void main() {
           texto(sobre, fondo, 'texto del aviso de $n');
           componente(icono, fondo, 'icono del aviso de $n');
         }
+      });
+
+      // Guardia del hallazgo 2 del QA del bloque 2 (regla repetida de
+      // contraste): todo token que se pinte como texto se prueba como texto
+      // (4,5:1), no solo como componente. `warning` no va aquí: es solo para
+      // iconos y bordes; su texto es `warningText`.
+      test('tokens usados como texto: 4,5:1 sobre superficie y fondo', () {
+        for (final (n, color) in [
+          ('éxito', t.success),
+          ('aviso', t.warningText),
+          ('error', e.error),
+          ('información', t.info),
+          ('secundario', e.onSurfaceVariant),
+        ]) {
+          for (final (nf, fondo) in [
+            ('superficie', e.surface),
+            ('fondo de página', t.page),
+          ]) {
+            texto(color, fondo, 'texto de $n sobre $nf');
+          }
+        }
+        // Etiqueta "Sin subir" sobre el fondo suave de aviso (T011).
+        texto(t.warningText, t.warningSoft, 'texto de aviso sobre su fondo');
       });
 
       test('bordes de campo e indicadores', () {

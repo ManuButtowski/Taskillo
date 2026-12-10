@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/core/fallo_de_red.dart';
+import 'package:taskillo/core/theme.dart';
 import 'package:taskillo/data/generated/models/sync_entity.dart';
 import 'package:taskillo/shared/ui/app_icons.dart';
 import 'package:taskillo/sync/offline_notice.dart';
@@ -20,14 +21,16 @@ class _Fijo extends SyncStatusNotifier {
   SyncStatus build() => valor;
 }
 
-Future<void> _montar(WidgetTester tester, SyncStatus s) => tester.pumpWidget(
-  ProviderScope(
-    overrides: [syncStatusProvider.overrideWith(() => _Fijo(s))],
-    child: const MaterialApp(
-      home: Scaffold(body: Center(child: SyncIndicator())),
-    ),
-  ),
-);
+Future<void> _montar(WidgetTester tester, SyncStatus s, {ThemeData? tema}) =>
+    tester.pumpWidget(
+      ProviderScope(
+        overrides: [syncStatusProvider.overrideWith(() => _Fijo(s))],
+        child: MaterialApp(
+          theme: tema,
+          home: const Scaffold(body: Center(child: SyncIndicator())),
+        ),
+      ),
+    );
 
 void main() {
   rechazosTests();
@@ -98,6 +101,22 @@ void main() {
         texto,
       );
     });
+
+    // Guardia del hallazgo 2 del QA del bloque 2: el texto del indicador en
+    // amplio llega a 4,5:1 en los dos temas.
+    for (final (nombreTema, tema) in [
+      ('claro', temaClaro()),
+      ('oscuro', temaOscuro()),
+    ]) {
+      testWidgets('estado ${e.key}: texto en amplio con contraste AA (tema '
+          '$nombreTema)', (tester) async {
+        tester.view.physicalSize = const Size(1280, 800);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await _montar(tester, e.value.$1, tema: tema);
+        await expectLater(tester, meetsGuideline(textContrastGuideline));
+      });
+    }
   }
 
   testWidgets('a 1099 dp no hay texto y a 1100 dp sí', (tester) async {
