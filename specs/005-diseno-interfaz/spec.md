@@ -7,7 +7,8 @@
 **Status**: Draft
 
 **Fase**: 1 (MVP) · **Módulos**: transversal (M01–M05) · **Fuente**: mockups del MVP
-(`mockups/lamina-01.jpg` a `mockups/lamina-15.jpg`, exportados de `taskillo-mockups-mvp.pdf`)
+(`mockups/lamina-01` a `mockups/lamina-15`, en JPG o WebP, exportados de
+`taskillo-mockups-mvp.pdf`; las láminas 1, 6, 8 y 12 a 2000 px) y marca original en `marca/`
 
 **Input**: Implementar el diseño de interfaz de los mockups del MVP (15 láminas): acceso y
 registro, correos, página de nueva contraseña, perfil, calendario, crear y editar tarea,
@@ -358,7 +359,7 @@ color e icono), usuario, sesión y estado de sincronización.
 - Los mockups son de móvil Android y de Windows; no hay diseño de tablet: una ventana ancha
   usa el diseño de escritorio.
 - El tema oscuro se deriva de la misma paleta; no hay mockups de él.
-- El logo se redibuja como vector a partir de los mockups; no hay archivo fuente.
+- El logo original (SVG y PNG) está en `marca/`; no se redibuja.
 - La tipografía es una sans de sistema o una libre empaquetada con la app (coste 0 € y sin
   descarga en tiempo de ejecución).
 - Las notificaciones del sistema (alarma en Android y en Windows) mantienen el formato del

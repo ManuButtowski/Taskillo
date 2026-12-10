@@ -2,7 +2,7 @@
 
 **Branch**: `005-diseno-interfaz` | **Date**: 2026-12-10 | **Spec**: [spec.md](spec.md)
 
-**Input**: `specs/005-diseno-interfaz/spec.md` y las láminas `mockups/lamina-01.jpg` a `lamina-15.jpg`
+**Input**: `specs/005-diseno-interfaz/spec.md` y las láminas `mockups/lamina-01` a `lamina-15` (JPG o WebP) y la marca de `marca/`
 
 **Modelo**: planificado por el Director con Sonnet. La spec no toca sincronización, privacidad,
 esquema de datos ni el motor de recurrencias (FR-026), así que no hace falta Opus.
@@ -30,9 +30,10 @@ widget tests y **golden tests** generados en Linux (principio IX).
 
 **Primary Dependencies**: las existentes (`material_ui`, Riverpod, `go_router` 18, `drift`).
 Nuevas, todas gratuitas y sin riesgo de coste: **fuente Roboto** empaquetada como recurso
-(Apache 2.0, no es un paquete) y **`flutter_launcher_icons`** como `dev_dependency` (MIT, solo
+(Apache 2.0, no es un paquete), **`material_symbols_icons`** (Apache 2.0; los mockups usan
+Material Symbols Rounded) y **`flutter_launcher_icons`** como `dev_dependency` (MIT, solo
 genera los iconos en local; no viaja en la app). Sin `flutter_svg`: el logo es un `CustomPainter`
-(research R7).
+que reproduce el `logo.svg` original aportado por Manuel en `marca/` (research R7).
 
 **Storage**: SQLite local existente, sin tablas ni migración. Dos consultas nuevas de solo
 lectura: tareas recurrentes (Plantillas) e ids de tareas con cambios en la cola (marca "Sin
@@ -89,7 +90,8 @@ specs/005-diseno-interfaz/
 ├── quickstart.md        # verificación de extremo a extremo
 ├── contracts/README.md  # sin cambios de API; rutas de la app y plantillas
 ├── checklists/requirements.md
-├── mockups/lamina-01.jpg … lamina-15.jpg
+├── mockups/lamina-01 … lamina-15 (.jpg o .webp)
+├── marca/logo.svg, PNG del logo e iconos de la app (originales de Manuel)
 └── tasks.md
 ```
 
@@ -99,8 +101,7 @@ specs/005-diseno-interfaz/
 apps/app/
 ├── assets/
 │   ├── fonts/Roboto-{Regular,Medium,SemiBold,Bold}.ttf + LICENSE   # nuevo
-│   └── marca/logo.svg, logo-1024.png, logo-adaptativo.png          # nuevo (maestro e iconos)
-├── tool/generar_iconos_test.dart     # nuevo: pinta el logo a PNG (se ejecuta a mano)
+│   └── marca/logo.svg y PNG de icono (copiados de specs/005/marca)  # nuevo
 ├── lib/
 │   ├── core/
 │   │   ├── theme.dart                # tokens, ColorScheme claro y oscuro, componentes Material

@@ -107,18 +107,34 @@ tests). Sin descarga en tiempo de ejecución (supuesto de la spec).
 
 ## R7. Logo e iconos
 
-**Decisión**: el logo (T con marca de verificación, en dos azules) se redibuja como vector en
-`assets/marca/logo.svg` (maestro, con los trazos medidos de las láminas) y se pinta en la app
-con un `CustomPainter` (`lib/shared/marca/taskillo_logo.dart`) con los mismos trazos: sin
-`flutter_svg`. Un test de herramienta (`tool/generar_iconos_test.dart`, fuera de `test/` para que
-no lo ejecute la CI) pinta el logo a PNG 1024 px y la capa adaptativa de Android;
-`flutter_launcher_icons` (dev) genera desde ahí los `mipmap-*`, el icono adaptativo y
-`windows/runner/resources/app_icon.ico`. El icono pequeño de notificación de Android (silueta
-blanca) se redibuja con el mismo trazo y `icono_notificacion_test.dart` sigue en verde. Los PNG
-generados se suben.
+**Actualización (2026-12-10, Manuel aporta la marca)**: el logo **no se redibuja**. El original
+está en `specs/005-diseno-interfaz/marca/` (ver su `README.md`): `logo.svg` (vector maestro,
+degradado `#5BB8F0` → `#2C82DC`, viewBox `13.25 16.5 72 72`), `logo-transparente.png`,
+`logo-fondo-blanco.png`, `icono-app-redondeado.png` e `icono-app-cuadrado.png` (fondo
+`#0B121F`), todos a 1024 px.
+
+**Decisión**: `logo.svg` se copia a `apps/app/assets/marca/logo.svg` y el `CustomPainter`
+(`lib/shared/marca/taskillo_logo.dart`) reproduce **exactamente** sus dos trazados: la T como
+trazo de 4,5 con uniones redondeadas recortada por la máscara (la marca engordada 8,5, con
+`BlendMode.dstOut` o `Path.combine(difference)`) y la marca de verificación rellena, ambos con
+el degradado lineal del SVG. Sin `flutter_svg`. Un golden compara el `CustomPainter` con
+`logo-transparente.png` a ojo en la revisión de QA. Los iconos de la aplicación salen de los PNG
+aportados, sin generarlos: `flutter_launcher_icons` (dev) usa `icono-app-cuadrado.png` como
+imagen base, `logo-transparente.png` como primer plano del adaptativo de Android con fondo
+`#0B121F`, e `icono-app-redondeado.png` para `windows/runner/resources/app_icon.ico`. El icono
+pequeño de notificación de Android (silueta blanca) se deriva de los mismos trazados y
+`icono_notificacion_test.dart` sigue en verde. Ya no hace falta `tool/generar_iconos_test.dart`.
+
+**Iconos de la interfaz**: los mockups usan **Material Symbols Rounded** (README de los
+mockups). Se usa el paquete `material_symbols_icons` (Apache 2.0, gratuito, con poda de
+iconos en la compilación) y sus constantes `Symbols.*` con estilo redondeado, en lugar de
+`Icons.*`. Los 20 iconos del catálogo de grupos (`groups/catalogo.dart`) se mapean a su
+equivalente de Symbols sin cambiar los identificadores guardados (FR-026).
 
 **Alternativas**: `flutter_svg` (dependencia nueva solo para un dibujo); PNG en la app (borroso
-al escalar en el raíl y en la pantalla de carga).
+al escalar en el raíl y en la pantalla de carga); `Icons.*_rounded` de Material Icons (sin
+dependencia, pero el trazo no coincide con las láminas); empaquetar la fuente de Symbols a mano
+(hay que mantener los puntos de código).
 
 ## R8. Componentes compartidos
 
