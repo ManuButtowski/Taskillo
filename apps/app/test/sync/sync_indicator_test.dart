@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -5,6 +6,7 @@ import 'package:taskillo/core/fallo_de_red.dart';
 import 'package:taskillo/core/theme.dart';
 import 'package:taskillo/data/generated/models/sync_entity.dart';
 import 'package:taskillo/shared/ui/app_icons.dart';
+import 'package:taskillo/shared/ui/top_bar.dart';
 import 'package:taskillo/sync/offline_notice.dart';
 import 'package:taskillo/sync/sync_indicator.dart';
 import 'package:taskillo/sync/sync_rejections.dart';
@@ -255,6 +257,72 @@ void rechazosTests() {
     label: 'Pagar',
     code: 'task_gone',
   );
+
+  // Hallazgo 3 del QA del bloque 2 (FR-025): con el teclado se llega al
+  // indicador desde la barra superior ("Hoy", marca de rechazos, indicador) y
+  // Intro o Espacio abren la explicación.
+  for (final (nombreTecla, tecla) in [
+    ('Intro', LogicalKeyboardKey.enter),
+    ('Espacio', LogicalKeyboardKey.space),
+  ]) {
+    testWidgets('teclado: Tab llega al indicador y $nombreTecla abre la '
+        'explicación', (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            syncStatusProvider.overrideWith(
+              () => _Fijo(const SyncStatus(SyncKind.offline, pending: 2)),
+            ),
+            syncRejectionsProvider.overrideWith(() => _Rechazos(const [una])),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              appBar: TopBar(
+                title: 'Calendario',
+                onToday: () {},
+                todayKey: const Key('hoy'),
+                sync: const SyncIndicator(),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      bool enfocado(Key k) {
+        final ctx = FocusManager.instance.primaryFocus?.context;
+        if (ctx == null) return false;
+        if (ctx.widget.key == k) return true;
+        var hallado = false;
+        ctx.visitAncestorElements((e) {
+          hallado = e.widget.key == k;
+          return !hallado;
+        });
+        return hallado;
+      }
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(enfocado(const Key('hoy')), isTrue, reason: 'primero "Hoy"');
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(enfocado(const Key('sync-rejections')), isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(enfocado(const Key('sync-indicator-boton')), isTrue);
+
+      const explicacion =
+          'Sin conexión. Tus cambios se guardan en este dispositivo y se '
+          'suben al volver la red. · 2 cambios pendientes';
+      expect(find.text(explicacion), findsNothing);
+      await tester.sendKeyEvent(tecla);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text(explicacion), findsOneWidget);
+      // No abre el diálogo de rechazos: ese es de su propia marca.
+      expect(find.text('Entendido'), findsNothing);
+      await tester.pump(const Duration(seconds: 7));
+      await tester.pumpAndSettle();
+    });
+  }
 
   testWidgets('sin rechazos no hay marca de aviso', (tester) async {
     await _montarConRechazos(tester, const []);
