@@ -153,6 +153,39 @@ class Outbox {
     )..addColumns([n])).map((r) => r.read(n) ?? 0).watchSingle();
   }
 
+  /// Ids de las tareas con cambios sin enviar (marca "Sin subir", FR-021 y
+  /// research R13): la propia tarea y el `taskId` de sus completados y
+  /// excepciones con `attempts = 0`. **Solo lectura**: no toca la cola ni el
+  /// ciclo de sincronización. Un borrado de completado o de excepción no lleva
+  /// `payload` ni deja fila local, así que no marca su tarea.
+  Stream<Set<String>> watchPendingTaskIds() {
+    final o = _db.syncOutbox;
+    final q = _db.selectOnly(o)
+      ..addColumns([o.entity, o.rowId, o.payload])
+      ..where(
+        o.attempts.equals(0) &
+            o.entity.isIn([
+              SyncEntity.task.value,
+              SyncEntity.taskCompletion.value,
+              SyncEntity.taskException.value,
+            ]),
+      );
+    return q.watch().map((filas) {
+      final ids = <String>{};
+      for (final f in filas) {
+        if (f.read(o.entity) == SyncEntity.task.value) {
+          ids.add(f.read(o.rowId)!);
+          continue;
+        }
+        final payload = f.read(o.payload);
+        if (payload == null) continue;
+        final taskId = (jsonDecode(payload) as Map<String, Object?>)['taskId'];
+        if (taskId is String) ids.add(taskId);
+      }
+      return ids;
+    });
+  }
+
   Expression<bool> _deFila(SyncEntity entity, String rowId) =>
       _db.syncOutbox.entity.equals(entity.value) &
       _db.syncOutbox.rowId.equals(rowId);
@@ -201,4 +234,9 @@ const _reviveEntities = {SyncEntity.taskException, SyncEntity.taskCompletion};
 
 final outboxProvider = Provider<Outbox>(
   (ref) => Outbox(ref.watch(appDatabaseProvider)),
+);
+
+/// Tareas con cambios sin subir (marca "Sin subir" de la fila, T011).
+final pendingTaskIdsProvider = StreamProvider<Set<String>>(
+  (ref) => ref.watch(outboxProvider).watchPendingTaskIds(),
 );
