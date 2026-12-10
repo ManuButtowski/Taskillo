@@ -13,3 +13,4 @@ Preferencia de guardia: regla de lint → test → paso de CI → (último recur
 | 2026-12-09 | Modelos Dart de la API editados a mano o sin regenerar | Paso de CI "Los modelos generados están al día" | `.github/workflows/ci.yml` | Ya existía |
 | 2026-12-09 | Contrato OpenAPI sin regenerar tras cambiar las rutas Zod | Paso de CI "El contrato OpenAPI está al día" | `.github/workflows/ci.yml` | Ya existía |
 | 2026-12-09 | Código de drift (`*.g.dart`) sin regenerar o sin subir | Paso de CI "El código generado por drift está al día" | `.github/workflows/ci.yml` | Ya existía |
+| 2026-12-10 | Un token de color del tema baja el contraste de texto o de bordes por debajo de WCAG AA (SC-006) | Test de contraste en claro y oscuro: texto >= 4,5:1 sobre fondo y superficies, avisos sobre su fondo suave, bordes de campo e indicadores >= 3:1 | `apps/app/test/core/theme_contrast_test.dart` | Spec 005, T001 |
