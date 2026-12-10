@@ -253,7 +253,12 @@ class _DayScreenState extends ConsumerState<DayScreen> {
 
     return Scaffold(
       key: const Key('pantalla-cuadrante'),
-      appBar: const TopBar(title: 'Cuadrante', sync: SyncIndicator()),
+      appBar: TopBar(
+        title: 'Cuadrante',
+        onToday: () => ref.read(selectedDayProvider.notifier).select(null),
+        todayKey: const Key('cuadrante-hoy'),
+        sync: const SyncIndicator(),
+      ),
       body: CallbackShortcuts(
         bindings: {
           const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
@@ -268,11 +273,8 @@ class _DayScreenState extends ConsumerState<DayScreen> {
             children: [
               _Cabecera(
                 dia: dia,
-                esHoy: esHoy,
                 onAnterior: () => _elegirDia(dia.addDays(-1)),
                 onSiguiente: () => _elegirDia(dia.addDays(1)),
-                onHoy: () =>
-                    ref.read(selectedDayProvider.notifier).select(null),
                 onFecha: () => _elegirFecha(dia),
               ),
               if (sinHora.isNotEmpty)
@@ -391,18 +393,14 @@ class _DayScreenState extends ConsumerState<DayScreen> {
 class _Cabecera extends StatelessWidget {
   const _Cabecera({
     required this.dia,
-    required this.esHoy,
     required this.onAnterior,
     required this.onSiguiente,
-    required this.onHoy,
     required this.onFecha,
   });
 
   final LocalDate dia;
-  final bool esHoy;
   final VoidCallback onAnterior;
   final VoidCallback onSiguiente;
-  final VoidCallback onHoy;
   final VoidCallback onFecha;
 
   @override
@@ -436,11 +434,6 @@ class _Cabecera extends StatelessWidget {
             tooltip: 'Día siguiente',
             icon: const Icon(Icons.chevron_right),
             onPressed: onSiguiente,
-          ),
-          TextButton(
-            key: const Key('cuadrante-hoy'),
-            onPressed: esHoy ? null : onHoy,
-            child: const Text('Hoy'),
           ),
         ],
       ),

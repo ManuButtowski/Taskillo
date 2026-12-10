@@ -57,7 +57,6 @@ class CalendarScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final modo = ref.watch(calendarModeProvider);
     final ancla = ref.watch(calendarAnchorDayProvider);
-    final fijada = ref.watch(calendarAnchorProvider) != null;
     final hoy = ref.watch(todayProvider)();
     final datos = ref.watch(calendarDataProvider);
     final grupos = {
@@ -82,7 +81,13 @@ class CalendarScreen extends ConsumerWidget {
 
     return Scaffold(
       key: const Key('pantalla-calendario'),
-      appBar: const TopBar(title: 'Calendario', sync: SyncIndicator()),
+      appBar: TopBar(
+        title: 'Calendario',
+        showLogo: true,
+        onToday: () => ref.read(calendarAnchorProvider.notifier).set(null),
+        todayKey: const Key('calendario-hoy'),
+        sync: const SyncIndicator(),
+      ),
       body: CallbackShortcuts(
         bindings: {
           const SingleActivator(LogicalKeyboardKey.arrowLeft): () => mover(-1),
@@ -123,15 +128,6 @@ class CalendarScreen extends ConsumerWidget {
                               : 'Semana siguiente',
                           icon: const Icon(Icons.chevron_right),
                           onPressed: () => mover(1),
-                        ),
-                        TextButton(
-                          key: const Key('calendario-hoy'),
-                          onPressed: fijada
-                              ? () => ref
-                                    .read(calendarAnchorProvider.notifier)
-                                    .set(null)
-                              : null,
-                          child: const Text('Hoy'),
                         ),
                       ],
                     ),

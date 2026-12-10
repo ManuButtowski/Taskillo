@@ -10,6 +10,8 @@ import 'package:taskillo/core/router.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/features/shell/app_shell.dart';
 import 'package:taskillo/features/tasks/task_form.dart';
+import 'package:taskillo/shared/marca/taskillo_logo.dart';
+import 'package:taskillo/shared/ui/top_bar.dart';
 
 import '../../support/app_harness.dart';
 import '../../support/fake_adapter.dart';
@@ -236,6 +238,51 @@ void main() {
       expect(find.text('Dispositivos'), findsOneWidget);
       await irAPestana(tester, 'Calendario');
       expect(find.byKey(const Key('pantalla-calendario')), findsOneWidget);
+    });
+
+    testWidgets('cada pestaña tiene su barra superior: logo solo en Calendario y '
+        '"Hoy" en Calendario y Cuadrante', (tester) async {
+      await montarApp(
+        tester,
+        usuario: usuarioEjemplo(),
+        handler: rutas({
+          'GET /me/sessions': (o) async => json(200, {'sessions': []}),
+        }),
+      );
+      for (final (destino, logo, hoy) in [
+        ('Calendario', true, true),
+        ('Cuadrante', false, true),
+        ('Grupos', false, false),
+        ('Social', false, false),
+        ('Perfil', false, false),
+      ]) {
+        await irAPestana(tester, destino);
+        final barra = find.byType(TopBar);
+        expect(barra, findsOneWidget, reason: destino);
+        expect(
+          find.descendant(of: barra, matching: find.text(destino)),
+          findsOneWidget,
+          reason: destino,
+        );
+        expect(
+          find.descendant(of: barra, matching: find.byType(TaskilloLogo)),
+          logo ? findsOneWidget : findsNothing,
+          reason: destino,
+        );
+        expect(
+          find.descendant(of: barra, matching: find.text('Hoy')),
+          hoy ? findsOneWidget : findsNothing,
+          reason: destino,
+        );
+        expect(
+          find.descendant(
+            of: barra,
+            matching: find.byKey(const Key('sync-indicator')),
+          ),
+          findsOneWidget,
+          reason: destino,
+        );
+      }
     });
 
     testWidgets('/tareas ya no es una pantalla: lleva al Calendario', (

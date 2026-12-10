@@ -5,6 +5,7 @@ import 'package:taskillo/core/theme.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/shared/widgets.dart';
 import 'package:taskillo/features/tasks/pending_deletions.dart';
+import 'package:taskillo/shared/ui/top_bar.dart';
 import 'package:taskillo/sync/sync_indicator.dart';
 
 import 'catalogo.dart';
@@ -92,10 +93,7 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
       }
     });
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Grupos'),
-        actions: const [SyncIndicator()],
-      ),
+      appBar: const TopBar(title: 'Grupos', sync: SyncIndicator()),
       floatingActionButton: grupos.value?.isNotEmpty == true
           ? FloatingActionButton.extended(
               onPressed: widget.onCrear,

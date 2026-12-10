@@ -7,6 +7,8 @@ import 'package:taskillo/features/auth/auth_providers.dart';
 import 'package:taskillo/features/auth/auth_repository.dart';
 import 'package:taskillo/shared/validadores.dart';
 import 'package:taskillo/shared/widgets.dart';
+import 'package:taskillo/shared/ui/top_bar.dart';
+import 'package:taskillo/sync/sync_indicator.dart';
 
 /// Perfil: datos de la cuenta, nombre visible, contraseña, dispositivos y
 /// cierres de sesión.
@@ -295,7 +297,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final sesion = ref.watch(sessionProvider);
     final user = sesion is SessionActive ? sesion.user : null;
     return Scaffold(
-      appBar: AppBar(title: const Text('Perfil')),
+      appBar: const TopBar(title: 'Perfil', sync: SyncIndicator()),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(

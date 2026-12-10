@@ -11,6 +11,7 @@ class TopBar extends StatelessWidget implements PreferredSizeWidget {
     required this.title,
     this.showLogo = false,
     this.onToday,
+    this.todayKey,
     this.actions = const [],
     this.sync,
     this.leading,
@@ -21,6 +22,9 @@ class TopBar extends StatelessWidget implements PreferredSizeWidget {
 
   /// Si no es nulo, muestra el botón "Hoy".
   final VoidCallback? onToday;
+
+  /// Clave del botón "Hoy" (para los tests de cada pantalla).
+  final Key? todayKey;
   final List<Widget> actions;
   final Widget? sync;
   final Widget? leading;
@@ -52,6 +56,7 @@ class TopBar extends StatelessWidget implements PreferredSizeWidget {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
             child: OutlinedButton(
+              key: todayKey,
               onPressed: onToday,
               style: OutlinedButton.styleFrom(
                 // Pastilla de 36 dp como en las láminas; la zona táctil sigue

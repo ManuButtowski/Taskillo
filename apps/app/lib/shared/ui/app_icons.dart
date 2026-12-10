@@ -18,6 +18,10 @@ abstract final class AppIcons {
   static const IconData navSocial = Symbols.group_rounded;
   static const IconData navProfile = Symbols.account_circle_rounded;
 
+  // Ilustración de Social (lámina 9).
+  static const IconData trophy = Symbols.trophy_rounded;
+  static const IconData chat = Symbols.chat_bubble_rounded;
+
   // Estado de la sincronización (barra superior).
   static const IconData synced = Symbols.cloud_done_rounded;
   static const IconData syncing = Symbols.sync_rounded;
