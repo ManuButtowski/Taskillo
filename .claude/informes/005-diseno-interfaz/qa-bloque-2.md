@@ -166,3 +166,70 @@ Ningún otro hallazgo coincide con los del bloque 1 ni con `reglas-de-errores.md
    atajo llega en el bloque 3). No bloquea este bloque, pero el bloque 3 debe cerrarlo antes de
    cualquier PR a `main`.
 4. Evidencias del bloque 1 (capturas del icono de la app) siguen pendientes para T033.
+
+## Revisión de correcciones · 2026-12-10
+
+**Resultado:** PASS
+
+Revisados solo los hallazgos 1, 2 y 3 (commits `131f4b5`, `7520fa5` y `dcb1f7c`). Los hallazgos
+4 y 5 quedan para T011/T012/T016/T031, como estaba previsto.
+
+### Tests ejecutados
+
+- `flutter analyze` (desde `apps/app`): sin problemas.
+- `flutter test --exclude-tags golden`: 1005 aprobados, 0 fallidos.
+- `scripts/goldens.sh --check`: 8 aprobados, 0 fallidos.
+- `git diff --stat main -- apps/app/lib/sync/sync_engine.dart apps/app/lib/sync/sync_scheduler.dart apps/api packages/contrato apps/app/lib/data apps/app/lib/domain`:
+  vacío. Motor, programador, API, contrato, esquema local y motor de ocurrencias sin cambios
+  (FR-026, D4 de la 002).
+
+### Hallazgos del informe
+
+1. **Resuelto.** `watchPendingTaskIds()` ya no filtra `attempts = 0`; sigue siendo solo lectura.
+   El test de `outbox_test.dart` ahora exige que la tarea siga tras `markSent` y salga al borrarse
+   la entrada. Guardia nuevo en `sync_engine_test.dart`: ciclo con `push` fallido por red, la
+   entrada queda con `attempts = 1`, la tarea sigue marcada y el número de tareas marcadas
+   coincide con `watchPendingCount`. R13 y T009 reescritos en `research.md` y `tasks.md`.
+   **Prueba del guardia:** volviendo a poner el filtro `attempts = 0` (sin commitear, revertido)
+   fallan los dos tests (`sync_engine_test` "sin red, la tarea con cambios sigue en
+   watchPendingTaskIds" y `outbox_test` "con markSent siguen; al borrarse la entrada
+   desaparecen").
+2. **Resuelto.** Token `warningText` (`#8A5300` en claro, `#FFB74D` en oscuro) para el texto
+   "Sin conexión"; el icono sigue en `warning`. Los demás usos de `warning` en `lib/` son iconos
+   (`AppNotice`, insignia de Social), donde 3:1 basta. Guardias: `theme_contrast_test.dart`
+   prueba como texto (4,5:1) `success`, `warningText`, `error`, `info` y `onSurfaceVariant` sobre
+   superficie y fondo de página, y `warningText` sobre `warningSoft`, en claro y oscuro;
+   `sync_indicator_test.dart` aplica `meetsGuideline(textContrastGuideline)` a los cuatro estados
+   en amplio, claro y oscuro. Fila añadida en `reglas-de-errores.md` como repetido con guardia
+   ampliado. **Prueba del guardia** (sin commitear, revertido):
+   - `warningText` con el color antiguo `#B26A00`: fallan `theme_contrast_test` ("tokens usados
+     como texto", tema claro) y `sync_indicator_test` ("estado sin conexión: texto en amplio con
+     contraste AA (tema claro)").
+   - Indicador pintando el texto con `t.warning` en vez de `t.warningText`: falla
+     `sync_indicator_test` (mismo test, tema claro).
+3. **Resuelto.** Dos tests de teclado (Intro y Espacio) en `sync_indicator_test.dart`: con Tab el
+   foco pasa por "Hoy", la marca de rechazos y el indicador, en ese orden; la tecla muestra la
+   explicación con los cambios pendientes y no abre el diálogo de rechazos.
+
+### Criterios de aceptación reabiertos
+
+- [x] US6 escenario 6 / FR-021 (marca "Sin subir"): la tarea sigue marcada tras un ciclo fallido
+  por red, hasta que la respuesta del servidor borra la entrada (tests de outbox y del motor).
+- [x] FR-025 / SC-006 (contraste): "Sin conexión" en amplio a 6,33:1 en claro; los cuatro estados
+  pasan `textContrastGuideline` en claro y oscuro.
+
+### Hallazgos nuevos
+
+Ninguno.
+
+### Condiciones abiertas
+
+1. **CI del PR**: comprobar en el primer push que el trabajo de la app pasa en GitHub Actions con
+   los 8 goldens (heredada del bloque 1).
+2. **Sin fecha sin acceso desde la interfaz** hasta T011: el bloque 3 debe cerrarlo antes de
+   cualquier PR a `main`.
+3. Hallazgos 4 (SC-003 con pantallas reales, T012/T016/T031) y 5 (desviación 4 en
+   `diferencias.md`, T009/T011) siguen abiertos como leves.
+4. Para T011: la etiqueta "Sin subir" de la lámina 10 debe usar `warningText`, no `warning`
+   (el guardia de `theme_contrast_test` ya cubre `warningText` sobre `warningSoft`).
+5. Evidencias del bloque 1 (capturas del icono de la app) siguen pendientes para T033.
