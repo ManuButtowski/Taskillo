@@ -14,7 +14,7 @@ Se implementan **en este orden**, porque cada una se apoya en la anterior.
 | [002-grupos-y-sincronizacion](002-grupos-y-sincronizacion/spec.md) | M02 + M05 | cerrada (PASS de QA y CI en verde en el PR #3; ver `.claude/informes/002-grupos-y-sincronizacion/cierre.md`) | 001 |
 | [003-tareas-recurrencias-alarmas](003-tareas-recurrencias-alarmas/spec.md) | M03 | cerrada (PASS de QA y CI en verde en el PR #4; Windows verificado a mano en la T001 de la 004, punto 18 cerrado; ver `.claude/informes/003-tareas-recurrencias-alarmas/cierre.md` y `verificacion-windows.md`) | 002 |
 | [004-lista-calendario-cuadrante](004-lista-calendario-cuadrante/spec.md) | M04 | cerrada con condiciones (PASS de QA en los 5 bloques; abiertas: T015 en móvil Android real y CI en verde del PR antes del merge; ver `.claude/informes/004-lista-calendario-cuadrante/cierre.md`) | 003 |
-| [005-diseno-interfaz](005-diseno-interfaz/spec.md) | Transversal (M01–M05): diseño de interfaz de los mockups del MVP | spec escrita (2026-12-10); falta plan y tareas del Director. Antes del primer despliegue real | 004 |
+| [005-diseno-interfaz](005-diseno-interfaz/spec.md) | Transversal (M01–M05): diseño de interfaz de los mockups del MVP | plan y tareas listos (2026-12-10): 7 bloques, 35 tareas, ninguna `[OPUS]`. Antes del primer despliegue real | 004 |
 
 **Pasada de pulido tras la 004** (rama `pulido-tras-004`; plan en
 [`pulido-tras-004/`](pulido-tras-004/spec.md), sin número de spec; antes del primer despliegue
