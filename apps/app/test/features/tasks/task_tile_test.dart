@@ -361,6 +361,48 @@ void main() {
       expect(repo.borrados, ['p']);
     });
 
+    // Guardia (QA del bloque 3, hallazgo 1): con `material_ui` un SnackBar con
+    // acción persiste salvo `persist: false`; los avisos con "Deshacer" deben
+    // cerrarse solos a los 6 s (FR-011).
+    pruebaDeVista('"Ocurrencia saltada." se cierra sola a los 6 s', (
+      tester,
+    ) async {
+      await montarVista(
+        tester,
+        pantalla: const _Lista(),
+        preparar: (r) => r.anadir('d', 'Vitaminas', diaria: true),
+      );
+      await tester.tap(find.byTooltip('Acciones de «Vitaminas»'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Saltar esta vez'));
+      await tester.pumpAndSettle();
+      expect(find.text('Ocurrencia saltada.'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 7));
+      await tester.pumpAndSettle();
+      expect(find.text('Ocurrencia saltada.'), findsNothing);
+      expect(find.text('Deshacer'), findsNothing);
+    });
+
+    pruebaDeVista('"Tarea borrada." se cierra sola y ya no ofrece "Deshacer"', (
+      tester,
+    ) async {
+      final (repo, _) = await montarVista(
+        tester,
+        pantalla: const _Lista(),
+        preparar: (r) => r.anadir('p', 'Puntual', fecha: hoy, hora: 600),
+      );
+      await tester.tap(find.byTooltip('Acciones de «Puntual»'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Borrar'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tarea borrada.'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 7));
+      await tester.pumpAndSettle();
+      expect(repo.borrados, ['p']);
+      expect(find.text('Tarea borrada.'), findsNothing);
+      expect(find.text('Deshacer'), findsNothing);
+    });
+
     pruebaDeVista('la casilla completa con un toque', (tester) async {
       final (repo, _) = await montarVista(
         tester,

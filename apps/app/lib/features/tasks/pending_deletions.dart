@@ -225,6 +225,8 @@ void avisarBorradoConDeshacer(
       SnackBar(
         content: Text(texto),
         duration: kVentanaDeshacer,
+        // Con acción, `material_ui` lo dejaría en pantalla sin `persist: false`.
+        persist: false,
         action: SnackBarAction(
           label: 'Deshacer',
           onPressed: () {

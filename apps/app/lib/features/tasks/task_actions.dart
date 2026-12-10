@@ -42,11 +42,24 @@ class TaskActions {
   final PendingDeletions pendientes;
   final LocalDate Function() hoy;
 
+  /// Muestra un aviso. Con [accion] (p. ej. "Deshacer") dura
+  /// [kVentanaDeshacer] y se cierra solo: `material_ui` deja en pantalla un
+  /// `SnackBar` con acción salvo `persist: false` (QA del bloque 3 de la 005).
+  /// Sin acción, los 4 s por defecto de `SnackBar`.
   void aviso(String texto, {SnackBarAction? accion}) {
     if (!context.mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(texto), action: accion));
+      ..showSnackBar(
+        SnackBar(
+          content: Text(texto),
+          action: accion,
+          duration: accion == null
+              ? const Duration(milliseconds: 4000)
+              : kVentanaDeshacer,
+          persist: false,
+        ),
+      );
   }
 
   /// Cierra el aviso de la lista (p. ej. "Deshacer") antes de abrir el
