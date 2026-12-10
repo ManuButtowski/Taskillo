@@ -123,7 +123,14 @@ void main() {
     );
 
     await _ancho(tester, 1280);
-    expect(_panel, findsOneWidget);
+    // En amplio, el Calendario lo pone en su tercera columna (T014).
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('calendario-col-detalle')),
+        matching: find.text('Revisar API del backend'),
+      ),
+      findsOneWidget,
+    );
 
     await _ancho(tester, 400);
     expect(_hoja, findsOneWidget);

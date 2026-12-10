@@ -10,6 +10,7 @@ import 'package:taskillo/features/schedule/calendar_grid.dart';
 import 'package:taskillo/features/schedule/schedule_providers.dart';
 import 'package:taskillo/features/schedule/calendar_screen.dart';
 import 'package:taskillo/features/tasks/edit_scope_dialog.dart';
+import 'package:taskillo/features/tasks/task_tile.dart';
 import 'package:taskillo/features/tasks/pending_deletions.dart';
 import 'package:taskillo/features/tasks/tasks_providers.dart';
 import 'package:taskillo/features/tasks/tasks_repository.dart';
@@ -801,6 +802,114 @@ void main() {
         textoDePeriodo(CalendarMode.week, LocalDate(2026, 12, 31)),
         'Diciembre 2026 – enero 2027',
       );
+    });
+  });
+
+  group('anchos (FR-007, lámina 12)', () {
+    Future<(FakeTasksRepo, AperturasDeFormulario)> montarA(
+      WidgetTester tester,
+      double ancho,
+    ) => montarVista(
+      tester,
+      pantalla: const CalendarScreen(),
+      tamano: Size(ancho, 800),
+      grupos: [grupoDePrueba('g', 'Trabajo')],
+      preparar: (r) {
+        r.anadir('a', 'Reunión', fecha: hoy, hora: 9 * 60, grupo: 'g');
+        r.anadir('b', 'Informe', fecha: hoy, hora: 11 * 60);
+        r.completados.add(EngineCompletion(taskId: 'a', occurrenceDate: hoy));
+      },
+    );
+
+    final colLista = find.byKey(const Key('calendario-col-lista'));
+    final colDetalle = find.byKey(const Key('calendario-col-detalle'));
+
+    pruebaDeVista('1280 dp: tres columnas, recuento y "Nueva tarea"', (
+      tester,
+    ) async {
+      final (_, aperturas) = await montarA(tester, 1280);
+      expect(find.byKey(const Key('calendario-col-periodo')), findsOneWidget);
+      expect(colLista, findsOneWidget);
+      expect(colDetalle, findsOneWidget);
+      // Columnas de izquierda a derecha.
+      expect(
+        tester.getTopLeft(find.byKey(const Key('calendario-col-periodo'))).dx,
+        lessThan(tester.getTopLeft(colLista).dx),
+      );
+      expect(
+        tester.getTopLeft(colLista).dx,
+        lessThan(tester.getTopLeft(colDetalle).dx),
+      );
+      expect(find.text('Hoy · miércoles, 10 de marzo'), findsOneWidget);
+      expect(find.text('2 tareas · 1 hecha'), findsOneWidget);
+      // Atajos en su tarjeta.
+      expect(find.text('Tareas que se repiten'), findsOneWidget);
+      expect(find.text('0 tareas'), findsOneWidget);
+      // El selector de modo va en la barra superior.
+      expect(
+        find.descendant(
+          of: find.byType(AppBar),
+          matching: find.byKey(const Key('calendario-modo')),
+        ),
+        findsOneWidget,
+      );
+      // Sin elegir: el detalle invita a elegir.
+      expect(find.byKey(const Key('detalle-vacio')), findsOneWidget);
+      // Sin botón flotante: "Nueva tarea" en la cabecera de la lista.
+      expect(find.byType(FloatingActionButton), findsNothing);
+      await tester.tap(find.text('Nueva tarea'));
+      await tester.pumpAndSettle();
+      expect((aperturas.nueva.single! as TaskValues).scheduledDate, hoy);
+    });
+
+    pruebaDeVista('1280 dp: tocar una fila la resalta y abre el detalle fijo', (
+      tester,
+    ) async {
+      await montarA(tester, 1280);
+      await tester.tap(find.text('Informe'));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: colDetalle, matching: find.text('Informe')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('detalle-hoja')), findsNothing);
+      expect(find.byKey(const Key('detalle-panel')), findsNothing);
+      final fila = tester.widget<TaskTile>(find.byKey(ValueKey('fila-b-$hoy')));
+      expect(fila.selected, isTrue);
+      expect(
+        tester.widget<TaskTile>(find.byKey(ValueKey('fila-a-$hoy'))).selected,
+        isFalse,
+      );
+      // Cerrar deja la columna con la indicación.
+      await tester.tap(find.byKey(const Key('detalle-cerrar')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('detalle-vacio')), findsOneWidget);
+    });
+
+    pruebaDeVista('900 dp: una columna como compacto, con panel lateral', (
+      tester,
+    ) async {
+      await montarA(tester, 900);
+      expect(colLista, findsNothing);
+      expect(colDetalle, findsNothing);
+      expect(find.byType(FloatingActionButton), findsOneWidget);
+      expect(find.text('HOY · MIÉRCOLES 10 DE MARZO'), findsOneWidget);
+      await tester.tap(find.text('Informe'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('detalle-panel')), findsOneWidget);
+      expect(
+        tester.widget<TaskTile>(find.byKey(ValueKey('fila-b-$hoy'))).selected,
+        isTrue,
+      );
+    });
+
+    pruebaDeVista('400 dp: compacto, con hoja', (tester) async {
+      await montarA(tester, 400);
+      expect(colLista, findsNothing);
+      expect(find.byType(FloatingActionButton), findsOneWidget);
+      await tester.tap(find.text('Informe'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('detalle-hoja')), findsOneWidget);
     });
   });
 }

@@ -167,4 +167,34 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
     });
   }
+
+  testWidgets('amplio con el detalle al lado (lámina 12), claro', (
+    tester,
+  ) async {
+    await montarVista(
+      tester,
+      ramas: const {
+        '/': CalendarScreen(),
+        '/cuadrante': SizedBox(),
+        '/grupos': SizedBox(),
+        '/social': SizedBox(),
+        '/perfil': SizedBox(),
+      },
+      tamano: const Size(1280, 800),
+      tema: temaClaro(),
+      reloj: () => DateTime.utc(2026, 12, 9, 9, 15),
+      grupos: _grupos,
+      preparar: _laminaSeis,
+    );
+    await tester.tap(find.text('Mes'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Revisar API del backend'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('referencias/calendario_amplio_claro.png'),
+    );
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+  });
 }

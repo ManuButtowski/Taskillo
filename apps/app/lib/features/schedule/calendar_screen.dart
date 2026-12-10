@@ -119,6 +119,195 @@ class CalendarScreen extends ConsumerWidget {
     }
 
     final tema = Theme.of(context);
+    final clase = windowClassOf(context);
+    final amplio = clase == WindowClass.expanded;
+
+    final selectorDeModo = SegmentedButton<CalendarMode>(
+      key: const Key('calendario-modo'),
+      segments: const [
+        ButtonSegment(value: CalendarMode.month, label: Text('Mes')),
+        ButtonSegment(value: CalendarMode.week, label: Text('Semana')),
+      ],
+      selected: {modo},
+      onSelectionChanged: (s) => cambiarModo(s.first),
+    );
+
+    final periodo = Row(
+      children: [
+        IconButton(
+          key: const Key('calendario-anterior'),
+          tooltip: modo == CalendarMode.month
+              ? 'Mes anterior'
+              : 'Semana anterior',
+          icon: const Icon(AppIcons.previous),
+          onPressed: () => mover(-1),
+        ),
+        Expanded(
+          child: Text(
+            textoDePeriodo(modo, ancla),
+            key: const Key('calendario-periodo'),
+            textAlign: TextAlign.center,
+            style: tema.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+        IconButton(
+          key: const Key('calendario-siguiente'),
+          tooltip: modo == CalendarMode.month
+              ? 'Mes siguiente'
+              : 'Semana siguiente',
+          icon: const Icon(AppIcons.next),
+          onPressed: () => mover(1),
+        ),
+      ],
+    );
+
+    final tira = WeekStrip(
+      mode: modo,
+      anchor: ancla,
+      today: hoy,
+      selected: dia,
+      dots: datos.value?.dots ?? const {},
+      groups: grupos,
+      onSelect: elegir,
+    );
+
+    final lista = datos.hasError
+        ? const Padding(
+            padding: EdgeInsets.all(16),
+            child: Text('No se pudieron leer las tareas.'),
+          )
+        : DayTaskList(dia: dia, hoy: hoy, grupos: grupos);
+
+    void onToday() {
+      ref.read(calendarAnchorProvider.notifier).set(null);
+      ref.read(calendarSelectedDayProvider.notifier).select(null);
+    }
+
+    if (amplio) {
+      return TaskDetailHost(
+        destination: DetailDestination.calendar,
+        inlineWhenExpanded: true,
+        child: Scaffold(
+          key: const Key('pantalla-calendario'),
+          appBar: TopBar(
+            title: 'Calendario',
+            onToday: onToday,
+            todayKey: const Key('calendario-hoy'),
+            actions: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: selectorDeModo,
+              ),
+            ],
+            sync: const SyncIndicator(),
+          ),
+          body: OfflineNoticeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    key: const Key('calendario-col-periodo'),
+                    width: 300,
+                    child: SingleChildScrollView(
+                      child: Column(
+                        children: [
+                          Card(
+                            margin: EdgeInsets.zero,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              child: Column(children: [periodo, tira]),
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          Card(
+                            margin: EdgeInsets.zero,
+                            clipBehavior: Clip.antiAlias,
+                            child: Column(
+                              children: [
+                                ListTile(
+                                  key: const Key('atajo-plantillas'),
+                                  leading: const Icon(
+                                    Symbols.event_repeat_rounded,
+                                  ),
+                                  title: const Text('Plantillas'),
+                                  subtitle: const Text('Tareas que se repiten'),
+                                  trailing: const Icon(AppIcons.next),
+                                  onTap: () => context.push('/plantillas'),
+                                ),
+                                const Divider(
+                                  height: 1,
+                                  indent: 16,
+                                  endIndent: 16,
+                                ),
+                                ListTile(
+                                  key: const Key('atajo-sin-fecha'),
+                                  leading: const Icon(Symbols.inbox_rounded),
+                                  title: const Text('Sin fecha'),
+                                  subtitle: Text(
+                                    sinFecha == 1
+                                        ? '1 tarea'
+                                        : '$sinFecha tareas',
+                                  ),
+                                  trailing: const Icon(AppIcons.next),
+                                  onTap: () => context.push('/sin-fecha'),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Card(
+                      key: const Key('calendario-col-lista'),
+                      margin: EdgeInsets.zero,
+                      clipBehavior: Clip.antiAlias,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(20, 16, 16, 8),
+                            child: _CabeceraAmplia(
+                              dia: dia,
+                              hoy: hoy,
+                              onNueva: nueva,
+                            ),
+                          ),
+                          Expanded(
+                            child: ListView(
+                              padding: const EdgeInsets.only(bottom: 16),
+                              children: [lista],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  const SizedBox(
+                    key: Key('calendario-col-detalle'),
+                    width: 320,
+                    child: Card(
+                      margin: EdgeInsets.zero,
+                      clipBehavior: Clip.antiAlias,
+                      child: TaskDetailPanel(
+                        destination: DetailDestination.calendar,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
     return TaskDetailHost(
       destination: DetailDestination.calendar,
@@ -127,10 +316,7 @@ class CalendarScreen extends ConsumerWidget {
         appBar: TopBar(
           title: 'Calendario',
           showLogo: true,
-          onToday: () {
-            ref.read(calendarAnchorProvider.notifier).set(null);
-            ref.read(calendarSelectedDayProvider.notifier).select(null);
-          },
+          onToday: onToday,
           todayKey: const Key('calendario-hoy'),
           sync: const SyncIndicator(),
         ),
@@ -151,64 +337,13 @@ class CalendarScreen extends ConsumerWidget {
                 children: [
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                    child: SegmentedButton<CalendarMode>(
-                      key: const Key('calendario-modo'),
-                      segments: const [
-                        ButtonSegment(
-                          value: CalendarMode.month,
-                          label: Text('Mes'),
-                        ),
-                        ButtonSegment(
-                          value: CalendarMode.week,
-                          label: Text('Semana'),
-                        ),
-                      ],
-                      selected: {modo},
-                      onSelectionChanged: (s) => cambiarModo(s.first),
-                    ),
+                    child: selectorDeModo,
                   ),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: Row(
-                      children: [
-                        IconButton(
-                          key: const Key('calendario-anterior'),
-                          tooltip: modo == CalendarMode.month
-                              ? 'Mes anterior'
-                              : 'Semana anterior',
-                          icon: const Icon(AppIcons.previous),
-                          onPressed: () => mover(-1),
-                        ),
-                        Expanded(
-                          child: Text(
-                            textoDePeriodo(modo, ancla),
-                            key: const Key('calendario-periodo'),
-                            textAlign: TextAlign.center,
-                            style: tema.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                        IconButton(
-                          key: const Key('calendario-siguiente'),
-                          tooltip: modo == CalendarMode.month
-                              ? 'Mes siguiente'
-                              : 'Semana siguiente',
-                          icon: const Icon(AppIcons.next),
-                          onPressed: () => mover(1),
-                        ),
-                      ],
-                    ),
+                    child: periodo,
                   ),
-                  WeekStrip(
-                    mode: modo,
-                    anchor: ancla,
-                    today: hoy,
-                    selected: dia,
-                    dots: datos.value?.dots ?? const {},
-                    groups: grupos,
-                    onSelect: elegir,
-                  ),
+                  tira,
                   const Divider(height: 17),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -232,19 +367,73 @@ class CalendarScreen extends ConsumerWidget {
                     ),
                   ),
                   SectionHeader(textoDeCabeceraDeDia(dia, hoy)),
-                  if (datos.hasError)
-                    const Padding(
-                      padding: EdgeInsets.all(16),
-                      child: Text('No se pudieron leer las tareas.'),
-                    )
-                  else
-                    DayTaskList(dia: dia, hoy: hoy, grupos: grupos),
+                  lista,
                 ],
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// "Hoy · miércoles, 9 de diciembre", "7 tareas · 1 hecha" y "Nueva tarea"
+/// (lámina 12).
+class _CabeceraAmplia extends ConsumerWidget {
+  const _CabeceraAmplia({
+    required this.dia,
+    required this.hoy,
+    required this.onNueva,
+  });
+
+  final LocalDate dia;
+  final LocalDate hoy;
+  final VoidCallback onNueva;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tema = Theme.of(context);
+    final l = ref.watch(dayOccurrencesProvider(dia)).value ?? const [];
+    final hechas = l.where((o) => o.occurrence.done).length;
+    final base =
+        '${nombresDeDia[dia.isoWeekday - 1]}, ${dia.day} de '
+        '${nombresDeMes[dia.month - 1]}'
+        '${dia.year == hoy.year ? '' : ' de ${dia.year}'}';
+    final titulo = dia == hoy ? 'Hoy · $base' : _mayuscula(base);
+    final cuenta = l.length == 1 ? '1 tarea' : '${l.length} tareas';
+    final hecho = hechas == 1 ? '1 hecha' : '$hechas hechas';
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(
+                  titulo,
+                  key: const Key('calendario-titulo-dia'),
+                  style: tema.textTheme.titleLarge,
+                ),
+              ),
+              Text(
+                '$cuenta · $hecho',
+                key: const Key('calendario-recuento'),
+                style: tema.textTheme.bodyMedium?.copyWith(
+                  color: tema.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+        FilledButton.icon(
+          key: const Key('calendario-nueva-tarea'),
+          onPressed: onNueva,
+          icon: const Icon(AppIcons.add),
+          label: const Text('Nueva tarea'),
+        ),
+      ],
     );
   }
 }
@@ -266,6 +455,9 @@ class DayTaskList extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final ocurrencias = ref.watch(dayOccurrencesProvider(dia));
     final acc = TaskActions.of(context, ref.read);
+    final elegida = windowClassOf(context) == WindowClass.compact
+        ? null
+        : ref.watch(selectedOccurrenceProvider(DetailDestination.calendar));
     return ocurrencias.when(
       loading: () => const SizedBox.shrink(),
       error: (_, _) => const Padding(
@@ -284,7 +476,7 @@ class DayTaskList extends ConsumerWidget {
           children: [
             for (var i = 0; i < l.length; i++) ...[
               if (i > 0) const Divider(height: 1),
-              _fila(ref, acc, l[i]),
+              _fila(ref, acc, l[i], elegida),
             ],
           ],
         );
@@ -292,7 +484,12 @@ class DayTaskList extends ConsumerWidget {
     );
   }
 
-  Widget _fila(WidgetRef ref, TaskActions acc, TaskOccurrence o) {
+  Widget _fila(
+    WidgetRef ref,
+    TaskActions acc,
+    TaskOccurrence o,
+    OccurrenceKey? elegida,
+  ) {
     final t = o.task;
     final fecha = o.occurrence.occurrenceDate;
     final recurrente = t.recurrenceType != null;
@@ -306,6 +503,8 @@ class DayTaskList extends ConsumerWidget {
       task: t,
       occurrence: o.occurrence,
       hoy: dia,
+      // Fila elegida resaltada cuando el detalle está al lado (lámina 12).
+      selected: elegida != null && elegida == occurrenceKeyOf(o),
       done: o.occurrence.done,
       grupo: grupos[t.groupId],
       onToggle: () =>

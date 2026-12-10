@@ -11,6 +11,7 @@ import 'package:taskillo/domain/occurrences/engine.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
 import 'package:taskillo/features/schedule/schedule_providers.dart';
 import 'package:taskillo/shared/ui/app_icons.dart';
+import 'package:taskillo/shared/ui/empty_state.dart';
 import 'package:taskillo/shared/ui/group_chip.dart';
 
 import 'engine_rows.dart';
@@ -110,10 +111,15 @@ class TaskDetailHost extends ConsumerStatefulWidget {
     super.key,
     required this.destination,
     required this.child,
+    this.inlineWhenExpanded = false,
   });
 
   final DetailDestination destination;
   final Widget child;
+
+  /// En amplio, la pantalla pinta el detalle en una columna suya con
+  /// [TaskDetailPanel] (Calendario, lámina 12) y el anfitrión no añade panel.
+  final bool inlineWhenExpanded;
 
   @override
   ConsumerState<TaskDetailHost> createState() => _TaskDetailHostState();
@@ -172,9 +178,8 @@ class _TaskDetailHostState extends ConsumerState<TaskDetailHost> {
                 behavior: HitTestBehavior.opaque,
                 onTap: _cerrar,
                 child: ColoredBox(
-                  color: Theme.of(
-                    context,
-                  ).colorScheme.scrim.withValues(alpha: 0.4),
+                  color: Theme.of(context).colorScheme.scrim
+                      .withValues(alpha: 0.4),
                 ),
               ),
             ),
@@ -232,6 +237,9 @@ class _TaskDetailHostState extends ConsumerState<TaskDetailHost> {
           ),
         ],
       );
+    } else if (widget.inlineWhenExpanded) {
+      // La pantalla pone el detalle en su propia columna (`TaskDetailPanel`).
+      cuerpo = widget.child;
     } else {
       final borde = Theme.of(context).colorScheme.outlineVariant;
       cuerpo = Row(
@@ -260,6 +268,38 @@ class _TaskDetailHostState extends ConsumerState<TaskDetailHost> {
         if (!didPop && abierto) _cerrar();
       },
       child: cuerpo,
+    );
+  }
+}
+
+/// Detalle fijo de una columna (Calendario en amplio, lámina 12): el de la
+/// ocurrencia elegida o, sin ninguna, una indicación para elegirla.
+class TaskDetailPanel extends ConsumerWidget {
+  const TaskDetailPanel({super.key, required this.destination});
+
+  final DetailDestination destination;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(selectedTargetProvider(destination)).value;
+    if (t == null) {
+      return const Center(
+        key: Key('detalle-vacio'),
+        child: SingleChildScrollView(
+          child: EmptyState(
+            icon: Symbols.touch_app_rounded,
+            title: 'Ninguna tarea elegida',
+            message: 'Toca una tarea de la lista para ver su detalle.',
+          ),
+        ),
+      );
+    }
+    return TaskDetailContent(
+      key: const Key('detalle-tarea'),
+      target: t,
+      onClose: () => ref
+          .read(selectedOccurrenceProvider(destination).notifier)
+          .select(null),
     );
   }
 }

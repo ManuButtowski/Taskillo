@@ -338,6 +338,7 @@ Future<(FakeTasksRepo, AperturasDeFormulario)> montarVista(
       // Como la app real: textos de Material en español ("Aceptar", "Cancelar").
       child: MaterialApp.router(
         routerConfig: router,
+        debugShowCheckedModeBanner: false,
         theme: tema,
         locale: const Locale('es'),
         supportedLocales: const [Locale('es')],
