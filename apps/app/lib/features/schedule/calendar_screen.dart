@@ -12,6 +12,7 @@ import 'package:taskillo/features/tasks/pending_deletions.dart';
 import 'package:taskillo/features/tasks/tasks_providers.dart';
 import 'package:taskillo/shared/ui/top_bar.dart';
 import 'package:taskillo/sync/sync_indicator.dart';
+import 'package:taskillo/sync/offline_notice.dart';
 
 import 'calendar_grid.dart';
 import 'calendar_week.dart';
@@ -88,111 +89,115 @@ class CalendarScreen extends ConsumerWidget {
         todayKey: const Key('calendario-hoy'),
         sync: const SyncIndicator(),
       ),
-      body: CallbackShortcuts(
-        bindings: {
-          const SingleActivator(LogicalKeyboardKey.arrowLeft): () => mover(-1),
-          const SingleActivator(LogicalKeyboardKey.arrowRight): () => mover(1),
-        },
-        child: Focus(
-          autofocus: true,
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: _anchoMaximo),
-              child: Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: Row(
-                      children: [
-                        IconButton(
-                          key: const Key('calendario-anterior'),
-                          tooltip: modo == CalendarMode.month
-                              ? 'Mes anterior'
-                              : 'Semana anterior',
-                          icon: const Icon(Icons.chevron_left),
-                          onPressed: () => mover(-1),
-                        ),
-                        Expanded(
-                          child: Text(
-                            textoDePeriodo(modo, ancla),
-                            key: const Key('calendario-periodo'),
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.titleMedium,
+      body: OfflineNoticeArea(
+        child: CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
+                mover(-1),
+            const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
+                mover(1),
+          },
+          child: Focus(
+            autofocus: true,
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: _anchoMaximo),
+                child: Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Row(
+                        children: [
+                          IconButton(
+                            key: const Key('calendario-anterior'),
+                            tooltip: modo == CalendarMode.month
+                                ? 'Mes anterior'
+                                : 'Semana anterior',
+                            icon: const Icon(Icons.chevron_left),
+                            onPressed: () => mover(-1),
                           ),
-                        ),
-                        IconButton(
-                          key: const Key('calendario-siguiente'),
-                          tooltip: modo == CalendarMode.month
-                              ? 'Mes siguiente'
-                              : 'Semana siguiente',
-                          icon: const Icon(Icons.chevron_right),
-                          onPressed: () => mover(1),
-                        ),
-                      ],
+                          Expanded(
+                            child: Text(
+                              textoDePeriodo(modo, ancla),
+                              key: const Key('calendario-periodo'),
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                          ),
+                          IconButton(
+                            key: const Key('calendario-siguiente'),
+                            tooltip: modo == CalendarMode.month
+                                ? 'Mes siguiente'
+                                : 'Semana siguiente',
+                            icon: const Icon(Icons.chevron_right),
+                            onPressed: () => mover(1),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: SegmentedButton<CalendarMode>(
-                      key: const Key('calendario-modo'),
-                      showSelectedIcon: false,
-                      segments: const [
-                        ButtonSegment(
-                          value: CalendarMode.month,
-                          label: Text('Mes'),
-                        ),
-                        ButtonSegment(
-                          value: CalendarMode.week,
-                          label: Text('Semana'),
-                        ),
-                      ],
-                      selected: {modo},
-                      onSelectionChanged: (s) {
-                        final nuevo = s.first;
-                        if (nuevo == CalendarMode.week &&
-                            modo == CalendarMode.month) {
-                          // Mes -> Semana (V3): la semana de lo que se estaba mirando.
-                          final a = anclaAlPasarASemana(
-                            visible: ancla,
-                            seleccionada: ref.read(selectedDayProvider),
-                            hoy: hoy,
-                          );
-                          ref
-                              .read(calendarAnchorProvider.notifier)
-                              .set(a == hoy ? null : a);
-                        }
-                        ref.read(calendarModeProvider.notifier).set(nuevo);
-                      },
-                    ),
-                  ),
-                  Expanded(
-                    child: datos.hasError
-                        ? const Center(
-                            child: Text('No se pudieron leer las tareas.'),
-                          )
-                        : modo == CalendarMode.week
-                        ? SemanaView(
-                            ancla: ancla,
-                            hoy: hoy,
-                            datos: datos.value,
-                            grupos: grupos,
-                            cargado: datos.hasValue,
-                            onDia: abrirDia,
-                          )
-                        : _Mes(
-                            ancla: ancla,
-                            hoy: hoy,
-                            datos: datos.value,
-                            grupos: grupos,
-                            cargado: datos.hasValue,
-                            onDia: abrirDia,
-                            onCambiarAncla: (d) => ref
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: SegmentedButton<CalendarMode>(
+                        key: const Key('calendario-modo'),
+                        showSelectedIcon: false,
+                        segments: const [
+                          ButtonSegment(
+                            value: CalendarMode.month,
+                            label: Text('Mes'),
+                          ),
+                          ButtonSegment(
+                            value: CalendarMode.week,
+                            label: Text('Semana'),
+                          ),
+                        ],
+                        selected: {modo},
+                        onSelectionChanged: (s) {
+                          final nuevo = s.first;
+                          if (nuevo == CalendarMode.week &&
+                              modo == CalendarMode.month) {
+                            // Mes -> Semana (V3): la semana de lo que se estaba mirando.
+                            final a = anclaAlPasarASemana(
+                              visible: ancla,
+                              seleccionada: ref.read(selectedDayProvider),
+                              hoy: hoy,
+                            );
+                            ref
                                 .read(calendarAnchorProvider.notifier)
-                                .set(d == hoy ? null : d),
-                          ),
-                  ),
-                ],
+                                .set(a == hoy ? null : a);
+                          }
+                          ref.read(calendarModeProvider.notifier).set(nuevo);
+                        },
+                      ),
+                    ),
+                    Expanded(
+                      child: datos.hasError
+                          ? const Center(
+                              child: Text('No se pudieron leer las tareas.'),
+                            )
+                          : modo == CalendarMode.week
+                          ? SemanaView(
+                              ancla: ancla,
+                              hoy: hoy,
+                              datos: datos.value,
+                              grupos: grupos,
+                              cargado: datos.hasValue,
+                              onDia: abrirDia,
+                            )
+                          : _Mes(
+                              ancla: ancla,
+                              hoy: hoy,
+                              datos: datos.value,
+                              grupos: grupos,
+                              cargado: datos.hasValue,
+                              onDia: abrirDia,
+                              onCambiarAncla: (d) => ref
+                                  .read(calendarAnchorProvider.notifier)
+                                  .set(d == hoy ? null : d),
+                            ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

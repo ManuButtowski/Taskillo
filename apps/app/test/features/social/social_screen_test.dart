@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/core/theme.dart';
 import 'package:taskillo/features/social/social_screen.dart';
+import 'package:taskillo/sync/offline_notice.dart';
 import 'package:taskillo/sync/sync_status.dart';
 
 class _Fijo extends SyncStatusNotifier {
@@ -39,7 +40,9 @@ void main() {
 
   testWidgets('no tiene botones, campos ni ajustes', (tester) async {
     await _montar(tester);
-    final cuerpo = find.byKey(const Key('pantalla-social'));
+    // El cuerpo, bajo la barra (el indicador de la barra sí es un botón).
+    final cuerpo = find.byType(OfflineNoticeArea);
+    expect(cuerpo, findsOneWidget);
     for (final tipo in [
       ButtonStyleButton,
       IconButton,

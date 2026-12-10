@@ -16,6 +16,7 @@ import 'package:taskillo/features/tasks/task_actions.dart';
 import 'package:taskillo/features/tasks/tasks_providers.dart';
 import 'package:taskillo/shared/ui/top_bar.dart';
 import 'package:taskillo/sync/sync_indicator.dart';
+import 'package:taskillo/sync/offline_notice.dart';
 import 'package:taskillo/features/tasks/tasks_repository.dart';
 
 import 'day_layout.dart';
@@ -259,73 +260,78 @@ class _DayScreenState extends ConsumerState<DayScreen> {
         todayKey: const Key('cuadrante-hoy'),
         sync: const SyncIndicator(),
       ),
-      body: CallbackShortcuts(
-        bindings: {
-          const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
-              _elegirDia(dia.addDays(-1)),
-          const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
-              _elegirDia(dia.addDays(1)),
-        },
-        child: Focus(
-          focusNode: _foco,
-          autofocus: true,
-          child: Column(
-            children: [
-              _Cabecera(
-                dia: dia,
-                onAnterior: () => _elegirDia(dia.addDays(-1)),
-                onSiguiente: () => _elegirDia(dia.addDays(1)),
-                onFecha: () => _elegirFecha(dia),
-              ),
-              if (sinHora.isNotEmpty)
-                _Bandeja(
-                  tareas: sinHora,
-                  grupos: grupos,
-                  onElegirHora: _elegirHora,
-                  onFin: _parar,
+      body: OfflineNoticeArea(
+        child: CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
+                _elegirDia(dia.addDays(-1)),
+            const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
+                _elegirDia(dia.addDays(1)),
+          },
+          child: Focus(
+            focusNode: _foco,
+            autofocus: true,
+            child: Column(
+              children: [
+                _Cabecera(
+                  dia: dia,
+                  onAnterior: () => _elegirDia(dia.addDays(-1)),
+                  onSiguiente: () => _elegirDia(dia.addDays(1)),
+                  onFecha: () => _elegirFecha(dia),
                 ),
-              Expanded(
-                child: ocurrencias.hasError
-                    ? const Center(
-                        child: Text('No se pudieron leer las tareas.'),
-                      )
-                    : DragTarget<TaskOccurrence>(
-                        onMove: _alMover,
-                        onLeave: (_) => _parar(),
-                        onAcceptWithDetails: _alSoltar,
-                        builder: (context, _, _) => SizedBox.expand(
-                          key: _visorKey,
-                          child: SingleChildScrollView(
-                            key: const Key('cuadrante-scroll'),
-                            controller: _scroll,
-                            padding: const EdgeInsets.only(top: 8, bottom: 24),
-                            child: KeyedSubtree(
-                              key: _ejeKey,
-                              child: DayTimeline(
-                                slices: tramos,
-                                tareas: {
-                                  for (final o in lista) o.task.id: o.task,
-                                },
-                                grupos: grupos,
-                                ahora: esHoy ? _minutoAhora() : null,
-                                guia: _guia,
-                                onFondo: (minuto) {
-                                  _foco.requestFocus();
-                                  _nuevaEn(dia, minuto);
-                                },
-                                onAbrir: (s) {
-                                  final o =
-                                      porClave['${s.occurrence.taskId}|'
-                                          '${s.occurrence.occurrenceDate}'];
-                                  if (o != null) _abrirAcciones(o, grupos);
-                                },
+                if (sinHora.isNotEmpty)
+                  _Bandeja(
+                    tareas: sinHora,
+                    grupos: grupos,
+                    onElegirHora: _elegirHora,
+                    onFin: _parar,
+                  ),
+                Expanded(
+                  child: ocurrencias.hasError
+                      ? const Center(
+                          child: Text('No se pudieron leer las tareas.'),
+                        )
+                      : DragTarget<TaskOccurrence>(
+                          onMove: _alMover,
+                          onLeave: (_) => _parar(),
+                          onAcceptWithDetails: _alSoltar,
+                          builder: (context, _, _) => SizedBox.expand(
+                            key: _visorKey,
+                            child: SingleChildScrollView(
+                              key: const Key('cuadrante-scroll'),
+                              controller: _scroll,
+                              padding: const EdgeInsets.only(
+                                top: 8,
+                                bottom: 24,
+                              ),
+                              child: KeyedSubtree(
+                                key: _ejeKey,
+                                child: DayTimeline(
+                                  slices: tramos,
+                                  tareas: {
+                                    for (final o in lista) o.task.id: o.task,
+                                  },
+                                  grupos: grupos,
+                                  ahora: esHoy ? _minutoAhora() : null,
+                                  guia: _guia,
+                                  onFondo: (minuto) {
+                                    _foco.requestFocus();
+                                    _nuevaEn(dia, minuto);
+                                  },
+                                  onAbrir: (s) {
+                                    final o =
+                                        porClave['${s.occurrence.taskId}|'
+                                            '${s.occurrence.occurrenceDate}'];
+                                    if (o != null) _abrirAcciones(o, grupos);
+                                  },
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-              ),
-            ],
+                ),
+              ],
+            ),
           ),
         ),
       ),

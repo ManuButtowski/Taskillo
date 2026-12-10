@@ -7,6 +7,7 @@ import 'package:taskillo/shared/widgets.dart';
 import 'package:taskillo/features/tasks/pending_deletions.dart';
 import 'package:taskillo/shared/ui/top_bar.dart';
 import 'package:taskillo/sync/sync_indicator.dart';
+import 'package:taskillo/sync/offline_notice.dart';
 
 import 'catalogo.dart';
 import 'groups_providers.dart';
@@ -101,20 +102,22 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
               label: const Text('Nuevo grupo'),
             )
           : null,
-      body: grupos.when(
-        data: (lista) {
-          final visibles = _conOrdenProvisional(lista);
-          return visibles.isEmpty ? _vacio() : _lista(visibles);
-        },
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (_, _) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: AvisoDeError(
-                'No se pudieron leer los grupos de este dispositivo.',
-                onReintentar: () => ref.invalidate(groupsProvider),
+      body: OfflineNoticeArea(
+        child: grupos.when(
+          data: (lista) {
+            final visibles = _conOrdenProvisional(lista);
+            return visibles.isEmpty ? _vacio() : _lista(visibles);
+          },
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (_, _) => Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: AvisoDeError(
+                  'No se pudieron leer los grupos de este dispositivo.',
+                  onReintentar: () => ref.invalidate(groupsProvider),
+                ),
               ),
             ),
           ),

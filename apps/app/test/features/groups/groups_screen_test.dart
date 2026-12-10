@@ -318,6 +318,9 @@ void main() {
       grupos: [_g('a', 'Uno', 0), _g('b', 'Dos', 1), _g('c', 'Tres', 2)],
     );
 
+    // El primer Tab enfoca el indicador de sincronización de la barra; el
+    // segundo, la primera fila.
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pump();
     await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);

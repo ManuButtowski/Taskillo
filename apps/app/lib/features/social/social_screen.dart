@@ -3,6 +3,7 @@ import 'package:taskillo/core/theme.dart';
 import 'package:taskillo/shared/ui/app_icons.dart';
 import 'package:taskillo/shared/ui/top_bar.dart';
 import 'package:taskillo/sync/sync_indicator.dart';
+import 'package:taskillo/sync/offline_notice.dart';
 
 /// Pestaña Social (FR-016, lámina 9): solo un aviso de que llegará más
 /// adelante. Sin datos, sin red y sin ajustes (excepción al principio VI
@@ -18,54 +19,58 @@ class SocialScreen extends StatelessWidget {
     return Scaffold(
       key: const Key('pantalla-social'),
       appBar: const TopBar(title: 'Social', sync: SyncIndicator()),
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 360),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const ExcludeSemantics(child: _Ilustracion()),
-                const SizedBox(height: 24),
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: t.infoSoft,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 4,
+      body: OfflineNoticeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 360),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const ExcludeSemantics(child: _Ilustracion()),
+                  const SizedBox(height: 24),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: t.infoSoft,
+                      borderRadius: BorderRadius.circular(999),
                     ),
-                    child: Text(
-                      'Próximamente',
-                      style: texto.labelMedium!.copyWith(
-                        color: t.onInfoSoft,
-                        fontWeight: FontWeight.w500,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 4,
+                      ),
+                      child: Text(
+                        'Próximamente',
+                        style: texto.labelMedium!.copyWith(
+                          color: t.onInfoSoft,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 12),
-                Semantics(
-                  header: true,
-                  child: Text(
-                    'Social llegará pronto',
-                    style: texto.headlineSmall!.copyWith(
-                      fontWeight: FontWeight.w500,
+                  const SizedBox(height: 12),
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      'Social llegará pronto',
+                      style: texto.headlineSmall!.copyWith(
+                        fontWeight: FontWeight.w500,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Podrás añadir amigos, ver lo que completan y animaros '
+                    'entre vosotros. Tú decidirás qué grupos ven.',
+                    style: texto.bodyMedium!.copyWith(
+                      color: e.onSurfaceVariant,
                     ),
                     textAlign: TextAlign.center,
                   ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Podrás añadir amigos, ver lo que completan y animaros '
-                  'entre vosotros. Tú decidirás qué grupos ven.',
-                  style: texto.bodyMedium!.copyWith(color: e.onSurfaceVariant),
-                  textAlign: TextAlign.center,
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
