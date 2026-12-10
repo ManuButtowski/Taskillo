@@ -240,3 +240,109 @@ contraste del bloque 2 sí ha funcionado: "Sin subir" usa `warningText` y tiene 
 5. **Pregunta 1 de R2 a Manuel** (alta rápida en línea): afecta a Calendario y a Sin fecha.
 6. SC-003 con desplazamiento y Cuadrante (hallazgo 5), en el bloque 4 o en T031.
 7. Evidencias del bloque 1 (capturas del icono de la app) siguen pendientes para T033.
+
+## Revisión de correcciones (2026-12-10)
+
+**Resultado:** PASS
+
+Alcance: solo las correcciones de los hallazgos 1 a 4 (commits `ed7ad57`, `d2fada5`, `1e04cdb` y
+`8c24613`) y las tres decisiones de `decisiones.md` que las acompañan (`5102252`). El hallazgo 5 queda
+para el bloque 4 / T031, como pidió el Director.
+
+### Tests ejecutados
+
+- `flutter analyze` (apps/app): **sin incidencias**.
+- `flutter test --exclude-tags golden` (Windows, batería completa de la app): **1068 aprobados,
+  0 fallidos** (1054 antes; +2 avisos, +4 hoja modal, +8 casos de `rule_text`).
+- `scripts/goldens.sh --check` (Docker): **18 aprobados, 0 fallidos**; sin ficheros modificados
+  después. Revisadas a ojo las referencias nuevas de semana, Sin fecha, amplio y hoja oscura: ya no
+  salen "Sin conexión" ni el indicador ámbar; el indicador es el verde de sincronizado.
+- **Los guardias fallan sin la corrección** (probado quitando el cambio en local y restaurado con
+  `git checkout`):
+  - Sin `persist: false` en `task_actions.dart` y `pending_deletions.dart`: los dos tests nuevos de
+    `task_tile_test.dart` fallan ("Ocurrencia saltada." y "Tarea borrada." siguen en pantalla).
+  - Con `task_detail.dart` anterior a `d2fada5`: fallan los 4 tests del grupo "hoja modal en
+    compacto".
+  - Con `rule_text.dart` anterior a `8c24613`: `rule_text_test.dart` no compila (falta
+    `completions`) y los tests del año cambiarían de resultado.
+- Pruebas propias de QA sobre el cambio de estructura de `TaskDetailHost` (`GlobalKey` de la pantalla
+  de detrás), en un fichero temporal ya borrado. Las 3 pasan:
+  - Compacto con 25 tareas y la lista desplazada: abrir el detalle y cerrarlo con Escape conserva el
+    mismo `ScaffoldState` y el desplazamiento.
+  - Con el detalle abierto, de 400 a 800 y otra vez a 400 dp: misma `ScaffoldState`, mismo
+    desplazamiento; a 800 dp (panel no modal) Tab llega a lo de detrás; al volver a 400 dp el foco
+    entra otra vez en la hoja y 15 Tab no la sacan de ella. Sin excepciones.
+  - Abrir y cerrar cuatro veces seguidas (Escape y velo): el foco entra en la hoja cada vez (el
+    `FocusScopeNode` se reutiliza bien).
+  - Calendario (en el armazón real) y Sin fecha encima, cada una con su `TaskDetailHost` montado a
+    la vez: abrir y cerrar el detalle en las dos y volver; sin "Duplicate GlobalKey" ni otras
+    excepciones.
+
+### Comprobaciones
+
+- **FR-026**: `git diff main --stat -- packages/contrato apps/api apps/app/lib/data/local apps/app/lib/data/generated apps/app/lib/domain/occurrences apps/app/lib/sync/sync_engine.dart apps/app/lib/sync/sync_scheduler.dart`: **vacío**.
+- **Excepción de T011**: `git diff main` de `task_actions.dart` y `pending_deletions.dart` solo
+  cambia el `SnackBar` (`persist: false` en los dos, y `duration` en `aviso`: 6 s con acción, los
+  4 s de siempre sin ella). La lógica de saltar, borrar y deshacer no cambia. `TaskActions.aviso` solo
+  recibe acción en "Ocurrencia saltada."; los otros `SnackBar` de la app (`groups_screen.dart`,
+  `task_form.dart`) no llevan acción, así que no les afecta `persist`. El borrado de grupo usa
+  `avisarBorradoConDeshacer` y queda cubierto por el mismo cambio (sin test propio; ver leve 2).
+- **`GlobalKey` en `TaskDetailHost`**: es una clave por `State`, así que cada anfitrión (Calendario,
+  Sin fecha) tiene la suya y no hay duplicados; se libera con el `State`. El Calendario devuelve un
+  `TaskDetailHost` en la misma posición en compacto y en amplio, así que el `State` (y la clave) se
+  reutiliza al cruzar 1200 dp. El coste son dos envoltorios (`ExcludeFocus`, `ExcludeSemantics`) y un
+  `KeyedSubtree`: despreciable. Además arregla un fallo que había antes sin que nadie lo viera: al
+  abrir la hoja, `widget.child` pasaba de raíz a hijo del `Stack` y la pantalla perdía su estado
+  (desplazamiento incluido).
+- **`data-model.md`**: recoge `OccurrenceKey` con `date` y `DetailDestination.undated`. Condición 4
+  **cerrada**.
+- **Commits**: sin `Co-Authored-By` ni líneas de atribución; `.claude/settings.json` fuera de todos;
+  sin secretos en el diff.
+
+### Hallazgos del informe anterior
+
+1. **Resuelto.** Los dos avisos con "Deshacer" se cierran a los 6 s. Guardia en
+   `task_tile_test.dart` (falla sin la corrección) y regla nueva en `reglas-de-errores.md`.
+   US2 escenario 3 / FR-011: **cumplido**.
+2. **Resuelto.** En compacto el foco entra en la hoja al abrirse, Tab y Mayús+Tab no salen, Escape
+   la cierra y devuelve el foco a la fila, y lo de detrás queda fuera de la semántica (el velo
+   conserva su etiqueta "Cerrar el detalle"). Escape también cierra el panel a 800 dp. FR-025
+   (teclado): **cumplido**.
+3. **Resuelto.** Los 8 goldens del Calendario y de Sin fecha se generan con `syncStatusProvider`
+   fijado en sincronizado.
+4. **Resuelto.** Casos nuevos: día 31 en abril, `MOVE` del pasado al futuro, `MOVE` de hoy al
+   pasado, completadas (decisión del Director), puntual futura completada y año a 12 meses o más.
+   **Sobre la regla del año**: es aceptable y no es ambigua. "Próxima" siempre es hoy o después, así
+   que, a menos de 12 meses, cada nombre de mes solo puede ser el siguiente con ese nombre
+   ("lunes 15 de noviembre" en diciembre de 2026 solo puede ser 2027), y a 12 meses o más (el único
+   caso en que el mes coincidiría con el actual) sale el año. Mantiene "lunes 4 de enero" en el paso
+   de diciembre a enero, que con mi propuesta habría llevado un año innecesario. La única pega es de
+   coherencia: la cabecera del Calendario añade el año cuando no es el de hoy. Si `describeNext` se
+   usara alguna vez con fechas pasadas, la regla sí sería ambigua (sin año para meses anteriores);
+   hoy no tiene ningún uso fuera de los tests (llegará con T022).
+
+### Hallazgos nuevos
+
+1. **[leve]** A 1280 dp (columna fija, `TaskDetailPanel`) Escape no cierra el detalle: `_conEscape`
+   solo envuelve el contenido de la hoja y del panel de 800 dp. Es defendible (la columna es fija y
+   la X sigue ahí), pero el comportamiento de Escape cambia según el ancho. Que lo decida T031.
+2. **[leve]** El borrado de grupo usa el mismo `avisarBorradoConDeshacer`, pero ningún test comprueba
+   que su aviso se cierra a los 6 s. Hoy está cubierto por el código compartido; si algún día el
+   grupo tiene su propio aviso, el guardia no lo detectaría. Propuesta: un caso en
+   `groups_screen_test.dart` (T031 o el bloque de Grupos).
+3. **[leve]** `_cambioModal` se llama desde `build` y guarda `primaryFocus` y programa callbacks
+   (efecto secundario en `build`). Funciona y está probado (incluso cruzando 600 dp), pero es frágil
+   si algún día el `build` se ejecuta sin cambio real. No pide cambio ahora.
+
+Ninguno es repetido.
+
+### Condiciones abiertas
+
+1. **CI del PR**: en el primer push, comprobar que el trabajo de la app pasa en GitHub Actions con
+   los 18 goldens (heredada).
+2. **Plantillas · N** (diferencia 11) y uso de `describeNext`/`nextOccurrence` con `completions`
+   reales: llegan con T022.
+3. **Pregunta 1 de R2 a Manuel** (alta rápida en línea): afecta a Calendario y a Sin fecha.
+4. SC-003 con desplazamiento y Cuadrante (hallazgo 5): bloque 4 o T031.
+5. Evidencias del bloque 1 (capturas del icono de la app): T033.
+6. Leves nuevos 1 y 2: en T031.
