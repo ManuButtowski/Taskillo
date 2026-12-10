@@ -432,7 +432,7 @@ void main() {
         tester,
         preparar: (r) => r.anadir('a', 'Una vez', fecha: hoy),
       );
-      await tester.tap(find.text('Una vez'));
+      await _editarDesdeElMenu(tester, 'Una vez');
       await tester.pumpAndSettle();
       expect(find.text('Guardar'), findsOneWidget);
       expect((aperturas.editar.single! as dynamic).id, 'a');
@@ -467,7 +467,7 @@ void main() {
         tester,
         preparar: (r) => r.anadir('d', 'Vitaminas', diaria: true),
       );
-      await tester.tap(find.text('Vitaminas'));
+      await _editarDesdeElMenu(tester, 'Vitaminas');
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('alcance-cancelar')));
       await tester.pumpAndSettle();
@@ -493,7 +493,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Deshacer'), findsOneWidget);
 
-        await tester.tap(find.text('Una vez'));
+        await _editarDesdeElMenu(tester, 'Una vez');
         await tester.pumpAndSettle();
         expect(find.text('Guardar'), findsOneWidget);
         expect(find.text('Deshacer'), findsNothing);
@@ -803,4 +803,11 @@ void main() {
       );
     });
   });
+}
+
+/// Editar desde el menú de la fila (tocar la fila abre el detalle, T013).
+Future<void> _editarDesdeElMenu(WidgetTester tester, String titulo) async {
+  await tester.tap(find.byTooltip('Acciones de «$titulo»'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Editar'));
 }

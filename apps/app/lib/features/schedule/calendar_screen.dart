@@ -7,6 +7,7 @@ import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
 import 'package:taskillo/features/tasks/pending_deletions.dart';
 import 'package:taskillo/features/tasks/task_actions.dart';
+import 'package:taskillo/features/tasks/task_detail.dart';
 import 'package:taskillo/features/tasks/task_tile.dart';
 import 'package:taskillo/features/tasks/tasks_providers.dart';
 import 'package:taskillo/features/tasks/tasks_repository.dart';
@@ -119,124 +120,127 @@ class CalendarScreen extends ConsumerWidget {
 
     final tema = Theme.of(context);
 
-    return Scaffold(
-      key: const Key('pantalla-calendario'),
-      appBar: TopBar(
-        title: 'Calendario',
-        showLogo: true,
-        onToday: () {
-          ref.read(calendarAnchorProvider.notifier).set(null);
-          ref.read(calendarSelectedDayProvider.notifier).select(null);
-        },
-        todayKey: const Key('calendario-hoy'),
-        sync: const SyncIndicator(),
-      ),
-      floatingActionButton: FloatingActionButton(
-        key: const Key('calendario-nueva-tarea'),
-        tooltip: 'Nueva tarea',
-        onPressed: nueva,
-        child: const Icon(AppIcons.add),
-      ),
-      body: OfflineNoticeArea(
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: anchoMaximoDeLista),
-            child: ListView(
-              // Hueco para que el botón flotante no tape la última fila.
-              padding: const EdgeInsets.only(bottom: 88),
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                  child: SegmentedButton<CalendarMode>(
-                    key: const Key('calendario-modo'),
-                    segments: const [
-                      ButtonSegment(
-                        value: CalendarMode.month,
-                        label: Text('Mes'),
-                      ),
-                      ButtonSegment(
-                        value: CalendarMode.week,
-                        label: Text('Semana'),
-                      ),
-                    ],
-                    selected: {modo},
-                    onSelectionChanged: (s) => cambiarModo(s.first),
+    return TaskDetailHost(
+      destination: DetailDestination.calendar,
+      child: Scaffold(
+        key: const Key('pantalla-calendario'),
+        appBar: TopBar(
+          title: 'Calendario',
+          showLogo: true,
+          onToday: () {
+            ref.read(calendarAnchorProvider.notifier).set(null);
+            ref.read(calendarSelectedDayProvider.notifier).select(null);
+          },
+          todayKey: const Key('calendario-hoy'),
+          sync: const SyncIndicator(),
+        ),
+        floatingActionButton: FloatingActionButton(
+          key: const Key('calendario-nueva-tarea'),
+          tooltip: 'Nueva tarea',
+          onPressed: nueva,
+          child: const Icon(AppIcons.add),
+        ),
+        body: OfflineNoticeArea(
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: anchoMaximoDeLista),
+              child: ListView(
+                // Hueco para que el botón flotante no tape la última fila.
+                padding: const EdgeInsets.only(bottom: 88),
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                    child: SegmentedButton<CalendarMode>(
+                      key: const Key('calendario-modo'),
+                      segments: const [
+                        ButtonSegment(
+                          value: CalendarMode.month,
+                          label: Text('Mes'),
+                        ),
+                        ButtonSegment(
+                          value: CalendarMode.week,
+                          label: Text('Semana'),
+                        ),
+                      ],
+                      selected: {modo},
+                      onSelectionChanged: (s) => cambiarModo(s.first),
+                    ),
                   ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: Row(
-                    children: [
-                      IconButton(
-                        key: const Key('calendario-anterior'),
-                        tooltip: modo == CalendarMode.month
-                            ? 'Mes anterior'
-                            : 'Semana anterior',
-                        icon: const Icon(AppIcons.previous),
-                        onPressed: () => mover(-1),
-                      ),
-                      Expanded(
-                        child: Text(
-                          textoDePeriodo(modo, ancla),
-                          key: const Key('calendario-periodo'),
-                          textAlign: TextAlign.center,
-                          style: tema.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w500,
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Row(
+                      children: [
+                        IconButton(
+                          key: const Key('calendario-anterior'),
+                          tooltip: modo == CalendarMode.month
+                              ? 'Mes anterior'
+                              : 'Semana anterior',
+                          icon: const Icon(AppIcons.previous),
+                          onPressed: () => mover(-1),
+                        ),
+                        Expanded(
+                          child: Text(
+                            textoDePeriodo(modo, ancla),
+                            key: const Key('calendario-periodo'),
+                            textAlign: TextAlign.center,
+                            style: tema.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w500,
+                            ),
                           ),
                         ),
-                      ),
-                      IconButton(
-                        key: const Key('calendario-siguiente'),
-                        tooltip: modo == CalendarMode.month
-                            ? 'Mes siguiente'
-                            : 'Semana siguiente',
-                        icon: const Icon(AppIcons.next),
-                        onPressed: () => mover(1),
-                      ),
-                    ],
+                        IconButton(
+                          key: const Key('calendario-siguiente'),
+                          tooltip: modo == CalendarMode.month
+                              ? 'Mes siguiente'
+                              : 'Semana siguiente',
+                          icon: const Icon(AppIcons.next),
+                          onPressed: () => mover(1),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                WeekStrip(
-                  mode: modo,
-                  anchor: ancla,
-                  today: hoy,
-                  selected: dia,
-                  dots: datos.value?.dots ?? const {},
-                  groups: grupos,
-                  onSelect: elegir,
-                ),
-                const Divider(height: 17),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      OutlinedButton.icon(
-                        key: const Key('atajo-plantillas'),
-                        onPressed: () => context.push('/plantillas'),
-                        icon: const Icon(Symbols.event_repeat_rounded),
-                        label: const Text('Plantillas'),
-                      ),
-                      OutlinedButton.icon(
-                        key: const Key('atajo-sin-fecha'),
-                        onPressed: () => context.push('/sin-fecha'),
-                        icon: const Icon(Symbols.inbox_rounded),
-                        label: Text('Sin fecha · $sinFecha'),
-                      ),
-                    ],
+                  WeekStrip(
+                    mode: modo,
+                    anchor: ancla,
+                    today: hoy,
+                    selected: dia,
+                    dots: datos.value?.dots ?? const {},
+                    groups: grupos,
+                    onSelect: elegir,
                   ),
-                ),
-                SectionHeader(textoDeCabeceraDeDia(dia, hoy)),
-                if (datos.hasError)
-                  const Padding(
-                    padding: EdgeInsets.all(16),
-                    child: Text('No se pudieron leer las tareas.'),
-                  )
-                else
-                  DayTaskList(dia: dia, hoy: hoy, grupos: grupos),
-              ],
+                  const Divider(height: 17),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton.icon(
+                          key: const Key('atajo-plantillas'),
+                          onPressed: () => context.push('/plantillas'),
+                          icon: const Icon(Symbols.event_repeat_rounded),
+                          label: const Text('Plantillas'),
+                        ),
+                        OutlinedButton.icon(
+                          key: const Key('atajo-sin-fecha'),
+                          onPressed: () => context.push('/sin-fecha'),
+                          icon: const Icon(Symbols.inbox_rounded),
+                          label: Text('Sin fecha · $sinFecha'),
+                        ),
+                      ],
+                    ),
+                  ),
+                  SectionHeader(textoDeCabeceraDeDia(dia, hoy)),
+                  if (datos.hasError)
+                    const Padding(
+                      padding: EdgeInsets.all(16),
+                      child: Text('No se pudieron leer las tareas.'),
+                    )
+                  else
+                    DayTaskList(dia: dia, hoy: hoy, grupos: grupos),
+                ],
+              ),
             ),
           ),
         ),
@@ -280,7 +284,7 @@ class DayTaskList extends ConsumerWidget {
           children: [
             for (var i = 0; i < l.length; i++) ...[
               if (i > 0) const Divider(height: 1),
-              _fila(acc, l[i]),
+              _fila(ref, acc, l[i]),
             ],
           ],
         );
@@ -288,13 +292,17 @@ class DayTaskList extends ConsumerWidget {
     );
   }
 
-  Widget _fila(TaskActions acc, TaskOccurrence o) {
+  Widget _fila(WidgetRef ref, TaskActions acc, TaskOccurrence o) {
     final t = o.task;
     final fecha = o.occurrence.occurrenceDate;
     final recurrente = t.recurrenceType != null;
     final od = recurrente ? fecha : null;
     return TaskTile(
       key: ValueKey('fila-${t.id}-$fecha'),
+      // Tocar la fila abre su detalle (FR-010).
+      onTap: () => ref
+          .read(selectedOccurrenceProvider(DetailDestination.calendar).notifier)
+          .select(occurrenceKeyOf(o)),
       task: t,
       occurrence: o.occurrence,
       hoy: dia,

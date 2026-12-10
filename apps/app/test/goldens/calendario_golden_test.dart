@@ -45,6 +45,7 @@ void _laminaSeis(FakeTasksRepo r) {
     const LocalTask(
       id: 'b',
       title: 'Revisar API del backend',
+      notes: 'Revisar los endpoints de sesiones y los errores 401.',
       groupId: 'trabajo',
       startTime: 540,
       durationMinutes: 120,
@@ -137,6 +138,29 @@ void main() {
       await expectLater(
         find.byType(CalendarScreen),
         matchesGoldenFile('referencias/calendario_mes_$nombre.png'),
+      );
+      debugDisableShadows = true;
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+    });
+
+    testWidgets('hoja de detalle, $nombre', (tester) async {
+      // Sombras de verdad (en los tests se dibujan como un borde negro).
+      debugDisableShadows = false;
+      await montarVista(
+        tester,
+        pantalla: const CalendarScreen(),
+        tamano: const Size(400, 860),
+        tema: tema,
+        reloj: () => DateTime.utc(2026, 12, 9, 9, 15),
+        grupos: _grupos,
+        preparar: _laminaSeis,
+      );
+      await tester.tap(find.text('Revisar API del backend'));
+      await tester.pumpAndSettle();
+      await expectLater(
+        find.byType(CalendarScreen),
+        matchesGoldenFile('referencias/detalle_hoja_$nombre.png'),
       );
       debugDisableShadows = true;
       await tester.pumpWidget(const SizedBox());
