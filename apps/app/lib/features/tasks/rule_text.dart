@@ -76,13 +76,17 @@ String? shortMonthNote(LocalTask t) {
   return 'En meses más cortos, el último día';
 }
 
-/// Fecha efectiva de la próxima ocurrencia desde [hoy] (incluido), con el motor existente
-/// y las [exceptions] de la tarea (`SKIP` la quita, `MOVE` la lleva a su fecha nueva).
-/// `null` si no hay ninguna en [horizon] días (regla terminada o puntual pasada o sin fecha).
+/// Fecha efectiva de la próxima ocurrencia **pendiente** desde [hoy] (incluido), con el
+/// motor existente, las [exceptions] de la tarea (`SKIP` la quita, `MOVE` la lleva a su
+/// fecha nueva) y sus [completions]: las ya completadas se saltan (decisión del Director
+/// del 2026-12-10: con la de hoy hecha, la próxima es la siguiente).
+/// `null` si no hay ninguna en [horizon] días (regla terminada o puntual pasada, hecha o
+/// sin fecha).
 LocalDate? nextOccurrence(
   LocalTask t,
   LocalDate hoy, {
   List<LocalTaskException> exceptions = const [],
+  List<LocalTaskCompletion> completions = const [],
   int horizon = 400,
 }) {
   final lista = occurrences(
@@ -92,20 +96,27 @@ LocalDate? nextOccurrence(
         for (final e in exceptions)
           if (e.taskId == t.id) engineExceptionOf(e),
       ],
-      completions: const [],
+      completions: [
+        for (final c in completions)
+          if (c.taskId == t.id) engineCompletionOf(c),
+      ],
     ),
     DateRange(hoy, hoy.addDays(horizon)),
     RangeMode.belongs,
   );
-  return lista.isEmpty ? null : lista.first.date;
+  for (final o in lista) {
+    if (!o.done) return o.date;
+  }
+  return null;
 }
 
-/// "hoy", "mañana, jueves 10", "sábado 12" o, en otro mes, "lunes 4 de enero".
+/// "hoy", "mañana, jueves 10", "sábado 12", en otro mes "lunes 4 de enero" y, a 12 meses
+/// o más, con año ("miércoles 8 de diciembre de 2027"), para no confundirla con este mes.
 String describeNext(LocalDate fecha, LocalDate hoy) {
   if (fecha == hoy) return 'hoy';
-  final mes = fecha.month == hoy.month && fecha.year == hoy.year
-      ? ''
-      : ' de ${_meses[fecha.month - 1]}';
-  final dia = '${_dias[fecha.isoWeekday - 1]} ${fecha.day}$mes';
+  final meses = (fecha.year - hoy.year) * 12 + fecha.month - hoy.month;
+  final mes = meses == 0 ? '' : ' de ${_meses[fecha.month - 1]}';
+  final anio = meses >= 12 ? ' de ${fecha.year}' : '';
+  final dia = '${_dias[fecha.isoWeekday - 1]} ${fecha.day}$mes$anio';
   return fecha == hoy.addDays(1) ? 'mañana, $dia' : dia;
 }

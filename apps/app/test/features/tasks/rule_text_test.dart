@@ -42,6 +42,13 @@ LocalTaskException _excepcion(String fecha, String kind, {String? nueva}) =>
       newDate: nueva,
     );
 
+LocalTaskCompletion _completada(String fecha) => LocalTaskCompletion(
+  id: 'c-$fecha',
+  taskId: 't',
+  occurrenceDate: fecha,
+  completedAt: 0,
+);
+
 void main() {
   group('describeRule', () {
     test('diaria', () {
@@ -178,6 +185,71 @@ void main() {
       );
       expect(nextOccurrence(const LocalTask(id: 't', title: 't'), hoy), isNull);
     });
+
+    // QA del bloque 3, hallazgo 4: casos límite que faltaban.
+    test('día 31 en un mes de 30 días: el 30', () {
+      expect(
+        nextOccurrence(_mensual(31), LocalDate(2027, 4, 1)),
+        LocalDate(2027, 4, 30),
+      );
+    });
+
+    test('una ocurrencia pasada movida al futuro es la próxima', () {
+      // Lunes 7 movido al jueves 10; el lunes siguiente es el 14.
+      expect(
+        nextOccurrence(
+          _semanal('[1]'),
+          hoy,
+          exceptions: [_excepcion('2026-12-07', 'MOVE', nueva: '2026-12-10')],
+        ),
+        LocalDate(2026, 12, 10),
+      );
+    });
+
+    test('la de hoy movida al pasado: la siguiente', () {
+      expect(
+        nextOccurrence(
+          _semanal('[3]'),
+          hoy,
+          exceptions: [_excepcion('2026-12-09', 'MOVE', nueva: '2026-12-08')],
+        ),
+        LocalDate(2026, 12, 16),
+      );
+    });
+
+    // Decisión del Director (2026-12-10): "Próxima" se salta las completadas.
+    test('con la de hoy completada, la siguiente', () {
+      expect(
+        nextOccurrence(
+          _semanal('[1,3,5]'),
+          hoy,
+          completions: [_completada('2026-12-09')],
+        ),
+        LocalDate(2026, 12, 11),
+      );
+    });
+
+    test('completar otra fecha no cambia la próxima', () {
+      expect(
+        nextOccurrence(
+          _semanal('[1,3,5]'),
+          hoy,
+          completions: [_completada('2026-12-07')],
+        ),
+        hoy,
+      );
+    });
+
+    test('puntual futura ya completada: null', () {
+      expect(
+        nextOccurrence(
+          const LocalTask(id: 't', title: 't', scheduledDate: '2026-12-20'),
+          hoy,
+          completions: [_completada('2026-12-20')],
+        ),
+        isNull,
+      );
+    });
   });
 
   group('describeNext', () {
@@ -201,6 +273,24 @@ void main() {
       expect(
         describeNext(LocalDate(2027, 1, 1), LocalDate(2026, 12, 31)),
         'mañana, viernes 1 de enero',
+      );
+    });
+
+    test('mismo mes del año siguiente: con año', () {
+      expect(
+        describeNext(LocalDate(2027, 12, 8), hoy),
+        'miércoles 8 de diciembre de 2027',
+      );
+    });
+
+    test('a 12 meses o más, con año aunque el mes sea anterior', () {
+      expect(
+        describeNext(LocalDate(2028, 1, 3), hoy),
+        'lunes 3 de enero de 2028',
+      );
+      expect(
+        describeNext(LocalDate(2027, 11, 15), hoy),
+        'lunes 15 de noviembre',
       );
     });
   });
