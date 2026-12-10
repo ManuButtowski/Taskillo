@@ -153,22 +153,25 @@ class Outbox {
     )..addColumns([n])).map((r) => r.read(n) ?? 0).watchSingle();
   }
 
-  /// Ids de las tareas con cambios sin enviar (marca "Sin subir", FR-021 y
+  /// Ids de las tareas con cambios en la cola (marca "Sin subir", FR-021 y
   /// research R13): la propia tarea y el `taskId` de sus completados y
-  /// excepciones con `attempts = 0`. **Solo lectura**: no toca la cola ni el
-  /// ciclo de sincronización. Un borrado de completado o de excepción no lleva
+  /// excepciones, **enviados o no**. El motor llama a [markSent] antes del
+  /// envío, así que `attempts` no dice si el servidor lo recibió: la marca dura
+  /// mientras la entrada exista y se va cuando la respuesta del servidor la
+  /// borra, igual que el recuento de [watchPendingCount] (QA del bloque 2,
+  /// hallazgo 1). **Solo lectura**: no toca la cola ni el ciclo de
+  /// sincronización. Un borrado de completado o de excepción no lleva
   /// `payload` ni deja fila local, así que no marca su tarea.
   Stream<Set<String>> watchPendingTaskIds() {
     final o = _db.syncOutbox;
     final q = _db.selectOnly(o)
       ..addColumns([o.entity, o.rowId, o.payload])
       ..where(
-        o.attempts.equals(0) &
-            o.entity.isIn([
-              SyncEntity.task.value,
-              SyncEntity.taskCompletion.value,
-              SyncEntity.taskException.value,
-            ]),
+        o.entity.isIn([
+          SyncEntity.task.value,
+          SyncEntity.taskCompletion.value,
+          SyncEntity.taskException.value,
+        ]),
       );
     return q.watch().map((filas) {
       final ids = <String>{};

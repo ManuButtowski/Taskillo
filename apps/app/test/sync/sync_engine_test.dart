@@ -372,6 +372,26 @@ void main() {
       },
     );
 
+    // Guardia del hallazgo 1 del QA del bloque 2 (marca "Sin subir"): tras un
+    // ciclo fallido por red, la tarea sigue marcada y cuenta lo mismo que el
+    // aviso "N cambios pendientes".
+    test('sin red, la tarea con cambios sigue en watchPendingTaskIds', () async {
+      await outbox.enqueueUpsert(
+        entity: SyncEntity.task,
+        rowId: 't1',
+        localVersion: 2,
+        payload: _entradaTarea,
+      );
+      servidor.onPush = (_, o) async => throw sinRed(o);
+
+      await expectLater(motor().sync(), throwsA(isA<DioException>()));
+
+      expect((await cola()).single.attempts, 1);
+      final marcadas = await outbox.watchPendingTaskIds().first;
+      expect(marcadas, {'t1'});
+      expect(marcadas, hasLength(await outbox.watchPendingCount().first));
+    });
+
     test('envía el cambio con changeId, baseVersion y la fila; el delete sin '
         'fila', () async {
       await sembrar('x', version: 3);

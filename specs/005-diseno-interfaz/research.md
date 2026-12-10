@@ -208,7 +208,11 @@ tocarlo, un aviso flotante explica el estado y los cambios pendientes (lámina 1
 siguen abriendo su diálogo. El aviso "Sin conexión · N cambios pendientes" es un `AppNotice` ámbar
 bajo la barra superior de cada destino. La marca "Sin subir" sale de un nuevo
 `Outbox.watchPendingTaskIds()` (**solo lectura** de la tabla de la cola: ids de tareas y el
-`task_id` de completados y excepciones sin enviar). **No cambia el ciclo de sincronización ni el
+`task_id` de completados y excepciones con una entrada en la cola, enviada o no). No se filtra por
+`attempts`: el motor llama a `markSent` **antes** del `POST /sync/push`, así que sin red la entrada
+queda con `attempts = 1` y la tarea debe seguir marcada; la marca desaparece cuando la respuesta
+del servidor borra la entrada, igual que el recuento del aviso (corregido por el hallazgo 1 de
+`.claude/informes/005-diseno-interfaz/qa-bloque-2.md`). **No cambia el ciclo de sincronización ni el
 sondeo** (D4 de la 002): T009 comprueba que `sync_engine.dart` y `sync_scheduler.dart` no cambian.
 
 ## R14. Formulario de tarea (FR-012)

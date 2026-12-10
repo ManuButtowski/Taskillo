@@ -689,7 +689,10 @@ void main() {
       expect(await ids(), isEmpty);
     });
 
-    test('tras markSent desaparecen', () async {
+    // QA del bloque 2, hallazgo 1: el motor llama a markSent antes del POST,
+    // así que sin red la entrada se queda con attempts = 1 y la tarea debe
+    // seguir marcada hasta que la respuesta del servidor borre la entrada.
+    test('con markSent siguen; al borrarse la entrada desaparecen', () async {
       await outbox.enqueueUpsert(
         entity: SyncEntity.task,
         rowId: 't1',
@@ -709,6 +712,12 @@ void main() {
       expect(await ids(), {'t1', 't2'});
       final seqs = (await _cola(db)).map((e) => e.seq);
       await outbox.markSent(seqs);
+      expect(await ids(), {'t1', 't2'}, reason: 'enviado no es recibido');
+
+      // Respuesta del servidor: el motor borra la entrada de la cola.
+      await (db.delete(db.syncOutbox)..where((o) => o.rowId.equals('t1'))).go();
+      expect(await ids(), {'t2'});
+      await db.delete(db.syncOutbox).go();
       expect(await ids(), isEmpty);
     });
 
