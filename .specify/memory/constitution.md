@@ -1,6 +1,14 @@
 <!--
 Informe de impacto de sincronización
-- Versión: 1.1.0 → 1.2.0 (2026-12-09, MENOR)
+- Versión: 1.2.0 → 1.2.1 (2026-12-11, PARCHE)
+  - Redacción: "(NO NEGOCIABLE)" pasa a "(sin excepciones)" y "Gobierno" dice qué
+    significa (no se justifican en "Complexity Tracking").
+  - "Flujo de trabajo y agentes": cada rol dice por qué existe (contexto propio,
+    revisión independiente). Sin cambios de fondo.
+  - Agentes revisados: director.md, desarrollo.md y qa.md (objetivo + criterios de
+    terminado en vez de pasos; sin reglas duplicadas de esta constitución; canal para
+    avisar de bloqueos).
+- Versión anterior: 1.1.0 → 1.2.0 (2026-12-09, MENOR)
   - Principio nuevo: IX. Los errores se convierten en reglas. Un error que se repite se
     corrige con una regla de lint, un test o un paso de CI, no con más texto en los
     prompts; y el trabajo se da por bueno con pruebas ejecutadas (tests, golden tests,
@@ -43,7 +51,7 @@ Crear o completar una tarea lleva segundos.
 - Ninguna pantalla bloquea al usuario esperando al servidor: la respuesta de la interfaz
   es inmediata con los datos locales.
 
-### II. Privacidad soberana (NO NEGOCIABLE)
+### II. Privacidad soberana (sin excepciones)
 
 El usuario decide qué comparte, y el filtrado se hace **siempre en el backend**.
 
@@ -97,7 +105,7 @@ Cada fase se cierra y se usa antes de empezar la siguiente.
 - iOS, Live Activities y varias alarmas por tarea están fuera del plan.
 - YAGNI: si algo no lo pide un criterio de aceptación, no se programa.
 
-### VII. Tests primero en la lógica crítica (NO NEGOCIABLE)
+### VII. Tests primero en la lógica crítica (sin excepciones)
 
 Estas piezas se escriben con tests antes que el código y no se cierran sin ellos:
 
@@ -229,7 +237,9 @@ Resumen de §5.5 de la especificación, que manda en caso de duda:
 
 - **Spec-Kit:** cada spec vive en `specs/NNN-nombre/` con `spec.md`, `plan.md`, `tasks.md`
   y los artefactos que genere `/speckit-plan`.
-- **Roles** (definidos en `.claude/agents/`):
+- **Roles** (definidos en `.claude/agents/`). Existen para separar contextos, no por
+  organigrama: el Director planifica leyendo specs y no código, Desarrollo trabaja tarea a
+  tarea con poco contexto, y QA revisa con contexto limpio, sin haber escrito el código.
   - **Director**: al principio de la spec escribe `plan.md` y `tasks.md`; al final revisa
     el informe de QA y cierra la spec. No escribe código de la app.
   - **Desarrollo**: una tarea de `tasks.md` cada vez, con sus tests. No cambia contrato,
@@ -271,7 +281,9 @@ con Docker Compose y Mailpit.
   - MENOR: se añade un principio o una sección, o se amplía de forma material.
   - PARCHE: aclaraciones y redacción.
 - El "Constitution Check" de cada `plan.md` verifica los principios I–IX; cualquier
-  excepción se justifica en la tabla "Complexity Tracking" del plan.
+  excepción se justifica en la tabla "Complexity Tracking" del plan. Los principios
+  marcados "sin excepciones" (II y VII) no admiten esa justificación: cambiarlos exige
+  enmendar la constitución.
 - La guía de trabajo diaria está en `CLAUDE.md`.
 
-**Versión**: 1.2.0 | **Ratificada**: 2026-11-25 | **Última enmienda**: 2026-12-09
+**Versión**: 1.2.1 | **Ratificada**: 2026-11-25 | **Última enmienda**: 2026-12-11
