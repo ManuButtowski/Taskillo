@@ -31,12 +31,17 @@ class GroupFormScreen extends ConsumerStatefulWidget {
     this.panel = false,
     this.onGuardado,
     this.onCerrar,
+    this.onCambios,
   });
 
   final LocalTaskGroup? grupo;
   final bool panel;
   final void Function(LocalTaskGroup? creado)? onGuardado;
   final VoidCallback? onCerrar;
+
+  /// En el panel de amplio: dice en cada construcción si hay cambios sin
+  /// guardar, para que la lista pregunte antes de cambiar de grupo.
+  final ValueChanged<bool>? onCambios;
 
   @override
   ConsumerState<GroupFormScreen> createState() => _GroupFormScreenState();
@@ -158,6 +163,7 @@ class _GroupFormScreenState extends ConsumerState<GroupFormScreen> {
 
   @override
   Widget build(BuildContext context) {
+    widget.onCambios?.call(_hayCambios && !_guardando);
     final contenido = widget.panel ? _panel(context) : _pantalla(context);
     return CallbackShortcuts(
       bindings: {const SingleActivator(LogicalKeyboardKey.escape): _cancelar},

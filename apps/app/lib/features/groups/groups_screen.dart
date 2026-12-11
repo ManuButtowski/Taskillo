@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/core/breakpoints.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/features/tasks/pending_deletions.dart';
+import 'package:taskillo/shared/confirmar_salida.dart';
 import 'package:taskillo/shared/ui/app_icons.dart';
 import 'package:taskillo/shared/ui/empty_state.dart';
 import 'package:taskillo/shared/ui/top_bar.dart';
@@ -42,6 +43,23 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
   /// aún no trae el orden nuevo (un `pull` que cambia otra cosa) no descarta el
   /// orden provisional, para que no parpadee el orden antiguo.
   int _guardando = 0;
+
+  /// En amplio: el editor del panel tiene cambios sin guardar (lo dice el
+  /// propio editor en cada construcción con `onCambios`).
+  bool _panelConCambios = false;
+
+  /// En amplio, cambia el grupo del panel. Con cambios sin guardar pregunta
+  /// antes, como al salir del editor en compacto (QA del bloque 6, hallazgo 2).
+  Future<void> _elegirEnPanel(GroupSelection seleccion) async {
+    final notificador = ref.read(selectedGroupProvider.notifier);
+    if (ref.read(selectedGroupProvider) == seleccion) return;
+    if (_panelConCambios) {
+      final descartar = await confirmarDescartar(context);
+      if (!descartar || !mounted) return;
+    }
+    _panelConCambios = false;
+    notificador.select(seleccion);
+  }
 
   Future<void> _reordenar(List<LocalTaskGroup> grupos, int de, int a) async {
     if (a == de) return;
@@ -98,8 +116,7 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
     final amplio = windowClassOf(context) == WindowClass.expanded;
     final hayGrupos = grupos.value?.isNotEmpty == true;
     final crear = amplio
-        ? () =>
-              ref.read(selectedGroupProvider.notifier).select(const NewGroup())
+        ? () => _elegirEnPanel(const NewGroup())
         : widget.onCrear;
     return Scaffold(
       appBar: TopBar(
@@ -199,7 +216,10 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
                 child: _lista(
                   grupos,
                   elegido: seleccion is NewGroup ? null : elegido?.id,
-                  onElegir: (g) => seleccionar(EditingGroup(g.id)),
+                  onElegir: (g) {
+                    if (seleccion is! NewGroup && g.id == elegido?.id) return;
+                    _elegirEnPanel(EditingGroup(g.id));
+                  },
                   enTarjeta: true,
                 ),
               ),
@@ -212,6 +232,7 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
                 ),
                 grupo: seleccion is NewGroup ? null : elegido,
                 panel: true,
+                onCambios: (hay) => _panelConCambios = hay,
                 onGuardado: (creado) {
                   if (creado != null) seleccionar(EditingGroup(creado.id));
                 },

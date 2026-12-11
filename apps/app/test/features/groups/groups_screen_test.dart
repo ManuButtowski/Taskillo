@@ -662,6 +662,89 @@ void main() {
       );
     });
 
+    String nombreEnPanel(WidgetTester tester) => tester
+        .widget<TextField>(find.byKey(const Key('grupo-form-nombre')))
+        .controller!
+        .text;
+
+    // QA del bloque 6, hallazgo 2 (diferencia 57): como en compacto, cambiar
+    // de grupo con cambios sin guardar pregunta antes de descartarlos.
+    _prueba('tocar otro grupo con cambios pregunta; "Seguir editando" '
+        'conserva lo escrito', (tester) async {
+      await _montar(
+        tester,
+        tamano: amplio,
+        grupos: [_g('a', 'Trabajo', 0), _g('b', 'Casa', 1)],
+      );
+      await tester.enterText(
+        find.byKey(const Key('grupo-form-nombre')),
+        'Trabajo editado',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('b')).first);
+      await tester.pumpAndSettle();
+      expect(find.text('¿Descartar los cambios?'), findsOneWidget);
+      await tester.tap(find.text('Seguir editando'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(nombreEnPanel(tester), 'Trabajo editado');
+    });
+
+    _prueba('tocar otro grupo con cambios y "Descartar" cambia de grupo', (
+      tester,
+    ) async {
+      await _montar(
+        tester,
+        tamano: amplio,
+        grupos: [_g('a', 'Trabajo', 0), _g('b', 'Casa', 1)],
+      );
+      await tester.enterText(
+        find.byKey(const Key('grupo-form-nombre')),
+        'Trabajo editado',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('b')).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Descartar'));
+      await tester.pumpAndSettle();
+      expect(nombreEnPanel(tester), 'Casa');
+      // Al volver, "Trabajo" está como estaba y no vuelve a preguntar.
+      await tester.tap(find.byKey(const ValueKey('a')).first);
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(nombreEnPanel(tester), 'Trabajo');
+    });
+
+    _prueba('"Nuevo grupo" con cambios en el panel también pregunta', (
+      tester,
+    ) async {
+      await _montar(tester, tamano: amplio, grupos: [_g('a', 'Trabajo', 0)]);
+      await tester.enterText(
+        find.byKey(const Key('grupo-form-nombre')),
+        'Trabajo editado',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('grupos-nuevo')));
+      await tester.pumpAndSettle();
+      expect(find.text('¿Descartar los cambios?'), findsOneWidget);
+      await tester.tap(find.text('Seguir editando'));
+      await tester.pumpAndSettle();
+      expect(find.text('Editar grupo'), findsOneWidget);
+      expect(nombreEnPanel(tester), 'Trabajo editado');
+    });
+
+    _prueba('sin cambios, tocar otro grupo no pregunta', (tester) async {
+      await _montar(
+        tester,
+        tamano: amplio,
+        grupos: [_g('a', 'Trabajo', 0), _g('b', 'Casa', 1)],
+      );
+      await tester.tap(find.byKey(const ValueKey('b')).first);
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(nombreEnPanel(tester), 'Casa');
+    });
+
     _prueba('"Nuevo grupo" crea desde el panel y deja elegido el nuevo', (
       tester,
     ) async {
