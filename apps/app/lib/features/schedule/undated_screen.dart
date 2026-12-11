@@ -101,6 +101,8 @@ class _UndatedScreenState extends ConsumerState<UndatedScreen> {
         ),
         floatingActionButton: FloatingActionButton(
           key: const Key('sin-fecha-nueva-tarea'),
+          // Sin vuelo Hero: el armazón de debajo tiene sus propios FAB.
+          heroTag: null,
           tooltip: 'Nueva tarea sin fecha',
           onPressed: _nueva,
           child: const Icon(AppIcons.add),

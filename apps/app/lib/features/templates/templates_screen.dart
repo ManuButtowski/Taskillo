@@ -111,6 +111,8 @@ class TemplatesScreen extends ConsumerWidget {
       ),
       floatingActionButton: FloatingActionButton(
         key: const Key('plantillas-nueva-tarea'),
+        // Sin vuelo Hero: el armazón de debajo tiene sus propios FAB.
+        heroTag: null,
         tooltip: 'Nueva tarea que se repite',
         onPressed: () => context.push(
           '/tareas/nueva',

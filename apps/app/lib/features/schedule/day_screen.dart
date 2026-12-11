@@ -399,6 +399,8 @@ class _DayScreenState extends ConsumerState<DayScreen> {
         ),
         floatingActionButton: FloatingActionButton(
           key: const Key('cuadrante-nueva-tarea'),
+          // Sin vuelo Hero: las ramas de las pestañas siguen montadas.
+          heroTag: null,
           tooltip: 'Nueva tarea',
           onPressed: () => _nuevaEn(dia),
           child: const Icon(AppIcons.add),

@@ -333,6 +333,8 @@ class CalendarScreen extends ConsumerWidget {
         ),
         floatingActionButton: FloatingActionButton(
           key: const Key('calendario-nueva-tarea'),
+          // Sin vuelo Hero: las ramas de las pestañas siguen montadas.
+          heroTag: null,
           tooltip: 'Nueva tarea',
           onPressed: nueva,
           child: const Icon(AppIcons.add),

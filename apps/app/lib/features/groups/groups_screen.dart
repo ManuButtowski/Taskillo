@@ -121,6 +121,9 @@ class _GroupsScreenState extends ConsumerState<GroupsScreen> {
       floatingActionButton: !amplio && hayGrupos
           ? FloatingActionButton.extended(
               key: const Key('grupos-nuevo'),
+              // Sin vuelo Hero: las ramas de las pestañas siguen montadas y
+              // varios FAB con la etiqueta por defecto chocarían.
+              heroTag: null,
               onPressed: crear,
               icon: const Icon(AppIcons.add),
               label: const Text('Nuevo grupo'),
