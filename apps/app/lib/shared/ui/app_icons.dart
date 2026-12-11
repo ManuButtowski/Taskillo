@@ -69,6 +69,15 @@ abstract final class AppIcons {
   static const IconData mail = Symbols.mail_rounded;
   static const IconData mailSent = Symbols.mark_email_read_rounded;
 
+  // Perfil (láminas 5 y 15).
+  static const IconData timeZone = Symbols.public_rounded;
+  static const IconData email = Symbols.alternate_email_rounded;
+  static const IconData username = Symbols.badge_rounded;
+  static const IconData phone = Symbols.smartphone_rounded;
+  static const IconData computer = Symbols.computer_rounded;
+  static const IconData logout = Symbols.logout_rounded;
+  static const IconData allDevices = Symbols.devices_rounded;
+
   // Estado vacío por defecto.
   static const IconData empty = Symbols.event_available_rounded;
 }
