@@ -36,12 +36,15 @@ contexto. La sesión principal usa Sonnet (`.claude/settings.json`).
    marcadas `[OPUS]`.
 2. **Implementar:** "usa el agente desarrollo para la siguiente tarea" (o "para el bloque
    1"). Una tarea, sus tests y un commit cada vez.
-3. **Revisar:** al terminar un bloque, "usa el agente qa para revisar el bloque 1". Deja un
-   informe `PASS`/`FAIL` en `.claude/informes/<spec>/`.
+3. **Revisar:** al terminar un bloque marcado `[QA]` (lógica crítica, esquema o tareas
+   `[OPUS]`), "usa el agente qa para revisar el bloque 1". Los demás bloques los cubren los
+   tests de cada tarea y la CI; QA los ve al cerrar la spec. Deja un informe `PASS`/`FAIL`
+   en `.claude/informes/<spec>/`.
 4. **Corregir:** si es `FAIL`, Desarrollo corrige lo que diga el informe y QA vuelve a
    revisar solo eso.
-5. **Cerrar:** con todos los bloques en `PASS`, "usa el agente director para cerrar la
-   spec". Después, PR de la rama de la spec a `main`.
+5. **Cerrar:** "usa el agente qa para revisar el cierre de la spec" (batería completa y todos
+   los criterios de aceptación) y, con ese informe y los de los bloques `[QA]` en `PASS`, "usa
+   el agente director para cerrar la spec". Después, PR de la rama de la spec a `main`.
 
 **Errores que se repiten** (principio IX de la constitución): se corrigen con una regla de
 lint (`apps/app/analysis_options.yaml`), un test o un paso de CI, no añadiendo texto a este
