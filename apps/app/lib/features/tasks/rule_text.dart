@@ -97,15 +97,51 @@ LocalDate? nextOccurrence(
 )?.date;
 
 /// Como [nextOccurrence], pero con las entradas del motor y devolviendo la ocurrencia
-/// entera: Plantillas (T022) usa `date` para "Próxima" y `occurrenceDate` (la fecha
-/// original, distinta si se movió) para anclar la edición de "esta y las siguientes".
-/// Las excepciones y completados de otras tareas se ignoran.
+/// entera: Plantillas (T022) usa su `date` para "Próxima". La edición de "esta y las
+/// siguientes" se ancla en [editAnchorOccurrence]. Las excepciones y completados de
+/// otras tareas se ignoran.
 Occurrence? nextPendingOccurrence(
   EngineTask t,
   LocalDate hoy, {
   List<EngineException> exceptions = const [],
   List<EngineCompletion> completions = const [],
   int horizon = 400,
+}) => _primeraPendiente(
+  t,
+  hoy,
+  exceptions: exceptions,
+  completions: completions,
+  horizon: horizon,
+  valida: (_) => true,
+);
+
+/// Ocurrencia en la que Plantillas ancla "esta y las siguientes": la primera pendiente
+/// cuya fecha **original** (`occurrenceDate`) es [hoy] o posterior (regla R6; `splitFrom`
+/// rechaza las anteriores). No coincide con [nextPendingOccurrence] si una ocurrencia
+/// pasada se movió a hoy o al futuro (hallazgo 1 del QA del bloque 5 de la 005).
+/// `null` si no hay ninguna en [horizon] días.
+Occurrence? editAnchorOccurrence(
+  EngineTask t,
+  LocalDate hoy, {
+  List<EngineException> exceptions = const [],
+  List<EngineCompletion> completions = const [],
+  int horizon = 400,
+}) => _primeraPendiente(
+  t,
+  hoy,
+  exceptions: exceptions,
+  completions: completions,
+  horizon: horizon,
+  valida: (o) => o.occurrenceDate.compareTo(hoy) >= 0,
+);
+
+Occurrence? _primeraPendiente(
+  EngineTask t,
+  LocalDate hoy, {
+  required List<EngineException> exceptions,
+  required List<EngineCompletion> completions,
+  required int horizon,
+  required bool Function(Occurrence) valida,
 }) {
   final lista = occurrences(
     EngineInput(
@@ -123,7 +159,7 @@ Occurrence? nextPendingOccurrence(
     RangeMode.belongs,
   );
   for (final o in lista) {
-    if (!o.done) return o;
+    if (!o.done && valida(o)) return o;
   }
   return null;
 }

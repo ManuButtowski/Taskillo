@@ -172,6 +172,17 @@ class _Plantilla extends StatelessWidget {
       completions: plantilla.completions,
     );
     final terminada = proxima == null;
+    // La edición se ancla en una ocurrencia con fecha original de hoy o posterior, que
+    // no es la "Próxima" si una pasada se movió al futuro (hallazgo 1, QA bloque 5).
+    final ancla = terminada
+        ? null
+        : editAnchorOccurrence(
+            engineTaskOf(t),
+            hoy,
+            exceptions: plantilla.exceptions,
+            completions: plantilla.completions,
+          );
+    final editable = ancla != null;
     final nota = shortMonthNote(t);
     final regla = '${describeRule(t)} · ${horarioDePlantilla(t)}';
     final secundario = tema.textTheme.bodyMedium?.copyWith(
@@ -231,7 +242,7 @@ class _Plantilla extends StatelessWidget {
               ],
             ),
           ),
-          if (!terminada)
+          if (editable)
             Padding(
               padding: const EdgeInsets.only(left: 8),
               child: Icon(AppIcons.next, color: e.onSurfaceVariant),
@@ -250,12 +261,16 @@ class _Plantilla extends StatelessWidget {
                 label: '${t.title}, terminada',
                 child: ExcludeSemantics(child: contenido),
               )
+            // Solo queda una ocurrencia pasada movida al futuro: se ve, pero "esta y
+            // las siguientes" no puede empezar en una fecha pasada (R6).
+            : !editable
+            ? contenido
             : InkWell(
                 onTap: () => context.push(
                   '/tareas/editar',
                   extra: TaskEditRequest(
                     tarea: t,
-                    ocurrencia: proxima,
+                    ocurrencia: ancla,
                     alcance: EditScope.estaYSiguientes,
                   ),
                 ),

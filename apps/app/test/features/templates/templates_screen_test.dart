@@ -192,6 +192,86 @@ void main() {
     expect(pedido.ocurrencia.date, LocalDate(2026, 12, 13));
   });
 
+  // Hallazgo 1 del QA del bloque 5: una pasada movida al futuro sale como "Próxima",
+  // pero "esta y las siguientes" no puede empezar en una fecha original pasada
+  // (`splitFrom` la rechaza). La edición se ancla en la primera pendiente con fecha
+  // original de hoy o posterior.
+  pruebaDeVista(
+    'una pasada movida al futuro sale como Próxima pero la edición se '
+    'ancla en una ocurrencia de hoy o posterior',
+    (tester) async {
+      final (_, aperturas) = await _montar(
+        tester,
+        preparar: (r) {
+          r.anadirRecurrente(
+            'lunes',
+            'Informe semanal',
+            tipo: RecurrenceType.weekly,
+            dias: const [1],
+            desde: LocalDate(2026, 11, 2),
+            hora: 600,
+          );
+          // El lunes 7 movido al jueves 10 (hoy es miércoles 9).
+          r.excepciones.add(
+            EngineException(
+              taskId: 'lunes',
+              occurrenceDate: LocalDate(2026, 12, 7),
+              kind: ExceptionKind.move,
+              newDate: LocalDate(2026, 12, 10),
+            ),
+          );
+        },
+      );
+      expect(find.text('Próxima: mañana, jueves 10'), findsOneWidget);
+      await tester.tap(find.text('Informe semanal'));
+      await tester.pumpAndSettle();
+      final pedido = aperturas.editar.single! as TaskEditRequest;
+      expect(pedido.alcance, EditScope.estaYSiguientes);
+      expect(pedido.ocurrencia.occurrenceDate, LocalDate(2026, 12, 14));
+      expect(
+        pedido.ocurrencia.occurrenceDate.compareTo(hoyLamina),
+        greaterThanOrEqualTo(0),
+      );
+    },
+  );
+
+  pruebaDeVista('si solo queda una pasada movida, se ve la Próxima pero la '
+      'tarjeta no se toca', (tester) async {
+    final (_, aperturas) = await _montar(
+      tester,
+      preparar: (r) {
+        r.anadirRecurrente(
+          'ultima',
+          'Informe final',
+          tipo: RecurrenceType.weekly,
+          dias: const [1],
+          desde: LocalDate(2026, 11, 2),
+          hasta: LocalDate(2026, 12, 7),
+          hora: 600,
+        );
+        r.excepciones.add(
+          EngineException(
+            taskId: 'ultima',
+            occurrenceDate: LocalDate(2026, 12, 7),
+            kind: ExceptionKind.move,
+            newDate: LocalDate(2026, 12, 10),
+          ),
+        );
+      },
+    );
+    expect(find.text('Próxima: mañana, jueves 10'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('plantilla-ultima')),
+        matching: find.byType(InkWell),
+      ),
+      findsNothing,
+    );
+    await tester.tap(find.text('Informe final'));
+    await tester.pumpAndSettle();
+    expect(aperturas.editar, isEmpty);
+  });
+
   pruebaDeVista('el + abre una tarea nueva que se repite', (tester) async {
     final (_, aperturas) = await _montar(tester);
     await tester.tap(find.byKey(const Key('plantillas-nueva-tarea')));
