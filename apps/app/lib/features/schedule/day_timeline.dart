@@ -97,6 +97,27 @@ String etiquetaDeBloque(DaySlice s, LocalTask tarea, LocalTaskGroup? grupo) {
   ].join(', ');
 }
 
+/// Ancho de la barra lateral con el color del grupo de un bloque (lámina 8).
+const anchoDeBarra = 3.0;
+
+/// Fondo suave, texto y texto secundario de un bloque de [base] (lámina 8): el
+/// color del grupo mezclado con la superficie y el texto del tema, comprobado a
+/// 4,5:1 (SC-006). Una hecha va más apagada y con el texto en gris si llega al
+/// contraste.
+(Color fondo, Color texto, Color secundario) coloresDeBloque(
+  Color base,
+  ColorScheme esquema, {
+  bool hecha = false,
+}) {
+  final oscuro = esquema.brightness == Brightness.dark;
+  final alfa = hecha ? 0.08 : (oscuro ? 0.26 : 0.16);
+  final fondo = Color.alphaBlend(base.withValues(alpha: alfa), esquema.surface);
+  Color legible(Color c) =>
+      contrasteWcag(c, fondo) >= 4.5 ? c : esquema.onSurface;
+  final secundario = legible(esquema.onSurfaceVariant);
+  return (fondo, hecha ? secundario : esquema.onSurface, secundario);
+}
+
 /// Eje de horas con los bloques, las marcas y la línea de "ahora".
 class DayTimeline extends StatelessWidget {
   const DayTimeline({
@@ -220,21 +241,12 @@ class DayTimeline extends StatelessWidget {
     final tarea = tareas[s.occurrence.taskId]!;
     final grupo = grupos[tarea.groupId];
     final hecha = s.occurrence.done;
-    // Una hecha se atenúa mezclando su color con la superficie, no con
-    // transparencia: así el texto conserva el contraste (>= 4,5:1).
     final base = colorDeGrupo(grupo, brillo: tema.brightness);
-    final color = hecha
-        ? Color.alphaBlend(
-            base.withValues(alpha: 0.55),
-            tema.colorScheme.surface,
-          )
-        : base;
-    final sobre = colorSobre(color);
-    // Un color claro sobre un fondo claro (o uno oscuro sobre oscuro) pierde el
-    // borde del bloque: se le dibuja el contorno si el contraste es < 3:1.
-    final contorno = contrasteWcag(color, tema.colorScheme.surface) < 3
-        ? BorderSide(color: tema.colorScheme.outline)
-        : BorderSide.none;
+    final (color, sobre, secundario) = coloresDeBloque(
+      base,
+      tema.colorScheme,
+      hecha: hecha,
+    );
     final ancho = area / b.columns;
     // Un bloque corto se alarga hasta 32 dp (el dibujo deja 2 dp de separación) para que se
     // pueda tocar, pero sin pasar por encima del siguiente de su columna: si lo tiene
@@ -257,7 +269,7 @@ class DayTimeline extends StatelessWidget {
     final altoDibujado = alto - _separacion;
     final estilo = tema.textTheme.labelMedium?.copyWith(color: sobre);
     // Líneas que caben (con la letra del sistema ya aplicada): el título puede
-    // tomar 2 si hay sitio para la hora debajo, y el grupo va después de la hora.
+    // tomar 2 si hay sitio para la hora debajo.
     final altoDeLinea =
         MediaQuery.textScalerOf(context).scale(estilo?.fontSize ?? 12) *
         (estilo?.height ?? 1.4);
@@ -267,10 +279,6 @@ class DayTimeline extends StatelessWidget {
     final diminuto = lineas < 1;
     final lineasDeTitulo = lineas >= 3 ? 2 : 1;
     final conHora = lineas > lineasDeTitulo;
-    final conGrupo =
-        grupo != null &&
-        lineas >= lineasDeTitulo + 2 &&
-        ancho >= anchoMinimoDeColumna;
     return Positioned(
       left: anchoDeHoras + b.column * ancho,
       top: _y(s.startMinute),
@@ -286,48 +294,60 @@ class DayTimeline extends StatelessWidget {
           color: color,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(6),
-            side: contorno,
           ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: () => onAbrir(s),
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: 6,
-                vertical: diminuto ? 0 : 2,
-              ),
-              child: ClipRect(
-                child: diminuto
-                    ? _tituloDiminuto(tarea.title, estilo, altoDibujado, hecha)
-                    : Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      tarea.title,
-                      maxLines: lineasDeTitulo,
-                      overflow: TextOverflow.ellipsis,
-                      style: estilo?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        decoration: hecha ? TextDecoration.lineThrough : null,
-                      ),
-                    ),
-                    if (conHora)
-                      Text(
-                        rangoDeHoras(s),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: estilo,
-                      ),
-                    if (conGrupo)
-                      Text(
-                        grupo.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: estilo,
-                      ),
-                  ],
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Barra lateral del color del grupo (lámina 8).
+                ColoredBox(
+                  key: Key('barra-${s.occurrence.taskId}'),
+                  color: hecha ? base.withValues(alpha: 0.5) : base,
+                  child: const SizedBox(width: anchoDeBarra),
                 ),
-              ),
+                Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: diminuto ? 0 : 2,
+                    ),
+                    child: ClipRect(
+                      child: diminuto
+                          ? _tituloDiminuto(
+                              tarea.title,
+                              estilo,
+                              altoDibujado,
+                              hecha,
+                            )
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  tarea.title,
+                                  maxLines: lineasDeTitulo,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: estilo?.copyWith(
+                                    fontWeight: FontWeight.w500,
+                                    decoration: hecha
+                                        ? TextDecoration.lineThrough
+                                        : null,
+                                  ),
+                                ),
+                                if (conHora)
+                                  Text(
+                                    rangoDeHoras(s),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: estilo?.copyWith(color: secundario),
+                                  ),
+                              ],
+                            ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -357,7 +377,7 @@ class DayTimeline extends StatelessWidget {
         style: estilo?.copyWith(
           fontSize: letra,
           height: alturaDeLinea,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w500,
           decoration: hecha ? TextDecoration.lineThrough : null,
         ),
       ),
@@ -376,12 +396,27 @@ class DayTimeline extends StatelessWidget {
       brillo: tema.brightness,
     );
     return [
+      // Línea fina con la hora y un punto del color del grupo en el borde del eje
+      // (lámina 8).
       Positioned(
         left: anchoDeHoras,
         right: 0,
         top: y - 1,
         height: 2,
-        child: IgnorePointer(child: ColoredBox(color: color)),
+        child: IgnorePointer(
+          child: ColoredBox(color: color.withValues(alpha: 0.7)),
+        ),
+      ),
+      Positioned(
+        left: anchoDeHoras - 4,
+        top: y - 4,
+        width: 8,
+        height: 8,
+        child: IgnorePointer(
+          child: DecoratedBox(
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+        ),
       ),
       Positioned(
         left: anchoDeHoras + 4,
@@ -407,7 +442,14 @@ class DayTimeline extends StatelessWidget {
   Widget _chipDeMarca(BuildContext context, DaySlice s, ThemeData tema) {
     final tarea = tareas[s.occurrence.taskId]!;
     final grupo = grupos[tarea.groupId];
-    final color = colorDeGrupo(grupo, brillo: tema.brightness);
+    final hecha = s.occurrence.done;
+    final estilo = tema.textTheme.labelMedium?.copyWith(
+      fontWeight: FontWeight.w500,
+      color: hecha
+          ? tema.colorScheme.onSurfaceVariant
+          : tema.colorScheme.onSurface,
+      decoration: hecha ? TextDecoration.lineThrough : null,
+    );
     return Semantics(
       button: true,
       excludeSemantics: true,
@@ -417,16 +459,28 @@ class DayTimeline extends StatelessWidget {
         onTap: () => onAbrir(s),
         child: Material(
           key: Key('marca-${s.occurrence.taskId}'),
-          color: tema.colorScheme.surfaceContainerHighest,
-          shape: StadiumBorder(side: BorderSide(color: color, width: 2)),
-          clipBehavior: Clip.antiAlias,
+          color: tema.colorScheme.surface,
+          borderRadius: BorderRadius.circular(4),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-            child: Text(
-              tarea.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: tema.textTheme.labelMedium,
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            // "Revisión rápida de código · 11:15" (lámina 8).
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
+                    tarea.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: estilo,
+                  ),
+                ),
+                Text(
+                  ' · ${formatClockTime(s.occurrence.startTime!)}',
+                  maxLines: 1,
+                  style: estilo?.copyWith(decoration: TextDecoration.none),
+                ),
+              ],
             ),
           ),
         ),
@@ -480,11 +534,19 @@ class DayTimeline extends StatelessWidget {
             for (final s in g.slices)
               ListTile(
                 key: Key('mas-item-${s.occurrence.taskId}'),
-                leading: Icon(
-                  Icons.circle,
-                  color: colorDeGrupo(
-                    grupos[tareas[s.occurrence.taskId]?.groupId],
-                    brillo: Theme.of(hoja).brightness,
+                leading: SizedBox.square(
+                  dimension: 24,
+                  child: Center(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: colorDeGrupo(
+                          grupos[tareas[s.occurrence.taskId]?.groupId],
+                          brillo: Theme.of(hoja).brightness,
+                        ),
+                      ),
+                      child: const SizedBox.square(dimension: 12),
+                    ),
                   ),
                 ),
                 title: Text(tareas[s.occurrence.taskId]!.title),

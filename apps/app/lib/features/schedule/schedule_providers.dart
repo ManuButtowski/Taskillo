@@ -149,3 +149,19 @@ final calendarDataProvider = Provider.autoDispose<AsyncValue<CalendarData>>((
             CalendarData(dots: dotsByDay(l, r), porDia: occurrencesByDay(l, r)),
       );
 });
+
+enum ScheduleMode { day, week }
+
+/// Día o semana del Cuadrante (FR-013, data-model de la 005); Día por defecto. Es
+/// propio del Cuadrante: el Calendario tiene el suyo (SC-003).
+final scheduleModeProvider =
+    NotifierProvider<ScheduleModeNotifier, ScheduleMode>(
+      ScheduleModeNotifier.new,
+    );
+
+class ScheduleModeNotifier extends Notifier<ScheduleMode> {
+  @override
+  ScheduleMode build() => ScheduleMode.day;
+
+  void set(ScheduleMode modo) => state = modo;
+}

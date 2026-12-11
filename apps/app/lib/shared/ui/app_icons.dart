@@ -24,6 +24,9 @@ abstract final class AppIcons {
   static const IconData delete = Symbols.delete_rounded;
   static const IconData setDate = Symbols.edit_calendar_rounded;
 
+  // Cuadrante (láminas 8 y 13).
+  static const IconData dragHandle = Symbols.drag_indicator_rounded;
+
   // Destinos de la navegación (láminas 9, 10 y 12); el elegido, con relleno.
   static const IconData navCalendar = Symbols.calendar_month_rounded;
   static const IconData navSchedule = Symbols.view_week_rounded;
