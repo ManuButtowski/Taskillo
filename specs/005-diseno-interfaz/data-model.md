@@ -14,7 +14,8 @@ es estado de interfaz y funciones puras.
 | `scheduleModeProvider` | `ScheduleMode` (`day`, `week`) | Nuevo; modo del Cuadrante |
 | `selectedOccurrenceProvider(DetailDestination)` | `OccurrenceKey?` = `(taskId, occurrenceDate, date)`; `date` es el día en que se ve la ocurrencia (una movida no obliga a recorrer meses) | Nuevo; detalle abierto en Calendario, Cuadrante o Sin fecha (`DetailDestination.undated`, para que al volver de Sin fecha no quede abierto en Calendario) (research R4; QA bloque 3) |
 | `selectedGroupProvider` | `String?` (id o "nuevo") | Nuevo; grupo en el editor de la vista amplia |
-| `recurringTasksProvider` | `Stream<List<LocalTask>>` | Nuevo; `TasksRepository.watchRecurring()` |
+| `recurringTasksProvider` | `Stream<List<RecurringTask>>` (tarea con sus excepciones y completadas, para calcular "Próxima") | Nuevo; `TasksRepository.watchRecurring()`, solo lectura (QA bloque 5) |
+| `visibleRecurringProvider` | `List<RecurringTask>` | Nuevo; recurrentes visibles en Plantillas y número del atajo del Calendario |
 | `pendingTaskIdsProvider` | `Stream<Set<String>>` | Nuevo; `Outbox.watchPendingTaskIds()` (solo lectura) |
 | `groupTaskCountsProvider` | `Stream<Map<String?, int>>` | Nuevo si no existe; tareas no borradas por grupo (`null` = sin grupo) |
 
