@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/core/theme.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/shared/confirmar_salida.dart';
+import 'package:taskillo/shared/ui/app_icons.dart';
 
 import 'catalogo.dart';
 import 'delete_group.dart';
@@ -13,13 +14,29 @@ import 'groups_repository.dart';
 /// Color preseleccionado al crear: solo el nombre es obligatorio.
 final _colorInicial = paletaGrupos[7];
 
-/// Formulario de crear (sin [grupo]) y editar un grupo. Guarda en la base local
-/// y cierra sin esperar a la red (la sincronización corre aparte). En
-/// escritorio, Intro guarda y Esc cancela.
+/// Editor de un grupo (láminas 9 y 14): crear (sin [grupo]) o editar. Guarda en
+/// la base local sin esperar a la red (la sincronización corre aparte). Intro
+/// guarda y Esc cancela.
+///
+/// - Pantalla completa (por defecto, rutas `/grupos/nuevo` y `/grupos/editar`):
+///   barra con ✕ y "Guardar", vista previa, nombre, 12 colores con su nombre, 20
+///   iconos más "sin icono" y "Borrar grupo" abajo.
+/// - [panel] (Grupos en ventana amplia, lámina 14): cabecera con el grupo y sus
+///   tareas, "Borrar grupo" arriba y "Cancelar" y "Guardar" abajo. Al guardar
+///   llama a [onGuardado] y al cancelar o borrar, a [onCerrar].
 class GroupFormScreen extends ConsumerStatefulWidget {
-  const GroupFormScreen({super.key, this.grupo});
+  const GroupFormScreen({
+    super.key,
+    this.grupo,
+    this.panel = false,
+    this.onGuardado,
+    this.onCerrar,
+  });
 
   final LocalTaskGroup? grupo;
+  final bool panel;
+  final void Function(LocalTaskGroup? creado)? onGuardado;
+  final VoidCallback? onCerrar;
 
   @override
   ConsumerState<GroupFormScreen> createState() => _GroupFormScreenState();
@@ -35,10 +52,16 @@ class _GroupFormScreenState extends ConsumerState<GroupFormScreen> {
   @override
   void initState() {
     super.initState();
+    _nombre = TextEditingController(text: widget.grupo?.name ?? '');
+    _restablecerValores();
+  }
+
+  void _restablecerValores() {
     final g = widget.grupo;
-    _nombre = TextEditingController(text: g?.name ?? '');
+    _nombre.text = g?.name ?? '';
     _colorHex = g?.colorHex.toUpperCase() ?? _colorInicial;
     _icono = g?.icon;
+    _error = null;
   }
 
   @override
@@ -59,7 +82,17 @@ class _GroupFormScreenState extends ConsumerState<GroupFormScreen> {
 
   bool get _valido => _largo > 0 && _largo <= maxNombreGrupo;
 
-  void _cancelar() => Navigator.of(context).maybePop();
+  void _cancelar() {
+    if (!widget.panel) {
+      Navigator.of(context).maybePop();
+      return;
+    }
+    if (widget.grupo == null) {
+      widget.onCerrar?.call();
+    } else {
+      setState(_restablecerValores);
+    }
+  }
 
   Future<void> _guardar() async {
     if (!_valido || _guardando) return;
@@ -71,8 +104,9 @@ class _GroupFormScreenState extends ConsumerState<GroupFormScreen> {
     final navigator = Navigator.of(context);
     try {
       final g = widget.grupo;
+      LocalTaskGroup? creado;
       if (g == null) {
-        await repo.create(
+        creado = await repo.create(
           name: _nombre.text.trim(),
           colorHex: _colorHex,
           icon: _icono,
@@ -85,7 +119,13 @@ class _GroupFormScreenState extends ConsumerState<GroupFormScreen> {
           icon: _icono,
         );
       }
-      if (mounted) navigator.pop();
+      if (!mounted) return;
+      if (widget.panel) {
+        setState(() => _guardando = false);
+        widget.onGuardado?.call(creado);
+      } else {
+        navigator.pop();
+      }
     } on GroupValidationException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -106,7 +146,11 @@ class _GroupFormScreenState extends ConsumerState<GroupFormScreen> {
     final programado = await borrarGrupoConDeshacer(context, ref, g);
     if (!mounted) return;
     if (programado) {
-      navigator.pop();
+      if (widget.panel) {
+        widget.onCerrar?.call();
+      } else {
+        navigator.pop();
+      }
     } else {
       setState(() => _guardando = false);
     }
@@ -114,132 +158,414 @@ class _GroupFormScreenState extends ConsumerState<GroupFormScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final editando = widget.grupo != null;
-    final demasiado = _largo > maxNombreGrupo;
+    final contenido = widget.panel ? _panel(context) : _pantalla(context);
     return CallbackShortcuts(
       bindings: {const SingleActivator(LogicalKeyboardKey.escape): _cancelar},
-      child: ConfirmarSalida(
-        hayCambios: _hayCambios && !_guardando,
-        child: Scaffold(
-          appBar: AppBar(
-            title: Text(editando ? 'Editar grupo' : 'Nuevo grupo'),
+      child: contenido,
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Pantalla completa (compacto y medio, lámina 9)
+  // ---------------------------------------------------------------------------
+
+  Widget _pantalla(BuildContext context) {
+    final editando = widget.grupo != null;
+    final e = Theme.of(context).colorScheme;
+    return ConfirmarSalida(
+      hayCambios: _hayCambios && !_guardando,
+      child: Scaffold(
+        appBar: AppBar(
+          leading: IconButton(
+            key: const Key('grupo-cerrar'),
+            tooltip: 'Cancelar',
+            icon: const Icon(AppIcons.close),
+            onPressed: _cancelar,
           ),
-          body: Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 560),
-              child: ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  TextField(
-                    key: const Key('grupo-form-nombre'),
-                    controller: _nombre,
-                    autofocus: true,
-                    textInputAction: TextInputAction.done,
-                    onChanged: (_) => setState(() => _error = null),
-                    onSubmitted: (_) => _guardar(),
-                    decoration: InputDecoration(
-                      labelText: 'Nombre',
-                      border: const OutlineInputBorder(),
-                      counterText: '$_largo/$maxNombreGrupo',
-                      counterStyle: demasiado
-                          ? TextStyle(
-                              color: Theme.of(context).colorScheme.error,
-                            )
-                          : null,
-                      errorText: demasiado
-                          ? 'Máximo $maxNombreGrupo caracteres'
-                          : _error,
+          titleSpacing: 0,
+          title: Text(editando ? 'Editar grupo' : 'Nuevo grupo'),
+          actions: [
+            TextButton(
+              key: const Key('grupo-guardar'),
+              onPressed: _valido && !_guardando ? _guardar : null,
+              child: const Text('Guardar'),
+            ),
+            const SizedBox(width: 8),
+          ],
+        ),
+        body: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+              children: [
+                _VistaPrevia(
+                  nombre: _nombre.text.trim(),
+                  color: colorDeHex(_colorHex),
+                  icono: iconoDeGrupo(_icono),
+                ),
+                const SizedBox(height: 20),
+                _campoNombre(context),
+                const SizedBox(height: 20),
+                ..._seccionColor(context, columnas: 6),
+                const SizedBox(height: 20),
+                ..._seccionIcono(context, columnas: 6),
+                if (editando) ...[
+                  const SizedBox(height: 28),
+                  OutlinedButton.icon(
+                    key: const Key('grupo-borrar'),
+                    onPressed: _guardando ? null : _borrar,
+                    icon: const Icon(AppIcons.delete),
+                    label: const Text('Borrar grupo'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: e.error,
+                      side: BorderSide(color: e.error.withValues(alpha: 0.4)),
                     ),
                   ),
-                  const SizedBox(height: 24),
-                  Text('Color', style: Theme.of(context).textTheme.titleSmall),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Panel junto a la lista (amplio, lámina 14)
+  // ---------------------------------------------------------------------------
+
+  Widget _panel(BuildContext context) {
+    final tema = Theme.of(context);
+    final e = tema.colorScheme;
+    final g = widget.grupo;
+    final tareas = g == null
+        ? null
+        : ref.watch(groupTaskCountsProvider).value?[g.id] ?? 0;
+    final nombre = _nombre.text.trim();
+    final subtitulo = g == null
+        ? 'Vista previa'
+        : [
+            if (nombre.isNotEmpty) nombre,
+            if (tareas != null) textoDeTareas(tareas),
+          ].join(' · ');
+    return Card(
+      key: const Key('grupo-editor-panel'),
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: LayoutBuilder(
+          builder: (context, c) {
+            final enDosColumnas = c.maxWidth >= 720;
+            final color = _seccionColor(context, columnas: 6);
+            final icono = _seccionIcono(context, columnas: 7);
+            return SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
                     children: [
-                      for (var i = 0; i < paletaGrupos.length; i++)
-                        _Muestra(
-                          nombre: nombresColoresGrupos[i],
-                          color: colorDeHex(paletaGrupos[i]),
-                          seleccionado: _colorHex == paletaGrupos[i],
-                          onTap: () =>
-                              setState(() => _colorHex = paletaGrupos[i]),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 24),
-                  Text(
-                    'Icono (opcional)',
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      ChoiceChip(
-                        label: const Text('Sin icono'),
-                        selected: _icono == null,
-                        onSelected: (_) => setState(() => _icono = null),
+                      _CuadroDeGrupo(
+                        color: colorDeHex(_colorHex),
+                        icono: iconoDeGrupo(_icono),
+                        nombre: nombre,
+                        lado: 48,
                       ),
-                      for (final e in catalogoIconos.entries)
-                        Semantics(
-                          label: nombresIconos[e.key] ?? e.key,
-                          button: true,
-                          selected: _icono == e.key,
-                          excludeSemantics: true,
-                          child: Tooltip(
-                            message: nombresIconos[e.key] ?? e.key,
-                            excludeFromSemantics: true,
-                            child: ChoiceChip(
-                              label: Icon(e.value),
-                              selected: _icono == e.key,
-                              onSelected: (_) => setState(() => _icono = e.key),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Semantics(
+                              header: true,
+                              child: Text(
+                                g == null ? 'Nuevo grupo' : 'Editar grupo',
+                                style: tema.textTheme.headlineSmall,
+                              ),
+                            ),
+                            if (subtitulo.isNotEmpty)
+                              Text(
+                                subtitulo,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: tema.textTheme.bodySmall?.copyWith(
+                                  color: e.onSurfaceVariant,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      if (g != null)
+                        OutlinedButton.icon(
+                          key: const Key('grupo-borrar'),
+                          onPressed: _guardando ? null : _borrar,
+                          icon: const Icon(AppIcons.delete, size: 18),
+                          label: const Text('Borrar grupo'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: e.error,
+                            side: BorderSide(
+                              color: e.error.withValues(alpha: 0.4),
                             ),
                           ),
                         ),
                     ],
                   ),
-                  const SizedBox(height: 32),
-                  // Wrap: con letra grande o en pantallas estrechas las acciones
-                  // pasan a otra línea en vez de desbordar.
+                  const SizedBox(height: 24),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 420),
+                      child: _campoNombre(context),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  if (enDosColumnas)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: color,
+                          ),
+                        ),
+                        const SizedBox(width: 32),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: icono,
+                          ),
+                        ),
+                      ],
+                    )
+                  else ...[
+                    ...color,
+                    const SizedBox(height: 20),
+                    ...icono,
+                  ],
+                  const SizedBox(height: 24),
                   Wrap(
                     alignment: WrapAlignment.end,
                     spacing: 8,
                     runSpacing: 8,
                     children: [
-                      TextButton(
-                        onPressed: _cancelar,
+                      OutlinedButton(
+                        key: const Key('grupo-cancelar'),
+                        onPressed: _guardando ? null : _cancelar,
                         child: const Text('Cancelar'),
                       ),
                       FilledButton(
+                        key: const Key('grupo-guardar'),
                         onPressed: _valido && !_guardando ? _guardar : null,
                         child: const Text('Guardar'),
                       ),
                     ],
                   ),
-                  if (editando) ...[
-                    // Lo destructivo, aparte de las acciones habituales.
-                    const SizedBox(height: 24),
-                    const Divider(),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        onPressed: _guardando ? null : _borrar,
-                        icon: const Icon(Icons.delete_outline),
-                        label: const Text('Borrar grupo'),
-                        style: TextButton.styleFrom(
-                          foregroundColor: Theme.of(context).colorScheme.error,
-                        ),
-                      ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Partes comunes
+  // ---------------------------------------------------------------------------
+
+  Widget _campoNombre(BuildContext context) {
+    final demasiado = _largo > maxNombreGrupo;
+    return TextField(
+      key: const Key('grupo-form-nombre'),
+      controller: _nombre,
+      autofocus: !widget.panel,
+      textInputAction: TextInputAction.done,
+      onChanged: (_) => setState(() => _error = null),
+      onSubmitted: (_) => _guardar(),
+      decoration: InputDecoration(
+        labelText: 'Nombre',
+        border: const OutlineInputBorder(),
+        counterText: '$_largo/$maxNombreGrupo',
+        counterStyle: demasiado
+            ? TextStyle(color: Theme.of(context).colorScheme.error)
+            : null,
+        errorText: demasiado ? 'Máximo $maxNombreGrupo caracteres' : _error,
+      ),
+    );
+  }
+
+  Widget _titulo(BuildContext context, String texto) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Text(texto, style: Theme.of(context).textTheme.titleSmall),
+  );
+
+  List<Widget> _seccionColor(BuildContext context, {required int columnas}) => [
+    _titulo(context, 'Color'),
+    _Rejilla(
+      columnas: columnas,
+      hijos: [
+        for (var i = 0; i < paletaGrupos.length; i++)
+          _Muestra(
+            nombre: nombresColoresGrupos[i],
+            color: colorDeHex(paletaGrupos[i]),
+            seleccionado: _colorHex == paletaGrupos[i],
+            onTap: () => setState(() => _colorHex = paletaGrupos[i]),
+          ),
+      ],
+    ),
+  ];
+
+  List<Widget> _seccionIcono(BuildContext context, {required int columnas}) => [
+    _titulo(context, 'Icono (opcional)'),
+    _Rejilla(
+      columnas: columnas,
+      hijos: [
+        _OpcionDeIcono(
+          clave: 'sin-icono',
+          nombre: 'Sin icono',
+          icono: AppIcons.noIcon,
+          seleccionado: _icono == null,
+          conBorde: true,
+          onTap: () => setState(() => _icono = null),
+        ),
+        for (final e in catalogoIconos.entries)
+          _OpcionDeIcono(
+            clave: e.key,
+            nombre: nombresIconos[e.key] ?? e.key,
+            icono: e.value,
+            seleccionado: _icono == e.key,
+            onTap: () => setState(() => _icono = e.key),
+          ),
+      ],
+    ),
+  ];
+}
+
+/// Rejilla de [columnas] columnas iguales (colores e iconos), con 4 dp entre
+/// celdas; cada celda conserva al menos 48 dp de zona táctil.
+class _Rejilla extends StatelessWidget {
+  const _Rejilla({required this.columnas, required this.hijos});
+
+  final int columnas;
+  final List<Widget> hijos;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, c) {
+        const hueco = 4.0;
+        var cols = columnas;
+        while (cols > 1 && (c.maxWidth - hueco * (cols - 1)) / cols < 48) {
+          cols--;
+        }
+        final ancho = (c.maxWidth - hueco * (cols - 1)) / cols;
+        return Wrap(
+          spacing: hueco,
+          runSpacing: 6,
+          children: [for (final h in hijos) SizedBox(width: ancho, child: h)],
+        );
+      },
+    );
+  }
+}
+
+/// Cuadrado redondeado del color del grupo con su icono (o la inicial, para que
+/// el color nunca sea la única pista).
+class _CuadroDeGrupo extends StatelessWidget {
+  const _CuadroDeGrupo({
+    required this.color,
+    required this.icono,
+    required this.nombre,
+    this.lado = 40,
+  });
+
+  final Color color;
+  final IconData? icono;
+  final String nombre;
+  final double lado;
+
+  @override
+  Widget build(BuildContext context) {
+    final sobre = colorSobre(color);
+    // El icono, en blanco como en las láminas si llega a 3:1 (elementos
+    // gráficos); si no, el de más contraste. La inicial es texto: 4,5:1.
+    const blanco = Color(0xFFFFFFFF);
+    final colorIcono = contrasteWcag(blanco, color) >= 3 ? blanco : sobre;
+    final inicial = nombre.isEmpty ? '' : nombre.characters.first.toUpperCase();
+    return ExcludeSemantics(
+      child: Container(
+        width: lado,
+        height: lado,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(lado / 4),
+        ),
+        child: icono != null
+            ? Icon(icono, color: colorIcono, size: lado * 0.5, fill: 1)
+            : Text(
+                inicial,
+                style: Theme.of(context).textTheme.titleMedium
+                    ?.copyWith(color: sobre, fontWeight: FontWeight.w700),
+              ),
+      ),
+    );
+  }
+}
+
+/// Vista previa del editor en pantalla completa (lámina 9).
+class _VistaPrevia extends StatelessWidget {
+  const _VistaPrevia({
+    required this.nombre,
+    required this.color,
+    required this.icono,
+  });
+
+  final String nombre;
+  final Color color;
+  final IconData? icono;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final e = tema.colorScheme;
+    return Semantics(
+      container: true,
+      label: 'Vista previa: ${nombre.isEmpty ? 'sin nombre' : nombre}',
+      excludeSemantics: true,
+      child: Container(
+        key: const Key('grupo-vista-previa'),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: e.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          children: [
+            _CuadroDeGrupo(color: color, icono: icono, nombre: nombre),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    nombre.isEmpty ? 'Nombre del grupo' : nombre,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: tema.textTheme.titleSmall,
+                  ),
+                  Text(
+                    'Vista previa',
+                    style: tema.textTheme.bodySmall?.copyWith(
+                      color: e.onSurfaceVariant,
                     ),
-                  ],
+                  ),
                 ],
               ),
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -268,7 +594,8 @@ class _MuestraState extends State<_Muestra> {
 
   @override
   Widget build(BuildContext context) {
-    final esquema = Theme.of(context).colorScheme;
+    final tema = Theme.of(context);
+    final esquema = tema.colorScheme;
     return Semantics(
       label: widget.nombre,
       button: true,
@@ -282,28 +609,130 @@ class _MuestraState extends State<_Muestra> {
         child: InkWell(
           onTap: widget.onTap,
           onFocusChange: (v) => setState(() => _enfocada = v),
-          customBorder: const CircleBorder(),
-          child: Container(
-            key: _enfocada ? const Key('muestra-foco') : null,
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              color: widget.color,
-              shape: BoxShape.circle,
-              // Foco del teclado: aro primario (el resalte por defecto casi
-              // no se ve sobre el color). Seleccionada: aro del color del texto.
-              border: _enfocada
-                  ? Border.all(color: esquema.primary, width: 4)
-                  : widget.seleccionado
-                  ? Border.all(color: esquema.onSurface, width: 3)
-                  : null,
-            ),
-            child: widget.seleccionado
-                ? Icon(Icons.check, color: colorSobre(widget.color))
-                : null,
+          borderRadius: BorderRadius.circular(12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: 48,
+                height: 48,
+                child: Center(
+                  child: Container(
+                    key: _enfocada ? const Key('muestra-foco') : null,
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: widget.color,
+                      shape: BoxShape.circle,
+                      // Foco del teclado: aro primario. Elegida: aro del color
+                      // del texto.
+                      border: _enfocada
+                          ? Border.all(color: esquema.primary, width: 4)
+                          : widget.seleccionado
+                          ? Border.all(color: esquema.onSurface, width: 3)
+                          : null,
+                    ),
+                    child: widget.seleccionado
+                        ? Icon(
+                            AppIcons.check,
+                            size: 20,
+                            color: colorSobre(widget.color),
+                          )
+                        : null,
+                  ),
+                ),
+              ),
+              Text(
+                widget.nombre,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: tema.textTheme.labelSmall?.copyWith(
+                  color: esquema.onSurfaceVariant,
+                ),
+              ),
+            ],
           ),
         ),
       ),
     );
   }
+}
+
+class _OpcionDeIcono extends StatelessWidget {
+  const _OpcionDeIcono({
+    required this.clave,
+    required this.nombre,
+    required this.icono,
+    required this.seleccionado,
+    required this.onTap,
+    this.conBorde = false,
+  });
+
+  final String clave;
+  final String nombre;
+  final IconData icono;
+  final bool seleccionado;
+  final bool conBorde;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final e = Theme.of(context).colorScheme;
+    return Semantics(
+      label: nombre,
+      button: true,
+      selected: seleccionado,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: Tooltip(
+        message: nombre,
+        excludeFromSemantics: true,
+        child: Center(
+          child: Material(
+            key: Key('icono-$clave'),
+            color: seleccionado ? e.primaryContainer : Colors.transparent,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: conBorde
+                  ? BorderSide(color: e.outlineVariant)
+                  : BorderSide.none,
+            ),
+            child: InkWell(
+              onTap: onTap,
+              customBorder: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: SizedBox(
+                width: 48,
+                height: 48,
+                child: Icon(
+                  icono,
+                  fill: seleccionado ? 1 : 0,
+                  color: seleccionado
+                      ? e.onPrimaryContainer
+                      : e.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Cuadrado del grupo para la lista de Grupos (mismo dibujo que el editor).
+class GroupSquare extends StatelessWidget {
+  const GroupSquare({super.key, required this.grupo, this.lado = 40});
+
+  final LocalTaskGroup grupo;
+  final double lado;
+
+  @override
+  Widget build(BuildContext context) => _CuadroDeGrupo(
+    color: colorDeGrupo(grupo, brillo: Theme.of(context).brightness),
+    icono: iconoDeGrupo(grupo.icon),
+    nombre: grupo.name.trim().isEmpty ? '?' : grupo.name.trim(),
+    lado: lado,
+  );
 }

@@ -278,6 +278,13 @@ class TasksRepository {
   // Tareas de un grupo (borrado de grupo, research R7)
   // ---------------------------------------------------------------------------
 
+  /// Id y grupo de cada tarea viva, de solo lectura (recuento "N tareas" de
+  /// Grupos, T026). Emite al suscribirse y con cada cambio de la tabla.
+  Stream<List<({String id, String? groupId})>> watchTaskGroups() =>
+      _db.select(_db.tasks).watch().map(
+        (filas) => [for (final t in filas) (id: t.id, groupId: t.groupId)],
+      );
+
   /// Ids de las tareas vivas del grupo.
   Future<List<String>> idsOfGroup(String groupId) async {
     final filas =

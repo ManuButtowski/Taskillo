@@ -57,6 +57,10 @@ abstract final class AppIcons {
   static const IconData success = Symbols.check_circle_rounded;
   static const IconData info = Symbols.info_rounded;
 
+  // Grupos (láminas 9 y 14).
+  static const IconData reorder = Symbols.drag_handle_rounded;
+  static const IconData noIcon = Symbols.block_rounded;
+
   // Acceso (láminas 1 y 2).
   static const IconData back = Symbols.arrow_back_rounded;
   static const IconData showPassword = Symbols.visibility_rounded;

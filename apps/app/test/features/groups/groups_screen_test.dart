@@ -13,10 +13,12 @@ import 'package:taskillo/core/fallo_de_red.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/core/theme.dart';
 import 'package:taskillo/features/groups/catalogo.dart';
+import 'package:taskillo/features/groups/group_form.dart';
 import 'package:taskillo/features/groups/groups_providers.dart';
 import 'package:taskillo/features/groups/groups_repository.dart';
 import 'package:taskillo/features/groups/groups_screen.dart';
 import 'package:taskillo/features/tasks/pending_deletions.dart';
+import 'package:taskillo/shared/ui/app_icons.dart';
 
 /// Repositorio simulado en memoria (la base de drift es asíncrona de verdad y
 /// no avanza con el reloj falso de los widget tests; su lógica ya se prueba en
@@ -73,6 +75,49 @@ class _Repo implements GroupsRepository {
     ]);
   }
 
+  final creados = <String>[];
+  final editados = <(String, String)>[];
+
+  @override
+  Future<LocalTaskGroup> create({
+    required String name,
+    required String colorHex,
+    String? icon,
+  }) async {
+    creados.add(name);
+    final g = LocalTaskGroup(
+      id: 'n${creados.length}',
+      name: name,
+      colorHex: colorHex,
+      icon: icon,
+      sortOrder: grupos.length,
+    );
+    fijar([...grupos, g]);
+    return g;
+  }
+
+  @override
+  Future<void> update(
+    String id, {
+    required String name,
+    required String colorHex,
+    required String? icon,
+  }) async {
+    editados.add((id, name));
+    fijar([
+      for (final g in grupos)
+        g.id == id
+            ? LocalTaskGroup(
+                id: id,
+                name: name,
+                colorHex: colorHex,
+                icon: icon,
+                sortOrder: g.sortOrder,
+              )
+            : g,
+    ]);
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -97,8 +142,10 @@ Future<_Repo> _montar(
   TargetPlatform plataforma = TargetPlatform.windows,
   VoidCallback? onCrear,
   void Function(LocalTaskGroup)? onEditar,
+  Map<String?, int> cuentas = const {},
+  Size tamano = const Size(1000, 1600),
 }) async {
-  tester.view.physicalSize = const Size(1000, 1600);
+  tester.view.physicalSize = tamano;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   // El indicador de sincronización construye el motor, que pide la base.
@@ -109,6 +156,7 @@ Future<_Repo> _montar(
       overrides: [
         appDatabaseProvider.overrideWithValue(db),
         groupsRepositoryProvider.overrideWithValue(repo),
+        groupTaskCountsProvider.overrideWithValue(AsyncValue.data(cuentas)),
         hayRedProvider.overrideWithValue(() async => false),
         connectivityChangesProvider.overrideWithValue(
           () => const Stream<List<ConnectivityResult>>.empty(),
@@ -168,8 +216,10 @@ void main() {
       plataforma: TargetPlatform.android,
       grupos: [_g('a', 'Casa', 0), _g('b', 'Trabajo', 1)],
     );
-    expect(find.text('Mantén pulsado un grupo para reordenarlo.'),
-        findsOneWidget);
+    expect(
+      find.text('Mantén pulsado y arrastra para cambiar el orden.'),
+      findsOneWidget,
+    );
   });
 
   _prueba('en escritorio la pista habla del asa y de Alt + flechas', (
@@ -177,8 +227,10 @@ void main() {
   ) async {
     await _montar(tester, grupos: [_g('a', 'Casa', 0), _g('b', 'Trabajo', 1)]);
     expect(find.textContaining('Alt + flechas'), findsWidgets);
-    expect(find.text('Mantén pulsado un grupo para reordenarlo.'),
-        findsNothing);
+    expect(
+      find.text('Mantén pulsado y arrastra para cambiar el orden.'),
+      findsNothing,
+    );
   });
 
   _prueba('con un solo grupo no hay pista de reordenar', (tester) async {
@@ -187,19 +239,24 @@ void main() {
       plataforma: TargetPlatform.android,
       grupos: [_g('a', 'Casa', 0)],
     );
-    expect(find.text('Mantén pulsado un grupo para reordenarlo.'),
-        findsNothing);
+    expect(
+      find.text('Mantén pulsado y arrastra para cambiar el orden.'),
+      findsNothing,
+    );
   });
 
   _prueba('el estado vacío explica qué es un grupo', (tester) async {
     await _montar(tester);
     expect(find.text('Aún no tienes grupos'), findsOneWidget);
-    expect(find.textContaining('Un grupo reúne tareas del mismo tema'),
-        findsOneWidget);
+    expect(
+      find.textContaining('Un grupo reúne tareas del mismo tema'),
+      findsOneWidget,
+    );
   });
 
-  _prueba('el error de lectura local ofrece "Reintentar" y recupera la lista',
-      (tester) async {
+  _prueba('el error de lectura local ofrece "Reintentar" y recupera la lista', (
+    tester,
+  ) async {
     final db = AppDatabase(NativeDatabase.memory());
     final repo = _Repo()
       ..falla = true
@@ -218,8 +275,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.textContaining('No se pudieron leer los grupos'),
-        findsOneWidget);
+    expect(
+      find.textContaining('No se pudieron leer los grupos'),
+      findsOneWidget,
+    );
 
     repo.falla = false;
     await tester.tap(find.widgetWithText(TextButton, 'Reintentar'));
@@ -247,23 +306,67 @@ void main() {
       ],
     );
 
-    final avatares = tester.widgetList<CircleAvatar>(find.byType(CircleAvatar));
-    expect(avatares, hasLength(paletaGrupos.length));
-    for (final a in avatares) {
+    final cuadros = find.byType(GroupSquare);
+    expect(cuadros, findsNWidgets(paletaGrupos.length));
+    for (var i = 0; i < paletaGrupos.length; i++) {
+      final cuadro = cuadros.at(i);
+      final fondo =
+          (tester
+                      .widget<Container>(
+                        find.descendant(
+                          of: cuadro,
+                          matching: find.byType(Container),
+                        ),
+                      )
+                      .decoration!
+                  as BoxDecoration)
+              .color!;
+      final letra = tester
+          .widget<Text>(find.descendant(of: cuadro, matching: find.text('G')))
+          .style!
+          .color!;
       expect(
-        contrasteWcag(a.foregroundColor!, a.backgroundColor!),
+        contrasteWcag(letra, fondo),
         greaterThanOrEqualTo(4.5),
-        reason: 'primer plano sobre ${a.backgroundColor}',
+        reason: 'inicial sobre $fondo',
       );
     }
   });
 
-  _prueba('un grupo con el borrado pendiente se oculta y "Deshacer" lo '
-      'devuelve sin escribir', (tester) async {
+  _prueba('el icono de cada color de la paleta llega a 3:1 (blanco si puede, '
+      'como las láminas)', (tester) async {
     await _montar(
       tester,
-      grupos: [_g('a', 'Casa', 0), _g('b', 'Trabajo', 1)],
+      grupos: [
+        for (var i = 0; i < paletaGrupos.length; i++)
+          _g('g$i', 'Grupo', i, color: paletaGrupos[i], icono: 'work'),
+      ],
     );
+    final iconos = tester.widgetList<Icon>(
+      find.descendant(
+        of: find.byType(GroupSquare),
+        matching: find.byType(Icon),
+      ),
+    );
+    expect(iconos, hasLength(paletaGrupos.length));
+    var i = 0;
+    for (final icono in iconos) {
+      final fondo = colorDeHex(paletaGrupos[i++]);
+      expect(
+        contrasteWcag(icono.color!, fondo),
+        greaterThanOrEqualTo(3),
+        reason: 'icono sobre $fondo',
+      );
+    }
+    expect(
+      iconos.where((x) => x.color == const Color(0xFFFFFFFF)).length,
+      greaterThan(6),
+    );
+  });
+
+  _prueba('un grupo con el borrado pendiente se oculta y "Deshacer" lo '
+      'devuelve sin escribir', (tester) async {
+    await _montar(tester, grupos: [_g('a', 'Casa', 0), _g('b', 'Trabajo', 1)]);
     final pendientes = ProviderScope.containerOf(
       tester.element(find.byType(GroupsScreen)),
     ).read(pendingDeletionsProvider.notifier);
@@ -299,7 +402,7 @@ void main() {
       grupos: [_g('a', 'Uno', 0), _g('b', 'Dos', 1), _g('c', 'Tres', 2)],
     );
 
-    final asas = find.byIcon(Icons.drag_indicator);
+    final asas = find.byIcon(AppIcons.reorder);
     expect(asas, findsNWidgets(3));
     await _arrastrar(tester, asas.first, 130);
 
@@ -340,7 +443,7 @@ void main() {
     expect(_nombres(tester), ['Uno', 'Dos', 'Tres']);
   });
 
-  _prueba('en Android no hay asas y se reordena con pulsación larga', (
+  _prueba('en Android hay asas y también se reordena con pulsación larga', (
     tester,
   ) async {
     final repo = await _montar(
@@ -349,11 +452,11 @@ void main() {
       grupos: [_g('a', 'Uno', 0), _g('b', 'Dos', 1)],
     );
 
-    expect(find.byIcon(Icons.drag_indicator), findsNothing);
+    expect(find.byIcon(AppIcons.reorder), findsNWidgets(2));
     await _arrastrar(
       tester,
       find.text('Uno'),
-      120,
+      200,
       espera: const Duration(milliseconds: 700),
       tipo: PointerDeviceKind.touch,
     );
@@ -373,7 +476,7 @@ void main() {
       repo.alReordenar = () =>
           repo.fijar([...repo.grupos, _g('c', 'Nuevo', 2)]);
 
-      await _arrastrar(tester, find.byIcon(Icons.drag_indicator).first, 130);
+      await _arrastrar(tester, find.byIcon(AppIcons.reorder).first, 130);
 
       expect(tester.takeException(), isNull);
       expect(
@@ -395,7 +498,7 @@ void main() {
       );
       repo.falloAlReordenar = StateError('base ocupada');
 
-      await _arrastrar(tester, find.byIcon(Icons.drag_indicator).first, 130);
+      await _arrastrar(tester, find.byIcon(AppIcons.reorder).first, 130);
 
       expect(tester.takeException(), isNull);
       expect(
@@ -416,7 +519,7 @@ void main() {
       );
       repo.puerta = Completer<void>();
 
-      await _arrastrar(tester, find.byIcon(Icons.drag_indicator).first, 130);
+      await _arrastrar(tester, find.byIcon(AppIcons.reorder).first, 130);
       expect(_nombres(tester), ['Dos', 'Uno']);
 
       // Llega un pull que cambia un nombre pero aún trae el orden viejo.
@@ -430,23 +533,160 @@ void main() {
     },
   );
 
-  _prueba(
-    'tras guardar, un cambio posterior de la base manda sobre el orden '
-    'provisional (T023)',
-    (tester) async {
+  _prueba('tras guardar, un cambio posterior de la base manda sobre el orden '
+      'provisional (T023)', (tester) async {
+    final repo = await _montar(
+      tester,
+      grupos: [_g('a', 'Uno', 0), _g('b', 'Dos', 1)],
+    );
+    await _arrastrar(tester, find.byIcon(AppIcons.reorder).first, 130);
+    expect(_nombres(tester), ['Dos', 'Uno']);
+
+    repo.fijar([_g('a', 'Uno', 0), _g('b', 'Dos', 1)]);
+    await tester.pumpAndSettle();
+
+    expect(_nombres(tester), ['Uno', 'Dos']);
+  });
+
+  // T026 (FR-017; láminas 9 y 14).
+  _prueba('cada fila dice cuántas tareas tiene y "Sin grupo" va al final con '
+      'color neutro', (tester) async {
+    await _montar(
+      tester,
+      grupos: [
+        _g('a', 'Trabajo', 0, icono: 'work'),
+        _g('b', 'Casa', 1),
+      ],
+      cuentas: {'a': 8, 'b': 1, null: 2},
+    );
+    expect(find.text('8 tareas'), findsOneWidget);
+    expect(find.text('1 tarea'), findsOneWidget);
+    expect(find.text('Sin grupo'), findsOneWidget);
+    expect(find.text('2 tareas · color neutro'), findsOneWidget);
+    final ultimo = tester.getTopLeft(find.text('Casa')).dy;
+    expect(tester.getTopLeft(find.text('Sin grupo')).dy, greaterThan(ultimo));
+  });
+
+  _prueba('un grupo sin tareas dice "Sin tareas"', (tester) async {
+    await _montar(tester, grupos: [_g('a', 'Viajes', 0)], cuentas: {});
+    expect(find.text('Sin tareas'), findsOneWidget);
+    expect(find.text('color neutro'), findsNothing);
+    expect(find.text('Sin tareas · color neutro'), findsOneWidget);
+  });
+
+  _prueba('en compacto el botón "Nuevo grupo" es flotante y tocar una fila '
+      'abre el editor aparte', (tester) async {
+    LocalTaskGroup? editado;
+    var creado = 0;
+    await _montar(
+      tester,
+      tamano: const Size(400, 800),
+      grupos: [_g('a', 'Trabajo', 0)],
+      onCrear: () => creado++,
+      onEditar: (g) => editado = g,
+    );
+    expect(
+      find.widgetWithText(FloatingActionButton, 'Nuevo grupo'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('grupo-editor-panel')), findsNothing);
+    await tester.tap(find.text('Trabajo'));
+    await tester.tap(find.byKey(const Key('grupos-nuevo')));
+    expect(editado?.id, 'a');
+    expect(creado, 1);
+  });
+
+  group('amplio: lista y editor en la misma vista (lámina 14)', () {
+    const amplio = Size(1280, 900);
+
+    _prueba('sin elegir, el editor muestra el primero; tocar otro lo cambia '
+        'sin cambiar de ruta', (tester) async {
+      LocalTaskGroup? fuera;
+      await _montar(
+        tester,
+        tamano: amplio,
+        grupos: [_g('a', 'Trabajo', 0), _g('b', 'Casa', 1)],
+        cuentas: {'a': 8, 'b': 5},
+        onEditar: (g) => fuera = g,
+      );
+      expect(find.byKey(const Key('grupo-editor-panel')), findsOneWidget);
+      expect(find.text('Editar grupo'), findsOneWidget);
+      expect(find.text('Trabajo · 8 tareas'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Nuevo grupo'), findsOneWidget);
+      expect(find.byType(FloatingActionButton), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('b')).first);
+      await tester.pumpAndSettle();
+      expect(find.text('Casa · 5 tareas'), findsOneWidget);
+      expect(fuera, isNull, reason: 'no abre otra pantalla');
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('grupo-form-nombre')))
+            .controller!
+            .text,
+        'Casa',
+      );
+    });
+
+    _prueba('editar y guardar desde el panel', (tester) async {
       final repo = await _montar(
         tester,
-        grupos: [_g('a', 'Uno', 0), _g('b', 'Dos', 1)],
+        tamano: amplio,
+        grupos: [_g('a', 'Trabajo', 0)],
       );
-      await _arrastrar(tester, find.byIcon(Icons.drag_indicator).first, 130);
-      expect(_nombres(tester), ['Dos', 'Uno']);
-
-      repo.fijar([_g('a', 'Uno', 0), _g('b', 'Dos', 1)]);
+      await tester.enterText(
+        find.byKey(const Key('grupo-form-nombre')),
+        'Oficina',
+      );
+      await tester.tap(find.byKey(const Key('grupo-guardar')));
       await tester.pumpAndSettle();
+      expect(repo.editados, [('a', 'Oficina')]);
+      expect(_nombres(tester), ['Oficina']);
+      expect(find.byKey(const Key('grupo-editor-panel')), findsOneWidget);
+    });
 
-      expect(_nombres(tester), ['Uno', 'Dos']);
-    },
-  );
+    _prueba('Cancelar descarta los cambios del panel', (tester) async {
+      await _montar(tester, tamano: amplio, grupos: [_g('a', 'Trabajo', 0)]);
+      await tester.enterText(
+        find.byKey(const Key('grupo-form-nombre')),
+        'Otra cosa',
+      );
+      await tester.tap(find.byKey(const Key('grupo-cancelar')));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('grupo-form-nombre')))
+            .controller!
+            .text,
+        'Trabajo',
+      );
+    });
+
+    _prueba('"Nuevo grupo" crea desde el panel y deja elegido el nuevo', (
+      tester,
+    ) async {
+      final repo = await _montar(
+        tester,
+        tamano: amplio,
+        grupos: [_g('a', 'Trabajo', 0)],
+      );
+      await tester.tap(find.byKey(const Key('grupos-nuevo')));
+      await tester.pumpAndSettle();
+      expect(find.text('Nuevo grupo'), findsNWidgets(2)); // botón y cabecera
+      await tester.enterText(
+        find.byKey(const Key('grupo-form-nombre')),
+        'Gimnasio',
+      );
+      await tester.tap(find.byKey(const Key('icono-fitness_center')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('grupo-guardar')));
+      await tester.pumpAndSettle();
+      expect(repo.creados, ['Gimnasio']);
+      expect(_nombres(tester), ['Trabajo', 'Gimnasio']);
+      expect(find.text('Editar grupo'), findsOneWidget);
+      expect(find.textContaining('Gimnasio ·'), findsOneWidget);
+    });
+  });
 }
 
 /// `testWidgets` que, al acabar, desmonta la pantalla y deja correr el reloj:
