@@ -95,20 +95,20 @@ void main() {
       expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isFalse);
     });
 
-    pruebaDeVista('completar se ve en menos de 100 ms (SC-002)', (
-      tester,
-    ) async {
+    // Sin reloj de pared (QA del bloque 6, hallazgo 3): lo determinista es que
+    // la casilla queda marcada tras exactamente dos fotogramas, sin
+    // `pumpAndSettle` ni avanzar el reloj simulado, es decir, sin esperar a la
+    // red. Los milisegundos reales se miden en `benchmark/rendimiento_main.dart`.
+    pruebaDeVista('completar se ve en dos fotogramas, sin esperar a la red '
+        '(SC-002)', (tester) async {
       await _montar(
         tester,
         preparar: (r) => r.anadir('a', 'Regar plantas', fecha: hoy),
       );
-      final reloj = Stopwatch()..start();
       await tester.tap(find.byType(Checkbox));
       await tester.pump(); // el primer fotograma tras el toque
       await tester.pump(); // y el del cambio de la consulta local
-      reloj.stop();
       expect(tester.widget<Checkbox>(find.byType(Checkbox)).value, isTrue);
-      expect(reloj.elapsedMilliseconds, lessThan(100));
     });
 
     pruebaDeVista(
