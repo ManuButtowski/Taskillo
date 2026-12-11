@@ -194,6 +194,9 @@ class DayTimeline extends StatelessWidget {
                 child: GestureDetector(
                   key: const Key('eje-fondo'),
                   behavior: HitTestBehavior.opaque,
+                  // Para el lector y el teclado, crear es el botón "Nueva
+                  // tarea": un toque sin posición crearía a las 00:00.
+                  excludeFromSemantics: true,
                   onTapUp: (d) =>
                       onFondo(minuteFromDy(d.localPosition.dy, alturaDeHora)),
                 ),
@@ -616,7 +619,8 @@ class DayTimeline extends StatelessWidget {
 }
 
 /// Zona táctil de al menos 48 dp alrededor de una marca o un "+N" pequeño; el
-/// dibujo conserva su tamaño y queda centrado.
+/// dibujo conserva su tamaño y queda centrado. Es un `InkWell`, así que también
+/// se alcanza con el tabulador y se abre con Intro (QA del bloque 4, leve 5).
 class ZonaTactil extends StatelessWidget {
   const ZonaTactil({super.key, required this.onTap, required this.child});
 
@@ -624,9 +628,9 @@ class ZonaTactil extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
-    behavior: HitTestBehavior.opaque,
+  Widget build(BuildContext context) => InkWell(
     onTap: onTap,
+    borderRadius: BorderRadius.circular(8),
     child: ConstrainedBox(
       constraints: const BoxConstraints(
         minWidth: _ladoTactil,

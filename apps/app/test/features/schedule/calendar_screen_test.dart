@@ -887,6 +887,28 @@ void main() {
       expect(find.byKey(const Key('detalle-vacio')), findsOneWidget);
     });
 
+    // QA del bloque 3, leve 1 (T030): Escape cierra el detalle en todos los
+    // anchos, también en la columna fija de 1280 dp.
+    pruebaDeVista('1280 dp: Escape en la columna del detalle la vacía', (
+      tester,
+    ) async {
+      await montarA(tester, 1280);
+      await tester.tap(find.text('Informe'));
+      await tester.pumpAndSettle();
+      Focus.of(
+        tester.element(
+          find.descendant(
+            of: find.byKey(const Key('detalle-cerrar')),
+            matching: find.byType(Icon),
+          ),
+        ),
+      ).requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('detalle-vacio')), findsOneWidget);
+    });
+
     pruebaDeVista('900 dp: una columna como compacto, con panel lateral', (
       tester,
     ) async {

@@ -368,12 +368,17 @@ class TaskDetailPanel extends ConsumerWidget {
         ),
       );
     }
-    return TaskDetailContent(
-      key: const Key('detalle-tarea'),
-      target: t,
-      onClose: () => ref
-          .read(selectedOccurrenceProvider(destination).notifier)
-          .select(null),
+    void cerrar() =>
+        ref.read(selectedOccurrenceProvider(destination).notifier).select(null);
+    // Escape cierra el detalle en todos los anchos, también en esta columna
+    // fija (QA del bloque 3, leve 1).
+    return CallbackShortcuts(
+      bindings: {const SingleActivator(LogicalKeyboardKey.escape): cerrar},
+      child: TaskDetailContent(
+        key: const Key('detalle-tarea'),
+        target: t,
+        onClose: cerrar,
+      ),
     );
   }
 }

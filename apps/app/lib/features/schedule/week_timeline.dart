@@ -214,6 +214,9 @@ class WeekTimeline extends StatelessWidget {
                 child: GestureDetector(
                   key: const Key('semana-fondo'),
                   behavior: HitTestBehavior.opaque,
+                  // Para el lector y el teclado, crear es el botón "Nueva
+                  // tarea": un toque sin posición crearía el lunes a las 00:00.
+                  excludeFromSemantics: true,
                   onTapUp: (d) => onFondo(
                     dias[dayFromDx(d.localPosition.dx - anchoDeHoras, columna)],
                     minuteFromDy(d.localPosition.dy, alturaDeHora),
@@ -450,11 +453,12 @@ class WeekTimeline extends StatelessWidget {
             '${etiquetaDeBloque(s, tarea, grupo)}, '
             '${nombresDeDia[dia.isoWeekday - 1]} ${dia.day}',
         onTap: () => onAbrir(s),
-        child: GestureDetector(
-          key: Key('marca-${s.occurrence.taskId}-$dia'),
-          behavior: HitTestBehavior.translucent,
+        // `InkWell`: se alcanza con el tabulador y se abre con Intro (QA del
+        // bloque 4, leve 5).
+        child: InkWell(
           onTap: () => onAbrir(s),
           child: Stack(
+            key: Key('marca-${s.occurrence.taskId}-$dia'),
             clipBehavior: Clip.none,
             children: [
               Positioned(

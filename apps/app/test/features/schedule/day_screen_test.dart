@@ -533,6 +533,44 @@ void main() {
       expect(find.byKey(const Key('detalle-tarea')), findsOneWidget);
     });
 
+    // QA del bloque 4, leve 5 (T030): las marcas y el "+N" se alcanzan con el
+    // teclado (Tab) y se abren con Intro, como los bloques.
+    pruebaDeVista('una marca y el "+N" se enfocan y se abren con Intro', (
+      tester,
+    ) async {
+      await _montar(
+        tester,
+        tamano: const Size(500, 1600),
+        preparar: (r) {
+          r.anadir('m', 'Llamar', fecha: hoy, hora: 15 * 60);
+          for (var i = 1; i <= 5; i++) {
+            r.anadir('t$i', 'Tarea $i', fecha: hoy, hora: 9 * 60, duracion: 60);
+          }
+        },
+      );
+      Focus.of(tester.element(find.byKey(const Key('marca-m')))).requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('detalle-tarea')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('detalle-cerrar')));
+      await tester.pumpAndSettle();
+
+      Focus.of(tester.element(find.byKey(const Key('mas-540')))).requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('hoja-mas')), findsOneWidget);
+    });
+
+    pruebaDeVista('el fondo del eje no es un control sin etiqueta para el '
+        'lector (crear se hace con el botón "Nueva tarea")', (tester) async {
+      final semantica = tester.ensureSemantics();
+      await _montar(tester);
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      semantica.dispose();
+    });
+
     pruebaDeVista('en una recurrente Editar pregunta el alcance', (
       tester,
     ) async {

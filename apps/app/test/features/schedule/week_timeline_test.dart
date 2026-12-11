@@ -1,4 +1,5 @@
 // T018: Cuadrante semanal (FR-013, FR-014, research R11; láminas 8 y 13).
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -252,6 +253,31 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('detalle-tarea')), findsOneWidget);
       expect(find.text('Jueves, 10 de diciembre de 2026'), findsOneWidget);
+    });
+
+    // QA del bloque 4, leve 5 (T030): la marca sin duración se alcanza con el
+    // teclado y se abre con Intro.
+    pruebaDeVista('una marca se enfoca y se abre con Intro', (tester) async {
+      await _montar(
+        tester,
+        preparar: (r) => r.anadir('m', 'Llamar', fecha: _d(2), hora: 15 * 60),
+      );
+      Focus.of(
+        tester.element(find.byKey(Key('marca-m-${_d(2)}'))),
+      ).requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('detalle-tarea')), findsOneWidget);
+    });
+
+    pruebaDeVista('el fondo de la semana no es un control sin etiqueta', (
+      tester,
+    ) async {
+      final semantica = tester.ensureSemantics();
+      await _montar(tester);
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      semantica.dispose();
     });
 
     pruebaDeVista('flechas de una semana; Hoy vuelve', (tester) async {
