@@ -277,7 +277,10 @@ void main() {
     ) async {
       final repo = await _abrirFormulario(tester, EditScope.soloEsta);
       expect(find.text('Editar esta ocurrencia'), findsOneWidget);
-      await _escribir(tester, 'tarea-form-fecha', '11/03/2027');
+      // Mañana (11-3-2027) con el atajo de la lámina 7.
+      await tester.ensureVisible(_k('tarea-form-manana'));
+      await tester.tap(_k('tarea-form-manana'));
+      await tester.pump();
       await _escribir(tester, 'tarea-form-hora', '12:30');
       await _elegir(tester, 'tarea-form-duracion', '2 horas');
       await tester.tap(_guardar);
@@ -332,8 +335,17 @@ void main() {
         isNull,
       );
       // Lo editable sí lo está.
-      expect(tester.widget<TextField>(_k('tarea-form-fecha')).enabled, true);
+      expect(
+        tester.widget<ChoiceChip>(_k('tarea-form-otro-dia')).onSelected,
+        isNotNull,
+      );
+      expect(_k('tarea-form-sin-fecha'), findsNothing);
       expect(tester.widget<TextField>(_k('tarea-form-hora')).enabled, true);
+      // La plantilla tiene hora: el interruptor no deja quitarla.
+      expect(
+        tester.widget<SwitchListTile>(_k('tarea-form-con-hora')).onChanged,
+        isNull,
+      );
       expect(_guardarActivo(tester), isTrue);
     });
 
@@ -382,6 +394,9 @@ void main() {
         ),
         ocurrencia: _ocurrencia(hoy, hora: null, duracion: null),
       );
+      await tester.ensureVisible(_k('tarea-form-con-hora'));
+      await tester.tap(_k('tarea-form-con-hora'));
+      await tester.pump();
       await _escribir(tester, 'tarea-form-hora', '08:00');
       await _elegir(tester, 'tarea-form-duracion', '30 minutos');
       await tester.tap(_guardar);

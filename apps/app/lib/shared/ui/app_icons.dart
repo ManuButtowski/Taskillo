@@ -24,6 +24,13 @@ abstract final class AppIcons {
   static const IconData delete = Symbols.delete_rounded;
   static const IconData setDate = Symbols.edit_calendar_rounded;
 
+  // Formulario de tarea (lámina 7).
+  static const IconData close = Symbols.close_rounded;
+  static const IconData calendar = Symbols.calendar_today_rounded;
+  static const IconData time = Symbols.schedule_rounded;
+  static const IconData noGroup = Symbols.label_off_rounded;
+  static const IconData groupDot = Symbols.circle_rounded;
+
   // Cuadrante (láminas 8 y 13).
   static const IconData dragHandle = Symbols.drag_indicator_rounded;
 
