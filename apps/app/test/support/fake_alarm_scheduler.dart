@@ -49,9 +49,15 @@ class FakeScheduler implements AlarmScheduler {
     started = false;
   }
 
+  /// Lo que se pasó como `beforeExactSettings` en la última petición.
+  Future<bool> Function()? lastExplainer;
+
   @override
-  Future<void> requestPermissions() async {
+  Future<void> requestPermissions({
+    Future<bool> Function()? beforeExactSettings,
+  }) async {
     permissionRequests++;
+    lastExplainer = beforeExactSettings;
     if (grantExactOnRequest) exactAllowed = true;
   }
 

@@ -1,3 +1,4 @@
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/alarms/time_zones.dart';
@@ -258,18 +259,26 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   Future<void> _confirmarCerrarTodos() async {
     final ok = await showDialog<bool>(
       context: context,
+      // Lámina 5 (T023): icono, título centrado y la acción en rojo.
       builder: (context) => AlertDialog(
+        key: const Key('dialogo-cerrar-todos'),
+        icon: const Icon(Symbols.devices_rounded),
         title: const Text('Cerrar sesión en todos los dispositivos'),
-        content: const Text(
+        content: Text(
           'Tendrás que iniciar sesión de nuevo en cada uno, también en este.',
+          style: Theme.of(context).textTheme.bodyMedium
+              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
             child: const Text('Cancelar'),
           ),
-          FilledButton(
+          TextButton(
             key: const Key('confirmar-cerrar-todos'),
+            style: TextButton.styleFrom(
+              foregroundColor: Theme.of(context).colorScheme.error,
+            ),
             onPressed: () => Navigator.of(context).pop(true),
             child: const Text('Cerrar todas las sesiones'),
           ),

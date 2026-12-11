@@ -2,6 +2,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/domain/occurrences/engine.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
+import 'package:taskillo/shared/ui/app_icons.dart';
+
+import 'rule_text.dart';
 
 /// Alcance de una edición sobre una tarea que se repite (research R6). No
 /// existe "todas": reescribiría ocurrencias pasadas (US3-5).
@@ -21,60 +24,85 @@ class TaskEditRequest {
   final EditScope alcance;
 }
 
-/// Pregunta qué se edita de una ocurrencia. "Esta y las siguientes" solo se
-/// ofrece si [permiteSiguientes] (la ocurrencia es de hoy o posterior); si no, se
-/// explica por qué con [sinSiguientes] (por defecto, que ya pasó).
-/// Devuelve `null` si se cancela.
+/// "«Rutina de fuerza» se repite lunes, miércoles y viernes." (lámina 11): la regla
+/// en palabras, para que se sepa qué son "las siguientes".
+String textoDeRepeticion(LocalTask t) {
+  final regla = describeRule(t);
+  if (regla.isEmpty) return '«${t.title}» se repite.';
+  final enFrase = regla == 'Fines de semana'
+      ? 'los fines de semana'
+      : '${regla[0].toLowerCase()}${regla.substring(1)}';
+  return '«${t.title}» se repite $enFrase.';
+}
+
+/// Pregunta qué se edita de una ocurrencia (lámina 11): dos tarjetas, "Solo esta"
+/// y "Esta y las siguientes", con su explicación y, si se da [tarea], su regla en
+/// palabras. "Esta y las siguientes" solo se ofrece si [permiteSiguientes] (la
+/// ocurrencia es de hoy o posterior); si no, se explica por qué con
+/// [sinSiguientes] (por defecto, que ya pasó). Devuelve `null` si se cancela.
 Future<EditScope?> showEditScopeDialog(
   BuildContext context, {
   required bool permiteSiguientes,
   String titulo = '¿Qué quieres editar?',
   String? sinSiguientes,
+  LocalTask? tarea,
 }) => showDialog<EditScope>(
   context: context,
-  builder: (context) => SimpleDialog(
-    title: Text(titulo),
-    children: [
-      SimpleDialogOption(
-        key: const Key('alcance-solo-esta'),
-        onPressed: () => Navigator.of(context).pop(EditScope.soloEsta),
-        child: const _Opcion(
-          'Solo esta',
-          'Cambia la fecha, la hora o la duración de esta ocurrencia.',
-        ),
+  builder: (context) {
+    final tema = Theme.of(context);
+    final suave = tema.textTheme.bodyMedium?.copyWith(
+      color: tema.colorScheme.onSurfaceVariant,
+    );
+    return AlertDialog(
+      title: Text(titulo),
+      scrollable: true,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (tarea != null && tarea.recurrenceType != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Text(
+                textoDeRepeticion(tarea),
+                key: const Key('alcance-regla'),
+                style: suave,
+              ),
+            ),
+          _Opcion(
+            key: const Key('alcance-solo-esta'),
+            titulo: 'Solo esta',
+            detalle:
+                'Cambia la fecha, la hora o la duración de esta ocurrencia.',
+            onTap: () => Navigator.of(context).pop(EditScope.soloEsta),
+          ),
+          const SizedBox(height: 12),
+          if (permiteSiguientes)
+            _Opcion(
+              key: const Key('alcance-siguientes'),
+              titulo: 'Esta y las siguientes',
+              detalle: 'Cambia la tarea desde esta ocurrencia en adelante.',
+              onTap: () => Navigator.of(context).pop(EditScope.estaYSiguientes),
+            )
+          else
+            Text(
+              sinSiguientes ??
+                  'Esta ocurrencia ya pasó: solo se puede cambiar ella. '
+                      'Las siguientes se editan desde una de hoy o posterior.',
+              key: const Key('alcance-pasada'),
+              style: suave,
+            ),
+        ],
       ),
-      if (permiteSiguientes)
-        SimpleDialogOption(
-          key: const Key('alcance-siguientes'),
-          onPressed: () => Navigator.of(context).pop(EditScope.estaYSiguientes),
-          child: const _Opcion(
-            'Esta y las siguientes',
-            'Cambia la tarea desde esta ocurrencia en adelante.',
-          ),
-        )
-      else
-        Padding(
-          key: const Key('alcance-pasada'),
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
-          child: Text(
-            sinSiguientes ??
-                'Esta ocurrencia ya pasó: solo se puede cambiar ella. '
-                    'Las siguientes se editan desde una de hoy o posterior.',
-          ),
+      actions: [
+        TextButton(
+          key: const Key('alcance-cancelar'),
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancelar'),
         ),
-      Align(
-        alignment: Alignment.centerRight,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: TextButton(
-            key: const Key('alcance-cancelar'),
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancelar'),
-          ),
-        ),
-      ),
-    ],
-  ),
+      ],
+    );
+  },
 );
 
 /// Pide el alcance de editar [ocurrencia] y devuelve la petición para el
@@ -89,6 +117,7 @@ Future<TaskEditRequest?> pedirAlcanceDeEdicion(
   final alcance = await showEditScopeDialog(
     context,
     permiteSiguientes: ocurrencia.occurrenceDate.compareTo(hoy) >= 0,
+    tarea: tarea,
   );
   if (alcance == null) return null;
   return TaskEditRequest(
@@ -98,21 +127,67 @@ Future<TaskEditRequest?> pedirAlcanceDeEdicion(
   );
 }
 
+/// Tarjeta de una opción del diálogo de alcance (lámina 11): título, explicación y
+/// flecha, con borde y zona táctil de toda la tarjeta.
 class _Opcion extends StatelessWidget {
-  const _Opcion(this.titulo, this.detalle);
+  const _Opcion({
+    super.key,
+    required this.titulo,
+    required this.detalle,
+    required this.onTap,
+  });
 
   final String titulo;
   final String detalle;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final tema = Theme.of(context).textTheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(titulo, style: tema.titleMedium),
-        Text(detalle, style: tema.bodyMedium),
-      ],
+    final tema = Theme.of(context);
+    final e = tema.colorScheme;
+    final forma = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(12),
+      side: BorderSide(color: e.outlineVariant),
+    );
+    return Material(
+      shape: forma,
+      color: Colors.transparent,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        customBorder: forma,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        titulo,
+                        style: tema.textTheme.titleSmall?.copyWith(
+                          color: e.onSurface,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        detalle,
+                        style: tema.textTheme.bodySmall?.copyWith(
+                          color: e.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(AppIcons.next, color: e.onSurfaceVariant),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

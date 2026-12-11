@@ -200,6 +200,7 @@ class TaskActions {
     }
     final alcance = await showEditScopeDialog(
       context,
+      tarea: o.task,
       permiteSiguientes:
           !otroDia && o.occurrence.occurrenceDate.compareTo(hoy()) >= 0,
       titulo: '¿A cuáles asignar la hora?',

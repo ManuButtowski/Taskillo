@@ -200,6 +200,22 @@ void main() {
       'POST /auth/logout-all': (o) async => ResponseBody.fromString('', 204),
     });
     await tocar(tester, find.byKey(const Key('cerrar-todos')));
+    // Lámina 5 (T023): título, explicación y la acción en rojo.
+    expect(find.byKey(const Key('dialogo-cerrar-todos')), findsOneWidget);
+    expect(
+      find.text(
+          'Tendrás que iniciar sesión de nuevo en cada uno, también en este.'),
+      findsOneWidget,
+    );
+    final confirmar = tester.widget<TextButton>(
+        find.byKey(const Key('confirmar-cerrar-todos')));
+    expect(
+      confirmar.style!.foregroundColor!.resolve(const <WidgetState>{}),
+      Theme.of(tester.element(find.byKey(const Key('dialogo-cerrar-todos'))))
+          .colorScheme
+          .error,
+    );
+    await expectLater(tester, meetsGuideline(textContrastGuideline));
     // Cancelar no hace nada.
     await tocar(tester, find.text('Cancelar'));
     expect(app.adapter.to('/auth/logout-all'), isEmpty);

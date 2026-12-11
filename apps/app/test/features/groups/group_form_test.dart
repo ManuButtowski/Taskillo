@@ -457,6 +457,18 @@ void main() {
       )?.groupValue,
       OpcionBorrarGrupo.dejarSinGrupo,
     );
+    // Lámina 11 (T023): "Borrar grupo" en rojo, con su texto legible.
+    final boton = tester.widget<FilledButton>(
+      find.byKey(const Key('borrar-grupo-confirmar')),
+    );
+    final esquema =
+        Theme.of(tester.element(find.byType(AlertDialog))).colorScheme;
+    expect(
+      boton.style!.backgroundColor!.resolve(const <WidgetState>{}),
+      esquema.error,
+    );
+    await expectLater(tester, meetsGuideline(textContrastGuideline));
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
     expect(repo.borrados, isEmpty);
 
     // Confirmar con lo preseleccionado deja las tareas sin grupo.

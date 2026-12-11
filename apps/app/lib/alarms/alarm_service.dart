@@ -33,6 +33,7 @@ class AlarmService {
     required this._now,
     required this._zone,
     this.askPermissions = true,
+    this.explainExactAlarms,
     this.debounce = kAlarmReconcileDebounce,
     this.renewEvery = kAlarmRenewEvery,
   });
@@ -45,6 +46,10 @@ class AlarmService {
 
   /// Falso en segundo plano (T020): no hay pantalla donde pedir permisos.
   final bool askPermissions;
+
+  /// Diálogo "Alarmas a la hora exacta" (FR-022) que se muestra antes de abrir
+  /// los ajustes de alarmas exactas; sin él no se abren.
+  final Future<bool> Function()? explainExactAlarms;
   final Duration debounce;
   final Duration renewEvery;
 
@@ -360,7 +365,7 @@ class AlarmService {
     }
     unawaited(
       _scheduler
-          .requestPermissions()
+          .requestPermissions(beforeExactSettings: explainExactAlarms)
           .catchError((Object e) {
             debugPrint('alarmas: permisos no concedidos (${e.runtimeType})');
           })

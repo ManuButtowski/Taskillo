@@ -223,6 +223,59 @@ void main() {
       expect(find.text('Cancelar'), findsOneWidget);
     });
 
+    _prueba('lámina 11: la regla en palabras y dos tarjetas de 48 dp o más con '
+        'su explicación (T023)', (tester) async {
+      await _abrirDialogo(tester, hoy);
+      await tester.pump();
+      await tester.tap(find.text('abrir'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('«Gimnasio» se repite lunes, miércoles y viernes.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Cambia la fecha, la hora o la duración de esta ocurrencia.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Cambia la tarea desde esta ocurrencia en adelante.'),
+        findsOneWidget,
+      );
+      for (final k in ['alcance-solo-esta', 'alcance-siguientes']) {
+        expect(tester.getSize(_k(k)).height, greaterThanOrEqualTo(48));
+      }
+      // La de "Solo esta" va encima de "Esta y las siguientes".
+      expect(
+        tester.getTopLeft(_k('alcance-solo-esta')).dy,
+        lessThan(tester.getTopLeft(_k('alcance-siguientes')).dy),
+      );
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+    });
+
+    test('textoDeRepeticion con las reglas habituales', () {
+      LocalTask t(String tipo, [String? dias]) => LocalTask(
+        id: 'x',
+        title: 'X',
+        recurrenceType: tipo,
+        recurrenceDays: dias,
+        recurrenceStartDate: '2027-01-01',
+      );
+      expect(textoDeRepeticion(t('DAILY')), '«X» se repite cada día.');
+      expect(
+        textoDeRepeticion(t('WEEKLY', '[1,2,3,4,5]')),
+        '«X» se repite de lunes a viernes.',
+      );
+      expect(
+        textoDeRepeticion(t('WEEKLY', '[6,7]')),
+        '«X» se repite los fines de semana.',
+      );
+      expect(
+        textoDeRepeticion(t('MONTHLY', '[31]')),
+        '«X» se repite cada mes, el día 31.',
+      );
+    });
+
     _prueba('en una ocurrencia pasada no hay "esta y las siguientes"', (
       tester,
     ) async {
