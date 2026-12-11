@@ -1,8 +1,12 @@
 // T023: diálogo del permiso de alarmas exactas (FR-022; lámina 10).
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:taskillo/alarms/alarm_providers.dart';
 import 'package:taskillo/alarms/alarm_scheduler.dart';
 import 'package:taskillo/alarms/exact_alarm_dialog.dart';
+import 'package:taskillo/core/router.dart';
 import 'package:taskillo/core/theme.dart';
 
 Future<Future<bool> Function()> _abrir(WidgetTester tester) async {
@@ -114,4 +118,24 @@ void main() {
       expect(pasos, isEmpty);
     });
   });
+
+  // Hallazgo 3 del QA del bloque 5: sin la app montada (el router aún no tiene
+  // contexto) el explicador no puede enseñar el diálogo; devuelve `false` (no se abren
+  // los ajustes) sin lanzar.
+  test(
+    'el explicador sin contexto del router devuelve false sin excepción',
+    () async {
+      final router = GoRouter(
+        routes: [GoRoute(path: '/', builder: (_, _) => const SizedBox())],
+      );
+      addTearDown(router.dispose);
+      final container = ProviderContainer(
+        overrides: [routerProvider.overrideWithValue(router)],
+      );
+      addTearDown(container.dispose);
+      final explicar = container.read(exactAlarmExplainerProvider);
+      expect(router.routerDelegate.navigatorKey.currentContext, isNull);
+      expect(await explicar(), isFalse);
+    },
+  );
 }
