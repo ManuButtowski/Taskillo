@@ -72,7 +72,7 @@ void main() {
       expect(find.byKey(const Key('pantalla-calendario')), findsOneWidget);
     });
 
-    testWidgets('registro paso 2: servidor caído conserva los datos y reintenta',
+    testWidgets('registro paso 3: servidor caído conserva los datos y reintenta',
         (tester) async {
       var caido = true;
       await montarApp(tester,
@@ -85,8 +85,8 @@ void main() {
       await tocar(tester, find.text('Crear cuenta'));
       await escribir(tester, 'reg-correo', 'ana@ejemplo.com');
       await tocar(tester, find.byKey(const Key('reg-pedir')));
-      await tocar(tester, find.text('Ya tengo el código'));
       await escribir(tester, 'reg-codigo', 'abcd-efgh');
+      await tocar(tester, find.byKey(const Key('reg-comprobar')));
       await escribir(tester, 'reg-usuario', 'ana_01');
       await escribir(tester, 'reg-nombre', 'Ana');
       await escribir(tester, 'reg-clave', 'una-clave-larga-1');

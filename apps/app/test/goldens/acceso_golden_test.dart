@@ -62,4 +62,21 @@ void main() {
       matchesGoldenFile('referencias/acceso_revisa_correo.png'),
     );
   });
+
+  testWidgets('registro, paso 2: código de ocho casillas', (tester) async {
+    await montarApp(
+      tester,
+      handler: rutas({'POST /auth/register': (o) async => json(202, {})}),
+    );
+    await _compacto(tester);
+    await tocar(tester, find.text('Crear cuenta'));
+    await escribir(tester, 'reg-correo', 'manuel@ejemplo.com');
+    await tocar(tester, find.byKey(const Key('reg-pedir')));
+    await escribir(tester, 'reg-codigo', 'K7QM-2XP');
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('referencias/acceso_registro_codigo.png'),
+    );
+  });
 }

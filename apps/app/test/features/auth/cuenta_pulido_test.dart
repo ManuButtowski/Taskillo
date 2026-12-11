@@ -25,28 +25,30 @@ void main() {
       return app;
     }
 
-    testWidgets('registro, paso 1 enviado: vuelve al correo y lo conserva',
+    testWidgets('registro, paso 2: "Cambiar correo" vuelve al correo y lo conserva',
         (tester) async {
       await abrir(tester);
       await tocar(tester, find.text('Crear cuenta'));
       await escribir(tester, 'reg-correo', 'ana@ejemplo.com');
       await tocar(tester, find.byKey(const Key('reg-pedir')));
-      expect(find.text('Te hemos enviado un correo'), findsOneWidget);
+      expect(find.text('Escribe el código'), findsOneWidget);
       await tocar(tester, find.byKey(const Key('reg-cambiar-correo')));
       expect(find.text('Crear cuenta'), findsWidgets);
       expect(find.byKey(const Key('reg-pedir')), findsOneWidget);
       expect(find.text('ana@ejemplo.com'), findsOneWidget);
     });
 
-    testWidgets('registro, paso 2: también se puede cambiar el correo',
+    testWidgets('registro, paso 3: la flecha atrás lleva al código y de ahí se cambia el correo',
         (tester) async {
       await abrir(tester);
       await tocar(tester, find.text('Crear cuenta'));
       await escribir(tester, 'reg-correo', 'ana@ejemplo.com');
       await tocar(tester, find.byKey(const Key('reg-pedir')));
-      await tocar(tester, find.text('Ya tengo el código'));
+      await escribir(tester, 'reg-codigo', 'abcd-efgh');
+      await tocar(tester, find.byKey(const Key('reg-comprobar')));
       expect(find.byKey(const Key('reg-usuario')), findsOneWidget);
-      await tocar(tester, find.byKey(const Key('reg-cambiar-correo-datos')));
+      await tocar(tester, find.byKey(const Key('cuenta-atras')));
+      await tocar(tester, find.byKey(const Key('reg-cambiar-correo')));
       expect(find.byKey(const Key('reg-pedir')), findsOneWidget);
       expect(find.byKey(const Key('reg-usuario')), findsNothing);
     });
