@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/features/auth/auth_providers.dart';
 import 'package:taskillo/features/auth/forgot_password_screen.dart';
+import 'package:taskillo/features/auth/loading_screen.dart';
 import 'package:taskillo/features/auth/login_screen.dart';
 import 'package:taskillo/features/auth/register_screen.dart';
 import 'package:taskillo/data/local/database.dart';
@@ -105,14 +106,17 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           StatefulShellBranch(
             routes: [
-              GoRoute(path: '/perfil', builder: (_, _) => const ProfileScreen()),
+              GoRoute(
+                path: '/perfil',
+                builder: (_, _) => const ProfileScreen(),
+              ),
             ],
           ),
         ],
       ),
       // Enlaces antiguos: el calendario es ahora la pantalla de inicio.
       GoRoute(path: '/calendario', redirect: (_, _) => '/'),
-      GoRoute(path: '/cargando', builder: (_, _) => const _Cargando()),
+      GoRoute(path: '/cargando', builder: (_, _) => const LoadingScreen()),
       GoRoute(path: '/entrar', builder: (_, _) => const LoginScreen()),
       GoRoute(path: '/registro', builder: (_, _) => const RegisterScreen()),
       GoRoute(path: '/olvide', builder: (_, _) => const ForgotPasswordScreen()),
@@ -162,14 +166,3 @@ final routerProvider = Provider<GoRouter>((ref) {
   });
   return router;
 });
-
-class _Cargando extends StatelessWidget {
-  const _Cargando();
-
-  @override
-  Widget build(BuildContext context) => const Scaffold(
-    body: Center(
-      child: CircularProgressIndicator(semanticsLabel: 'Abriendo Taskillo'),
-    ),
-  );
-}

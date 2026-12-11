@@ -139,15 +139,15 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     ];
     return switch (_paso) {
       _Paso.correo => MarcoDeCuenta(
-          titulo: 'Crear cuenta',
+          tituloBarra: 'Crear cuenta',
           children: [...cabecera, _pasoCorreo()],
         ),
       _Paso.enviado => MarcoDeCuenta(
-          titulo: 'Te hemos enviado un correo',
+          tituloBarra: 'Te hemos enviado un correo',
           children: [...cabecera, _pasoEnviado()],
         ),
       _Paso.datos => MarcoDeCuenta(
-          titulo: 'Completa tu cuenta',
+          tituloBarra: 'Completa tu cuenta',
           children: [...cabecera, _pasoDatos()],
         ),
     };

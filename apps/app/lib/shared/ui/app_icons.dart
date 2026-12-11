@@ -57,6 +57,14 @@ abstract final class AppIcons {
   static const IconData success = Symbols.check_circle_rounded;
   static const IconData info = Symbols.info_rounded;
 
+  // Acceso (láminas 1 y 2).
+  static const IconData back = Symbols.arrow_back_rounded;
+  static const IconData showPassword = Symbols.visibility_rounded;
+  static const IconData hidePassword = Symbols.visibility_off_rounded;
+  static const IconData recoverPassword = Symbols.lock_reset_rounded;
+  static const IconData mail = Symbols.mail_rounded;
+  static const IconData mailSent = Symbols.mark_email_read_rounded;
+
   // Estado vacío por defecto.
   static const IconData empty = Symbols.event_available_rounded;
 }

@@ -1,54 +1,222 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Marco común de las pantallas de cuenta: contenido centrado, con tope de
+import '../core/theme.dart';
+import 'marca/taskillo_logo.dart';
+import 'ui/app_icons.dart';
+import 'ui/app_notice.dart';
+
+/// Marco común de las pantallas de cuenta (láminas 1 y 2): barra superior con
+/// flecha atrás y título si hay [tituloBarra], contenido centrado con tope de
 /// ancho y desplazable (teclado en Android, ventanas pequeñas en Windows).
+/// [bajoBarra] va pegado a la barra (la barra de progreso del registro).
 class MarcoDeCuenta extends StatelessWidget {
   const MarcoDeCuenta({
     super.key,
-    required this.titulo,
     required this.children,
-    this.leading,
+    this.tituloBarra,
+    this.onAtras,
+    this.bajoBarra,
   });
 
-  final String titulo;
   final List<Widget> children;
-  final Widget? leading;
+  final String? tituloBarra;
+
+  /// Flecha atrás de la barra; nula, sin flecha.
+  final VoidCallback? onAtras;
+  final Widget? bajoBarra;
+
+  static const double anchoMaximo = 420;
 
   @override
   Widget build(BuildContext context) {
-    final texto = Theme.of(context).textTheme;
+    final titulo = tituloBarra;
     return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: FocusTraversalGroup(
-                policy: OrderedTraversalPolicy(),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (leading != null) ...[leading!, const SizedBox(height: 16)],
-                    Semantics(
-                      header: true,
-                      child: Text(titulo, style: texto.headlineSmall),
+      appBar: titulo == null
+          ? null
+          : AppBar(
+              leading: onAtras == null
+                  ? null
+                  : IconButton(
+                      key: const Key('cuenta-atras'),
+                      tooltip: 'Atrás',
+                      icon: const Icon(AppIcons.back),
+                      onPressed: onAtras,
                     ),
-                    const SizedBox(height: 24),
-                    ...children,
-                  ],
+              automaticallyImplyLeading: false,
+              titleSpacing: onAtras == null ? 16 : 0,
+              title: Semantics(header: true, child: Text(titulo)),
+            ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            if (bajoBarra case final b?)
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: anchoMaximo + 48),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 4, 24, 0),
+                    child: b,
+                  ),
+                ),
+              ),
+            Expanded(
+              child: Align(
+                alignment: titulo == null
+                    ? Alignment.center
+                    : Alignment.topCenter,
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.fromLTRB(
+                    24,
+                    titulo == null ? 32 : 24,
+                    24,
+                    24,
+                  ),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: anchoMaximo),
+                    child: FocusTraversalGroup(
+                      policy: OrderedTraversalPolicy(),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: children,
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
-          ),
+          ],
         ),
       ),
     );
   }
 }
 
-/// Aviso de error en línea, anunciado por los lectores de pantalla. Si hay
-/// [onReintentar], ofrece el botón "Reintentar".
+/// Cabecera de marca del inicio de sesión (lámina 1): logo, "Taskillo" y una
+/// línea debajo.
+class CabeceraDeMarca extends StatelessWidget {
+  const CabeceraDeMarca({super.key, required this.subtitulo});
+
+  final String subtitulo;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    return Column(
+      children: [
+        const ExcludeSemantics(child: TaskilloLogo(size: 72)),
+        const SizedBox(height: 12),
+        Semantics(
+          header: true,
+          child: Text(
+            'Taskillo',
+            textAlign: TextAlign.center,
+            style: tema.textTheme.headlineMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          subtitulo,
+          textAlign: TextAlign.center,
+          style: tema.textTheme.bodyLarge?.copyWith(
+            color: tema.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Cabecera de un paso (lámina 2): icono opcional en un cuadrado redondeado de
+/// color suave, título grande y explicación.
+class CabeceraDePaso extends StatelessWidget {
+  const CabeceraDePaso({
+    super.key,
+    required this.titulo,
+    this.texto,
+    this.icono,
+    this.colorIcono,
+    this.fondoIcono,
+  });
+
+  final String titulo;
+
+  /// Texto o `Text.rich` debajo del título.
+  final Widget? texto;
+  final IconData? icono;
+  final Color? colorIcono;
+  final Color? fondoIcono;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final t = context.tokens;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (icono case final i?) ...[
+          ExcludeSemantics(
+            child: Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(
+                color: fondoIcono ?? t.infoSoft,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Icon(i, size: 30, color: colorIcono ?? t.info),
+            ),
+          ),
+          const SizedBox(height: 20),
+        ],
+        Semantics(
+          header: true,
+          child: Text(titulo, style: tema.textTheme.headlineSmall),
+        ),
+        if (texto case final x?) ...[
+          const SizedBox(height: 8),
+          DefaultTextStyle.merge(
+            style: tema.textTheme.bodyMedium?.copyWith(
+              color: tema.colorScheme.onSurfaceVariant,
+            ),
+            child: x,
+          ),
+        ],
+        const SizedBox(height: 24),
+      ],
+    );
+  }
+}
+
+/// Separador con texto en medio ("¿Todavía no tienes cuenta?", lámina 1).
+class SeparadorConTexto extends StatelessWidget {
+  const SeparadorConTexto(this.texto, {super.key});
+
+  final String texto;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    return Row(
+      children: [
+        const Expanded(child: Divider()),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Text(
+            texto,
+            style: tema.textTheme.bodySmall?.copyWith(
+              color: tema.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+        const Expanded(child: Divider()),
+      ],
+    );
+  }
+}
+
+/// Aviso de error en línea (rojo, `AppNotice`), anunciado por los lectores de
+/// pantalla. Si hay [onReintentar], ofrece "Reintentar".
 class AvisoDeError extends StatelessWidget {
   const AvisoDeError(this.mensaje, {super.key, this.onReintentar});
 
@@ -56,75 +224,31 @@ class AvisoDeError extends StatelessWidget {
   final VoidCallback? onReintentar;
 
   @override
-  Widget build(BuildContext context) {
-    final c = Theme.of(context).colorScheme;
-    return Semantics(
-      liveRegion: true,
-      container: true,
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: c.errorContainer,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(Icons.error_outline, color: c.onErrorContainer),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(mensaje, style: TextStyle(color: c.onErrorContainer)),
-                  if (onReintentar != null)
-                    TextButton(
-                      onPressed: onReintentar,
-                      child: const Text('Reintentar'),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => AppNotice(
+    kind: NoticeKind.error,
+    message: mensaje,
+    actionLabel: onReintentar == null ? null : 'Reintentar',
+    onAction: onReintentar,
+  );
 }
 
-/// Aviso informativo en línea (sin error).
+/// Aviso en línea sin error (`AppNotice`): azul por defecto; [tipo] para el
+/// verde de éxito o el ámbar.
 class AvisoInformativo extends StatelessWidget {
-  const AvisoInformativo(this.mensaje, {super.key, this.icono = Icons.info_outline});
+  const AvisoInformativo(
+    this.mensaje, {
+    super.key,
+    this.tipo = NoticeKind.info,
+    this.icono,
+  });
 
   final String mensaje;
-  final IconData icono;
+  final NoticeKind tipo;
+  final IconData? icono;
 
   @override
-  Widget build(BuildContext context) {
-    final c = Theme.of(context).colorScheme;
-    return Semantics(
-      liveRegion: true,
-      container: true,
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: c.secondaryContainer,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(icono, color: c.onSecondaryContainer),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(mensaje,
-                  style: TextStyle(color: c.onSecondaryContainer)),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      AppNotice(kind: tipo, message: mensaje, icon: icono);
 }
 
 /// Botón principal con indicador de espera: mientras [enEspera] no se puede
@@ -238,7 +362,7 @@ class _CampoClaveState extends State<CampoClave> {
         suffixIcon: IconButton(
           focusNode: _focoOjo,
           tooltip: _oculta ? 'Mostrar contraseña' : 'Ocultar contraseña',
-          icon: Icon(_oculta ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+          icon: Icon(_oculta ? AppIcons.showPassword : AppIcons.hidePassword),
           onPressed: () => setState(() => _oculta = !_oculta),
         ),
       ),
