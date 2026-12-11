@@ -107,3 +107,54 @@ void laminaSeis(FakeTasksRepo r) {
   );
 }
 
+
+/// Las tareas de la lámina 13 (semana del 7 al 13 de diciembre de 2026): las de la
+/// lámina 6 y el resto de la semana, más dos sin hora el miércoles.
+void laminaTrece(FakeTasksRepo r) {
+  laminaSeis(r);
+  final lunes = LocalDate(2026, 12, 7);
+  for (final (id, dia) in [('e1', 0), ('e5', 4)]) {
+    r.anadir(
+      id,
+      'Rutina de fuerza',
+      fecha: lunes.addDays(dia),
+      hora: 840,
+      duracion: 90,
+      grupo: 'gimnasio',
+    );
+  }
+  r.anadir(
+    'f',
+    'Estudiar Flutter',
+    fecha: lunes.addDays(1),
+    hora: 1080,
+    duracion: 90,
+    grupo: 'estudios',
+  );
+  r.anadir(
+    'g',
+    'Hacer la compra',
+    fecha: hoyLamina,
+    hora: 1080,
+    duracion: 60,
+    grupo: 'casa',
+  );
+  r.anadir(
+    'h',
+    'Dentista',
+    fecha: lunes.addDays(3),
+    hora: 960,
+    duracion: 60,
+    grupo: 'casa',
+  );
+  r.anadir(
+    'i',
+    'Limpieza semanal',
+    fecha: lunes.addDays(5),
+    hora: 600,
+    duracion: 60,
+    grupo: 'casa',
+  );
+  r.anadir('s1', 'Repasar TypeScript', fecha: hoyLamina, grupo: 'estudios');
+  r.anadir('s2', 'Llamar al banco', fecha: hoyLamina, grupo: 'casa');
+}

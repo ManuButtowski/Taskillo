@@ -455,7 +455,7 @@ class DayTimeline extends StatelessWidget {
       excludeSemantics: true,
       label: etiquetaDeBloque(s, tarea, grupo),
       onTap: () => onAbrir(s),
-      child: _ZonaTactil(
+      child: ZonaTactil(
         onTap: () => onAbrir(s),
         child: Material(
           key: Key('marca-${s.occurrence.taskId}'),
@@ -500,7 +500,7 @@ class DayTimeline extends StatelessWidget {
             '${g.count} tareas más a partir de las '
             '${horaDeMinuto(g.startMinute)}',
         onTap: () => _abrirMas(context, g),
-        child: _ZonaTactil(
+        child: ZonaTactil(
           onTap: () => _abrirMas(context, g),
           child: Material(
             key: Key('mas-${g.startMinute}'),
@@ -521,46 +521,8 @@ class DayTimeline extends StatelessWidget {
     );
   }
 
-  /// Hoja con las tareas que no caben en las columnas; tocar una abre sus acciones.
-  void _abrirMas(BuildContext context, OverflowGroup g) {
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (hoja) => SafeArea(
-        child: ListView(
-          key: const Key('hoja-mas'),
-          shrinkWrap: true,
-          children: [
-            for (final s in g.slices)
-              ListTile(
-                key: Key('mas-item-${s.occurrence.taskId}'),
-                leading: SizedBox.square(
-                  dimension: 24,
-                  child: Center(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: colorDeGrupo(
-                          grupos[tareas[s.occurrence.taskId]?.groupId],
-                          brillo: Theme.of(hoja).brightness,
-                        ),
-                      ),
-                      child: const SizedBox.square(dimension: 12),
-                    ),
-                  ),
-                ),
-                title: Text(tareas[s.occurrence.taskId]!.title),
-                subtitle: Text(rangoDeHoras(s)),
-                onTap: () {
-                  Navigator.of(hoja).pop();
-                  onAbrir(s);
-                },
-              ),
-          ],
-        ),
-      ),
-    );
-  }
+  void _abrirMas(BuildContext context, OverflowGroup g) =>
+      mostrarTareasOcultas(context, g, tareas, grupos, onAbrir);
 
   Widget _guia(ThemeData tema) {
     final color = tema.colorScheme.primary;
@@ -644,8 +606,8 @@ class DayTimeline extends StatelessWidget {
 
 /// Zona táctil de al menos 48 dp alrededor de una marca o un "+N" pequeño; el
 /// dibujo conserva su tamaño y queda centrado.
-class _ZonaTactil extends StatelessWidget {
-  const _ZonaTactil({required this.onTap, required this.child});
+class ZonaTactil extends StatelessWidget {
+  const ZonaTactil({super.key, required this.onTap, required this.child});
 
   final VoidCallback onTap;
   final Widget child;
@@ -660,6 +622,54 @@ class _ZonaTactil extends StatelessWidget {
         minHeight: _ladoTactil,
       ),
       child: Center(widthFactor: 1, heightFactor: 1, child: child),
+    ),
+  );
+}
+
+/// Hoja con las tareas que no caben en las columnas (chip "+N" del día y de la
+/// semana); tocar una abre su detalle.
+void mostrarTareasOcultas(
+  BuildContext context,
+  OverflowGroup g,
+  Map<String, LocalTask> tareas,
+  Map<String, LocalTaskGroup> grupos,
+  void Function(DaySlice) onAbrir,
+) {
+  showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (hoja) => SafeArea(
+      child: ListView(
+        key: const Key('hoja-mas'),
+        shrinkWrap: true,
+        children: [
+          for (final s in g.slices)
+            ListTile(
+              key: Key('mas-item-${s.occurrence.taskId}'),
+              leading: SizedBox.square(
+                dimension: 24,
+                child: Center(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: colorDeGrupo(
+                        grupos[tareas[s.occurrence.taskId]?.groupId],
+                        brillo: Theme.of(hoja).brightness,
+                      ),
+                    ),
+                    child: const SizedBox.square(dimension: 12),
+                  ),
+                ),
+              ),
+              title: Text(tareas[s.occurrence.taskId]!.title),
+              subtitle: Text(rangoDeHoras(s)),
+              onTap: () {
+                Navigator.of(hoja).pop();
+                onAbrir(s);
+              },
+            ),
+        ],
+      ),
     ),
   );
 }

@@ -22,12 +22,14 @@ class TaskEditRequest {
 }
 
 /// Pregunta qué se edita de una ocurrencia. "Esta y las siguientes" solo se
-/// ofrece si [permiteSiguientes] (la ocurrencia es de hoy o posterior).
+/// ofrece si [permiteSiguientes] (la ocurrencia es de hoy o posterior); si no, se
+/// explica por qué con [sinSiguientes] (por defecto, que ya pasó).
 /// Devuelve `null` si se cancela.
 Future<EditScope?> showEditScopeDialog(
   BuildContext context, {
   required bool permiteSiguientes,
   String titulo = '¿Qué quieres editar?',
+  String? sinSiguientes,
 }) => showDialog<EditScope>(
   context: context,
   builder: (context) => SimpleDialog(
@@ -51,12 +53,13 @@ Future<EditScope?> showEditScopeDialog(
           ),
         )
       else
-        const Padding(
-          key: Key('alcance-pasada'),
-          padding: EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+        Padding(
+          key: const Key('alcance-pasada'),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
           child: Text(
-            'Esta ocurrencia ya pasó: solo se puede cambiar ella. '
-            'Las siguientes se editan desde una de hoy o posterior.',
+            sinSiguientes ??
+                'Esta ocurrencia ya pasó: solo se puede cambiar ella. '
+                    'Las siguientes se editan desde una de hoy o posterior.',
           ),
         ),
       Align(

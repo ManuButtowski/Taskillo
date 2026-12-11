@@ -45,4 +45,57 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
     });
   }
+
+  testWidgets('semana en compacto (lámina 8), claro', (tester) async {
+    debugDisableShadows = false;
+    await montarVista(
+      tester,
+      pantalla: const DayScreen(),
+      tamano: const Size(400, 860),
+      tema: temaClaro(),
+      reloj: () => DateTime.utc(2026, 12, 9, 9, 15),
+      grupos: gruposLamina,
+      preparar: laminaTrece,
+      overrides: sincronizado,
+    );
+    await tester.tap(find.text('Semana'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(DayScreen),
+      matchesGoldenFile('referencias/cuadrante_semana_compacto_claro.png'),
+    );
+    debugDisableShadows = true;
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('semana en amplio (lámina 13), claro', (tester) async {
+    debugDisableShadows = false;
+    await montarVista(
+      tester,
+      ramas: const {
+        '/': SizedBox(),
+        '/cuadrante': DayScreen(),
+        '/grupos': SizedBox(),
+        '/social': SizedBox(),
+        '/perfil': SizedBox(),
+      },
+      inicial: '/cuadrante',
+      tamano: const Size(1280, 800),
+      tema: temaClaro(),
+      reloj: () => DateTime.utc(2026, 12, 9, 9, 15),
+      grupos: gruposLamina,
+      preparar: laminaTrece,
+      overrides: sincronizado,
+    );
+    await tester.tap(find.text('Semana'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('referencias/cuadrante_semana_amplio_claro.png'),
+    );
+    debugDisableShadows = true;
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+  });
 }

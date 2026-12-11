@@ -182,27 +182,47 @@ class TaskActions {
   /// Asigna [minuto] como hora de inicio de una ocurrencia sin hora (research R7). Una
   /// puntual se edita en su sitio; en una recurrente se pregunta el alcance: "solo esta"
   /// o "esta y las siguientes" (solo si la ocurrencia es de hoy o posterior).
-  Future<void> assignStartTime(TaskOccurrence o, int minuto) async {
+  ///
+  /// Con [fecha] distinta del día de la ocurrencia (soltarla en otro día del Cuadrante
+  /// semanal, research R11 de la 005) también la cambia de día; en una recurrente solo
+  /// se puede mover esa ocurrencia ("Solo esta"): cambiar de día las siguientes es
+  /// cambiar la regla, y eso se hace desde el formulario.
+  Future<void> assignStartTime(
+    TaskOccurrence o,
+    int minuto, {
+    LocalDate? fecha,
+  }) async {
     if (!puedeAsignarHora(o)) return;
-    if (o.task.recurrenceType == null) return writeStartTime(o, minuto, null);
+    final otroDia = fecha != null && fecha != o.occurrence.date;
+    final destino = otroDia ? fecha : null;
+    if (o.task.recurrenceType == null) {
+      return writeStartTime(o, minuto, null, dia: destino);
+    }
     final alcance = await showEditScopeDialog(
       context,
-      permiteSiguientes: o.occurrence.occurrenceDate.compareTo(hoy()) >= 0,
+      permiteSiguientes:
+          !otroDia && o.occurrence.occurrenceDate.compareTo(hoy()) >= 0,
       titulo: '¿A cuáles asignar la hora?',
+      sinSiguientes: otroDia
+          ? 'Al cambiarla de día solo se mueve esta. Para cambiar el día de las '
+                'siguientes, edita la tarea.'
+          : null,
     );
     if (alcance == null) return;
-    await writeStartTime(o, minuto, alcance);
+    await writeStartTime(o, minuto, alcance, dia: destino);
   }
 
   /// Escribe la hora de [assignStartTime] con el [alcance] ya elegido (nulo en una
   /// puntual). El esquema prohíbe una hora fija de aviso junto a una hora de inicio: en
   /// "esta y las siguientes" y en una puntual se convierte en "0 minutos antes" y se avisa;
   /// en "solo esta" la excepción no la toca. Sin "Deshacer": se puede volver a mover.
+  /// Con [dia], la ocurrencia (o la puntual) pasa también a ese día.
   Future<void> writeStartTime(
     TaskOccurrence o,
     int minuto,
-    EditScope? alcance,
-  ) => escribir(() async {
+    EditScope? alcance, {
+    LocalDate? dia,
+  }) => escribir(() async {
     // Se relee la fila ahora: la sincronización pudo cambiarla desde que se vio
     // (y si ya no existe, `escribir` lo avisa).
     final t =
@@ -213,7 +233,7 @@ class TaskActions {
         await repo.moveOnly(
           t.id,
           fecha,
-          date: o.occurrence.date,
+          date: dia ?? o.occurrence.date,
           startTime: minuto,
           durationMinutes: null,
         );
@@ -229,6 +249,10 @@ class TaskActions {
       final base = TaskValues.fromLocal(t);
       final fija = base.alarmTime;
       final valores = base.copyWith(
+        // Solo una puntual cambia de día aquí (una recurrente, con "Solo esta").
+        scheduledDate: dia == null || t.recurrenceType != null
+            ? null
+            : () => dia,
         startTime: () => minuto,
         alarmTime: fija == null ? null : () => null,
         alarmOffsetMinutes: fija == null ? null : () => 0,

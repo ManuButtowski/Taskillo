@@ -263,6 +263,8 @@ Future<(FakeTasksRepo, AperturasDeFormulario)> montarVista(
   List<LocalTaskGroup> grupos = const [],
   DateTime Function()? reloj,
   Size tamano = const Size(1000, 1600),
+  /// Repositorio simulado propio (p. ej. uno que registra los rangos pedidos).
+  FakeTasksRepo? repositorio,
   VoidCallback? alGuardar,
   Map<String, Widget>? ramas,
   String inicial = '/',
@@ -276,7 +278,7 @@ Future<(FakeTasksRepo, AperturasDeFormulario)> montarVista(
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final db = AppDatabase(NativeDatabase.memory());
-  final repo = FakeTasksRepo();
+  final repo = repositorio ?? FakeTasksRepo();
   final aperturas = AperturasDeFormulario();
   preparar?.call(repo);
   final router = GoRouter(

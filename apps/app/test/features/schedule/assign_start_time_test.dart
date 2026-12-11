@@ -240,6 +240,64 @@ void main() {
         isNull,
       );
     });
+
+    testWidgets('con otro día (semana, T018): la puntual cambia de día y de '
+        'hora', (tester) async {
+      final t = (await tester.runAsync(
+        () => repo.create(TaskValues(title: 'Dentista', scheduledDate: hoy)),
+      ))!;
+      final o = await ocurrencia(tester, t.id, hoy);
+      final jueves = hoy.addDays(1);
+      await conAcciones(
+        tester,
+        (a) => a.writeStartTime(o, 16 * 60, null, dia: jueves),
+      );
+      final fila = (await tester.runAsync(() => repo.byId(t.id)))!;
+      expect(fila.scheduledDate, jueves.toString());
+      expect(fila.startTime, 960);
+      expect(
+        (await tester.runAsync(
+          () => repo
+              .watchOccurrences(DateRange(hoy, hoy), mode: RangeMode.touches)
+              .first,
+        ))!,
+        isEmpty,
+      );
+    });
+
+    testWidgets('con otro día (semana, T018): la recurrente "solo esta" se '
+        'mueve a ese día y las demás no cambian', (tester) async {
+      final t = (await tester.runAsync(
+        () => repo.create(
+          TaskValues(
+            title: 'Regar',
+            recurrenceType: RecurrenceType.daily,
+            recurrenceStartDate: hoy.addDays(-3),
+          ),
+        ),
+      ))!;
+      final o = await ocurrencia(tester, t.id, hoy);
+      await conAcciones(
+        tester,
+        (a) => a.writeStartTime(
+          o,
+          16 * 60,
+          EditScope.soloEsta,
+          dia: hoy.addDays(2),
+        ),
+      );
+      final excepciones = (await tester.runAsync(
+        () => db.select(db.taskExceptions).get(),
+      ))!;
+      expect(excepciones.single.kind, 'MOVE');
+      expect(excepciones.single.occurrenceDate, hoy.toString());
+      expect(excepciones.single.newDate, hoy.addDays(2).toString());
+      expect(excepciones.single.newStartTime, 960);
+      expect(
+        (await ocurrencia(tester, t.id, hoy.addDays(1))).occurrence.startTime,
+        isNull,
+      );
+    });
   });
 
   group('alcance de una recurrente', () {
