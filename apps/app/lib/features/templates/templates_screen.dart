@@ -20,6 +20,10 @@ import 'package:taskillo/shared/ui/top_bar.dart';
 import 'package:taskillo/sync/offline_notice.dart';
 import 'package:taskillo/sync/sync_indicator.dart';
 
+/// Días que se miran hacia delante para "Próxima" (el mismo horizonte que
+/// `nextPendingOccurrence`).
+const _horizonte = 400;
+
 /// Horario de una plantilla (lámina 6): "09:00 – 11:00", "10:00" sin duración o
 /// "sin hora".
 String horarioDePlantilla(LocalTask t) {
@@ -167,22 +171,39 @@ class _Plantilla extends StatelessWidget {
     final t = plantilla.task;
     final tema = Theme.of(context);
     final e = tema.colorScheme;
+    // Si la regla empieza más adelante, se busca desde su inicio: con más de
+    // 400 días por delante la próxima caería fuera del horizonte del motor
+    // (QA del bloque 5, leve 4). Sin ocurrencias pasadas no hay movidas.
+    final inicio = t.recurrenceStartDate == null
+        ? null
+        : LocalDate.parse(t.recurrenceStartDate!);
+    final desde = inicio != null && inicio.compareTo(hoy) > 0 ? inicio : hoy;
     final proxima = nextPendingOccurrence(
       engineTaskOf(t),
-      hoy,
+      desde,
       exceptions: plantilla.exceptions,
       completions: plantilla.completions,
+      horizon: _horizonte,
     );
-    final terminada = proxima == null;
+    // "Terminada" solo si la regla acaba dentro de lo buscado; si no tiene fin
+    // (o acaba más allá), es que todo el próximo año está saltado o hecho.
+    final fin = t.recurrenceEndDate == null
+        ? null
+        : LocalDate.parse(t.recurrenceEndDate!);
+    final terminada =
+        proxima == null &&
+        fin != null &&
+        fin.compareTo(desde.addDays(_horizonte)) < 0;
     // La edición se ancla en una ocurrencia con fecha original de hoy o posterior, que
     // no es la "Próxima" si una pasada se movió al futuro (hallazgo 1, QA bloque 5).
-    final ancla = terminada
+    final ancla = proxima == null
         ? null
         : editAnchorOccurrence(
             engineTaskOf(t),
-            hoy,
+            desde,
             exceptions: plantilla.exceptions,
             completions: plantilla.completions,
+            horizon: _horizonte,
           );
     final editable = ancla != null;
     final nota = shortMonthNote(t);
@@ -195,6 +216,8 @@ class _Plantilla extends StatelessWidget {
     );
     final textoProxima = terminada
         ? null
+        : proxima == null
+        ? 'Ninguna pendiente en el próximo año'
         : 'Próxima: ${describeNext(proxima.date, hoy)}';
 
     final contenido = Padding(

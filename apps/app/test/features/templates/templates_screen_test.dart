@@ -139,6 +139,52 @@ void main() {
     expect(aperturas.editar, isEmpty);
   });
 
+  // QA del bloque 5, leve 4: "Terminada" solo cuando la regla ha acabado de
+  // verdad, no cuando la próxima cae fuera del horizonte de 400 días.
+  pruebaDeVista('empieza dentro de más de 400 días: no es "Terminada", dice '
+      'su Próxima y se puede tocar', (tester) async {
+    final (_, aperturas) = await _montar(
+      tester,
+      preparar: (r) => r.anadirRecurrente(
+        'lejos',
+        'Curso de alemán',
+        tipo: RecurrenceType.daily,
+        desde: LocalDate(2028, 3, 1),
+        hora: 1080,
+        duracion: 60,
+        grupo: 'estudios',
+      ),
+    );
+    expect(find.text('Terminada'), findsNothing);
+    expect(find.textContaining('Próxima: '), findsOneWidget);
+    expect(find.textContaining('2028'), findsOneWidget);
+    await tester.tap(find.text('Curso de alemán'));
+    await tester.pumpAndSettle();
+    expect(aperturas.editar, hasLength(1));
+  });
+
+  pruebaDeVista('sin fin y con todo saltado en el próximo año: no es '
+      '"Terminada"', (tester) async {
+    await _montar(
+      tester,
+      preparar: (r) {
+        r.anadirRecurrente(
+          'saltos',
+          'Regar las plantas',
+          tipo: RecurrenceType.daily,
+          desde: LocalDate(2026, 12, 1),
+          grupo: 'casa',
+        );
+        for (var i = 0; i <= 400; i++) {
+          r.skip('saltos', LocalDate(2026, 12, 9).addDays(i));
+        }
+      },
+    );
+    expect(find.text('Terminada'), findsNothing);
+    expect(find.textContaining('Próxima'), findsNothing);
+    expect(find.text('Ninguna pendiente en el próximo año'), findsOneWidget);
+  });
+
   pruebaDeVista('vacía: explica qué sale aquí', (tester) async {
     await _montar(tester, preparar: (r) => r.anadir('x', 'Puntual'));
     expect(find.byKey(const Key('plantillas-vacio')), findsOneWidget);

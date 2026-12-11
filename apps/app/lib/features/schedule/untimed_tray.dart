@@ -163,9 +163,14 @@ class UntimedTaskCard extends StatelessWidget {
     final o = ocurrencia;
     final hecha = o.occurrence.done;
     final color = colorDeGrupo(grupo, brillo: tema.brightness);
+    // Con la letra a más del 115 %, la tarjeta de la bandeja horizontal pasa
+    // a la forma de la lateral: título en dos líneas y etiqueta debajo, para
+    // que un título corto no se corte a 360 dp (QA del bloque 4, leve 4).
+    final apilada =
+        vertical || MediaQuery.textScalerOf(context).scale(10) > 11.5;
     final titulo = Text(
       o.task.title,
-      maxLines: vertical ? 2 : 1,
+      maxLines: apilada ? 2 : 1,
       overflow: TextOverflow.ellipsis,
       style: tema.textTheme.bodyMedium?.copyWith(
         fontWeight: FontWeight.w500,
@@ -179,7 +184,7 @@ class UntimedTaskCard extends StatelessWidget {
     final asa = puede
         ? Icon(AppIcons.dragHandle, size: 20, color: esquema.onSurfaceVariant)
         : null;
-    final contenido = vertical
+    final contenido = apilada
         ? Row(
             children: [
               Expanded(

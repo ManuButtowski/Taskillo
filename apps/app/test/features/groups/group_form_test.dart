@@ -428,6 +428,12 @@ void main() {
     expect(repo.borrados, isEmpty);
     await tester.pump(const Duration(seconds: 2));
     expect(repo.borrados, [('g1', TareasDelGrupo.dejarSinGrupo)]);
+    // El aviso se cierra solo con la ventana: "Deshacer" ya no se ofrece
+    // cuando el borrado está escrito (QA del bloque 3, leve 2; regla del
+    // 2026-12-10 sobre los avisos con acción).
+    await tester.pumpAndSettle();
+    expect(find.text('Grupo «Casa» borrado.'), findsNothing);
+    expect(find.text('Deshacer'), findsNothing);
   });
 
   _prueba('"Deshacer" no escribe nada ni al vencer la ventana', (tester) async {

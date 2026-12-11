@@ -1,0 +1,422 @@
+// T031: guardia de SC-005 (360 dp con la letra al 130 %) y del tema oscuro.
+//
+// Monta cada pantalla a 360 × 740 dp con `textScaler` 1,3, en claro y en
+// oscuro, con datos largos (títulos de 80 caracteres y un grupo de nombre
+// largo) y falla si hay un desbordamiento (o cualquier otra excepción), un
+// control de menos de 48 dp, un control sin etiqueta o texto por debajo de
+// WCAG AA. Las dos excepciones de 48 dp aceptadas están en `_excepcionTactil`
+// y en `diferencias.md` (61 y 62).
+import 'package:drift/drift.dart' show Value;
+import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:taskillo/core/theme.dart';
+import 'package:taskillo/data/generated/exports.dart' show User;
+import 'package:taskillo/data/local/database.dart';
+import 'package:taskillo/domain/occurrences/engine.dart';
+import 'package:taskillo/domain/occurrences/local_date.dart';
+import 'package:taskillo/features/groups/groups_providers.dart';
+import 'package:taskillo/features/schedule/calendar_screen.dart';
+import 'package:taskillo/features/schedule/day_screen.dart';
+import 'package:taskillo/features/schedule/schedule_providers.dart';
+import 'package:taskillo/features/tasks/task_form.dart';
+import 'package:taskillo/features/tasks/tasks_providers.dart';
+import 'package:taskillo/features/templates/templates_screen.dart';
+
+import '../goldens/laminas.dart';
+import '../support/app_harness.dart';
+import '../support/fake_adapter.dart';
+import '../support/fake_tasks_repo.dart';
+import '../support/fakes.dart';
+
+const _tamano = Size(360, 740);
+
+/// Miércoles 9 de diciembre de 2026 a las 10:15 en Madrid (reloj de las láminas).
+DateTime _reloj() => DateTime.utc(2026, 12, 9, 9, 15);
+
+/// 80 caracteres.
+const _largo =
+    'Preparar la presentación trimestral con las cifras de ventas de todo el equipo';
+
+const _grupoLargo = LocalTaskGroup(
+  id: 'largo',
+  name: 'Proyectos personales de bricolaje y reformas',
+  colorHex: '#0E7490',
+  icon: 'construction',
+  sortOrder: 4,
+);
+
+final _grupos = [...gruposLamina, _grupoLargo];
+
+void _datos(FakeTasksRepo r) {
+  laminaTrece(r);
+  r
+    ..anadir(
+      'l1',
+      _largo,
+      fecha: hoyLamina,
+      hora: 11 * 60,
+      duracion: 60,
+      grupo: 'largo',
+    )
+    ..anadir('l2', _largo, fecha: hoyLamina, grupo: 'largo')
+    ..anadir('l3', _largo, fecha: hoyLamina, hora: 16 * 60, grupo: 'largo');
+}
+
+void _plantillas(FakeTasksRepo r) {
+  laminaPlantillas(r);
+  r.anadirRecurrente(
+    'l4',
+    _largo,
+    tipo: RecurrenceType.weekly,
+    dias: const [1, 3, 5],
+    desde: LocalDate(2026, 11, 2),
+    hora: 7 * 60,
+    duracion: 45,
+    grupo: 'largo',
+  );
+}
+
+final _tamanoEncontrado = RegExp(r'but found Size\(([\d.]+), ([\d.]+)\)');
+final _rangoDeHoras = RegExp(r'(\d\d):(\d\d) a (\d\d):(\d\d)');
+final _deLaSemana = RegExp(
+  r'label: "[^"]*, (lunes|martes|miércoles|jueves|viernes|sábado|domingo) '
+  r'\d+"',
+);
+
+/// Las excepciones de 48 dp aceptadas (`diferencias.md`):
+/// - 61: Cuadrante en Semana por debajo de 388 dp. Las siete columnas miden
+///   44 dp, así que la cabecera de los días, los bloques (42 dp; menos si se
+///   solapan) y las marcas no llegan a 48 dp de ancho. Es la vista de conjunto
+///   de la lámina 13 en compacto; cada tarea se abre también desde Día (48 dp)
+///   o desde la fila del Calendario, y el día, con "Día" y las flechas. Se
+///   reconocen por la pista "Abre el día" o por la etiqueta que acaba en
+///   ", día-de-la-semana número", y nunca bajan de 32 dp de alto.
+/// - 62: bloques de 15 y 30 min del Cuadrante, 32 dp de alto (PU-25 de la 004).
+bool _excepcionTactil(String fallo) {
+  final m = _tamanoEncontrado.firstMatch(fallo);
+  if (m == null) return false;
+  final ancho = double.parse(m[1]!);
+  final alto = double.parse(m[2]!);
+  if ((fallo.contains('hint: "Abre el día"') || _deLaSemana.hasMatch(fallo)) &&
+      alto >= 32) {
+    return true;
+  }
+  final h = _rangoDeHoras.firstMatch(fallo);
+  if (h != null && ancho >= 48 && alto >= 32) {
+    final inicio = int.parse(h[1]!) * 60 + int.parse(h[2]!);
+    final fin = int.parse(h[3]!) * 60 + int.parse(h[4]!);
+    if ((fin - inicio + 1440) % 1440 <= 30) return true;
+  }
+  return false;
+}
+
+/// Sin excepciones (desbordamientos), con 48 dp, etiquetas y contraste AA.
+Future<void> _comprobar(WidgetTester tester, String que) async {
+  expect(tester.takeException(), isNull, reason: '$que: excepción');
+  for (final (nombre, pauta) in [
+    ('48 dp', androidTapTargetGuideline),
+    ('etiqueta', labeledTapTargetGuideline),
+    ('contraste', textContrastGuideline),
+  ]) {
+    final ev = await pauta.evaluate(tester);
+    if (ev.passed) continue;
+    final fallos = [
+      for (final f in ev.reason!.split(RegExp(r'(?=SemanticsNode#)')))
+        if (f.trim().isNotEmpty &&
+            !(identical(pauta, androidTapTargetGuideline) &&
+                _excepcionTactil(f)))
+          f.trim(),
+    ];
+    expect(fallos, isEmpty, reason: '$que · $nombre');
+  }
+}
+
+/// Lleva al final el primer desplazable vertical bajo [de].
+Future<void> _alFinal(WidgetTester tester, Finder de) async {
+  final s = find
+      .descendant(of: de, matching: find.byType(Scrollable))
+      .evaluate()
+      .map((e) => e.widget as Scrollable)
+      .firstWhere((s) => axisDirectionToAxis(s.axisDirection) == Axis.vertical);
+  final estado = tester.state<ScrollableState>(find.byWidget(s));
+  estado.position.jumpTo(estado.position.maxScrollExtent);
+  await tester.pumpAndSettle();
+}
+
+/// Un test por tema (claro y oscuro), a 360 dp y con la letra al 130 %.
+void _enLosDosTemas(
+  String descripcion,
+  Future<void> Function(WidgetTester tester, Brightness brillo) cuerpo,
+) {
+  for (final brillo in Brightness.values) {
+    testWidgets(
+      '$descripcion (${brillo == Brightness.dark ? 'oscuro' : 'claro'})',
+      (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+        tester.platformDispatcher.platformBrightnessTestValue = brillo;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+        final semantica = tester.ensureSemantics();
+        await cuerpo(tester, brillo);
+        semantica.dispose();
+        // Desmonta y deja correr el reloj (consultas vigiladas de drift).
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(seconds: 1));
+      },
+    );
+  }
+}
+
+ThemeData _tema(Brightness b) =>
+    b == Brightness.dark ? temaOscuro() : temaClaro();
+
+Future<void> _vista(
+  WidgetTester tester,
+  Brightness brillo,
+  Widget pantalla, {
+  void Function(FakeTasksRepo)? preparar,
+}) async {
+  await montarVista(
+    tester,
+    pantalla: pantalla,
+    preparar: preparar ?? _datos,
+    grupos: _grupos,
+    reloj: _reloj,
+    tamano: _tamano,
+    tema: _tema(brillo),
+    overrides: sincronizado,
+  );
+}
+
+Future<AppDePrueba> _app(
+  WidgetTester tester, {
+  User? usuario,
+  Map<String, Handler> rutasExtra = const {},
+}) async {
+  final a = await montarApp(
+    tester,
+    usuario: usuario,
+    handler: rutas({
+      'GET /me/sessions': (o) async => json(200, {
+        'sessions': [
+          for (final (id, nombre, plataforma, actual) in [
+            (
+              'd-1',
+              'Ordenador de sobremesa del despacho de casa',
+              'windows',
+              true,
+            ),
+            ('d-2', 'Teléfono móvil personal con Android', 'android', false),
+          ])
+            {
+              'deviceId': id,
+              'platform': plataforma,
+              'name': nombre,
+              'lastSeenAt': '2026-11-20T10:00:00.000Z',
+              'createdAt': '2026-11-01T10:00:00.000Z',
+              'current': actual,
+            },
+        ],
+      }),
+      'POST /auth/register': (o) async => json(202, {}),
+      ...rutasExtra,
+    }),
+  );
+  tester.view.physicalSize = _tamano;
+  await tester.pumpAndSettle();
+  return a;
+}
+
+User _usuarioLargo() => User.fromJson({
+  'id': 'u1',
+  'email': 'maria.fernandez.de.la.fuente@correo-de-ejemplo.com',
+  'username': 'maria_fernandez_fuente',
+  'displayName': 'María Fernández de la Fuente Rodríguez',
+  'timezone': 'Europe/Madrid',
+});
+
+void main() {
+  group('a 360 dp con la letra al 130 % (SC-005, SC-006)', () {
+    _enLosDosTemas('Calendario en semana, en mes y el detalle', (
+      tester,
+      brillo,
+    ) async {
+      await _vista(tester, brillo, const CalendarScreen());
+      await _comprobar(tester, 'Calendario semana');
+      final fila = find.text(_largo).first;
+      await tester.ensureVisible(fila);
+      await tester.pumpAndSettle();
+      await tester.tap(fila);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('detalle-tarea')), findsOneWidget);
+      await _comprobar(tester, 'detalle');
+      await tester.tap(find.byKey(const Key('detalle-cerrar')));
+      await tester.pumpAndSettle();
+
+      await _alFinal(tester, find.byKey(const Key('pantalla-calendario')));
+      await _comprobar(tester, 'Calendario semana, abajo');
+
+      final estado = tester.state<ScrollableState>(
+        find
+            .descendant(
+              of: find.byKey(const Key('pantalla-calendario')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      estado.position.jumpTo(0);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mes'));
+      await tester.pumpAndSettle();
+      await _comprobar(tester, 'Calendario mes');
+    });
+
+    _enLosDosTemas('Cuadrante en día y en semana', (tester, brillo) async {
+      await _vista(tester, brillo, const DayScreen());
+      await _comprobar(tester, 'Cuadrante día');
+      ProviderScope.containerOf(tester.element(find.byType(DayScreen)))
+          .read(scheduleModeProvider.notifier)
+          .set(ScheduleMode.week);
+      await tester.pumpAndSettle();
+      await _comprobar(tester, 'Cuadrante semana');
+    });
+
+    // QA del bloque 4, leve 4: las tarjetas de la bandeja "Sin hora" no cortan
+    // los títulos cortos (los de 80 caracteres sí se cortan en dos líneas).
+    _enLosDosTemas('la bandeja "Sin hora" no corta los títulos cortos', (
+      tester,
+      brillo,
+    ) async {
+      await _vista(tester, brillo, const DayScreen());
+      for (final titulo in ['Repasar TypeScript', 'Llamar al banco']) {
+        final parrafo = tester.renderObject<RenderParagraph>(
+          find.descendant(
+            of: find.byKey(const Key('bandeja-sin-hora')),
+            matching: find.text(titulo),
+          ),
+        );
+        expect(parrafo.didExceedMaxLines, isFalse, reason: titulo);
+      }
+    });
+
+    _enLosDosTemas('Plantillas', (tester, brillo) async {
+      await _vista(
+        tester,
+        brillo,
+        const TemplatesScreen(),
+        preparar: _plantillas,
+      );
+      await _comprobar(tester, 'Plantillas');
+      await _alFinal(tester, find.byType(TemplatesScreen));
+      await _comprobar(tester, 'Plantillas, abajo');
+    });
+
+    _enLosDosTemas('formulario de tarea con días de la semana', (
+      tester,
+      brillo,
+    ) async {
+      tester.view.physicalSize = _tamano;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            tasksRepositoryProvider.overrideWithValue(FakeTasksRepo()),
+            todayProvider.overrideWithValue(() => hoyLamina),
+            groupsProvider.overrideWith((_) => Stream.value(_grupos)),
+          ],
+          child: MaterialApp(
+            theme: _tema(brillo),
+            locale: const Locale('es'),
+            supportedLocales: const [Locale('es')],
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            home: TaskFormScreen(
+              tarea: LocalTask(
+                id: 't',
+                title: _largo,
+                groupId: 'largo',
+                scheduledDate: hoyLamina.toString(),
+                startTime: 9 * 60,
+                durationMinutes: 120,
+                alarmOffsetMinutes: 15,
+                notes:
+                    'Llevar el portátil cargado y las cifras del '
+                    'trimestre anterior para comparar.',
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _comprobar(tester, 'formulario arriba');
+      await tester.ensureVisible(
+        find.byKey(const Key('tarea-form-repeticion')),
+      );
+      await tester.tap(find.byKey(const Key('tarea-form-repeticion')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Días de la semana').last);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('tarea-form-dia-7')));
+      await tester.pumpAndSettle();
+      // Los siete círculos en una fila (QA del bloque 5, leve 2).
+      final fila = {
+        for (var i = 1; i <= 7; i++)
+          tester.getTopLeft(find.byKey(Key('tarea-form-dia-$i'))).dy,
+      };
+      expect(fila, hasLength(1), reason: 'L a D en una sola fila');
+      await _comprobar(tester, 'formulario, días de la semana');
+      await _alFinal(tester, find.byType(TaskFormScreen));
+      await _comprobar(tester, 'formulario abajo');
+    });
+
+    _enLosDosTemas('Grupos y el editor', (tester, brillo) async {
+      final a = await _app(tester, usuario: usuarioEjemplo());
+      for (final g in _grupos) {
+        await a.db
+            .into(a.db.taskGroups)
+            .insert(
+              TaskGroupsCompanion.insert(
+                id: g.id,
+                name: g.name,
+                colorHex: g.colorHex,
+                icon: Value(g.icon),
+                sortOrder: g.sortOrder,
+              ),
+            );
+      }
+      await irAPestana(tester, 'Grupos');
+      await _comprobar(tester, 'Grupos');
+      await tester.tap(find.text(_grupoLargo.name));
+      await tester.pumpAndSettle();
+      expect(find.text('Editar grupo'), findsOneWidget);
+      await _comprobar(tester, 'editor de grupo');
+      await _alFinal(tester, find.byType(Scaffold).last);
+      await _comprobar(tester, 'editor de grupo, abajo');
+    });
+
+    _enLosDosTemas('Perfil y Social', (tester, brillo) async {
+      await _app(tester, usuario: _usuarioLargo());
+      await irAPestana(tester, 'Perfil');
+      await _comprobar(tester, 'Perfil');
+      await _alFinal(tester, find.byType(Scaffold).last);
+      await _comprobar(tester, 'Perfil, abajo');
+      await irAPestana(tester, 'Social');
+      await _comprobar(tester, 'Social');
+    });
+
+    _enLosDosTemas('inicio de sesión y registro', (tester, brillo) async {
+      await _app(tester);
+      await _comprobar(tester, 'inicio de sesión');
+      await tocar(tester, find.text('Crear cuenta'));
+      await _comprobar(tester, 'registro, paso 1');
+      await escribir(tester, 'reg-correo', _usuarioLargo().email);
+      await tocar(tester, find.byKey(const Key('reg-pedir')));
+      await _comprobar(tester, 'registro, paso 2');
+      await escribir(tester, 'reg-codigo', 'K7QM2XPA');
+      await tocar(tester, find.byKey(const Key('reg-comprobar')));
+      await _comprobar(tester, 'registro, paso 3');
+    });
+  });
+}

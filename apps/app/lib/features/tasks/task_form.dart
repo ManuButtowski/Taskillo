@@ -1039,7 +1039,15 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 560),
               child: ListView(
-                padding: const EdgeInsets.all(16),
+                // Por debajo de 368 dp el margen lateral baja a 12 dp para que
+                // los siete círculos de 48 dp (L a D) quepan en una fila
+                // (QA del bloque 5, leve 2): 7 × 48 = 336 = 360 − 2 × 12.
+                padding: EdgeInsets.symmetric(
+                  horizontal: MediaQuery.sizeOf(context).width < 7 * 48 + 32
+                      ? 12
+                      : 16,
+                  vertical: 16,
+                ),
                 children: [
                   if (_soloEsta)
                     Padding(
