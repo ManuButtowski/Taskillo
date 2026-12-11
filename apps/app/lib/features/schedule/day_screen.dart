@@ -356,7 +356,20 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                   onFin: _parar,
                 ),
               ),
-              Expanded(child: Column(children: eje)),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 16, 16, 16),
+                  child: Card(
+                    key: const Key('cuadrante-tarjeta'),
+                    margin: EdgeInsets.zero,
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: eje,
+                    ),
+                  ),
+                ),
+              ),
             ],
           )
         : Column(
@@ -372,6 +385,16 @@ class _DayScreenState extends ConsumerState<DayScreen> {
           title: 'Cuadrante',
           onToday: () => ref.read(selectedDayProvider.notifier).select(null),
           todayKey: const Key('cuadrante-hoy'),
+          // En amplio, periodo y modo van en la barra (lámina 13).
+          actions: [
+            if (amplio) ...[
+              SizedBox(width: 340, child: periodo),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: selectorDeModo,
+              ),
+            ],
+          ],
           sync: const SyncIndicator(),
         ),
         floatingActionButton: FloatingActionButton(
@@ -394,11 +417,13 @@ class _DayScreenState extends ConsumerState<DayScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                    child: selectorDeModo,
-                  ),
-                  periodo,
+                  if (!amplio) ...[
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                      child: selectorDeModo,
+                    ),
+                    periodo,
+                  ],
                   Expanded(child: cuerpo),
                 ],
               ),
@@ -566,7 +591,7 @@ class _BandejaLateral extends StatelessWidget {
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 8, 16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 8, 16),
       child: Align(
         alignment: Alignment.topCenter,
         child: Card(
