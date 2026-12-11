@@ -1,3 +1,5 @@
+import 'dart:convert' show jsonEncode;
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,6 +16,7 @@ import 'package:taskillo/shared/ui/app_icons.dart';
 
 import 'edit_scope_dialog.dart';
 import 'pending_deletions.dart';
+import 'rule_text.dart';
 import 'tasks_providers.dart';
 import 'tasks_repository.dart';
 
@@ -485,11 +488,13 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
   }
 
   /// Selector de hora del sistema, en 24 horas; escribe `HH:MM` en [c].
-  Future<void> _elegirHora(TextEditingController c) async {
+  Future<void> _elegirHora(TextEditingController c, String titulo) async {
     final actual = _leerHora(c.text) ?? _horaPorDefecto;
     final r = await showTimePicker(
       context: context,
       initialTime: TimeOfDay(hour: actual ~/ 60, minute: actual % 60),
+      initialEntryMode: TimePickerEntryMode.dial,
+      helpText: titulo,
       cancelText: 'Cancelar',
       confirmText: 'Aceptar',
       builder: (context, hijo) => MediaQuery(
@@ -514,6 +519,7 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
     List<TextInputFormatter>? formateadores,
     VoidCallback? alElegir,
     String? ayudaElegir,
+    String? pista,
     IconData iconoElegir = AppIcons.calendar,
     bool iconoDelante = false,
   }) {
@@ -533,6 +539,11 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
       onChanged: (_) => _cambio(() {}),
       decoration: InputDecoration(
         labelText: etiqueta,
+        hintText: pista,
+        // Con pista ("Sin fin"), la etiqueta va arriba para que se lean las dos.
+        floatingLabelBehavior: pista == null
+            ? null
+            : FloatingLabelBehavior.always,
         helperText: ayuda,
         helperMaxLines: 3,
         errorText: error,
@@ -556,17 +567,75 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
     ),
   );
 
-  Widget _repeticion() {
+  /// "15 minutos antes (08:45)" (lámina 7): el aviso con la hora a la que sonará.
+  String _etiquetaAvisoConHora(int m) {
+    final inicio = _horaInicio;
+    if (inicio == null) return _etiquetaAviso(m);
+    final suena = inicio - m;
+    final hora = formatClockTime(suena % 1440);
+    final dia = suena < 0 && m != 1440 ? ' del día anterior' : '';
+    return '${_etiquetaAviso(m)} ($hora$dia)';
+  }
+
+  /// Resumen de la regla que se está eligiendo, con el mismo texto que el
+  /// detalle y Plantillas (`describeRule`): "De lunes a viernes".
+  String get _resumenRegla {
+    final tipo = switch (_rep) {
+      _Repeticion.no => null,
+      _Repeticion.diaria => 'DAILY',
+      _Repeticion.semanal => 'WEEKLY',
+      _Repeticion.mensual => 'MONTHLY',
+    };
+    final dias = switch (_rep) {
+      _Repeticion.semanal => ([..._dias]..sort()),
+      _Repeticion.mensual => [_diaMes],
+      _ => null,
+    };
+    final t = LocalTask(
+      id: '',
+      title: '',
+      recurrenceType: tipo,
+      recurrenceDays: dias == null ? null : jsonEncode(dias),
+    );
+    return [describeRule(t), ?shortMonthNote(t)].join('. ');
+  }
+
+  void _marcarDias(List<int> dias) => _cambio(
+    () => _dias
+      ..clear()
+      ..addAll(dias),
+  );
+
+  /// Regla en desplegable, siete círculos L-D con el resumen, "Desde" y "Hasta
+  /// (opcional)" (lámina 7).
+  Widget _repeticion(ThemeData tema) {
     final inicio = _fechaElegida ?? _hoy;
+    final suave = tema.textTheme.bodySmall?.copyWith(
+      color: tema.colorScheme.onSurfaceVariant,
+    );
+    final hasta = _campoTexto(
+      clave: const Key('tarea-form-fin'),
+      controlador: _fin,
+      etiqueta: 'Hasta (opcional)',
+      pista: 'Sin fin',
+      ayuda: _soloEsta ? null : 'dd/mm/aaaa',
+      habilitado: !_soloEsta,
+      error: _errorFecha(_fin),
+      teclado: TextInputType.datetime,
+      formateadores: _soloFechaHora,
+      alElegir: () => _elegirFecha(_fin),
+      ayudaElegir: 'Elegir la fecha de fin',
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         DropdownButtonFormField<_Repeticion>(
           key: const Key('tarea-form-repeticion'),
           initialValue: _rep,
-          decoration: InputDecoration(
-            labelText: 'Repetir',
-            border: const OutlineInputBorder(),
+          isExpanded: true,
+          decoration: const InputDecoration(
+            labelText: 'Regla',
+            border: OutlineInputBorder(),
           ),
           items: [
             if (!_siguientes)
@@ -574,15 +643,15 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
                 value: _Repeticion.no,
                 child: Text('No se repite'),
               ),
-            DropdownMenuItem(
+            const DropdownMenuItem(
               value: _Repeticion.diaria,
               child: Text('Cada día'),
             ),
-            DropdownMenuItem(
+            const DropdownMenuItem(
               value: _Repeticion.semanal,
               child: Text('Días de la semana'),
             ),
-            DropdownMenuItem(
+            const DropdownMenuItem(
               value: _Repeticion.mensual,
               child: Text('Cada mes'),
             ),
@@ -592,61 +661,57 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
               : (r) => _elegirRepeticion(r ?? _Repeticion.no),
         ),
         if (_rep == _Repeticion.semanal) ...[
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           Wrap(
-            spacing: 8,
-            runSpacing: 8,
             children: [
               for (var i = 0; i < 7; i++)
-                Semantics(
-                  label: _nombresDias[i],
-                  excludeSemantics: true,
-                  child: FilterChip(
-                    key: Key('tarea-form-dia-${i + 1}'),
-                    label: Text(_letrasDias[i]),
-                    selected: _dias.contains(i + 1),
-                    onSelected: _soloEsta
-                        ? null
-                        : (s) => _cambio(
-                            () => s ? _dias.add(i + 1) : _dias.remove(i + 1),
-                          ),
-                  ),
+                DayCircle(
+                  key: Key('tarea-form-dia-${i + 1}'),
+                  letter: _letrasDias[i],
+                  name: _nombresDias[i],
+                  selected: _dias.contains(i + 1),
+                  onChanged: _soloEsta
+                      ? null
+                      : (s) => _cambio(
+                          () => s ? _dias.add(i + 1) : _dias.remove(i + 1),
+                        ),
                 ),
             ],
           ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
+          Row(
             children: [
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 4),
+                  child: _dias.isEmpty
+                      ? Text(
+                          'Elige al menos un día',
+                          style: suave?.copyWith(color: tema.colorScheme.error),
+                        )
+                      : Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            _resumenRegla,
+                            key: const Key('tarea-form-resumen-regla'),
+                            style: suave,
+                          ),
+                        ),
+                ),
+              ),
               TextButton(
                 key: const Key('tarea-form-lv'),
                 onPressed: _soloEsta
                     ? null
-                    : () => _cambio(() {
-                        _dias
-                          ..clear()
-                          ..addAll([1, 2, 3, 4, 5]);
-                      }),
-                child: const Text('L–V'),
+                    : () => _marcarDias([1, 2, 3, 4, 5]),
+                child: const Text('L–V', semanticsLabel: 'De lunes a viernes'),
               ),
               TextButton(
                 key: const Key('tarea-form-sd'),
-                onPressed: _soloEsta
-                    ? null
-                    : () => _cambio(() {
-                        _dias
-                          ..clear()
-                          ..addAll([6, 7]);
-                      }),
-                child: const Text('S–D'),
+                onPressed: _soloEsta ? null : () => _marcarDias([6, 7]),
+                child: const Text('S–D', semanticsLabel: 'Fines de semana'),
               ),
             ],
           ),
-          if (_dias.isEmpty)
-            Text(
-              'Elige al menos un día',
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
         ],
         if (_rep == _Repeticion.mensual) ...[
           const SizedBox(height: 12),
@@ -666,37 +731,43 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
                 : (d) => _cambio(() => _diaMes = d ?? inicio.day),
           ),
         ],
-        // Primera fecha de la regla: la misma que eligen los atajos de "Fecha". En
-        // "Solo esta" la fecha es la de la ocurrencia y va arriba.
-        if (_repite) ...[
-          if (!_soloEsta) ...[
-            const SizedBox(height: 12),
-            _campoTexto(
-              clave: const Key('tarea-form-fecha'),
-              controlador: _fecha,
-              etiqueta: 'Desde',
-              ayuda: _siguientes ? 'Desde esta ocurrencia' : 'dd/mm/aaaa',
-              habilitado: !_siguientes,
-              error: _errorFecha(_fecha),
-              teclado: TextInputType.datetime,
-              formateadores: _soloFechaHora,
-              alElegir: () => _elegirFecha(_fecha),
-              ayudaElegir: 'Elegir la fecha de inicio',
+        if (_rep == _Repeticion.mensual)
+          Padding(
+            padding: const EdgeInsets.only(top: 8, left: 4),
+            child: Text(
+              _resumenRegla,
+              key: const Key('tarea-form-resumen-regla'),
+              style: suave,
             ),
-          ],
-          const SizedBox(height: 12),
-          _campoTexto(
-            clave: const Key('tarea-form-fin'),
-            controlador: _fin,
-            etiqueta: 'Termina (opcional)',
-            ayuda: _soloEsta ? null : 'dd/mm/aaaa',
-            habilitado: !_soloEsta,
-            error: _errorFecha(_fin),
-            teclado: TextInputType.datetime,
-            formateadores: _soloFechaHora,
-            alElegir: () => _elegirFecha(_fin),
-            ayudaElegir: 'Elegir la fecha de fin',
           ),
+        // "Desde" es la misma fecha que eligen los atajos de "Fecha". En "Solo
+        // esta" la fecha es la de la ocurrencia y va arriba: solo queda "Hasta".
+        if (_repite) ...[
+          const SizedBox(height: 16),
+          if (_soloEsta)
+            hasta
+          else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: _campoTexto(
+                    clave: const Key('tarea-form-fecha'),
+                    controlador: _fecha,
+                    etiqueta: 'Desde',
+                    ayuda: _siguientes ? 'Esta ocurrencia' : 'dd/mm/aaaa',
+                    habilitado: !_siguientes,
+                    error: _errorFecha(_fecha),
+                    teclado: TextInputType.datetime,
+                    formateadores: _soloFechaHora,
+                    alElegir: () => _elegirFecha(_fecha),
+                    ayudaElegir: 'Elegir la fecha de inicio',
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(child: hasta),
+              ],
+            ),
         ],
       ],
     );
@@ -812,7 +883,7 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
                   error: _errorSoloEsta ?? _errorHoraInicio,
                   teclado: TextInputType.datetime,
                   formateadores: _soloFechaHora,
-                  alElegir: () => _elegirHora(_hora),
+                  alElegir: () => _elegirHora(_hora, 'Elige la hora de inicio'),
                   ayudaElegir: 'Elegir la hora de inicio',
                   iconoElegir: AppIcons.time,
                   iconoDelante: true,
@@ -1016,15 +1087,17 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
                   _fechaSeccion(tema),
                   _horaSeccion(tema, duraciones),
                   _seccion('Repetir'),
-                  _repeticion(),
+                  _repeticion(tema),
                   _seccion('Alarma'),
                   if (hayHora)
                     DropdownButtonFormField<int?>(
                       key: const Key('tarea-form-aviso'),
                       initialValue: _aviso,
-                      decoration: InputDecoration(
-                        labelText: 'Avisarme',
-                        border: const OutlineInputBorder(),
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Avisar',
+                        prefixIcon: Icon(AppIcons.alarm),
+                        border: OutlineInputBorder(),
                       ),
                       items: [
                         const DropdownMenuItem<int?>(
@@ -1034,7 +1107,10 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
                         for (final m in avisos)
                           DropdownMenuItem<int?>(
                             value: m,
-                            child: Text(_etiquetaAviso(m)),
+                            child: Text(
+                              _etiquetaAvisoConHora(m),
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                       ],
                       onChanged: _soloEsta
@@ -1061,7 +1137,8 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
                         error: _errorHora(_horaAlarma),
                         teclado: TextInputType.datetime,
                         formateadores: _soloFechaHora,
-                        alElegir: () => _elegirHora(_horaAlarma),
+                        alElegir: () =>
+                            _elegirHora(_horaAlarma, 'Elige la hora del aviso'),
                         ayudaElegir: 'Elegir la hora del aviso',
                         iconoElegir: AppIcons.time,
                       ),
@@ -1081,7 +1158,7 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
                     maxLines: 8,
                     onChanged: (_) => _cambio(() {}),
                     decoration: InputDecoration(
-                      labelText: 'Notas (opcional)',
+                      hintText: 'Notas (opcional)',
                       border: const OutlineInputBorder(),
                       counterText: '${_notas.text.length}/$maxNotasTarea',
                       errorText: _notas.text.length > maxNotasTarea
@@ -1105,22 +1182,103 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
                         ),
                       ),
                     ),
-                  Wrap(
-                    alignment: WrapAlignment.end,
-                    spacing: 8,
-                    runSpacing: 8,
+                  // Lámina 7: Cancelar y Guardar del mismo ancho al final.
+                  Row(
                     children: [
-                      TextButton(
-                        onPressed: _cancelar,
-                        child: const Text('Cancelar'),
+                      Expanded(
+                        child: OutlinedButton(
+                          key: const Key('tarea-form-cancelar'),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(48),
+                          ),
+                          onPressed: _cancelar,
+                          child: const Text('Cancelar'),
+                        ),
                       ),
-                      FilledButton(
-                        onPressed: _valido && !_guardando ? _guardar : null,
-                        child: const Text('Guardar'),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size.fromHeight(48),
+                          ),
+                          onPressed: _valido && !_guardando ? _guardar : null,
+                          child: const Text('Guardar'),
+                        ),
                       ),
                     ],
                   ),
                 ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Círculo de un día de la semana del selector de la regla (lámina 7): letra
+/// dentro de un círculo de 40 dp, relleno si está elegido, con zona táctil de
+/// 48 dp y el nombre completo para el lector de pantalla.
+class DayCircle extends StatelessWidget {
+  const DayCircle({
+    super.key,
+    required this.letter,
+    required this.name,
+    required this.selected,
+    required this.onChanged,
+  });
+
+  final String letter;
+  final String name;
+  final bool selected;
+
+  /// `null` si no se puede cambiar.
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final e = Theme.of(context).colorScheme;
+    final activo = onChanged != null;
+    final fondo = selected
+        ? (activo ? e.primary : e.onSurface.withValues(alpha: 0.12))
+        : Colors.transparent;
+    final texto = selected
+        ? (activo ? e.onPrimary : e.onSurface.withValues(alpha: 0.38))
+        : (activo ? e.onSurfaceVariant : e.onSurface.withValues(alpha: 0.38));
+    return Semantics(
+      label: name,
+      selected: selected,
+      toggled: selected,
+      enabled: activo,
+      excludeSemantics: true,
+      child: InkResponse(
+        onTap: activo ? () => onChanged!(!selected) : null,
+        radius: 24,
+        child: SizedBox(
+          width: 48,
+          height: 48,
+          child: Center(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              width: 40,
+              height: 40,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: fondo,
+                shape: BoxShape.circle,
+                border: selected
+                    ? null
+                    : Border.all(
+                        color: activo
+                            ? e.outline
+                            : e.onSurface.withValues(alpha: 0.12),
+                      ),
+              ),
+              child: Text(
+                letter,
+                style: Theme.of(context).textTheme.labelLarge
+                    ?.copyWith(color: texto, fontWeight: FontWeight.w500),
               ),
             ),
           ),

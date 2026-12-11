@@ -129,7 +129,7 @@ void _prueba(String d, Future<void> Function(WidgetTester) cuerpo) {
 }
 
 bool _diaMarcado(WidgetTester tester, int d) =>
-    tester.widget<FilterChip>(_k('tarea-form-dia-$d')).selected;
+    tester.widget<DayCircle>(_k('tarea-form-dia-$d')).selected;
 
 /// Toca un atajo de fecha ("hoy", "manana", "otro-dia", "sin-fecha").
 Future<void> _atajo(WidgetTester tester, String clave) async {
@@ -273,7 +273,7 @@ void main() {
     await _activarHora(tester);
     await _escribir(tester, 'tarea-form-hora', '9:30');
     await _elegir(tester, 'tarea-form-duracion', '1 hora');
-    await _elegir(tester, 'tarea-form-aviso', '10 minutos antes');
+    await _elegir(tester, 'tarea-form-aviso', '10 minutos antes (09:20)');
     await _escribir(tester, 'tarea-form-notas', 'Llevar la tarjeta');
     await tester.ensureVisible(_guardar);
     await tester.tap(_guardar);
@@ -681,7 +681,7 @@ void main() {
       isTrue,
     );
     expect(find.text('10:00'), findsOneWidget);
-    expect(find.text('15 minutos antes'), findsOneWidget);
+    expect(find.text('15 minutos antes (09:45)'), findsOneWidget);
     expect(find.text('Sala 2'), findsOneWidget);
     await tester.enterText(_k('tarea-form-titulo'), 'Reunión con Ana');
     await tester.ensureVisible(_guardar);
@@ -696,6 +696,162 @@ void main() {
     expect(v.alarmOffsetMinutes, 15);
     expect(v.groupId, 'g1');
     expect(repo.creados, isEmpty);
+  });
+
+  group('parte inferior y selectores (lámina 7, T021)', () {
+    _prueba('escenario independiente de US4: Revisar API del backend, hoy a '
+        'las 09:00, 2 h, de lunes a viernes, aviso 15 minutos antes', (
+      tester,
+    ) async {
+      final repo = await _abrir(tester);
+      await tester.enterText(
+        _k('tarea-form-titulo'),
+        'Revisar API del backend',
+      );
+      await _atajo(tester, 'hoy');
+      await _activarHora(tester); // propone las 09:00
+      await _elegir(tester, 'tarea-form-duracion', '2 horas');
+      expect(find.text('Termina a las 11:00'), findsOneWidget);
+      await _elegir(tester, 'tarea-form-repeticion', 'Días de la semana');
+      // Hoy (miércoles) viene marcado; se marcan los demás de lunes a viernes.
+      for (final d in [1, 2, 4, 5]) {
+        await tester.ensureVisible(_k('tarea-form-dia-$d'));
+        await tester.tap(_k('tarea-form-dia-$d'));
+        await tester.pump();
+      }
+      expect(find.text('De lunes a viernes'), findsOneWidget);
+      expect(find.text('09/03/2027'), findsNothing);
+      expect(find.text('10/03/2027'), findsOneWidget); // "Desde"
+      expect(find.text('Sin fin'), findsOneWidget); // "Hasta (opcional)"
+      await _elegir(tester, 'tarea-form-aviso', '15 minutos antes (08:45)');
+      expect(find.text('15 minutos antes (08:45)'), findsOneWidget);
+      await _escribir(
+        tester,
+        'tarea-form-notas',
+        'Revisar los endpoints de sesiones y los errores 401.',
+      );
+      await tester.ensureVisible(_guardar);
+      await tester.tap(_guardar);
+      await tester.pumpAndSettle();
+      final v = repo.creados.single;
+      expect(v.title, 'Revisar API del backend');
+      expect(v.startTime, 9 * 60);
+      expect(v.durationMinutes, 120);
+      expect(v.recurrenceType, RecurrenceType.weekly);
+      expect(v.recurrenceDays, [1, 2, 3, 4, 5]);
+      expect(v.recurrenceStartDate, hoy);
+      expect(v.recurrenceEndDate, isNull);
+      expect(v.scheduledDate, isNull);
+      expect(v.alarmOffsetMinutes, 15);
+      expect(v.notes, 'Revisar los endpoints de sesiones y los errores 401.');
+    });
+
+    _prueba(
+      'los círculos dicen su día completo al lector y el resumen cambia',
+      (tester) async {
+        await _abrir(tester);
+        await _elegir(tester, 'tarea-form-repeticion', 'Días de la semana');
+        expect(find.bySemanticsLabel('Miércoles'), findsOneWidget);
+        expect(find.text('Cada miércoles'), findsOneWidget);
+        await tester.tap(_k('tarea-form-dia-1'));
+        await tester.tap(_k('tarea-form-dia-5'));
+        await tester.pump();
+        expect(find.text('Lunes, miércoles y viernes'), findsOneWidget);
+        expect(tester.getSize(_k('tarea-form-dia-1')), const Size(48, 48));
+      },
+    );
+
+    _prueba('mensual del día 31 avisa de los meses cortos', (tester) async {
+      await _abrir(tester);
+      await _elegir(tester, 'tarea-form-repeticion', 'Cada mes');
+      expect(find.text('Cada mes, el día 10'), findsOneWidget);
+      await _elegir(tester, 'tarea-form-dia-mes', 'Día 31');
+      expect(
+        find.text('Cada mes, el día 31. En meses más cortos, el último día'),
+        findsOneWidget,
+      );
+    });
+
+    _prueba('la alarma dice la hora a la que suena, también si es el día '
+        'anterior', (tester) async {
+      await _abrir(tester);
+      await _atajo(tester, 'hoy');
+      await _activarHora(tester);
+      await _escribir(tester, 'tarea-form-hora', '00:10');
+      await _elegir(
+        tester,
+        'tarea-form-aviso',
+        '15 minutos antes (23:55 del día anterior)',
+      );
+      expect(
+        find.text('15 minutos antes (23:55 del día anterior)'),
+        findsOneWidget,
+      );
+      await _elegir(tester, 'tarea-form-aviso', '1 día antes (00:10)');
+      expect(find.text('1 día antes (00:10)'), findsOneWidget);
+    });
+
+    _prueba('Cancelar y Guardar abajo, del mismo ancho', (tester) async {
+      await _abrir(tester);
+      final cancelar = _k('tarea-form-cancelar');
+      await tester.ensureVisible(cancelar);
+      expect(
+        tester.getSize(cancelar).width,
+        moreOrLessEquals(tester.getSize(_guardar).width),
+      );
+      expect(tester.getSize(cancelar).height, greaterThanOrEqualTo(48));
+      expect(
+        tester.getTopLeft(cancelar).dy,
+        moreOrLessEquals(tester.getTopLeft(_guardar).dy),
+      );
+    });
+
+    _prueba('el selector de fecha está en español y la semana empieza en '
+        'lunes (FR-012)', (tester) async {
+      await _abrir(tester);
+      await _atajo(tester, 'otro-dia');
+      final dialogo = find.byType(DatePickerDialog);
+      expect(find.text('Elige la fecha'), findsOneWidget);
+      expect(find.text('Aceptar'), findsOneWidget);
+      double x(String letra) => tester
+          .getTopLeft(find.descendant(of: dialogo, matching: find.text(letra)))
+          .dx;
+      // Cabecera L M X J V S D: la "L" es la primera columna y la "D", la última.
+      final columnas = ['L', 'M', 'X', 'J', 'V', 'S', 'D'].map(x).toList();
+      expect(columnas, [...columnas]..sort());
+      // El 1 de marzo de 2027 es lunes: cae en la primera columna.
+      final uno = tester
+          .getCenter(find.descendant(of: dialogo, matching: find.text('1')))
+          .dx;
+      final l = tester
+          .getCenter(find.descendant(of: dialogo, matching: find.text('L')))
+          .dx;
+      expect(uno, moreOrLessEquals(l, epsilon: 1));
+    });
+
+    _prueba('el selector de hora es un reloj de 24 h sin AM/PM (FR-012)', (
+      tester,
+    ) async {
+      await _abrir(tester);
+      await _atajo(tester, 'hoy');
+      await _activarHora(tester);
+      await tester.tap(find.byTooltip('Elegir la hora de inicio'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TimePickerDialog), findsOneWidget);
+      expect(find.text('Elige la hora de inicio'), findsOneWidget);
+      for (final t in ['AM', 'PM', 'a. m.', 'p. m.']) {
+        expect(find.text(t), findsNothing);
+      }
+      // La esfera (dibujada, sin textos) es la de 24 h.
+      expect(
+        MediaQuery.of(
+          tester.element(find.byType(TimePickerDialog)),
+        ).alwaysUse24HourFormat,
+        isTrue,
+      );
+      await tester.tap(find.text('Cancelar').last);
+      await tester.pumpAndSettle();
+    });
   });
 
   group('aviso de solapamiento (FR-009)', () {

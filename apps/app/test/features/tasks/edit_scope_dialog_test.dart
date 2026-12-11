@@ -325,7 +325,7 @@ void main() {
         isNull,
       );
       expect(
-        tester.widget<FilterChip>(_k('tarea-form-dia-2')).onSelected,
+        tester.widget<DayCircle>(_k('tarea-form-dia-2')).onChanged,
         isNull,
       );
       expect(
@@ -432,8 +432,8 @@ void main() {
 
     _prueba('hereda la alarma, prellenada y editable', (tester) async {
       final repo = await _abrirFormulario(tester, EditScope.estaYSiguientes);
-      expect(find.text('15 minutos antes'), findsOneWidget);
-      await _elegir(tester, 'tarea-form-aviso', '1 hora antes');
+      expect(find.text('15 minutos antes (09:45)'), findsOneWidget);
+      await _elegir(tester, 'tarea-form-aviso', '1 hora antes (09:00)');
       await tester.tap(_guardar);
       await tester.pumpAndSettle();
       final v = repo.divididos.single['values']! as TaskValues;
