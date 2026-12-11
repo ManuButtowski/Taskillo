@@ -46,3 +46,6 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Imágenes de diferencia de los golden tests que fallan (no se suben).
+/test/goldens/failures/
