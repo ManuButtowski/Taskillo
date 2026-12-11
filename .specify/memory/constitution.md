@@ -1,6 +1,10 @@
 <!--
 Informe de impacto de sincronización
-- Versión: 1.2.0 → 1.2.1 (2026-12-11, PARCHE)
+- Versión: 1.2.0 → 1.3.0 (2026-12-11, MENOR)
+  - QA por bloque solo en los bloques marcados `[QA]` (lógica crítica del principio VII,
+    esquema o migraciones, tareas `[OPUS]`) y siempre al cerrar la spec. El resto de
+    bloques lo cubren los tests de cada tarea y la CI. Motivo: las revisiones intermedias
+    gastan uso del plan Pro y repiten lo que la CI ya comprueba.
   - Redacción: "(NO NEGOCIABLE)" pasa a "(sin excepciones)" y "Gobierno" dice qué
     significa (no se justifican en "Complexity Tracking").
   - "Flujo de trabajo y agentes": cada rol dice por qué existe (contexto propio,
@@ -244,8 +248,8 @@ Resumen de §5.5 de la especificación, que manda en caso de duda:
     el informe de QA y cierra la spec. No escribe código de la app.
   - **Desarrollo**: una tarea de `tasks.md` cada vez, con sus tests. No cambia contrato,
     esquema ni reglas de privacidad sin el Director.
-  - **QA**: al terminar un bloque de tareas, ejecuta tests y revisa criterios de
-    aceptación; emite `PASS` o `FAIL` en `.claude/informes/`.
+  - **QA**: al terminar un bloque marcado `[QA]` y al cerrar la spec, ejecuta tests y
+    revisa criterios de aceptación; emite `PASS` o `FAIL` en `.claude/informes/`.
 - **Modelos:** Sonnet por defecto en los tres roles. Opus solo para arquitectura,
   privacidad, esquema de datos, motor de recurrencias, sincronización o un bloqueo que
   Sonnet no resolvió en dos intentos. Haiku solo para redactar (informes, resúmenes,
@@ -286,4 +290,4 @@ con Docker Compose y Mailpit.
   enmendar la constitución.
 - La guía de trabajo diaria está en `CLAUDE.md`.
 
-**Versión**: 1.2.1 | **Ratificada**: 2026-11-25 | **Última enmienda**: 2026-12-11
+**Versión**: 1.3.0 | **Ratificada**: 2026-11-25 | **Última enmienda**: 2026-12-11

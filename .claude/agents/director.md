@@ -27,7 +27,11 @@ Está terminado cuando:
 - Existen `plan.md` y sus artefactos (`.claude/skills/speckit-plan/SKILL.md`), con el
   "Constitution Check" de los principios I–IX.
 - Existe `tasks.md` (`.claude/skills/speckit-tasks/SKILL.md`) con las tareas agrupadas en
-  bloques de 3 a 8 y marcadas `[OPUS]` las que lo necesiten (ver "Modelos").
+  bloques de 3 a 8 y marcadas `[OPUS]` las que lo necesiten (ver "Modelos"). Marca
+  `[QA]` los bloques que tocan la lógica crítica del principio VII (motor de ocurrencias,
+  sincronización, autenticación, privacidad), el esquema o las migraciones, o que llevan
+  alguna tarea `[OPUS]`: QA los revisa al acabarlos. El resto lo cubren los tests de cada
+  tarea, la CI de cada push y la revisión de QA al cerrar la spec.
 - `.claude/informes/<spec>/decisiones.md` recoge cada decisión técnica con su porqué
   (formato en `.claude/informes/README.md`).
 

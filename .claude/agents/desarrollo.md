@@ -35,8 +35,8 @@ Está terminada cuando:
   su ID (`T012: motor de ocurrencias mensuales`), sin líneas `Co-Authored-By` ni de
   atribución.
 
-En tu respuesta final di qué comandos pasaron y, si con esta tarea se completa un bloque,
-dilo para que Manuel llame a QA.
+En tu respuesta final di qué comandos pasaron y, si con esta tarea se completa un bloque
+marcado `[QA]`, dilo para que Manuel llame a QA.
 
 ## Skills de apoyo
 
