@@ -22,7 +22,7 @@ Decisiones de Manuel, lámina por lámina. Lo "a corregir" vuelve al Director.
 - Diferencia 40 ("Próxima: hoy"): aceptada.
 - Diferencia 28 (primera hora visible del Cuadrante): se mantiene.
 - "Saltar esta vez" en el detalle: no se añade.
-- Hallazgo 4 del bloque 6 (plantilla con la única pendiente pasada movida al futuro): **a corregir**, con una línea de ayuda en la tarjeta ("Edítala desde el Calendario").
+- Hallazgo 4 del bloque 6 (plantilla con la única pendiente pasada movida al futuro): **corregido**, con una línea de ayuda en la tarjeta ("Edítala desde el Calendario").
 - Excepción 61 (Cuadrante en Semana a 360 dp): aceptada.
 - Alta rápida en línea: confirmada su retirada.
 

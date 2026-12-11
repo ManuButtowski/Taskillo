@@ -316,6 +316,63 @@ void main() {
     await tester.tap(find.text('Informe final'));
     await tester.pumpAndSettle();
     expect(aperturas.editar, isEmpty);
+    // Decisión de Manuel en T033: la tarjeta explica por qué no reacciona.
+    final ayuda = find.text('Edítala desde el Calendario');
+    expect(ayuda, findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('plantilla-ultima')),
+        matching: ayuda,
+      ),
+      findsOneWidget,
+    );
+    // El lector de pantalla la lee dentro de la tarjeta.
+    expect(
+      tester.getSemantics(ayuda).label,
+      contains('Edítala desde el Calendario'),
+    );
+  });
+
+  pruebaDeVista('las tarjetas editables y las terminadas no llevan la ayuda '
+      '«Edítala desde el Calendario»', (tester) async {
+    await _montar(tester);
+    expect(find.text('Edítala desde el Calendario'), findsNothing);
+  });
+
+  pruebaDeVista('la ayuda «Edítala desde el Calendario» cabe a 360 dp con la '
+      'letra al 130 %', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await _montar(
+      tester,
+      tamano: const Size(360, 1400),
+      preparar: (r) {
+        r.anadirRecurrente(
+          'ultima',
+          'Informe final',
+          tipo: RecurrenceType.weekly,
+          dias: const [1],
+          desde: LocalDate(2026, 11, 2),
+          hasta: LocalDate(2026, 12, 7),
+          hora: 600,
+        );
+        r.excepciones.add(
+          EngineException(
+            taskId: 'ultima',
+            occurrenceDate: LocalDate(2026, 12, 7),
+            kind: ExceptionKind.move,
+            newDate: LocalDate(2026, 12, 10),
+          ),
+        );
+      },
+    );
+    expect(tester.takeException(), isNull);
+    final ayuda = find.text('Edítala desde el Calendario');
+    expect(ayuda, findsOneWidget);
+    final caja = tester.getRect(ayuda);
+    final proxima = tester.getRect(find.textContaining('Próxima'));
+    expect(caja.top, greaterThanOrEqualTo(proxima.bottom));
+    expect(caja.right, lessThanOrEqualTo(360));
   });
 
   pruebaDeVista('el + abre una tarea nueva que se repite', (tester) async {

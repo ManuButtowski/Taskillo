@@ -264,6 +264,13 @@ class _Plantilla extends StatelessWidget {
                     padding: const EdgeInsets.only(top: 2),
                     child: Text(nota, style: pequeno),
                   ),
+                // Solo queda una pasada movida: la tarjeta no reacciona, así que
+                // se dice dónde editarla.
+                if (!terminada && !editable)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text('Edítala desde el Calendario', style: pequeno),
+                  ),
               ],
             ),
           ),
