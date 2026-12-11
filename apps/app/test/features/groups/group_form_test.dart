@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/features/groups/catalogo.dart';
@@ -10,6 +11,7 @@ import 'package:taskillo/features/groups/delete_group.dart';
 import 'package:taskillo/features/groups/groups_repository.dart';
 import 'package:taskillo/features/tasks/tasks_providers.dart';
 import 'package:taskillo/features/tasks/tasks_repository.dart';
+import 'package:taskillo/shared/ui/app_icons.dart';
 
 /// Repositorio simulado: registra las escrituras sin tocar drift.
 class _Repo implements GroupsRepository {
@@ -66,7 +68,8 @@ class _TareasRepo implements TasksRepository {
   final _Repo grupos;
 
   @override
-  Future<List<String>> idsOfGroup(String groupId) async => grupos.tareasDelGrupo;
+  Future<List<String>> idsOfGroup(String groupId) async =>
+      grupos.tareasDelGrupo;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -109,10 +112,10 @@ Future<_Repo> _abrir(
 }
 
 Finder get _campo => find.byKey(const Key('grupo-form-nombre'));
-Finder get _guardar => find.widgetWithText(FilledButton, 'Guardar');
+Finder get _guardar => find.byKey(const Key('grupo-guardar'));
 
 bool _guardarActivo(WidgetTester tester) =>
-    tester.widget<FilledButton>(_guardar).onPressed != null;
+    tester.widget<ButtonStyleButton>(_guardar).onPressed != null;
 
 void _prueba(String d, Future<void> Function(WidgetTester) cuerpo) {
   testWidgets(d, (tester) async {
@@ -138,8 +141,9 @@ void main() {
     expect(find.text('Nuevo grupo'), findsOneWidget);
     expect(find.text('Nombre'), findsOneWidget);
     expect(find.text('0/80'), findsOneWidget);
-    expect(find.text('Sin icono'), findsOneWidget);
-    expect(find.text('Cancelar'), findsOneWidget);
+    expect(find.bySemanticsLabel('Sin icono'), findsOneWidget);
+    expect(find.byTooltip('Cancelar'), findsOneWidget);
+    expect(find.text('Vista previa'), findsOneWidget);
     expect(_guardarActivo(tester), isFalse);
   });
 
@@ -195,7 +199,7 @@ void main() {
               w.decoration is BoxDecoration &&
               (w.decoration! as BoxDecoration).color == color,
         ),
-        findsOneWidget,
+        findsWidgets,
         reason: hex,
       );
     }
@@ -232,7 +236,7 @@ void main() {
     final repo = await _abrir(tester);
     await tester.enterText(_campo, 'Gimnasio');
     await tester.tap(find.bySemanticsLabel(RegExp('Rojo')));
-    await tester.tap(find.byIcon(Icons.fitness_center));
+    await tester.tap(find.byIcon(Symbols.fitness_center_rounded));
     await tester.pump();
     await tester.tap(_guardar);
     await tester.pumpAndSettle();
@@ -250,7 +254,7 @@ void main() {
     final s = tester.getSemantics(find.bySemanticsLabel(RegExp('Rojo')));
     expect(s.label, contains('Rojo'));
     expect(s.flagsCollection.isSelected.toBoolOrNull(), isTrue);
-    expect(find.byIcon(Icons.check), findsOneWidget);
+    expect(find.byIcon(AppIcons.check), findsOneWidget);
     h.dispose();
   });
 
@@ -260,7 +264,7 @@ void main() {
     expect(tester.widget<TextField>(_campo).controller!.text, 'Casa');
     expect(_guardarActivo(tester), isTrue);
     await tester.enterText(_campo, 'Hogar');
-    await tester.tap(find.text('Sin icono'));
+    await tester.tap(find.byKey(const Key('icono-sin-icono')));
     await tester.pump();
     await tester.tap(_guardar);
     await tester.pumpAndSettle();
@@ -315,7 +319,10 @@ void main() {
 
     expect(find.text('¿Descartar los cambios?'), findsNothing);
     expect(find.text('Nuevo grupo'), findsOneWidget);
-    expect(find.text('Algo'), findsOneWidget);
+    expect(
+      find.descendant(of: _campo, matching: find.text('Algo')),
+      findsOneWidget,
+    );
     expect(repo.creados, isEmpty);
   });
 
@@ -343,7 +350,7 @@ void main() {
     await tester.tap(find.text('Seguir editando'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Cancelar'));
+    await tester.tap(find.byKey(const Key('grupo-cerrar')));
     await tester.pumpAndSettle();
     expect(find.text('¿Descartar los cambios?'), findsOneWidget);
   });
@@ -411,12 +418,22 @@ void main() {
     expect(find.text('Editar grupo'), findsNothing);
     expect(find.text('Grupo «Casa» borrado.'), findsOneWidget);
     expect(find.text('Deshacer'), findsOneWidget);
-    expect(repo.borrados, isEmpty, reason: 'nada se escribe dentro de la ventana');
+    expect(
+      repo.borrados,
+      isEmpty,
+      reason: 'nada se escribe dentro de la ventana',
+    );
 
     await tester.pump(const Duration(seconds: 5));
     expect(repo.borrados, isEmpty);
     await tester.pump(const Duration(seconds: 2));
     expect(repo.borrados, [('g1', TareasDelGrupo.dejarSinGrupo)]);
+    // El aviso se cierra solo con la ventana: "Deshacer" ya no se ofrece
+    // cuando el borrado está escrito (QA del bloque 3, leve 2; regla del
+    // 2026-12-10 sobre los avisos con acción).
+    await tester.pumpAndSettle();
+    expect(find.text('Grupo «Casa» borrado.'), findsNothing);
+    expect(find.text('Deshacer'), findsNothing);
   });
 
   _prueba('"Deshacer" no escribe nada ni al vencer la ventana', (tester) async {
@@ -447,7 +464,10 @@ void main() {
     );
     expect(kOpcionPorDefectoAlBorrarGrupo, OpcionBorrarGrupo.dejarSinGrupo);
     final sin = tester.widget<RadioListTile<OpcionBorrarGrupo>>(
-      find.widgetWithText(RadioListTile<OpcionBorrarGrupo>, 'Dejarlas sin grupo'),
+      find.widgetWithText(
+        RadioListTile<OpcionBorrarGrupo>,
+        'Dejarlas sin grupo',
+      ),
     );
     expect(sin.value, OpcionBorrarGrupo.dejarSinGrupo);
     expect(
@@ -456,6 +476,17 @@ void main() {
       )?.groupValue,
       OpcionBorrarGrupo.dejarSinGrupo,
     );
+    // Lámina 11 (T023): "Borrar grupo" en rojo, con su texto legible.
+    final boton = tester.widget<FilledButton>(
+      find.byKey(const Key('borrar-grupo-confirmar')),
+    );
+    final esquema = Theme.of(tester.element(find.byType(AlertDialog)))
+        .colorScheme;
+    expect(
+      boton.style!.backgroundColor!.resolve(const <WidgetState>{}),
+      esquema.error,
+    );
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
     expect(repo.borrados, isEmpty);
 
     // Confirmar con lo preseleccionado deja las tareas sin grupo.
@@ -530,17 +561,19 @@ void main() {
     expect(confirmar().onPressed, isNotNull);
   });
 
-  _prueba('editar a 360 dp con letra al 150 %: la fila de acciones no desborda',
-      (tester) async {
-    await _abrir(tester, grupo: _g());
-    tester.view.physicalSize = const Size(360, 800);
-    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
-    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-    expect(find.text('Borrar grupo', skipOffstage: false), findsOneWidget);
-    expect(find.text('Guardar'), findsOneWidget);
-  });
+  _prueba(
+    'editar a 360 dp con letra al 150 %: la fila de acciones no desborda',
+    (tester) async {
+      await _abrir(tester, grupo: _g());
+      tester.view.physicalSize = const Size(360, 800);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Borrar grupo', skipOffstage: false), findsOneWidget);
+      expect(find.text('Guardar'), findsOneWidget);
+    },
+  );
 
   _prueba('Windows: el color enfocado con el teclado muestra un aro de foco '
       'y el nombre del color aparece como ayuda', (tester) async {
@@ -553,5 +586,60 @@ void main() {
       find.byWidgetPredicate((w) => w is Tooltip && w.message == 'Rojo'),
       findsOneWidget,
     );
+  });
+
+  // T026 (láminas 9 y 14): 12 colores con su nombre y 20 iconos más "sin icono".
+  _prueba('12 colores con su nombre a la vista y 21 opciones de icono', (
+    tester,
+  ) async {
+    await _abrir(tester);
+    for (final n in nombresColoresGrupos) {
+      expect(find.text(n), findsOneWidget, reason: n);
+    }
+    expect(
+      find.byWidgetPredicate(
+        (w) =>
+            w.key is ValueKey<String> &&
+            (w.key! as ValueKey<String>).value.startsWith('icono-'),
+      ),
+      findsNWidgets(catalogoIconos.length + 1),
+    );
+    expect(catalogoIconos, hasLength(20));
+  });
+
+  _prueba('la vista previa sigue al nombre, el color y el icono', (
+    tester,
+  ) async {
+    await _abrir(tester);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('grupo-vista-previa')),
+        matching: find.text('Nombre del grupo'),
+      ),
+      findsOneWidget,
+    );
+    await tester.enterText(_campo, 'Gimnasio');
+    await tester.tap(find.byKey(const Key('icono-fitness_center')));
+    await tester.pump();
+    final previa = find.byKey(const Key('grupo-vista-previa'));
+    expect(
+      find.descendant(of: previa, matching: find.text('Gimnasio')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: previa,
+        matching: find.byIcon(Symbols.fitness_center_rounded),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  _prueba('ningún control del editor baja de 48 dp '
+      '(androidTapTargetGuideline)', (tester) async {
+    final h = tester.ensureSemantics();
+    await _abrir(tester, grupo: _g());
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+    h.dispose();
   });
 }

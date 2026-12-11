@@ -30,7 +30,7 @@ void main() {
     for (final ruta in ['/entrar', '/registro', '/olvide']) {
       router.go(ruta);
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('pantalla-hoy')), findsOneWidget, reason: ruta);
+      expect(find.byKey(const Key('pantalla-calendario')), findsOneWidget, reason: ruta);
       expect(find.byKey(const Key('login-correo')), findsNothing);
     }
   });

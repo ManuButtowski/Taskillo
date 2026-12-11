@@ -1,12 +1,14 @@
-// Proveedores compartidos por Hoy, Cuadrante y Calendario (research R2, R3 y R11).
+// Proveedores compartidos por Calendario y Cuadrante (research R2, R3 y R11 de la 004 y R2 de la 005).
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/occurrences/engine.dart';
+import '../../data/local/database.dart' show LocalTask;
 import '../../domain/occurrences/local_date.dart';
 import '../tasks/pending_deletions.dart';
 import '../tasks/tasks_providers.dart';
 import '../tasks/tasks_repository.dart';
 import 'calendar_grid.dart';
+import 'week_layout.dart';
 
 /// Día que muestra el cuadrante. `null` = "hoy": sigue solo la medianoche (R2).
 final selectedDayProvider = NotifierProvider<SelectedDay, LocalDate?>(
@@ -26,9 +28,28 @@ final viewedDayProvider = Provider<LocalDate>(
   (ref) => ref.watch(selectedDayProvider) ?? ref.watch(todayProvider)(),
 );
 
+/// Día elegido en el Calendario (research R2 de la 005). `null` = "hoy": sigue la
+/// medianoche. No se comparte con el Cuadrante ([selectedDayProvider]): cada pestaña
+/// conserva el suyo (SC-003).
+final calendarSelectedDayProvider =
+    NotifierProvider<CalendarSelectedDay, LocalDate?>(CalendarSelectedDay.new);
+
+class CalendarSelectedDay extends Notifier<LocalDate?> {
+  @override
+  LocalDate? build() => null;
+
+  /// Fija el día; `null` vuelve a "hoy".
+  void select(LocalDate? dia) => state = dia;
+}
+
+/// Día que muestra de verdad la lista del Calendario.
+final calendarDayProvider = Provider<LocalDate>(
+  (ref) => ref.watch(calendarSelectedDayProvider) ?? ref.watch(todayProvider)(),
+);
+
 enum CalendarMode { month, week }
 
-/// Mes o semana del calendario (R11).
+/// Mes o semana del calendario (R11); Semana por defecto (research R2 de la 005).
 final calendarModeProvider =
     NotifierProvider<CalendarModeNotifier, CalendarMode>(
       CalendarModeNotifier.new,
@@ -36,7 +57,7 @@ final calendarModeProvider =
 
 class CalendarModeNotifier extends Notifier<CalendarMode> {
   @override
-  CalendarMode build() => CalendarMode.month;
+  CalendarMode build() => CalendarMode.week;
 
   void set(CalendarMode modo) => state = modo;
 }
@@ -130,3 +151,57 @@ final calendarDataProvider = Provider.autoDispose<AsyncValue<CalendarData>>((
             CalendarData(dots: dotsByDay(l, r), porDia: occurrencesByDay(l, r)),
       );
 });
+
+enum ScheduleMode { day, week }
+
+/// Día o semana del Cuadrante (FR-013, data-model de la 005); Día por defecto. Es
+/// propio del Cuadrante: el Calendario tiene el suyo (SC-003).
+final scheduleModeProvider =
+    NotifierProvider<ScheduleModeNotifier, ScheduleMode>(
+      ScheduleModeNotifier.new,
+    );
+
+class ScheduleModeNotifier extends Notifier<ScheduleMode> {
+  @override
+  ScheduleMode build() => ScheduleMode.day;
+
+  void set(ScheduleMode modo) => state = modo;
+}
+
+/// Lo que dibuja el Cuadrante semanal (research R11), calculado una vez por cambio de
+/// semana o de datos y no en `build` (SC-004): el reparto de cada día, las tareas y las
+/// ocurrencias por clave `taskId|occurrenceDate`.
+class WeekData {
+  const WeekData({
+    required this.dias,
+    required this.porDia,
+    required this.tareas,
+    required this.porClave,
+  });
+
+  final List<LocalDate> dias;
+  final Map<LocalDate, DayLayout> porDia;
+  final Map<String, LocalTask> tareas;
+  final Map<String, TaskOccurrence> porClave;
+}
+
+/// Clave de una ocurrencia en [WeekData.porClave].
+String claveDeOcurrencia(Occurrence o) => '${o.taskId}|${o.occurrenceDate}';
+
+/// Datos de la semana de [dia]: una sola consulta al motor, del lunes al domingo
+/// (modo `touches`), sin las tareas pendientes de borrar.
+final weekDataProvider = Provider.autoDispose
+    .family<AsyncValue<WeekData>, LocalDate>((ref, dia) {
+      final (lunes, domingo) = weekRange(dia);
+      final dias = weekOf(lunes);
+      return ref
+          .watch(rangeOccurrencesProvider((lunes, domingo)))
+          .whenData(
+            (l) => WeekData(
+              dias: dias,
+              porDia: layoutWeek([for (final o in l) o.occurrence], dias),
+              tareas: {for (final o in l) o.task.id: o.task},
+              porClave: {for (final o in l) claveDeOcurrencia(o.occurrence): o},
+            ),
+          );
+    });

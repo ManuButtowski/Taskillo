@@ -256,6 +256,27 @@ void main() {
     expect(prefs.getBool(kAlarmPermissionsAskedKey), isTrue);
   });
 
+  test('FR-022: la petición lleva el diálogo explicativo del servicio (T023)',
+      () async {
+    Future<bool> explicar() async => false;
+    final s = FakeScheduler();
+    final servicio = AlarmService(
+      db: db,
+      scheduler: s,
+      prefs: () => prefs,
+      now: () => now,
+      zone: () => zone,
+      debounce: const Duration(milliseconds: 10),
+      explainExactAlarms: explicar,
+    );
+    await _tarea(db, 't1');
+    await servicio.reconcile();
+    await Future<void>.delayed(Duration.zero);
+    expect(s.permissionRequests, 1);
+    expect(s.lastExplainer, same(explicar));
+    servicio.dispose();
+  });
+
   test('si ya se pidieron en una sesión anterior, no se vuelven a pedir', () async {
     await prefs.setBool(kAlarmPermissionsAskedKey, true);
     await _tarea(db, 't1');

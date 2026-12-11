@@ -6,6 +6,7 @@ import { buildTestApp } from '../support/app.js';
 import { setupTestDb, truncateAll } from '../support/db.js';
 import { FakeClock } from '../support/fake-clock.js';
 import { getJson, postForm, postJson, resetTokenFrom } from '../support/http.js';
+import { PAGE_HEADERS, resetDonePage, resetFormPage, resetInvalidPage } from '../../src/routes/reset-pages.js';
 
 let db: Database;
 let sql: Database['client'];
@@ -295,5 +296,82 @@ describe('POST /auth/reset-password · límite por IP (T019a)', () => {
     expect(Number(blocked.headers.get('retry-after'))).toBeGreaterThan(0);
     const other = await postJson(t.app, '/auth/reset-password', { token: 'basura', newPassword: NEW_PASSWORD }, { 'x-forwarded-for': '10.9.9.10' });
     expect(other.status).toBe(400);
+  });
+});
+
+// T029 (FR-024, research R10; lámina 4): los tres estados con el diseño nuevo, el logo
+// como <svg> en línea y nada que se descargue. La CSP no cambia.
+describe('página de nueva contraseña: diseño de la lámina 4 (T029)', () => {
+  const CSP = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'";
+
+  function sinRecursosExternos(html: string) {
+    const h = html.toLowerCase();
+    expect(h).not.toContain('src=');
+    expect(h).not.toContain('<link');
+    expect(h).not.toContain('<script');
+    expect(h).not.toContain('<img');
+    expect(h).not.toContain('@import');
+    expect(h).not.toContain('http');
+    // Solo referencias internas del propio SVG (degradado y máscara), nunca una URL.
+    for (const m of h.matchAll(/url\(([^)]*)\)/g)) expect(m[1]).toMatch(/^#tk-[a-z]+$/);
+  }
+
+  it('la cabecera Content-Security-Policy es idéntica a la de antes', () => {
+    expect(PAGE_HEADERS['Content-Security-Policy']).toBe(CSP);
+  });
+
+  it('elegir: logo en línea, título de pestaña, aviso de las sesiones y "Al menos 10 caracteres"', () => {
+    const html = resetFormPage('tok123');
+    sinRecursosExternos(html);
+    expect(html).toContain('<title>Taskillo · Nueva contraseña</title>');
+    expect(html).toMatch(/<svg [^>]*aria-hidden="true"/);
+    expect(html).toContain('>Taskillo<');
+    expect(html).toContain('<h1>Nueva contraseña</h1>');
+    expect(html).toContain('Al cambiarla se cerrará la sesión en todos tus dispositivos.');
+    expect(html).toContain('Elige tu nueva contraseña');
+    expect(html).toContain('Al menos 10 caracteres.');
+    expect(html).toContain('<form method="post" action="/api/v1/auth/reset-password">');
+    expect(html).toContain('name="token" value="tok123"');
+    expect(html).toContain('>Cambiar contraseña</button>');
+  });
+
+  it('elegir con error: aviso rojo con el mensaje escapado', () => {
+    const html = resetFormPage('tok', 'La contraseña debe tener <al menos 10>.');
+    sinRecursosExternos(html);
+    expect(html).toMatch(/class="aviso error" role="alert"/);
+    expect(html).toContain('&lt;al menos 10&gt;');
+  });
+
+  it('cambiada: icono verde y su texto', () => {
+    const html = resetDonePage();
+    sinRecursosExternos(html);
+    expect(html).toContain('class="icono ok"');
+    expect(html).toContain('<h1>Contraseña cambiada</h1>');
+    expect(html).toContain(
+      'Tu contraseña se ha cambiado y se ha cerrado la sesión en todos tus dispositivos. Ya puedes volver a Taskillo e iniciar sesión con la contraseña nueva.',
+    );
+  });
+
+  it('enlace no válido: icono, aviso rojo y cómo pedir otro', () => {
+    const html = resetInvalidPage();
+    sinRecursosExternos(html);
+    expect(html).toContain('class="icono mal"');
+    expect(html).toContain('<h1>Enlace no válido</h1>');
+    expect(html).toMatch(/class="aviso error"[^>]*>[\s\S]*Este enlace no es válido o ha caducado\. Puede que ya lo hayas usado\./);
+    expect(html).toContain('Vuelve a Taskillo y pide un enlace nuevo desde «He olvidado mi contraseña».');
+  });
+
+  it('las tres respuestas HTML llevan la CSP de siempre', async () => {
+    const t = build();
+    await registerAccount(t, 'ana@example.com');
+    const token = await requestLink(t, 'ana@example.com');
+    const form = await getJson(t.app, `/auth/reset-password?token=${token}`);
+    const ok = await postForm(t.app, '/auth/reset-password', { token, newPassword: NEW_PASSWORD });
+    const invalid = await getJson(t.app, `/auth/reset-password?token=${token}`);
+    for (const [res, estado] of [[form, 200], [ok, 200], [invalid, 400]] as const) {
+      expect(res.status).toBe(estado);
+      expect(res.headers.get('content-security-policy')).toBe(CSP);
+      sinRecursosExternos(await res.text());
+    }
   });
 });

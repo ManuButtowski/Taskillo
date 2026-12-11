@@ -1,7 +1,7 @@
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
 import 'package:flutter/widgets.dart';
-import 'package:material_ui/material_ui.dart' show ListTile;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -73,7 +73,15 @@ Future<AppDePrueba> montarApp(
   final programador = SchedulerDePrueba();
   // Sin esto el sondeo de 25 s queda pendiente al acabar el test.
   addTearDown(programador.scheduler.stop);
-  final db = AppDatabase(NativeDatabase.memory());
+  // Las consultas vigiladas se cierran al momento: con el temporizador de
+  // drift (Timer.run) pendiente al salir de una pantalla, `db.close` del
+  // tearDown esperaría para siempre fuera del reloj simulado del test.
+  final db = AppDatabase(
+    DatabaseConnection(
+      NativeDatabase.memory(),
+      closeStreamsSynchronously: true,
+    ),
+  );
   addTearDown(db.close);
   final container = ProviderContainer(overrides: [
     sharedPreferencesProvider
@@ -117,16 +125,19 @@ Future<void> tocar(WidgetTester tester, Finder f) async {
   await tester.pumpAndSettle();
 }
 
-/// Abre el menú de la barra superior y elige una opción ("Sin fecha", "Grupos" o
-/// "Perfil"). Con [asentar] falso solo avanza un fotograma tras elegirla.
-Future<void> elegirDelMenu(
+/// Toca una pestaña de la navegación ("Calendario", "Cuadrante", "Grupos",
+/// "Social" o "Perfil"), en el raíl o en la barra inferior según el ancho. Con
+/// [asentar] falso solo avanza un fotograma tras tocarla.
+Future<void> irAPestana(
   WidgetTester tester,
-  String opcion, {
+  String destino, {
   bool asentar = true,
 }) async {
-  await tester.tap(find.byKey(const Key('menu-principal')));
-  await tester.pumpAndSettle();
-  await tester.tap(find.widgetWithText(ListTile, opcion));
+  final rail = find.byKey(const Key('nav-rail'));
+  final nav = rail.evaluate().isNotEmpty
+      ? rail
+      : find.byKey(const Key('nav-bar'));
+  await tester.tap(find.descendant(of: nav, matching: find.text(destino)));
   if (asentar) {
     await tester.pumpAndSettle();
   } else {

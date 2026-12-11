@@ -155,6 +155,45 @@ void main() {
       expect(await repo.watchOccurrences(semana).first, isEmpty);
     });
 
+    test('watchRecurring: solo las recurrentes, con sus completados y '
+        'excepciones, sin escribir nada (T022)', () async {
+      await repo.create(const TaskValues(title: 'Puntual'));
+      final r = await repo.create(
+        TaskValues(
+          title: 'Gimnasio',
+          recurrenceType: RecurrenceType.daily,
+          recurrenceStartDate: hoy,
+        ),
+      );
+      final otra = await repo.create(
+        TaskValues(
+          title: 'Repaso',
+          recurrenceType: RecurrenceType.monthly,
+          recurrenceDays: const [31],
+          recurrenceStartDate: hoy,
+        ),
+      );
+      await repo.complete(r.id, occurrenceDate: hoy);
+      await repo.skip(r.id, hoy.addDays(1));
+      final colaAntes = (await _cola(db)).length;
+
+      final l = await repo.watchRecurring().first;
+      expect(l.map((x) => x.task.title), unorderedEquals(['Gimnasio', 'Repaso']));
+      final g = l.firstWhere((x) => x.task.id == r.id);
+      expect(g.completions.map((c) => c.occurrenceDate), [hoy]);
+      expect(g.exceptions.map((e) => e.occurrenceDate), [hoy.addDays(1)]);
+      final m = l.firstWhere((x) => x.task.id == otra.id);
+      expect(m.completions, isEmpty);
+      expect(m.exceptions, isEmpty);
+      expect(await _cola(db), hasLength(colaAntes));
+
+      await repo.delete(otra.id);
+      expect(
+        (await repo.watchRecurring().first).map((x) => x.task.id),
+        [r.id],
+      );
+    });
+
     test('recurrente semanal: días ordenados y sin repetir en la fila y en la cola', () async {
       final t = await repo.create(
         TaskValues(

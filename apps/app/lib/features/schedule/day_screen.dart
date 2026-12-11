@@ -1,24 +1,31 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform;
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/alarms/time_zones.dart';
+import 'package:taskillo/core/breakpoints.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
-import 'package:taskillo/features/groups/catalogo.dart';
 import 'package:taskillo/features/tasks/pending_deletions.dart';
 import 'package:taskillo/features/tasks/task_actions.dart';
+import 'package:taskillo/features/tasks/task_detail.dart';
 import 'package:taskillo/features/tasks/tasks_providers.dart';
 import 'package:taskillo/features/tasks/tasks_repository.dart';
+import 'package:taskillo/shared/ui/app_icons.dart';
+import 'package:taskillo/shared/ui/top_bar.dart';
+import 'package:taskillo/sync/offline_notice.dart';
+import 'package:taskillo/sync/sync_indicator.dart';
 
 import 'day_layout.dart';
 import 'day_timeline.dart';
 import 'schedule_providers.dart';
+import 'untimed_tray.dart';
+import 'week_layout.dart';
+import 'week_timeline.dart';
+
+export 'untimed_tray.dart' show anclaDeArrastre;
 
 const nombresDeDia = [
   'lunes',
@@ -45,14 +52,24 @@ const nombresDeMes = [
   'diciembre',
 ];
 
-/// "miércoles 10 de marzo de 2027".
-String textoDeDia(LocalDate d) =>
-    '${nombresDeDia[d.isoWeekday - 1]} ${d.day} de ${nombresDeMes[d.month - 1]} '
-    'de ${d.year}';
+/// Periodo del Cuadrante en modo Día (lámina 8): "Miércoles, 9 de diciembre", con el
+/// año si no es el de hoy ("Miércoles, 10 de marzo de 2027").
+String textoDePeriodoDia(LocalDate d, LocalDate hoy) {
+  final dia = nombresDeDia[d.isoWeekday - 1];
+  final base =
+      '${dia[0].toUpperCase()}${dia.substring(1)}, ${d.day} de '
+      '${nombresDeMes[d.month - 1]}';
+  return d.year == hoy.year ? base : '$base de ${d.year}';
+}
 
-/// Cuadrante del día seleccionado (FR-004 a FR-007): eje de 24 h con las tareas con
-/// hora como bloques proporcionales, columnas si se solapan y marcas para las que no
-/// tienen duración. Lee de la base local y nunca espera a la red.
+/// Ancho de la bandeja "Sin hora" lateral (amplio, lámina 13).
+const anchoBandejaLateral = 280.0;
+
+/// Cuadrante (FR-013; láminas 8 y 13): selector Día/Semana y periodo con flechas. En
+/// Día, la bandeja "Sin hora" y el eje de 24 h con las tareas con hora como bloques
+/// proporcionales, columnas si se solapan y marcas para las que no tienen duración. En
+/// Semana, siete columnas sobre un eje común (`week_timeline.dart`). Tocar un bloque
+/// abre su detalle (FR-010). Lee de la base local y nunca espera a la red.
 class DayScreen extends ConsumerStatefulWidget {
   const DayScreen({super.key});
 
@@ -61,18 +78,20 @@ class DayScreen extends ConsumerStatefulWidget {
 }
 
 class _DayScreenState extends ConsumerState<DayScreen> {
+  /// Un solo desplazamiento vertical para Día y Semana: el eje tiene el mismo alto y
+  /// al cambiar de modo se conserva la hora que se estaba mirando.
   final _scroll = ScrollController();
   Timer? _reloj;
 
-  /// Día para el que ya se colocó el desplazamiento inicial.
-  LocalDate? _colocadoPara;
+  /// Periodo (modo y día o lunes) para el que ya se colocó el desplazamiento inicial.
+  (ScheduleMode, LocalDate)? _colocadoPara;
 
   final _foco = FocusNode(debugLabel: 'cuadrante');
   final _ejeKey = GlobalKey();
   final _visorKey = GlobalKey();
 
-  /// Minuto de la guía mientras se arrastra una tarea sin hora.
-  int? _guia;
+  /// Día (0-6, en Semana) y minuto de la guía mientras se arrastra una tarea sin hora.
+  ({int dia, int minuto})? _guia;
 
   /// Última posición global del puntero arrastrando, y autodesplazamiento (R7).
   Offset? _puntero;
@@ -99,15 +118,22 @@ class _DayScreenState extends ConsumerState<DayScreen> {
 
   TaskActions get _acc => TaskActions.of(context, ref.read);
 
+  ScheduleMode get _modo => ref.read(scheduleModeProvider);
+
   int _minutoAhora() =>
       localMinuteIn(ref.read(userTimeZoneProvider), ref.read(clockProvider)());
 
   /// El selector solo llega a 2000..2100 y la API rechaza fechas fuera de ese
-  /// rango: las flechas de día tampoco salen de él.
+  /// rango: las flechas tampoco salen de él.
   void _elegirDia(LocalDate d) {
     if (d.year < 2000 || d.year > 2100) return;
     ref.read(selectedDayProvider.notifier).select(d);
   }
+
+  /// Un paso de las flechas: un día en Día y una semana en Semana.
+  void _mover(LocalDate dia, int paso) => _elegirDia(
+    dia.addDays(_modo == ScheduleMode.week ? 7 * paso : paso),
+  );
 
   Future<void> _elegirFecha(LocalDate actual) async {
     final r = await showDatePicker(
@@ -120,16 +146,37 @@ class _DayScreenState extends ConsumerState<DayScreen> {
     _elegirDia(LocalDate(r.year, r.month, r.day));
   }
 
-  /// Desplazamiento inicial (research R4): una hora antes de "ahora" si es hoy; si no,
-  /// la primera tarea con hora del día o las 07:00.
-  void _colocar(LocalDate dia, bool esHoy, List<DaySlice> tramos) {
-    if (_colocadoPara == dia) return;
-    _colocadoPara = dia;
+  (ScheduleMode, LocalDate) _periodo(ScheduleMode modo, LocalDate dia) =>
+      (modo, modo == ScheduleMode.week ? weekRange(dia).$1 : dia);
+
+  /// Cambia de modo conservando la hora que se estaba mirando (mismo eje).
+  void _cambiarModo(ScheduleMode nuevo, {LocalDate? dia}) {
+    if (dia != null) _elegirDia(dia);
+    final LocalDate d = dia ?? ref.read(viewedDayProvider);
+    final desplazado = _scroll.hasClients ? _scroll.offset : null;
+    _colocadoPara = _periodo(nuevo, d);
+    ref.read(scheduleModeProvider.notifier).set(nuevo);
+    if (desplazado == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      _scroll.jumpTo(desplazado.clamp(0.0, _scroll.position.maxScrollExtent));
+    });
+  }
+
+  /// Desplazamiento inicial (research R4): una hora antes de "ahora" si el periodo
+  /// incluye hoy; si no, la primera tarea con hora o las 07:00.
+  void _colocar(
+    (ScheduleMode, LocalDate) periodo,
+    bool conHoy,
+    Iterable<int> inicios,
+  ) {
+    if (_colocadoPara == periodo) return;
+    _colocadoPara = periodo;
     final int minuto;
-    if (esHoy) {
+    if (conHoy) {
       minuto = _minutoAhora() - 60;
-    } else if (tramos.isNotEmpty) {
-      minuto = tramos.map((s) => s.startMinute).reduce((a, b) => a < b ? a : b);
+    } else if (inicios.isNotEmpty) {
+      minuto = inicios.reduce((a, b) => a < b ? a : b);
     } else {
       minuto = 7 * 60;
     }
@@ -140,10 +187,15 @@ class _DayScreenState extends ConsumerState<DayScreen> {
     });
   }
 
-  int? _minutoEn(Offset global) {
+  /// Día (0-6; 0 en modo Día) y minuto de una posición global sobre el eje.
+  ({int dia, int minuto})? _posicionEn(Offset global) {
     final caja = _ejeKey.currentContext?.findRenderObject();
     if (caja is! RenderBox || !caja.hasSize) return null;
-    return minuteFromDy(caja.globalToLocal(global).dy, alturaDeHora);
+    final p = caja.globalToLocal(global);
+    final minuto = minuteFromDy(p.dy, alturaDeHora);
+    if (_modo == ScheduleMode.day) return (dia: 0, minuto: minuto);
+    final columna = (caja.size.width - anchoDeHoras) / 7;
+    return (dia: dayFromDx(p.dx - anchoDeHoras, columna), minuto: minuto);
   }
 
   void _alMover(DragTargetDetails<TaskOccurrence> d) {
@@ -182,8 +234,8 @@ class _DayScreenState extends ConsumerState<DayScreen> {
   }
 
   void _actualizarGuia() {
-    final minuto = _puntero == null ? null : _minutoEn(_puntero!);
-    if (minuto != _guia && mounted) setState(() => _guia = minuto);
+    final g = _puntero == null ? null : _posicionEn(_puntero!);
+    if (g != _guia && mounted) setState(() => _guia = g);
   }
 
   /// Fin del arrastre (soltado, cancelado o fuera del eje): quita la guía y el
@@ -196,14 +248,23 @@ class _DayScreenState extends ConsumerState<DayScreen> {
     if (_guia != null && mounted) setState(() => _guia = null);
   }
 
+  /// Soltar sobre el eje: en Día da la hora; en Semana, también el día (research
+  /// R11): `dayFromDx` + `minuteFromDy` + `assignStartTime`.
   void _alSoltar(DragTargetDetails<TaskOccurrence> d) {
-    final minuto = _minutoEn(d.offset + anclaDeArrastre);
+    final p = _posicionEn(d.offset + anclaDeArrastre);
     _parar();
-    if (minuto != null) _acc.assignStartTime(d.data, minuto);
+    if (p == null) return;
+    if (_modo == ScheduleMode.day) {
+      _acc.assignStartTime(d.data, p.minuto);
+      return;
+    }
+    final dias = weekOf(ref.read(viewedDayProvider));
+    _acc.assignStartTime(d.data, p.minuto, fecha: dias[p.dia]);
   }
 
-  /// Crear desde una franja libre (FR-009): el formulario se abre con el día y la hora.
-  void _nuevaEn(LocalDate dia, int minuto) {
+  /// Crear desde una franja libre (FR-009 de la 004): el formulario se abre con el día
+  /// y la hora; con el botón +, solo con el día.
+  void _nuevaEn(LocalDate dia, [int? minuto]) {
     _acc.cerrarAvisos();
     context.push(
       '/tareas/nueva',
@@ -211,249 +272,312 @@ class _DayScreenState extends ConsumerState<DayScreen> {
     );
   }
 
-  /// Alternativa sin arrastrar (accesibilidad y teclado): elegir la hora con el
-  /// selector del sistema.
+  /// Alternativa sin arrastrar (accesibilidad y teclado): en Día, elegir la hora; en
+  /// Semana, el día y la hora (research R11).
   Future<void> _elegirHora(TaskOccurrence o) async {
+    LocalDate? fecha;
+    if (_modo == ScheduleMode.week) {
+      final d = o.occurrence.date;
+      final r = await showDatePicker(
+        context: context,
+        initialDate: DateTime(d.year, d.month, d.day),
+        firstDate: DateTime(2000),
+        lastDate: DateTime(2100),
+        helpText: 'Elige el día',
+      );
+      if (r == null || !mounted) return;
+      fecha = LocalDate(r.year, r.month, r.day);
+    }
     final r = await showTimePicker(
       context: context,
       initialTime: const TimeOfDay(hour: 9, minute: 0),
     );
     if (r == null || !mounted) return;
-    await _acc.assignStartTime(o, r.hour * 60 + r.minute);
+    await _acc.assignStartTime(o, r.hour * 60 + r.minute, fecha: fecha);
   }
+
+  /// Tocar un bloque o una marca abre su detalle (FR-010): hoja en compacto, panel en
+  /// medio y amplio.
+  void _abrirDetalle(TaskOccurrence o) => ref
+      .read(selectedOccurrenceProvider(DetailDestination.schedule).notifier)
+      .select(occurrenceKeyOf(o));
 
   @override
   Widget build(BuildContext context) {
+    final modo = ref.watch(scheduleModeProvider);
     final dia = ref.watch(viewedDayProvider);
     final hoy = ref.watch(todayProvider)();
-    final esHoy = dia == hoy;
-    final ocurrencias = ref.watch(dayOccurrencesProvider(dia));
+    final clase = windowClassOf(context);
+    final amplio = clase == WindowClass.expanded;
     final grupos = {
       for (final g
           in ref.watch(visibleGroupsProvider).value ?? const <LocalTaskGroup>[])
         g.id: g,
     };
+    final semana = modo == ScheduleMode.week;
 
-    final lista = ocurrencias.value ?? const <TaskOccurrence>[];
-    final porClave = {
-      for (final o in lista) '${o.task.id}|${o.occurrence.occurrenceDate}': o,
-    };
-    final tramos = <DaySlice>[];
-    for (final o in lista) {
-      final s = sliceForDay(o.occurrence, dia);
-      if (s != null) tramos.add(s);
-    }
-    if (ocurrencias.hasValue) _colocar(dia, esHoy, tramos);
-    final sinHora = [
-      for (final o in lista)
-        if (o.occurrence.startTime == null) o,
-    ];
+    final selectorDeModo = SegmentedButton<ScheduleMode>(
+      key: const Key('cuadrante-modo'),
+      segments: const [
+        ButtonSegment(value: ScheduleMode.day, label: Text('Día')),
+        ButtonSegment(value: ScheduleMode.week, label: Text('Semana')),
+      ],
+      selected: {modo},
+      onSelectionChanged: (s) => _cambiarModo(s.first),
+    );
 
-    return Scaffold(
-      key: const Key('pantalla-cuadrante'),
-      body: CallbackShortcuts(
-        bindings: {
-          const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
-              _elegirDia(dia.addDays(-1)),
-          const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
-              _elegirDia(dia.addDays(1)),
-        },
-        child: Focus(
-          focusNode: _foco,
-          autofocus: true,
-          child: Column(
+    final periodo = _Periodo(
+      texto: semana
+          ? textoDePeriodoSemana(weekOf(dia), hoy, conAnio: amplio)
+          : textoDePeriodoDia(dia, hoy),
+      anterior: semana ? 'Semana anterior' : 'Día anterior',
+      siguiente: semana ? 'Semana siguiente' : 'Día siguiente',
+      onAnterior: () => _mover(dia, -1),
+      onSiguiente: () => _mover(dia, 1),
+      onTexto: () => _elegirFecha(dia),
+    );
+
+    final eje = semana
+        ? _semana(dia, hoy, grupos, clase)
+        : _dia(dia, hoy, grupos, bandejaArriba: !amplio);
+
+    // En amplio la bandeja "Sin hora" va a la izquierda en Día y Semana (FR-014;
+    // lámina 13).
+    final cuerpo = amplio
+        ? Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _Cabecera(
-                dia: dia,
-                esHoy: esHoy,
-                onAnterior: () => _elegirDia(dia.addDays(-1)),
-                onSiguiente: () => _elegirDia(dia.addDays(1)),
-                onHoy: () =>
-                    ref.read(selectedDayProvider.notifier).select(null),
-                onFecha: () => _elegirFecha(dia),
-              ),
-              if (sinHora.isNotEmpty)
-                _Bandeja(
-                  tareas: sinHora,
+              SizedBox(
+                width: anchoBandejaLateral,
+                child: _BandejaLateral(
+                  tareas: _sinHora(dia),
                   grupos: grupos,
                   onElegirHora: _elegirHora,
                   onFin: _parar,
                 ),
+              ),
               Expanded(
-                child: ocurrencias.hasError
-                    ? const Center(
-                        child: Text('No se pudieron leer las tareas.'),
-                      )
-                    : DragTarget<TaskOccurrence>(
-                        onMove: _alMover,
-                        onLeave: (_) => _parar(),
-                        onAcceptWithDetails: _alSoltar,
-                        builder: (context, _, _) => SizedBox.expand(
-                          key: _visorKey,
-                          child: SingleChildScrollView(
-                            key: const Key('cuadrante-scroll'),
-                            controller: _scroll,
-                            padding: const EdgeInsets.only(top: 8, bottom: 24),
-                            child: KeyedSubtree(
-                              key: _ejeKey,
-                              child: DayTimeline(
-                                slices: tramos,
-                                tareas: {
-                                  for (final o in lista) o.task.id: o.task,
-                                },
-                                grupos: grupos,
-                                ahora: esHoy ? _minutoAhora() : null,
-                                guia: _guia,
-                                onFondo: (minuto) {
-                                  _foco.requestFocus();
-                                  _nuevaEn(dia, minuto);
-                                },
-                                onAbrir: (s) {
-                                  final o =
-                                      porClave['${s.occurrence.taskId}|'
-                                          '${s.occurrence.occurrenceDate}'];
-                                  if (o != null) _abrirAcciones(o, grupos);
-                                },
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 16, 16, 16),
+                  child: Card(
+                    key: const Key('cuadrante-tarjeta'),
+                    margin: EdgeInsets.zero,
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: eje,
+                    ),
+                  ),
+                ),
               ),
             ],
+          )
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: eje,
+          );
+
+    return TaskDetailHost(
+      destination: DetailDestination.schedule,
+      child: Scaffold(
+        key: const Key('pantalla-cuadrante'),
+        appBar: TopBar(
+          title: 'Cuadrante',
+          onToday: () => ref.read(selectedDayProvider.notifier).select(null),
+          todayKey: const Key('cuadrante-hoy'),
+          // En amplio, periodo y modo van en la barra (lámina 13).
+          actions: [
+            if (amplio) ...[
+              SizedBox(width: 340, child: periodo),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: selectorDeModo,
+              ),
+            ],
+          ],
+          sync: const SyncIndicator(),
+        ),
+        floatingActionButton: FloatingActionButton(
+          key: const Key('cuadrante-nueva-tarea'),
+          // Sin vuelo Hero: las ramas de las pestañas siguen montadas.
+          heroTag: null,
+          tooltip: 'Nueva tarea',
+          onPressed: () => _nuevaEn(dia),
+          child: const Icon(AppIcons.add),
+        ),
+        body: OfflineNoticeArea(
+          child: CallbackShortcuts(
+            bindings: {
+              const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
+                  _mover(dia, -1),
+              const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
+                  _mover(dia, 1),
+            },
+            child: Focus(
+              focusNode: _foco,
+              autofocus: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (!amplio) ...[
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                      child: selectorDeModo,
+                    ),
+                    periodo,
+                  ],
+                  Expanded(child: cuerpo),
+                ],
+              ),
+            ),
           ),
         ),
       ),
     );
   }
 
-  /// Hoja de acciones de un bloque (editar, saltar, borrar) con las de `TaskActions`.
-  void _abrirAcciones(TaskOccurrence o, Map<String, LocalTaskGroup> grupos) {
-    final t = o.task;
-    final recurrente = t.recurrenceType != null;
-    final acciones = _acc.acciones(
-      t,
-      ocurrencia: recurrente ? o.occurrence.occurrenceDate : null,
-      occ: recurrente ? o.occurrence : null,
-      editar: _acc.editar,
-    );
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (hoja) {
-        void elegir(VoidCallback? accion) {
-          Navigator.of(hoja).pop();
-          accion?.call();
-        }
+  /// Ocurrencias sin hora del día [dia] (bandeja).
+  List<TaskOccurrence> _sinHora(LocalDate dia) => [
+    for (final o
+        in ref.watch(dayOccurrencesProvider(dia)).value ??
+            const <TaskOccurrence>[])
+      if (o.occurrence.startTime == null) o,
+  ];
 
-        return SafeArea(
-          child: Column(
-            key: const Key('hoja-acciones'),
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                title: Text(t.title, maxLines: 2),
-                subtitle: Text(grupos[t.groupId]?.name ?? 'Sin grupo'),
-              ),
-              ListTile(
-                key: const Key('accion-editar'),
-                leading: const Icon(Icons.edit_outlined),
-                title: const Text('Editar'),
-                onTap: () => elegir(acciones.onEditar),
-              ),
-              if (acciones.onSaltar != null)
-                ListTile(
-                  key: const Key('accion-saltar'),
-                  leading: const Icon(Icons.skip_next_outlined),
-                  title: const Text('Saltar esta vez'),
-                  onTap: () => elegir(acciones.onSaltar),
-                ),
-              ListTile(
-                key: const Key('accion-borrar'),
-                leading: const Icon(Icons.delete_outline),
-                title: const Text('Borrar tarea'),
-                onTap: () => elegir(acciones.onBorrar),
-              ),
-            ],
-          ),
-        );
-      },
-    ).then((_) {
-      // El bloque pulsado pudo desaparecer con su foco: las flechas siguen actuando.
-      if (mounted) _foco.requestFocus();
-    });
-  }
-}
-
-class _Cabecera extends StatelessWidget {
-  const _Cabecera({
-    required this.dia,
-    required this.esHoy,
-    required this.onAnterior,
-    required this.onSiguiente,
-    required this.onHoy,
-    required this.onFecha,
-  });
-
-  final LocalDate dia;
-  final bool esHoy;
-  final VoidCallback onAnterior;
-  final VoidCallback onSiguiente;
-  final VoidCallback onHoy;
-  final VoidCallback onFecha;
-
-  @override
-  Widget build(BuildContext context) {
-    final tema = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Row(
-        children: [
-          IconButton(
-            key: const Key('cuadrante-anterior'),
-            tooltip: 'Día anterior',
-            icon: const Icon(Icons.chevron_left),
-            onPressed: onAnterior,
-          ),
-          Expanded(
-            child: TextButton(
-              key: const Key('cuadrante-fecha'),
-              onPressed: onFecha,
-              child: Text(
-                textoDeDia(dia),
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: tema.textTheme.titleSmall,
-              ),
-            ),
-          ),
-          IconButton(
-            key: const Key('cuadrante-siguiente'),
-            tooltip: 'Día siguiente',
-            icon: const Icon(Icons.chevron_right),
-            onPressed: onSiguiente,
-          ),
-          TextButton(
-            key: const Key('cuadrante-hoy'),
-            onPressed: esHoy ? null : onHoy,
-            child: const Text('Hoy'),
-          ),
-        ],
+  /// Visor con desplazamiento vertical y destino del arrastre alrededor de [eje].
+  Widget _visor(Widget eje) => DragTarget<TaskOccurrence>(
+    onMove: _alMover,
+    onLeave: (_) => _parar(),
+    onAcceptWithDetails: _alSoltar,
+    builder: (context, _, _) => SizedBox.expand(
+      key: _visorKey,
+      child: SingleChildScrollView(
+        key: const Key('cuadrante-scroll'),
+        controller: _scroll,
+        // Hueco para que el botón flotante no tape lo último.
+        padding: const EdgeInsets.only(top: 12, bottom: 88),
+        child: KeyedSubtree(key: _ejeKey, child: eje),
       ),
-    );
+    ),
+  );
+
+  /// Bandeja "Sin hora" (arriba, salvo en amplio) y eje del día.
+  List<Widget> _dia(
+    LocalDate dia,
+    LocalDate hoy,
+    Map<String, LocalTaskGroup> grupos, {
+    required bool bandejaArriba,
+  }) {
+    final esHoy = dia == hoy;
+    final ocurrencias = ref.watch(dayOccurrencesProvider(dia));
+    final lista = ocurrencias.value ?? const <TaskOccurrence>[];
+    final porClave = {
+      for (final o in lista) claveDeOcurrencia(o.occurrence): o,
+    };
+    final tramos = <DaySlice>[];
+    for (final o in lista) {
+      final s = sliceForDay(o.occurrence, dia);
+      if (s != null) tramos.add(s);
+    }
+    if (ocurrencias.hasValue) {
+      _colocar(
+        _periodo(ScheduleMode.day, dia),
+        esHoy,
+        tramos.map((s) => s.startMinute),
+      );
+    }
+    final sinHora = _sinHora(dia);
+    return [
+      if (bandejaArriba && sinHora.isNotEmpty)
+        UntimedTray(
+          tareas: sinHora,
+          grupos: grupos,
+          onElegirHora: _elegirHora,
+          onFin: _parar,
+        ),
+      const Divider(height: 1),
+      Expanded(
+        child: ocurrencias.hasError
+            ? const Center(child: Text('No se pudieron leer las tareas.'))
+            : _visor(
+                DayTimeline(
+                  slices: tramos,
+                  tareas: {for (final o in lista) o.task.id: o.task},
+                  grupos: grupos,
+                  ahora: esHoy ? _minutoAhora() : null,
+                  guia: _guia?.minuto,
+                  onFondo: (minuto) {
+                    _foco.requestFocus();
+                    _nuevaEn(dia, minuto);
+                  },
+                  onAbrir: (s) {
+                    final o = porClave[claveDeOcurrencia(s.occurrence)];
+                    if (o != null) _abrirDetalle(o);
+                  },
+                ),
+              ),
+      ),
+    ];
+  }
+
+  /// Cabecera fija de la semana y eje común (research R11).
+  List<Widget> _semana(
+    LocalDate dia,
+    LocalDate hoy,
+    Map<String, LocalTaskGroup> grupos,
+    WindowClass clase,
+  ) {
+    final lunes = weekRange(dia).$1;
+    final dias = weekOf(lunes);
+    final datos = ref.watch(weekDataProvider(lunes));
+    final conHoy = dias.contains(hoy);
+    final d = datos.value;
+    if (d != null) {
+      _colocar(_periodo(ScheduleMode.week, dia), conHoy, [
+        for (final r in d.porDia.values)
+          for (final s in r.slices) s.startMinute,
+      ]);
+    }
+    return [
+      WeekHeader(
+        dias: dias,
+        hoy: hoy,
+        detallada: clase == WindowClass.expanded,
+        onDia: (x) => _cambiarModo(ScheduleMode.day, dia: x),
+      ),
+      const Divider(height: 1),
+      Expanded(
+        child: datos.hasError
+            ? const Center(child: Text('No se pudieron leer las tareas.'))
+            : _visor(
+                WeekTimeline(
+                  dias: dias,
+                  hoy: hoy,
+                  porDia: d?.porDia ?? const {},
+                  tareas: d?.tareas ?? const {},
+                  grupos: grupos,
+                  detallada: clase != WindowClass.compact,
+                  ahora: conHoy ? _minutoAhora() : null,
+                  guia: _guia,
+                  onFondo: (x, minuto) {
+                    _foco.requestFocus();
+                    _nuevaEn(x, minuto);
+                  },
+                  onAbrir: (s) {
+                    final o = d?.porClave[claveDeOcurrencia(s.occurrence)];
+                    if (o != null) _abrirDetalle(o);
+                  },
+                ),
+              ),
+      ),
+    ];
   }
 }
 
-/// Punto del feedback del arrastre donde queda el puntero: la posición soltada es la
-/// del feedback más este desplazamiento.
-const anclaDeArrastre = Offset(60, 20);
-
-/// Bandeja fija "Sin hora" encima del eje (FR-008): las tareas del día sin hora. Cada
-/// una se arrastra al eje (mantener pulsado en móvil, arrastrar en escritorio) o se toca
-/// para elegir la hora. Las hechas se muestran pero no se mueven.
-class _Bandeja extends StatelessWidget {
-  const _Bandeja({
+/// Bandeja "Sin hora" a la izquierda en amplio (FR-014; lámina 13): título, ayuda y
+/// las tarjetas del día elegido en columna.
+class _BandejaLateral extends StatelessWidget {
+  const _BandejaLateral({
     required this.tareas,
     required this.grupos,
     required this.onElegirHora,
@@ -465,106 +589,123 @@ class _Bandeja extends StatelessWidget {
   final void Function(TaskOccurrence) onElegirHora;
   final VoidCallback onFin;
 
-  bool get _esMovil =>
-      defaultTargetPlatform == TargetPlatform.android ||
-      defaultTargetPlatform == TargetPlatform.iOS;
-
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
-    return Material(
-      key: const Key('bandeja-sin-hora'),
-      color: tema.colorScheme.surfaceContainerLow,
-      child: SizedBox(
-        height: 56,
-        child: Row(
-          children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Text('Sin hora', style: tema.textTheme.labelLarge),
-            ),
-            Expanded(
-              child: ScrollConfiguration(
-                behavior: ScrollConfiguration.of(context)
-                    .copyWith(dragDevices: PointerDeviceKind.values.toSet()),
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.only(right: 8),
-                  children: [for (final o in tareas) _chip(context, o)],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _chip(BuildContext context, TaskOccurrence o) {
-    final tema = Theme.of(context);
-    final puede = TaskActions.puedeAsignarHora(o);
-    final color = colorDeGrupo(
-      grupos[o.task.groupId],
-      brillo: Theme.of(context).brightness,
-    );
-    final chip = ActionChip(
-      avatar: Icon(Icons.circle, size: 14, color: color),
-      label: Text(
-        o.task.title,
-        overflow: TextOverflow.ellipsis,
-        style: o.occurrence.done
-            ? const TextStyle(decoration: TextDecoration.lineThrough)
-            : null,
-      ),
-      onPressed: puede ? () => onElegirHora(o) : null,
-    );
-    final feedback = Material(
-      elevation: 6,
-      borderRadius: BorderRadius.circular(20),
-      color: tema.colorScheme.surfaceContainerHighest,
-      child: SizedBox(
-        width: anclaDeArrastre.dx * 2,
-        height: anclaDeArrastre.dy * 2,
-        child: Center(
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 8, 16),
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: Card(
+          key: const Key('bandeja-sin-hora'),
+          margin: EdgeInsets.zero,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Text(
-              o.task.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: tema.textTheme.labelLarge,
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text('Sin hora', style: tema.textTheme.titleMedium),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Arrastra una tarea a una franja para darle hora.',
+                  style: tema.textTheme.bodySmall?.copyWith(
+                    color: tema.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                if (tareas.isEmpty)
+                  Text(
+                    'No hay tareas sin hora este día.',
+                    key: const Key('bandeja-vacia'),
+                    style: tema.textTheme.bodyMedium,
+                  )
+                else
+                  Flexible(
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: tareas.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 8),
+                      itemBuilder: (_, i) => UntimedTaskCard(
+                        ocurrencia: tareas[i],
+                        grupo: grupos[tareas[i].task.groupId],
+                        onElegirHora: onElegirHora,
+                        onFin: onFin,
+                        vertical: true,
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
         ),
       ),
     );
-    Offset ancla(Draggable<Object> d, BuildContext c, Offset p) =>
-        anclaDeArrastre;
+  }
+}
+
+/// Selector de periodo (láminas 8 y 13): flechas y el texto del día o la semana;
+/// tocar el texto abre el selector de fecha.
+class _Periodo extends StatelessWidget {
+  const _Periodo({
+    required this.texto,
+    required this.anterior,
+    required this.siguiente,
+    required this.onAnterior,
+    required this.onSiguiente,
+    required this.onTexto,
+  });
+
+  final String texto;
+  final String anterior;
+  final String siguiente;
+  final VoidCallback onAnterior;
+  final VoidCallback onSiguiente;
+  final VoidCallback onTexto;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
     return Padding(
-      key: Key('sinhora-${o.task.id}'),
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-      child: !puede
-          ? chip
-          : _esMovil
-          ? LongPressDraggable<TaskOccurrence>(
-              data: o,
-              dragAnchorStrategy: ancla,
-              feedback: feedback,
-              childWhenDragging: Opacity(opacity: 0.4, child: chip),
-              onDragEnd: (_) => onFin(),
-              child: chip,
-            )
-          : Draggable<TaskOccurrence>(
-              data: o,
-              // Con el ratón, un gesto horizontal desplaza la bandeja y solo el
-              // vertical (hacia el eje) arrastra la tarea.
-              affinity: Axis.vertical,
-              dragAnchorStrategy: ancla,
-              feedback: feedback,
-              childWhenDragging: Opacity(opacity: 0.4, child: chip),
-              onDragEnd: (_) => onFin(),
-              child: chip,
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Row(
+        children: [
+          IconButton(
+            key: const Key('cuadrante-anterior'),
+            tooltip: anterior,
+            icon: const Icon(AppIcons.previous),
+            onPressed: onAnterior,
+          ),
+          Expanded(
+            child: TextButton(
+              key: const Key('cuadrante-fecha'),
+              onPressed: onTexto,
+              style: TextButton.styleFrom(
+                foregroundColor: tema.colorScheme.onSurface,
+              ),
+              child: Text(
+                texto,
+                key: const Key('cuadrante-periodo'),
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: tema.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
             ),
+          ),
+          IconButton(
+            key: const Key('cuadrante-siguiente'),
+            tooltip: siguiente,
+            icon: const Icon(AppIcons.next),
+            onPressed: onSiguiente,
+          ),
+        ],
+      ),
     );
   }
 }

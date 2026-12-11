@@ -200,6 +200,27 @@ class TasksRepository {
     ];
   });
 
+  /// Tareas que se repiten (Plantillas, FR-015; research R12), de solo lectura: cada
+  /// una con sus excepciones y completados, para calcular la próxima pendiente con el
+  /// motor. Las borradas no están en la base local (el borrado quita la fila).
+  Stream<List<RecurringTask>> watchRecurring() => _watchSnapshot().map(
+    (s) => [
+      for (final t in s.tasks)
+        if (t.recurrenceType != null)
+          RecurringTask(
+            t,
+            exceptions: [
+              for (final e in s.input.exceptions)
+                if (e.taskId == t.id) e,
+            ],
+            completions: [
+              for (final c in s.input.completions)
+                if (c.taskId == t.id) c,
+            ],
+          ),
+    ],
+  );
+
   // ---------------------------------------------------------------------------
   // Tareas
   // ---------------------------------------------------------------------------
@@ -256,6 +277,13 @@ class TasksRepository {
   // ---------------------------------------------------------------------------
   // Tareas de un grupo (borrado de grupo, research R7)
   // ---------------------------------------------------------------------------
+
+  /// Id y grupo de cada tarea viva, de solo lectura (recuento "N tareas" de
+  /// Grupos, T026). Emite al suscribirse y con cada cambio de la tabla.
+  Stream<List<({String id, String? groupId})>> watchTaskGroups() =>
+      _db.select(_db.tasks).watch().map(
+        (filas) => [for (final t in filas) (id: t.id, groupId: t.groupId)],
+      );
 
   /// Ids de las tareas vivas del grupo.
   Future<List<String>> idsOfGroup(String groupId) async {
@@ -761,6 +789,19 @@ class TasksRepository {
       ),
     );
   });
+}
+
+/// Una tarea que se repite con sus excepciones y completados (entradas del motor).
+class RecurringTask {
+  const RecurringTask(
+    this.task, {
+    this.exceptions = const [],
+    this.completions = const [],
+  });
+
+  final LocalTask task;
+  final List<EngineException> exceptions;
+  final List<EngineCompletion> completions;
 }
 
 class _Snapshot {

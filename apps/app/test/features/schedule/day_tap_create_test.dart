@@ -71,7 +71,7 @@ void main() {
     await tester.tap(find.byKey(const Key('bloque-a')));
     await tester.pumpAndSettle();
     expect(aperturas.nueva, isEmpty);
-    expect(find.byKey(const Key('hoja-acciones')), findsOneWidget);
+    expect(find.byKey(const Key('detalle-tarea')), findsOneWidget);
   });
 
   pruebaDeVista('pulsar una marca no abre el formulario de alta', (
@@ -84,7 +84,7 @@ void main() {
     await tester.tap(find.byKey(const Key('marca-m')));
     await tester.pumpAndSettle();
     expect(aperturas.nueva, isEmpty);
-    expect(find.byKey(const Key('hoja-acciones')), findsOneWidget);
+    expect(find.byKey(const Key('detalle-tarea')), findsOneWidget);
   });
 
   pruebaDeVista('la franja libre junto a un bloque sí crea', (tester) async {

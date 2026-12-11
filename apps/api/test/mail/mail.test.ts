@@ -49,6 +49,91 @@ describe('plantillas', () => {
   });
 });
 
+
+// T028 (FR-023, research R9 plan A; lámina 3): el HTML cambia de diseño, pero los
+// asuntos y el texto plano son exactamente los de antes, y el HTML no carga nada de
+// fuera ni lleva más enlace que el de recuperación.
+describe('diseño de la lámina 3 (T028)', () => {
+  const LINK = 'https://taskillo.devkomp.es/api/v1/auth/reset-password?token=abc';
+  const todas = () => [registrationCodeEmail('k7qm2xpa'), alreadyRegisteredEmail(), passwordResetEmail(LINK)];
+
+  it('asuntos y texto plano idénticos a los anteriores', () => {
+    const [codigo, yaTienes, recuperar] = todas();
+    expect(codigo!.subject).toBe('Tu código para crear la cuenta de Taskillo');
+    expect(codigo!.text).toBe(
+      'Hola,\n\nTu código para crear la cuenta de Taskillo es: K7QM-2XPA\n\n' +
+        'Escríbelo en la app. Caduca en 30 minutos.\n\n' +
+        'Si no has sido tú, puedes ignorar este correo.\n',
+    );
+    expect(yaTienes!.subject).toBe('Ya tienes una cuenta en Taskillo');
+    expect(yaTienes!.text).toBe(
+      'Hola,\n\nAlguien ha intentado crear una cuenta con este correo, pero ya tienes cuenta en Taskillo.\n\n' +
+        'Inicia sesión o, si no recuerdas la contraseña, recupérala desde la pantalla de acceso.\n\n' +
+        'Si no has sido tú, puedes ignorar este correo.\n',
+    );
+    expect(recuperar!.subject).toBe('Recupera tu contraseña de Taskillo');
+    expect(recuperar!.text).toBe(
+      `Hola,\n\nHas pedido recuperar tu contraseña. Abre este enlace para elegir una nueva:\n\n${LINK}\n\n` +
+        'El enlace caduca en 1 hora y solo se puede usar una vez.\n\n' +
+        'Si no has sido tú, puedes ignorar este correo: tu contraseña no cambiará.\n',
+    );
+  });
+
+  it('sin imágenes, SVG, recursos externos ni más URL que la de recuperación', () => {
+    for (const m of todas()) {
+      const html = m.html.toLowerCase();
+      expect(html).not.toContain('<img');
+      expect(html).not.toContain('<svg');
+      expect(html).not.toContain('src=');
+      expect(html).not.toContain('url(');
+      expect(html).not.toContain('<link');
+      expect(html).not.toContain('<style');
+    }
+    const [codigo, yaTienes, recuperar] = todas();
+    expect(codigo!.html).not.toMatch(/https?:/);
+    expect(yaTienes!.html).not.toMatch(/https?:/);
+    const urls = recuperar!.html.match(/https?:[^"<\s]*/g) ?? [];
+    expect(urls.length).toBeGreaterThan(0);
+    for (const u of urls) expect(u).toBe(LINK);
+  });
+
+  it('marca dibujada en HTML con "Taskillo", tarjeta con borde y "Hola,"', () => {
+    for (const m of todas()) {
+      expect(m.html).toContain('data-marca="taskillo"');
+      expect(m.html).toContain('>Taskillo<');
+      expect(m.html).toMatch(/border:1px solid #[0-9A-F]{6}/i);
+      expect(m.html).toContain('<p style="margin:0 0 12px">Hola,</p>');
+    }
+  });
+
+  it('el código va destacado sobre fondo azul suave', () => {
+    const html = registrationCodeEmail('k7qm2xpa').html;
+    expect(html).toMatch(/background:#DCEBFB[^>]*>K7QM-2XPA</);
+  });
+
+  it('botón "Cambiar contraseña" con el enlace y la URL visible debajo', () => {
+    const html = passwordResetEmail(LINK).html;
+    const boton = html.indexOf('>Cambiar contraseña</a>');
+    expect(boton).toBeGreaterThan(0);
+    expect(html.slice(0, boton)).toContain(`href="${LINK}"`);
+    expect(html.indexOf(`>${LINK}<`)).toBeGreaterThan(boton);
+  });
+
+  it('cada pie dice lo mismo que su texto plano', () => {
+    const [codigo, yaTienes, recuperar] = todas();
+    expect(codigo!.html).toContain('Si no has sido tú, puedes ignorar este correo.<');
+    expect(yaTienes!.html).toContain('Si no has sido tú, puedes ignorar este correo.<');
+    expect(recuperar!.html).toContain('Si no has sido tú, puedes ignorar este correo: tu contraseña no cambiará.<');
+  });
+
+  it('los valores siguen escapados en el HTML', () => {
+    const malo = 'https://x/y?token=a&b="><script>alert(1)</script>';
+    const html = passwordResetEmail(malo).html;
+    expect(html).not.toContain('<script>');
+    expect(html).toContain('token=a&amp;b=&quot;&gt;&lt;script&gt;');
+    expect(registrationCodeEmail('<b>xx</b>').html).not.toContain('<b>xx');
+  });
+});
 describe('selección de driver', () => {
   it('smtp por defecto', () => {
     expect(createMailer(loadConfig(baseEnv))).toBeInstanceOf(SmtpMailer);

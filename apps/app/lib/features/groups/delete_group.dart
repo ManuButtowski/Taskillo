@@ -60,6 +60,7 @@ class _DestinoDeTareasState extends State<_DestinoDeTareas> {
         : '¿Qué hacemos con sus ${widget.n} tareas?';
     return AlertDialog(
       title: Text(titulo),
+      scrollable: true,
       content: RadioGroup<OpcionBorrarGrupo>(
         groupValue: _opcion,
         onChanged: (v) => setState(() => _opcion = v ?? _opcion),
@@ -70,13 +71,22 @@ class _DestinoDeTareasState extends State<_DestinoDeTareas> {
             if (widget.nombre != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
-                child: Text('Vas a borrar el grupo «${widget.nombre}».'),
+                child: Text(
+                  'Vas a borrar el grupo «${widget.nombre}».',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
               ),
             const RadioListTile<OpcionBorrarGrupo>(
+              key: Key('borrar-grupo-dejar'),
+              contentPadding: EdgeInsets.zero,
               value: OpcionBorrarGrupo.dejarSinGrupo,
               title: Text('Dejarlas sin grupo'),
             ),
             const RadioListTile<OpcionBorrarGrupo>(
+              key: Key('borrar-grupo-borrar'),
+              contentPadding: EdgeInsets.zero,
               value: OpcionBorrarGrupo.borrar,
               title: Text('Borrarlas también'),
             ),
@@ -88,7 +98,13 @@ class _DestinoDeTareasState extends State<_DestinoDeTareas> {
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Cancelar'),
         ),
+        // Lámina 11: botón rojo, porque borra.
         FilledButton(
+          key: const Key('borrar-grupo-confirmar'),
+          style: FilledButton.styleFrom(
+            backgroundColor: Theme.of(context).colorScheme.error,
+            foregroundColor: Theme.of(context).colorScheme.onError,
+          ),
           onPressed: _destino == null
               ? null
               : () => Navigator.of(context).pop(_destino),

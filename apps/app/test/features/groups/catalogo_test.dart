@@ -20,6 +20,19 @@ void main() {
     }
   });
 
+  test('los 20 iconos conservan su clave y son de Material Symbols Rounded', () {
+    expect(catalogoIconos.keys, [
+      'work', 'home', 'school', 'fitness_center', 'shopping_cart', //
+      'favorite', 'flight', 'restaurant', 'savings', 'pets',
+      'directions_car', 'build', 'code', 'book', 'music_note',
+      'palette', 'celebration', 'medical_services', 'group', 'star',
+    ]);
+    for (final icono in catalogoIconos.values) {
+      expect(icono.fontFamily, 'MaterialSymbolsRounded');
+      expect(icono.fontPackage, 'material_symbols_icons');
+    }
+  });
+
   test('una clave desconocida o nula no da icono', () {
     expect(iconoDeGrupo('work'), isNotNull);
     expect(iconoDeGrupo('no_existe'), isNull);

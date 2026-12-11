@@ -161,6 +161,12 @@ flutter run -d windows --dart-define=API_BASE_URL=http://localhost:3000   # app 
 flutter run -d <android> --dart-define=API_BASE_URL=http://10.0.2.2:3000 # emulador Android (10.0.2.2 = PC anfitrión)
 ```
 
+Golden tests (spec 005): `@Tags(['golden'])` en `apps/app/test/goldens/`, referencias en `test/goldens/referencias/`.
+Se generan **solo en Linux**, desde la raíz y con Docker en marcha: `scripts/goldens.sh` (regenera todas),
+`scripts/goldens.sh --check` (solo compara) o `scripts/goldens.sh test/goldens/<fichero>`. Construye la imagen
+`taskillo-goldens:3.50.1` (Ubuntu + Flutter 3.50.1, `scripts/goldens.Dockerfile`) la primera vez. En Windows:
+`flutter test --exclude-tags golden`. `test/flutter_test_config.dart` carga las fuentes del `FontManifest.json`.
+
 Los modelos de `lib/data/generated/` se generan, **nunca** se editan a mano: si cambia el
 contrato (`pnpm contrato`), ejecuta `dart run swagger_parser` y sube el resultado.
 `API_BASE_URL` es el origen de la API sin `/api/v1`; sin ella la app usa `http://localhost:3000`.
@@ -188,16 +194,43 @@ y los leen los tests de los dos motores (TS en `apps/api/src/occurrences/engine.
 `apps/app/lib/domain/occurrences/engine.dart`). Un caso nuevo se añade solo ahí (ver
 `packages/contrato/casos/README.md`).
 
-Navegación y vistas (spec 004): la app con sesión tiene tres destinos (Hoy en `/`, Cuadrante en
-`/cuadrante`, Calendario en `/calendario`), con barra inferior por debajo de 600 dp y raíl lateral
-desde ahí (`apps/app/lib/features/shell/app_shell.dart`); cada destino conserva su estado. "Sin fecha",
-Grupos y Perfil cuelgan del menú de la barra superior (`/sin-fecha`, `/grupos`, `/perfil`). **`/tareas`
-ya no es una pantalla** (redirige a `/`): solo quedan `/tareas/nueva` y `/tareas/editar`. La lógica de
-las vistas está en `apps/app/lib/features/schedule/`: los proveedores (día elegido, modo y fecha ancla del
-calendario, ocurrencias por rango, datos del calendario) en `schedule_providers.dart`; el reparto de
-bloques del cuadrante en columnas, la hora de una posición y los solapes en `day_layout.dart` (Dart
-puro, con su test); las pantallas `today_screen.dart`, `day_screen.dart`, `calendar_screen.dart` y
-`undated_screen.dart`. Todas leen las ocurrencias del motor desde la base local; sin red.
+Navegación y vistas (spec 005): la app con sesión tiene cinco pestañas (`StatefulShellRoute` en
+`apps/app/lib/core/router.dart`, armazón en `apps/app/lib/features/shell/app_shell.dart`): Calendario en
+`/` (con `/sin-fecha` y `/plantillas` encima, con flecha atrás), Cuadrante en `/cuadrante`, Grupos en
+`/grupos` (`/grupos/nuevo` y `/grupos/editar` en compacto y medio), Social en `/social` (solo
+"Próximamente") y Perfil en `/perfil`. Cada pestaña conserva su estado. **`/calendario` redirige a `/` y
+`/tareas` ya no es una pantalla** (redirige a `/`): solo quedan `/tareas/nueva` y `/tareas/editar`. Los
+botones flotantes llevan `heroTag: null` (las ramas siguen montadas; lo vigila
+`test/features/shell/hero_tags_test.dart`).
+
+Anchos (`apps/app/lib/core/breakpoints.dart`, `windowClassOf`): compacto por debajo de 600 dp (barra
+inferior, diseño de móvil), medio de 600 a 1099 dp (raíl, una columna) y amplio desde 1100 dp (raíl con
+logo, lista y detalle juntos en el Calendario, lista y editor juntos en Grupos, Perfil en dos columnas).
+El detalle de una tarea **es estado, no una ruta**: `selectedOccurrenceProvider(DetailDestination)` en
+`apps/app/lib/features/tasks/task_detail.dart`; hoja con velo en compacto, panel en medio y columna fija
+en amplio; Escape lo cierra en todos los anchos.
+
+La lógica de las vistas está en `apps/app/lib/features/schedule/`: los proveedores (día elegido, modo y
+fecha ancla del calendario, modo Día/Semana del Cuadrante, ocurrencias por rango, datos del calendario y
+de la semana) en `schedule_providers.dart`; el reparto de bloques en columnas en `day_layout.dart` y
+`week_layout.dart` (Dart puro, con sus tests); las pantallas `calendar_screen.dart`, `day_screen.dart`
+(Día y Semana), `undated_screen.dart` y la bandeja `untimed_tray.dart`. Plantillas en
+`apps/app/lib/features/templates/`. Todas leen las ocurrencias del motor desde la base local; sin red.
+
+Componentes, marca e iconos (spec 005): los componentes compartidos están en `apps/app/lib/shared/ui/`
+(`TopBar`, `AppNotice`, `EmptyState`, `GroupChip`, `SectionHeader`, `InitialsAvatar` y `AppIcons`). Los
+iconos son Material Symbols Rounded (`material_symbols_icons`) y se piden a `AppIcons`; no se usa
+`Icons.*`. El origen de la marca es `specs/005-diseno-interfaz/marca/` (logo SVG y PNG del icono):
+`TaskilloLogo` (`lib/shared/marca/taskillo_logo.dart`) reproduce los trazados de
+`apps/app/assets/marca/logo.svg`, y los iconos de Android y Windows se generan con
+`dart run flutter_launcher_icons` (configuración en `pubspec.yaml`), nunca a mano. Letra Roboto
+empaquetada en `apps/app/assets/fonts/`.
+
+Goldens y accesibilidad (spec 005): los golden tests (`apps/app/test/goldens/`, etiqueta `golden`) se
+generan y comprueban en Linux con Docker: `scripts/goldens.sh` (regenera) y `scripts/goldens.sh --check`
+(solo compara), desde la raíz en Git Bash. En Windows se excluyen con `--exclude-tags golden`. Los datos
+de las láminas están en `test/goldens/laminas.dart`. El guardia de 360 dp con la letra al 130 %, en claro
+y oscuro, es `apps/app/test/features/accesibilidad_test.dart`: una pantalla nueva se añade ahí.
 
 Asignar hora desde el cuadrante: arrastrar una tarea de la bandeja "Sin hora" a una franja (con el dedo,
 mantener pulsado), o tocarla y elegir la hora con el selector. Lo hace `assignStartTime` en

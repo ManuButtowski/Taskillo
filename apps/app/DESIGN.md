@@ -3,9 +3,12 @@
 Superficie de tipo *Operate*: una app de tareas personal. Manda la claridad; la
 marca vive en los detalles, no en la decoración.
 
-- **Tema:** Material 3 (`material_ui`), claro y oscuro, con color semilla
-  `#3F6FD8` (`lib/core/theme.dart`). Colores siempre por rol del esquema
-  (`primary`, `errorContainer`, `secondaryContainer`...), nunca hexadecimales sueltos.
+- **Tema:** Material 3 (`material_ui`), claro y oscuro, con `ColorScheme` explícito y
+  tokens de las láminas de la spec 005 (`lib/core/theme.dart`; avisos y fondo de página en
+  `AppTokens`, `context.tokens`). Colores siempre por rol del esquema o token, nunca
+  hexadecimales sueltos. Roboto empaquetada; iconos Material Symbols Rounded (`AppIcons`).
+- **Componentes compartidos:** `lib/shared/ui/` (`GroupChip`, `AppNotice`, `EmptyState`,
+  `SectionHeader`, `TopBar`, `InitialsAvatar`) y el logo en `lib/shared/marca/`.
 - **Tipografía:** la escala de Material (`headlineSmall` para títulos de pantalla,
   `titleMedium` para secciones, `bodyMedium` para el texto). Sin tamaños a mano.
 - **Controles:** botones de 48 dp de alto como mínimo; campos `OutlineInputBorder`

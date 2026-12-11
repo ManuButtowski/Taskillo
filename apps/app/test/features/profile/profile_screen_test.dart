@@ -8,6 +8,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/alarms/time_zones.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/features/auth/auth_providers.dart';
+import 'package:taskillo/core/theme.dart';
+import 'package:taskillo/shared/ui/app_icons.dart';
+import 'package:taskillo/shared/ui/app_notice.dart';
+import 'package:taskillo/shared/ui/initials_avatar.dart';
 import 'package:taskillo/shared/widgets.dart';
 
 import '../../support/app_harness.dart';
@@ -46,7 +50,7 @@ Future<AppDePrueba> _perfil(
         'POST /auth/logout': (o) async => ResponseBody.fromString('', 204),
         ...extra,
       }));
-  await elegirDelMenu(tester, 'Perfil');
+  await irAPestana(tester, 'Perfil');
   return app;
 }
 
@@ -61,8 +65,8 @@ void main() {
       (tester) async {
     await _perfil(tester, {});
     expect(find.text('Perfil'), findsWidgets);
-    expect(find.text('ana@ejemplo.com'), findsOneWidget);
-    expect(find.text('@ana'), findsOneWidget);
+    expect(find.text('ana@ejemplo.com'), findsNWidgets(2));
+    expect(find.text('@ana'), findsNWidgets(2));
     expect(find.byKey(const Key('perfil-nombre')), findsOneWidget);
   });
 
@@ -200,6 +204,22 @@ void main() {
       'POST /auth/logout-all': (o) async => ResponseBody.fromString('', 204),
     });
     await tocar(tester, find.byKey(const Key('cerrar-todos')));
+    // Lámina 5 (T023): título, explicación y la acción en rojo.
+    expect(find.byKey(const Key('dialogo-cerrar-todos')), findsOneWidget);
+    expect(
+      find.text(
+          'Tendrás que iniciar sesión de nuevo en cada uno, también en este.'),
+      findsOneWidget,
+    );
+    final confirmar = tester.widget<TextButton>(
+        find.byKey(const Key('confirmar-cerrar-todos')));
+    expect(
+      confirmar.style!.foregroundColor!.resolve(const <WidgetState>{}),
+      Theme.of(tester.element(find.byKey(const Key('dialogo-cerrar-todos'))))
+          .colorScheme
+          .error,
+    );
+    await expectLater(tester, meetsGuideline(textContrastGuideline));
     // Cancelar no hace nada.
     await tocar(tester, find.text('Cancelar'));
     expect(app.adapter.to('/auth/logout-all'), isEmpty);
@@ -391,7 +411,7 @@ Future<AppDePrueba> _perfilConZona(
       overrides: [
         deviceTimeZoneProvider.overrideWith((ref) async => zonaDispositivo),
       ]);
-  await elegirDelMenu(tester, 'Perfil');
+  await irAPestana(tester, 'Perfil');
   return app;
 }
 
@@ -400,14 +420,14 @@ void zonaHoraria() {
     testWidgets('muestra la zona y no ofrece el botón si coinciden',
         (tester) async {
       await _perfilConZona(tester, 'Europe/Madrid', {});
-      expect(find.text('Zona horaria: Europe/Madrid'), findsOneWidget);
+      expect(find.text('Europe/Madrid'), findsOneWidget);
       expect(find.byKey(const Key('perfil-usar-zona')), findsNothing);
     });
 
     testWidgets('el botón aparece solo si la del dispositivo es distinta',
         (tester) async {
       await _perfilConZona(tester, 'America/Mexico_City', {});
-      expect(find.text('Zona horaria: Europe/Madrid'), findsOneWidget);
+      expect(find.text('Europe/Madrid'), findsOneWidget);
       expect(find.text('Usar la de este dispositivo (America/Mexico_City)'),
           findsOneWidget);
     });
@@ -423,7 +443,7 @@ void zonaHoraria() {
       expect(_cuerpo(app.adapter.to('/me').single),
           {'timezone': 'America/Mexico_City'});
       expect(find.text('Zona horaria actualizada.'), findsOneWidget);
-      expect(find.text('Zona horaria: America/Mexico_City'), findsOneWidget);
+      expect(find.text('America/Mexico_City'), findsOneWidget);
       expect(app.cache.user!.timezone, 'America/Mexico_City');
       final s = app.container.read(sessionProvider) as SessionActive;
       expect(s.user.timezone, 'America/Mexico_City');
@@ -440,11 +460,101 @@ void zonaHoraria() {
       });
       await tocar(tester, find.byKey(const Key('perfil-usar-zona')));
       expect(find.textContaining('No hay conexión a internet'), findsOneWidget);
-      expect(find.text('Zona horaria: Europe/Madrid'), findsOneWidget);
+      expect(find.text('Europe/Madrid'), findsOneWidget);
       expect(app.cache.user!.timezone, 'Europe/Madrid');
       final s = app.container.read(sessionProvider) as SessionActive;
       expect(s.user.timezone, 'Europe/Madrid');
       expect(app.container.read(userTimeZoneProvider), 'Europe/Madrid');
+    });
+  });
+
+  group('diseño de las láminas 5 y 15 (T027)', () {
+    testWidgets('con la misma zona dice "la misma que este dispositivo"',
+        (tester) async {
+      await _perfilConZona(tester, 'Europe/Madrid', {});
+      expect(find.byKey(const Key('perfil-zona-igual')), findsOneWidget);
+      expect(find.text(' · la misma que este dispositivo'), findsOneWidget);
+      expect(find.textContaining('Este dispositivo está en'), findsNothing);
+    });
+
+    testWidgets('con otra zona dice dónde está el dispositivo y no "la misma"',
+        (tester) async {
+      await _perfilConZona(tester, 'Atlantic/Canary', {});
+      expect(find.text('Este dispositivo está en Atlantic/Canary'),
+          findsOneWidget);
+      expect(find.byKey(const Key('perfil-zona-igual')), findsNothing);
+      expect(find.byKey(const Key('perfil-usar-zona')), findsOneWidget);
+    });
+
+    testWidgets('cabecera con iniciales, nombre, @usuario y correo; '
+        'cuenta en compacto', (tester) async {
+      await _perfil(tester, {});
+      final cabecera = find.byKey(const Key('perfil-cabecera'));
+      expect(find.descendant(of: cabecera, matching: find.byType(InitialsAvatar)),
+          findsOneWidget);
+      expect(find.descendant(of: cabecera, matching: find.text('@ana')),
+          findsOneWidget);
+      expect(
+          find.descendant(of: cabecera, matching: find.text('ana@ejemplo.com')),
+          findsOneWidget);
+      expect(find.text('Correo, no se puede cambiar'), findsOneWidget);
+      expect(find.text('Nombre de usuario'), findsOneWidget);
+    });
+
+    testWidgets('dispositivos con su icono y "Este dispositivo" en verde',
+        (tester) async {
+      await _perfil(tester, {});
+      expect(
+          tester.widget<Icon>(find.byKey(const Key('icono-dispositivo-d-1'))).icon,
+          AppIcons.computer);
+      expect(
+          tester.widget<Icon>(find.byKey(const Key('icono-dispositivo-d-2'))).icon,
+          AppIcons.phone);
+      final ctx = tester.element(find.text('Este dispositivo'));
+      expect(tester.widget<Text>(find.text('Este dispositivo')).style?.color,
+          ctx.tokens.success);
+      expect(find.textContaining('Última actividad: '), findsNWidgets(2));
+    });
+
+    testWidgets('el cambio de contraseña se confirma con un aviso verde',
+        (tester) async {
+      await _perfil(tester, {
+        'POST /me/password': (o) async => ResponseBody.fromString('', 204),
+      });
+      await escribir(tester, 'clave-actual', 'la-clave-vieja-1');
+      await escribir(tester, 'clave-nueva', 'la-clave-nueva-22');
+      await tocar(tester, find.byKey(const Key('clave-guardar')));
+      final aviso = tester.widget<AppNotice>(find.ancestor(
+          of: find.textContaining('Contraseña cambiada'),
+          matching: find.byType(AppNotice)));
+      expect(aviso.kind, NoticeKind.success);
+    });
+
+    testWidgets('hasta 1099 dp una columna; a 1280 dp, dos (cuenta, nombre, '
+        'zona y contraseña | dispositivos)', (tester) async {
+      await _perfil(tester, {});
+      expect(find.byKey(const Key('perfil-una-columna')), findsOneWidget);
+      expect(find.byKey(const Key('perfil-dos-columnas')), findsNothing);
+
+      tester.view.physicalSize = const Size(1280, 900);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('perfil-una-columna')), findsNothing);
+      expect(find.byKey(const Key('perfil-dos-columnas')), findsOneWidget);
+      final derecha = find.byKey(const Key('perfil-columna-dispositivos'));
+      expect(find.descendant(of: derecha, matching: find.text('PC de Ana')),
+          findsOneWidget);
+      expect(
+          find.descendant(
+              of: derecha, matching: find.byKey(const Key('cerrar-todos'))),
+          findsOneWidget);
+      expect(
+          tester.getTopLeft(derecha).dx,
+          greaterThan(
+              tester.getTopRight(find.byKey(const Key('perfil-nombre'))).dx));
+      expect(find.text('Cerrar sesión aquí'), findsOneWidget);
+      // En amplio la cabecera ya da el correo: sin sección "Cuenta".
+      expect(find.text('Correo, no se puede cambiar'), findsNothing);
+      expect(tester.takeException(), isNull);
     });
   });
 

@@ -223,6 +223,59 @@ void main() {
       expect(find.text('Cancelar'), findsOneWidget);
     });
 
+    _prueba('lámina 11: la regla en palabras y dos tarjetas de 48 dp o más con '
+        'su explicación (T023)', (tester) async {
+      await _abrirDialogo(tester, hoy);
+      await tester.pump();
+      await tester.tap(find.text('abrir'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('«Gimnasio» se repite lunes, miércoles y viernes.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Cambia la fecha, la hora o la duración de esta ocurrencia.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Cambia la tarea desde esta ocurrencia en adelante.'),
+        findsOneWidget,
+      );
+      for (final k in ['alcance-solo-esta', 'alcance-siguientes']) {
+        expect(tester.getSize(_k(k)).height, greaterThanOrEqualTo(48));
+      }
+      // La de "Solo esta" va encima de "Esta y las siguientes".
+      expect(
+        tester.getTopLeft(_k('alcance-solo-esta')).dy,
+        lessThan(tester.getTopLeft(_k('alcance-siguientes')).dy),
+      );
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+    });
+
+    test('textoDeRepeticion con las reglas habituales', () {
+      LocalTask t(String tipo, [String? dias]) => LocalTask(
+        id: 'x',
+        title: 'X',
+        recurrenceType: tipo,
+        recurrenceDays: dias,
+        recurrenceStartDate: '2027-01-01',
+      );
+      expect(textoDeRepeticion(t('DAILY')), '«X» se repite cada día.');
+      expect(
+        textoDeRepeticion(t('WEEKLY', '[1,2,3,4,5]')),
+        '«X» se repite de lunes a viernes.',
+      );
+      expect(
+        textoDeRepeticion(t('WEEKLY', '[6,7]')),
+        '«X» se repite los fines de semana.',
+      );
+      expect(
+        textoDeRepeticion(t('MONTHLY', '[31]')),
+        '«X» se repite cada mes, el día 31.',
+      );
+    });
+
     _prueba('en una ocurrencia pasada no hay "esta y las siguientes"', (
       tester,
     ) async {
@@ -277,7 +330,10 @@ void main() {
     ) async {
       final repo = await _abrirFormulario(tester, EditScope.soloEsta);
       expect(find.text('Editar esta ocurrencia'), findsOneWidget);
-      await _escribir(tester, 'tarea-form-fecha', '11/03/2027');
+      // Mañana (11-3-2027) con el atajo de la lámina 7.
+      await tester.ensureVisible(_k('tarea-form-manana'));
+      await tester.tap(_k('tarea-form-manana'));
+      await tester.pump();
       await _escribir(tester, 'tarea-form-hora', '12:30');
       await _elegir(tester, 'tarea-form-duracion', '2 horas');
       await tester.tap(_guardar);
@@ -322,7 +378,7 @@ void main() {
         isNull,
       );
       expect(
-        tester.widget<FilterChip>(_k('tarea-form-dia-2')).onSelected,
+        tester.widget<DayCircle>(_k('tarea-form-dia-2')).onChanged,
         isNull,
       );
       expect(
@@ -332,8 +388,17 @@ void main() {
         isNull,
       );
       // Lo editable sí lo está.
-      expect(tester.widget<TextField>(_k('tarea-form-fecha')).enabled, true);
+      expect(
+        tester.widget<ChoiceChip>(_k('tarea-form-otro-dia')).onSelected,
+        isNotNull,
+      );
+      expect(_k('tarea-form-sin-fecha'), findsNothing);
       expect(tester.widget<TextField>(_k('tarea-form-hora')).enabled, true);
+      // La plantilla tiene hora: el interruptor no deja quitarla.
+      expect(
+        tester.widget<SwitchListTile>(_k('tarea-form-con-hora')).onChanged,
+        isNull,
+      );
       expect(_guardarActivo(tester), isTrue);
     });
 
@@ -382,6 +447,9 @@ void main() {
         ),
         ocurrencia: _ocurrencia(hoy, hora: null, duracion: null),
       );
+      await tester.ensureVisible(_k('tarea-form-con-hora'));
+      await tester.tap(_k('tarea-form-con-hora'));
+      await tester.pump();
       await _escribir(tester, 'tarea-form-hora', '08:00');
       await _elegir(tester, 'tarea-form-duracion', '30 minutos');
       await tester.tap(_guardar);
@@ -417,8 +485,8 @@ void main() {
 
     _prueba('hereda la alarma, prellenada y editable', (tester) async {
       final repo = await _abrirFormulario(tester, EditScope.estaYSiguientes);
-      expect(find.text('15 minutos antes'), findsOneWidget);
-      await _elegir(tester, 'tarea-form-aviso', '1 hora antes');
+      expect(find.text('15 minutos antes (09:45)'), findsOneWidget);
+      await _elegir(tester, 'tarea-form-aviso', '1 hora antes (09:00)');
       await tester.tap(_guardar);
       await tester.pumpAndSettle();
       final v = repo.divididos.single['values']! as TaskValues;

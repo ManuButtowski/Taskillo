@@ -50,8 +50,12 @@ abstract interface class AlarmScheduler {
   Future<void> cancelAll();
 
   /// Pide los permisos de avisos y de alarmas exactas. No lanza por una
-  /// negativa: negar un permiso nunca impide guardar una tarea.
-  Future<void> requestPermissions();
+  /// negativa: negar un permiso nunca impide guardar una tarea. Antes de abrir
+  /// los ajustes de alarmas exactas llama a [beforeExactSettings] (el diálogo de
+  /// FR-022) y solo los abre si devuelve `true`.
+  Future<void> requestPermissions({
+    Future<bool> Function()? beforeExactSettings,
+  });
 
   /// El sistema entrega las alarmas a su hora exacta. Falso en Android sin el
   /// permiso de alarmas exactas (salen inexactas, hasta una hora tarde); en
@@ -76,7 +80,9 @@ class NoopAlarmScheduler implements AlarmScheduler {
   @override
   Future<void> cancelAll() async {}
   @override
-  Future<void> requestPermissions() async {}
+  Future<void> requestPermissions({
+    Future<bool> Function()? beforeExactSettings,
+  }) async {}
   @override
   Future<bool> canScheduleExact() async => true;
 }
@@ -172,15 +178,19 @@ class AndroidAlarmScheduler implements AlarmScheduler {
   }
 
   @override
-  Future<void> requestPermissions() async {
+  Future<void> requestPermissions({
+    Future<bool> Function()? beforeExactSettings,
+  }) async {
     await _asegurarInicio();
     final android = _android;
     if (android == null) return;
     await android.requestNotificationsPermission();
-    if (!(await android.canScheduleExactNotifications() ?? false)) {
-      // Abre los ajustes del sistema; negarlo deja las alarmas inexactas.
-      await android.requestExactAlarmsPermission();
-    }
+    await requestExactAlarmsExplained(
+      canScheduleExact: () async =>
+          await android.canScheduleExactNotifications() ?? false,
+      explain: beforeExactSettings,
+      openSettings: android.requestExactAlarmsPermission,
+    );
   }
 }
 
@@ -270,7 +280,9 @@ class DesktopAlarmScheduler implements AlarmScheduler {
   Future<void> cancelAll() => stop();
 
   @override
-  Future<void> requestPermissions() async {}
+  Future<void> requestPermissions({
+    Future<bool> Function()? beforeExactSettings,
+  }) async {}
 
   @override
   Future<bool> canScheduleExact() async => true;
@@ -285,7 +297,8 @@ class DesktopAlarmScheduler implements AlarmScheduler {
       final ahora = _now().millisecondsSinceEpoch;
       final vencidas =
           await (_db.select(_db.scheduledAlarms)..where(
-                (a) => a.fireAt.isSmallerOrEqualValue(ahora) & a.firedAt.isNull(),
+                (a) =>
+                    a.fireAt.isSmallerOrEqualValue(ahora) & a.firedAt.isNull(),
               ))
               .get();
       for (final a in vencidas) {
@@ -303,7 +316,9 @@ class DesktopAlarmScheduler implements AlarmScheduler {
           await _show(a.notificationId, a.title, a.body);
         } on Object catch (e) {
           // Solo el tipo: el texto puede llevar el título de la tarea.
-          debugPrint('alarmas: no se pudo mostrar una notificación (${e.runtimeType})');
+          debugPrint(
+            'alarmas: no se pudo mostrar una notificación (${e.runtimeType})',
+          );
         }
       }
     } on Object catch (e) {
@@ -312,4 +327,19 @@ class DesktopAlarmScheduler implements AlarmScheduler {
       _revisando = false;
     }
   }
+}
+
+/// FR-022 (lámina 10): si las alarmas aún no pueden ser exactas, primero se
+/// explica por qué hace falta el permiso ([explain], el diálogo "Alarmas a la
+/// hora exacta") y solo con "Ir a ajustes" se abren los ajustes del sistema
+/// ([openSettings]). Sin [explain] (segundo plano) no se abren nunca. Negarlo
+/// deja las alarmas inexactas.
+Future<void> requestExactAlarmsExplained({
+  required Future<bool> Function() canScheduleExact,
+  required Future<bool> Function()? explain,
+  required Future<Object?> Function() openSettings,
+}) async {
+  if (await canScheduleExact()) return;
+  if (explain == null || !await explain()) return;
+  await openSettings();
 }

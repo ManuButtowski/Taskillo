@@ -8,7 +8,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/local/database.dart';
 import '../features/auth/auth_providers.dart';
 import '../features/tasks/tasks_providers.dart';
+import '../core/router.dart';
 import 'alarm_scheduler.dart';
+import 'exact_alarm_dialog.dart';
 import 'background.dart';
 import 'alarm_service.dart';
 import 'time_zones.dart';
@@ -47,6 +49,7 @@ final alarmServiceProvider = Provider<AlarmService>((ref) {
     prefs: () => ref.read(sharedPreferencesProvider),
     now: ref.watch(clockProvider),
     zone: () => ref.read(userTimeZoneProvider),
+    explainExactAlarms: ref.read(exactAlarmExplainerProvider),
   );
   ref.onDispose(service.dispose);
   return service;
@@ -87,3 +90,18 @@ class _ResumeObserver with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) _alVolver();
   }
 }
+
+/// FR-022: el diálogo "Alarmas a la hora exacta" sobre la pantalla que haya, en el
+/// navegador raíz de la app. Sin pantalla (aún no hay ninguna) no se abren los
+/// ajustes: `false`.
+final exactAlarmExplainerProvider = Provider<Future<bool> Function()>(
+  (ref) => () async {
+    final contexto = ref
+        .read(routerProvider)
+        .routerDelegate
+        .navigatorKey
+        .currentContext;
+    if (contexto == null || !contexto.mounted) return false;
+    return showExactAlarmDialog(contexto);
+  },
+);

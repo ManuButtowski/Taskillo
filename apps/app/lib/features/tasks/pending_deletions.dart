@@ -209,6 +209,24 @@ final visibleUndatedProvider = Provider<AsyncValue<List<UndatedTaskEntry>>>((
       );
 });
 
+/// Plantillas (y su recuento en el Calendario) sin las tareas que se están borrando.
+final visibleRecurringProvider =
+    Provider.autoDispose<AsyncValue<List<RecurringTask>>>((ref) {
+      final ocultas = ref.watch(
+        pendingDeletionsProvider.select((s) => s.tareas),
+      );
+      return ref
+          .watch(recurringTasksProvider)
+          .whenData(
+            (l) => ocultas.isEmpty
+                ? l
+                : [
+                    for (final r in l)
+                      if (!ocultas.contains(r.task.id)) r,
+                  ],
+          );
+    });
+
 /// Avisa del borrado con un `SnackBar` de [kVentanaDeshacer] y "Deshacer".
 ///
 /// Recibe el mensajero y el notificador ya leídos, para poder llamarla justo
@@ -225,6 +243,8 @@ void avisarBorradoConDeshacer(
       SnackBar(
         content: Text(texto),
         duration: kVentanaDeshacer,
+        // Con acción, `material_ui` lo dejaría en pantalla sin `persist: false`.
+        persist: false,
         action: SnackBarAction(
           label: 'Deshacer',
           onPressed: () {

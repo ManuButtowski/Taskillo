@@ -59,3 +59,8 @@ final tasksRepositoryProvider = Provider<TasksRepository>(
 final undatedProvider = StreamProvider.autoDispose<List<UndatedTaskEntry>>(
   (ref) => ref.watch(tasksRepositoryProvider).watchUndated(),
 );
+
+/// Tareas que se repiten (Plantillas, FR-015) y recuento del atajo del Calendario.
+final recurringTasksProvider = StreamProvider.autoDispose<List<RecurringTask>>(
+  (ref) => ref.watch(tasksRepositoryProvider).watchRecurring(),
+);

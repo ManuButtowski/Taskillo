@@ -3,14 +3,20 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:taskillo/core/theme.dart' show contrasteWcag, colorSobre;
+import 'package:taskillo/core/theme.dart';
+import 'package:taskillo/features/groups/catalogo.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/domain/occurrences/engine.dart' show EngineCompletion;
 import 'package:taskillo/domain/occurrences/local_date.dart';
 import 'package:taskillo/features/schedule/day_screen.dart';
+import 'package:taskillo/features/schedule/day_timeline.dart' show coloresDeBloque;
 import 'package:taskillo/features/schedule/schedule_providers.dart';
 import 'package:taskillo/features/tasks/edit_scope_dialog.dart';
 import 'package:taskillo/features/tasks/pending_deletions.dart';
+import 'package:taskillo/features/tasks/task_detail.dart';
+import 'package:taskillo/features/tasks/tasks_repository.dart';
+import 'package:taskillo/shared/ui/app_icons.dart';
+import 'package:taskillo/shared/ui/group_chip.dart';
 
 import '../../support/fake_tasks_repo.dart';
 
@@ -77,10 +83,23 @@ void main() {
       final material = tester.widget<Material>(
         find.byKey(const Key('bloque-a')),
       );
-      expect(material.color, const Color(0xFF2F6FEB));
+      // Lámina 8: fondo suave del color del grupo y barra lateral con el color.
+      final esquema = Theme.of(tester.element(find.byKey(const Key('bloque-a'))))
+          .colorScheme;
+      final (fondo, texto, _, _) = coloresDeBloque(
+        const Color(0xFF2F6FEB),
+        esquema,
+      );
+      expect(material.color, fondo);
+      final barra = tester.widget<ColoredBox>(
+        find.byKey(const Key('barra-a')),
+      );
+      expect(barra.color, const Color(0xFF2F6FEB));
       expect(find.text('Reunión'), findsOneWidget);
       expect(find.text('10:00–11:30'), findsOneWidget);
-      expect(find.text('Trabajo'), findsOneWidget);
+      expect(contrasteWcag(texto, fondo), greaterThanOrEqualTo(4.5));
+      // El grupo va en la barra y en la semántica, no como texto (lámina 8).
+      expect(find.text('Trabajo'), findsNothing);
     });
 
     pruebaDeVista('semántica: título, hora y grupo', (tester) async {
@@ -285,9 +304,43 @@ void main() {
       final fondo = tester
           .widget<Material>(find.byKey(const Key('bloque-a')))
           .color!;
-      final texto = tester.widget<Text>(find.text('Reunión')).style!.color!;
-      expect(texto, colorSobre(fondo));
-      expect(contrasteWcag(texto, fondo), greaterThanOrEqualTo(4.5));
+      final estilo = tester.widget<Text>(find.text('Reunión')).style!;
+      expect(estilo.decoration, TextDecoration.lineThrough);
+      expect(contrasteWcag(estilo.color!, fondo), greaterThanOrEqualTo(4.5));
+    });
+
+    test('el texto de los bloques llega a 4,5:1 y el icono del grupo a 3:1 con '
+        'cualquier color de grupo, en claro y oscuro, hecha o no (SC-006)', () {
+      expect(paletaGrupos, hasLength(12));
+      for (final tema in [temaClaro(), temaOscuro()]) {
+        for (final c in [...paletaGrupos, null]) {
+          for (final hecha in [false, true]) {
+            final base = colorDeGrupo(
+              c == null
+                  ? null
+                  : LocalTaskGroup(id: c, name: c, colorHex: c, sortOrder: 0),
+              brillo: tema.brightness,
+            );
+            final (fondo, texto, secundario, icono) = coloresDeBloque(
+              base,
+              tema.colorScheme,
+              hecha: hecha,
+            );
+            expect(contrasteWcag(texto, fondo), greaterThanOrEqualTo(4.5));
+            expect(
+              contrasteWcag(secundario, fondo),
+              greaterThanOrEqualTo(4.5),
+            );
+            // Guardia del hallazgo 2 del QA del bloque 4: el icono del grupo
+            // de la semana compacta es un elemento gráfico y pide 3:1.
+            expect(
+              contrasteWcag(icono, fondo),
+              greaterThanOrEqualTo(3.0),
+              reason: 'icono de $c en ${tema.brightness}, hecha: $hecha',
+            );
+          }
+        }
+      }
     });
 
     pruebaDeVista(
@@ -425,10 +478,9 @@ void main() {
     });
   });
 
-  group('acciones desde un bloque (TaskActions)', () {
-    pruebaDeVista('tocar un bloque y Editar abre el formulario con la tarea', (
-      tester,
-    ) async {
+  group('detalle desde un bloque (FR-010, T017)', () {
+    pruebaDeVista('tocar un bloque abre el detalle, no la hoja de acciones; '
+        'Editar abre el formulario', (tester) async {
       final (repo, aperturas) = await _montar(
         tester,
         preparar: (r) =>
@@ -436,15 +488,87 @@ void main() {
       );
       await tester.tap(find.byKey(const Key('bloque-a')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('hoja-acciones')), findsOneWidget);
-      expect(find.byKey(const Key('accion-saltar')), findsNothing); // puntual
-      await tester.tap(find.byKey(const Key('accion-editar')));
+      expect(find.byKey(const Key('hoja-acciones')), findsNothing);
+      expect(find.byKey(const Key('detalle-tarea')), findsOneWidget);
+      // 1000 dp es ancho medio: panel lateral.
+      expect(find.byKey(const Key('detalle-panel')), findsOneWidget);
+      expect(
+        _contenedor(
+          tester,
+        ).read(selectedOccurrenceProvider(DetailDestination.schedule))?.taskId,
+        'a',
+      );
+      await tester.tap(find.byKey(const Key('detalle-editar')));
       await tester.pumpAndSettle();
       expect(aperturas.editar, hasLength(1));
       expect(
         (aperturas.editar.single as LocalTask).id,
         repo.tareas.single.$1.id,
       );
+    });
+
+    pruebaDeVista('en compacto el detalle es una hoja inferior', (tester) async {
+      await _montar(
+        tester,
+        tamano: const Size(400, 800),
+        preparar: (r) =>
+            r.anadir('a', 'Reunión', fecha: hoy, hora: 10 * 60, duracion: 60),
+      );
+      await tester.tap(find.byKey(const Key('bloque-a')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('detalle-hoja')), findsOneWidget);
+      expect(find.byKey(const Key('detalle-panel')), findsNothing);
+      await tester.tap(find.byKey(const Key('detalle-cerrar')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('detalle-tarea')), findsNothing);
+    });
+
+    pruebaDeVista('tocar una marca también abre el detalle', (tester) async {
+      await _montar(
+        tester,
+        preparar: (r) => r.anadir('m', 'Llamar', fecha: hoy, hora: 15 * 60),
+      );
+      await tester.tap(find.byKey(const Key('marca-m')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('detalle-tarea')), findsOneWidget);
+    });
+
+    // QA del bloque 4, leve 5 (T030): las marcas y el "+N" se alcanzan con el
+    // teclado (Tab) y se abren con Intro, como los bloques.
+    pruebaDeVista('una marca y el "+N" se enfocan y se abren con Intro', (
+      tester,
+    ) async {
+      await _montar(
+        tester,
+        tamano: const Size(500, 1600),
+        preparar: (r) {
+          r.anadir('m', 'Llamar', fecha: hoy, hora: 15 * 60);
+          for (var i = 1; i <= 5; i++) {
+            r.anadir('t$i', 'Tarea $i', fecha: hoy, hora: 9 * 60, duracion: 60);
+          }
+        },
+      );
+      Focus.of(tester.element(find.byKey(const Key('marca-m')))).requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('detalle-tarea')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('detalle-cerrar')));
+      await tester.pumpAndSettle();
+
+      Focus.of(tester.element(find.byKey(const Key('mas-540')))).requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('hoja-mas')), findsOneWidget);
+    });
+
+    pruebaDeVista('el fondo del eje no es un control sin etiqueta para el '
+        'lector (crear se hace con el botón "Nueva tarea")', (tester) async {
+      final semantica = tester.ensureSemantics();
+      await _montar(tester);
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      semantica.dispose();
     });
 
     pruebaDeVista('en una recurrente Editar pregunta el alcance', (
@@ -457,7 +581,7 @@ void main() {
       );
       await tester.tap(find.byKey(const Key('bloque-d')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('accion-editar')));
+      await tester.tap(find.byKey(const Key('detalle-editar')));
       await tester.pumpAndSettle();
       await elegirAlcance(tester, EditScope.soloEsta);
       final peticion = aperturas.editar.single as TaskEditRequest;
@@ -474,7 +598,7 @@ void main() {
       );
       await tester.tap(find.byKey(const Key('bloque-d')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('accion-editar')));
+      await tester.tap(find.byKey(const Key('detalle-editar')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Cancelar'));
       await tester.pumpAndSettle();
@@ -491,16 +615,14 @@ void main() {
       );
       await tester.tap(find.byKey(const Key('bloque-d')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('accion-editar')));
+      await tester.tap(find.byKey(const Key('detalle-editar')));
       await tester.pumpAndSettle();
       await elegirAlcance(tester, EditScope.estaYSiguientes);
       expect((aperturas.editar.single as TaskEditRequest).alcance,
           EditScope.estaYSiguientes);
     });
 
-    pruebaDeVista('Saltar esta vez en una recurrente quita la ocurrencia', (
-      tester,
-    ) async {
+    pruebaDeVista('Completar desde el detalle tacha el bloque', (tester) async {
       final (repo, _) = await _montar(
         tester,
         preparar: (r) =>
@@ -508,10 +630,16 @@ void main() {
       );
       await tester.tap(find.byKey(const Key('bloque-d')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('accion-saltar')));
+      await tester.tap(find.byKey(const Key('detalle-completar')));
       await tester.pumpAndSettle();
-      expect(repo.excepciones, hasLength(1));
-      expect(find.byKey(const Key('bloque-d')), findsNothing);
+      expect(repo.completados.single.occurrenceDate, hoy);
+      final titulo = tester.widget<Text>(
+        find.descendant(
+          of: find.byKey(const Key('bloque-d')),
+          matching: find.text('Diaria'),
+        ),
+      );
+      expect(titulo.style!.decoration, TextDecoration.lineThrough);
     });
 
     pruebaDeVista('Borrar oculta el bloque y Deshacer lo devuelve', (
@@ -524,7 +652,7 @@ void main() {
       );
       await tester.tap(find.byKey(const Key('bloque-a')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('accion-borrar')));
+      await tester.tap(find.byKey(const Key('detalle-borrar')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('bloque-a')), findsNothing);
       expect(find.text('Deshacer'), findsOneWidget);
@@ -534,6 +662,95 @@ void main() {
       expect(
         _contenedor(tester).read(pendingDeletionsProvider).tareas,
         isEmpty,
+      );
+    });
+  });
+
+  group('cabecera rediseñada (lámina 8, T017)', () {
+    pruebaDeVista('Día por defecto, periodo con el día y "SIN HORA · N"', (
+      tester,
+    ) async {
+      await _montar(
+        tester,
+        preparar: (r) {
+          r.anadir('a', 'Repasar', fecha: hoy);
+          r.anadir('b', 'Llamar', fecha: hoy);
+        },
+      );
+      expect(_contenedor(tester).read(scheduleModeProvider), ScheduleMode.day);
+      expect(find.text('Día'), findsOneWidget);
+      expect(find.text('Semana'), findsOneWidget);
+      expect(find.text('Miércoles, 10 de marzo'), findsOneWidget);
+      expect(find.text('SIN HORA · 2'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('cuadrante-siguiente')));
+      await tester.pumpAndSettle();
+      expect(find.text('Jueves, 11 de marzo'), findsOneWidget);
+    });
+
+    test('el periodo lleva el año solo si no es el de hoy', () {
+      expect(
+        textoDePeriodoDia(LocalDate(2026, 12, 9), LocalDate(2026, 12, 9)),
+        'Miércoles, 9 de diciembre',
+      );
+      expect(
+        textoDePeriodoDia(LocalDate(2027, 1, 4), LocalDate(2026, 12, 9)),
+        'Lunes, 4 de enero de 2027',
+      );
+    });
+
+    pruebaDeVista('elegir Semana cambia el modo del Cuadrante', (tester) async {
+      await _montar(tester);
+      await tester.tap(find.text('Semana'));
+      await tester.pumpAndSettle();
+      expect(
+        _contenedor(tester).read(scheduleModeProvider),
+        ScheduleMode.week,
+      );
+    });
+
+    pruebaDeVista('el botón + abre el formulario con el día elegido', (
+      tester,
+    ) async {
+      final (_, aperturas) = await _montar(tester);
+      await tester.tap(find.byKey(const Key('cuadrante-siguiente')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('cuadrante-nueva-tarea')));
+      await tester.pumpAndSettle();
+      final v = aperturas.nueva.single as TaskValues;
+      expect(v.scheduledDate, hoy.addDays(1));
+      expect(v.startTime, isNull);
+    });
+
+    pruebaDeVista('las tarjetas sin hora llevan barra, grupo y asa', (
+      tester,
+    ) async {
+      await _montar(
+        tester,
+        grupos: [grupoDePrueba('g', 'Estudios')],
+        preparar: (r) => r.anadir('a', 'Repasar TypeScript', fecha: hoy, grupo: 'g'),
+      );
+      final tarjeta = find.byKey(const Key('sinhora-a'));
+      expect(
+        find.descendant(of: tarjeta, matching: find.byType(GroupChip)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: tarjeta, matching: find.byIcon(AppIcons.dragHandle)),
+        findsOneWidget,
+      );
+    });
+
+    pruebaDeVista('una marca dice título y hora', (tester) async {
+      await _montar(
+        tester,
+        preparar: (r) => r.anadir('m', 'Revisión', fecha: hoy, hora: 11 * 60 + 15),
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('marca-m')),
+          matching: find.text(' · 11:15'),
+        ),
+        findsOneWidget,
       );
     });
   });

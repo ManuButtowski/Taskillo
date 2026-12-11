@@ -2,12 +2,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/core/errores.dart';
+import 'package:taskillo/shared/ui/app_notice.dart';
 import 'package:taskillo/shared/validadores.dart';
 import 'package:taskillo/shared/widgets.dart';
 
 import 'auth_providers.dart';
 import 'auth_repository.dart';
 
+/// Inicio de sesión (láminas 1 y 2): logo, "Taskillo", "Inicia sesión para
+/// seguir", avisos (sesión caducada en ámbar, errores en rojo), correo,
+/// contraseña, "Iniciar sesión", "He olvidado mi contraseña" y, tras el
+/// separador "¿Todavía no tienes cuenta?", "Crear cuenta". El error de
+/// credenciales no dice cuál de los dos falla (FR-019).
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
 
@@ -53,22 +59,26 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final error = _error;
+    final sesion = ref.watch(sessionProvider);
     return MarcoDeCuenta(
-      titulo: 'Iniciar sesión',
       children: [
+        const CabeceraDeMarca(subtitulo: 'Inicia sesión para seguir'),
+        const SizedBox(height: 28),
         Form(
           key: _form,
           child: AutofillGroup(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (ref.watch(sessionProvider) case SessionAnonymous(caducada: true)) ...[
+                if (sesion case SessionAnonymous(caducada: true)
+                    when error == null) ...[
                   const AvisoInformativo(
-                      'Tu sesión ha caducado. Inicia sesión de nuevo.'),
+                    'Tu sesión ha caducado. Inicia sesión de nuevo.',
+                    tipo: NoticeKind.warning,
+                  ),
                   const SizedBox(height: 16),
                 ],
-                if (ref.watch(sessionProvider)
-                    case SessionAnonymous(baseLocalFallida: true)
+                if (sesion case SessionAnonymous(baseLocalFallida: true)
                     when error == null) ...[
                   const AvisoDeError(textoBaseLocalFallida),
                   const SizedBox(height: 16),
@@ -116,10 +126,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         ),
         const SizedBox(height: 8),
         TextButton(
+          key: const Key('login-olvide'),
           onPressed: _enviando ? null : () => context.go('/olvide'),
           child: const Text('He olvidado mi contraseña'),
         ),
-        TextButton(
+        const SizedBox(height: 16),
+        const SeparadorConTexto('¿Todavía no tienes cuenta?'),
+        const SizedBox(height: 16),
+        OutlinedButton(
+          key: const Key('login-crear-cuenta'),
           onPressed: _enviando ? null : () => context.go('/registro'),
           child: const Text('Crear cuenta'),
         ),

@@ -122,4 +122,17 @@ jobs:
 
       - run: flutter analyze
       - run: flutter test
+
+      # Si falla un golden, las imágenes de diferencia (prueba, referencia y
+      # máscara) se descargan del resumen de la ejecución sin repetirlo en
+      # local (QA del bloque 1 de la 005, hallazgo 4).
+      - name: Subir las diferencias de los goldens
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: goldens-diferencias
+          path: apps/app/test/goldens/failures/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - run: flutter build apk --debug

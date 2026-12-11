@@ -24,7 +24,7 @@ import 'package:taskillo/features/schedule/calendar_grid.dart';
 import 'package:taskillo/features/schedule/calendar_screen.dart';
 import 'package:taskillo/features/schedule/day_screen.dart';
 import 'package:taskillo/features/schedule/schedule_providers.dart';
-import 'package:taskillo/features/schedule/today_screen.dart';
+import 'package:taskillo/features/tasks/task_detail.dart';
 import 'package:taskillo/features/tasks/tasks_providers.dart';
 import 'package:taskillo/features/tasks/tasks_repository.dart';
 
@@ -119,6 +119,9 @@ void _resumenDeTiempos(String nombre, List<FrameTiming> t) {
   final total = ms((x) => x.totalSpan);
   final build = ms((x) => x.buildDuration);
   final raster = ms((x) => x.rasterDuration);
+  // Espera desde el vsync hasta empezar el fotograma: el hilo de interfaz
+  // ocupado con trabajo fuera de build (consultas, motor).
+  final espera = ms((x) => x.vsyncOverhead);
   int sobre(List<double> l) => l.where((v) => v > 16.7).length;
   _p(
     '$nombre|fotogramas=${t.length}'
@@ -126,6 +129,7 @@ void _resumenDeTiempos(String nombre, List<FrameTiming> t) {
     'p99=${_f(_percentil(total, .99))} max=${_f(total.last)} ms'
     '|build p50=${_f(_percentil(build, .5))} max=${_f(build.last)} ms'
     '|raster p50=${_f(_percentil(raster, .5))} max=${_f(raster.last)} ms'
+    '|espera p50=${_f(_percentil(espera, .5))} max=${_f(espera.last)} ms'
     '|>16,7 ms: total=${sobre(total)} build=${sobre(build)} raster=${sobre(raster)}',
   );
 }
@@ -229,6 +233,7 @@ int _marcadas() {
 }
 
 Future<void> main() async {
+  final arranque = Stopwatch()..start();
   WidgetsFlutterBinding.ensureInitialized();
   initTimeZones();
   SchedulerBinding.instance.addTimingsCallback(_tiempos.addAll);
@@ -246,11 +251,15 @@ Future<void> main() async {
   );
   await _fotograma();
   final hoy = _contenedor.read(todayProvider)();
+  // Arranque: de main() al primer fotograma (base abierta en segundo plano,
+  // zonas horarias y ProviderScope, como la app).
+  final primerFotograma = arranque.elapsedMicroseconds / 1000;
   try {
     _p(
       'modo|perfil=${const bool.fromEnvironment('dart.vm.profile')} '
       'release=${const bool.fromEnvironment('dart.vm.product')}|so=${Platform.operatingSystemVersion}',
     );
+    _p('arranque-primer-fotograma|${_f(primerFotograma)} ms');
     final sw = Stopwatch()..start();
     await _sembrar(_contenedor.read(tasksRepositoryProvider), hoy);
     _p(
@@ -264,10 +273,10 @@ Future<void> main() async {
       await _fotograma();
       await Future<void>.delayed(const Duration(milliseconds: 300));
       final reloj = Stopwatch()..start();
-      _pantalla.value = const TodayScreen();
+      _pantalla.value = const CalendarScreen();
       lista.add(
         await _hasta(
-          () => _hay((w) => _claveEmpieza(w, 'hoy-') && w is! Container),
+          () => _hay((w) => _claveEmpieza(w, 'fila-') && w is! Container),
           reloj,
         ),
       );
@@ -404,6 +413,92 @@ Future<void> main() async {
       tiemposCuadrante,
     );
 
+    // F. Cuadrante en Semana con 50 recurrentes (T032 de la 005): primera
+    // carga, cambio de semana (las flechas) y de modo Día/Semana, con los
+    // fotogramas de cada serie.
+    _contenedor.read(scheduleModeProvider.notifier).set(ScheduleMode.week);
+    await _montar(const DayScreen());
+    reloj = Stopwatch()..start();
+    final semana = await _hasta(
+      () => _hay(
+        (w) => _claveEmpieza(w, 'bloque-') && '${w.key}'.contains('-$hoy'),
+      ),
+      reloj,
+    );
+    _p('F-semana-primera-carga|${_f(semana)} ms');
+    final saltos = <double>[];
+    final tiemposSemana = await _recogerTiempos(() async {
+      var dia = hoy;
+      for (var i = 0; i < 12; i++) {
+        dia = dia.addDays(i < 6 ? 7 : -7);
+        reloj = Stopwatch()..start();
+        _contenedor.read(selectedDayProvider.notifier).select(dia);
+        await _fotograma();
+        saltos.add(
+          await _hasta(
+            () => _hay(
+              (w) =>
+                  _claveEmpieza(w, 'bloque-') && '${w.key}'.contains('-$dia'),
+            ),
+            reloj,
+          ),
+        );
+        await _fotograma();
+      }
+    });
+    _resumenDeMedidas('F-semana-cambio-de-semana (12 saltos)', saltos);
+    _resumenDeTiempos('F-semana-fotogramas-de-los-saltos', tiemposSemana);
+    _contenedor.read(selectedDayProvider.notifier).select(null);
+    final modosCuadrante = <double>[];
+    final tiemposModos = await _recogerTiempos(() async {
+      for (var i = 0; i < 10; i++) {
+        reloj = Stopwatch()..start();
+        _contenedor
+            .read(scheduleModeProvider.notifier)
+            .set(i.isEven ? ScheduleMode.day : ScheduleMode.week);
+        await _fotograma();
+        modosCuadrante.add(
+          await _hasta(() => _hay((w) => _claveEmpieza(w, 'bloque-')), reloj),
+        );
+        await _fotograma();
+      }
+    });
+    _resumenDeMedidas('F-cuadrante-cambio-de-modo (10)', modosCuadrante);
+    _resumenDeTiempos('F-cuadrante-fotogramas-de-los-modos', tiemposModos);
+    _contenedor.read(scheduleModeProvider.notifier).set(ScheduleMode.day);
+
+    // G. Abrir el detalle desde el Calendario (lo mismo que tocar una fila):
+    // de elegir la ocurrencia al fotograma con el detalle.
+    await _montar(const CalendarScreen());
+    await _hasta(
+      () => _hay((w) => _claveEmpieza(w, 'fila-') && w is! Container),
+      Stopwatch()..start(),
+    );
+    final ocurrencias = _contenedor.read(dayOccurrencesProvider(hoy)).value!;
+    final detalle = <double>[];
+    final tiemposDetalle = await _recogerTiempos(() async {
+      for (var i = 0; i < 5; i++) {
+        final elegida = _contenedor.read(
+          selectedOccurrenceProvider(DetailDestination.calendar).notifier,
+        );
+        reloj = Stopwatch()..start();
+        elegida.select(occurrenceKeyOf(ocurrencias[i % ocurrencias.length]));
+        detalle.add(
+          await _hasta(
+            () => _hay((w) => _claveEmpieza(w, 'detalle-tarea')),
+            reloj,
+          ),
+        );
+        elegida.select(null);
+        await _fotograma();
+        await _fotograma();
+      }
+    });
+    _resumenDeMedidas(
+      'G-abrir-detalle (elegir hasta fotograma con él)',
+      detalle,
+    );
+    _resumenDeTiempos('G-detalle-fotogramas', tiemposDetalle);
     // E. SC-004 de la 002: crear un grupo hasta el primer fotograma con él.
     await _montar(const GroupsScreen());
     await _hasta(

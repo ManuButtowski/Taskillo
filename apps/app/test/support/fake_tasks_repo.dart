@@ -4,6 +4,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -77,6 +78,47 @@ class FakeTasksRepo implements TasksRepository {
     ));
   }
 
+  /// Tarea que se repite con cualquier regla (Plantillas).
+  void anadirRecurrente(
+    String id,
+    String titulo, {
+    required RecurrenceType tipo,
+    List<int>? dias,
+    required LocalDate desde,
+    LocalDate? hasta,
+    int? hora,
+    int? duracion,
+    String? grupo,
+  }) {
+    tareas.add((
+      LocalTask(
+        id: id,
+        title: titulo,
+        groupId: grupo,
+        startTime: hora,
+        durationMinutes: duracion,
+        recurrenceType: switch (tipo) {
+          RecurrenceType.daily => 'DAILY',
+          RecurrenceType.weekly => 'WEEKLY',
+          RecurrenceType.monthly => 'MONTHLY',
+        },
+        recurrenceDays: dias == null ? null : '[${dias.join(',')}]',
+        recurrenceStartDate: desde.toString(),
+        recurrenceEndDate: hasta?.toString(),
+      ),
+      EngineTask(
+        id: id,
+        groupId: grupo,
+        startTime: hora,
+        durationMinutes: duracion,
+        recurrenceType: tipo,
+        recurrenceDays: dias,
+        recurrenceStartDate: desde,
+        recurrenceEndDate: hasta,
+      ),
+    ));
+  }
+
   EngineInput get _entrada => EngineInput(
     tasks: [for (final t in tareas) t.$2],
     exceptions: excepciones,
@@ -109,6 +151,25 @@ class FakeTasksRepo implements TasksRepository {
           tareas.firstWhere((t) => t.$1.id == u.taskId).$1,
           done: u.done,
         ),
+    ],
+  );
+
+  @override
+  Stream<List<RecurringTask>> watchRecurring() => _observar(
+    () => [
+      for (final (t, _) in tareas)
+        if (t.recurrenceType != null)
+          RecurringTask(
+            t,
+            exceptions: [
+              for (final e in excepciones)
+                if (e.taskId == t.id) e,
+            ],
+            completions: [
+              for (final c in completados)
+                if (c.taskId == t.id) c,
+            ],
+          ),
     ],
   );
 
@@ -257,21 +318,29 @@ Future<(FakeTasksRepo, AperturasDeFormulario)> montarVista(
   WidgetTester tester, {
   Widget? pantalla,
   Widget? sinFecha,
+  Widget? plantillas,
   void Function(FakeTasksRepo)? preparar,
   List<LocalTaskGroup> grupos = const [],
   DateTime Function()? reloj,
   Size tamano = const Size(1000, 1600),
+
+  /// Repositorio simulado propio (p. ej. uno que registra los rangos pedidos).
+  FakeTasksRepo? repositorio,
   VoidCallback? alGuardar,
   Map<String, Widget>? ramas,
   String inicial = '/',
   ThemeData? tema,
+
+  /// Proveedores fijados además de los del arnés (p. ej. el estado de
+  /// sincronización en los goldens).
+  List<Override> overrides = const [],
 }) async {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
   tester.view.physicalSize = tamano;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final db = AppDatabase(NativeDatabase.memory());
-  final repo = FakeTasksRepo();
+  final repo = repositorio ?? FakeTasksRepo();
   final aperturas = AperturasDeFormulario();
   preparar?.call(repo);
   final router = GoRouter(
@@ -289,6 +358,8 @@ Future<(FakeTasksRepo, AperturasDeFormulario)> montarVista(
         )
       else
         GoRoute(path: '/', builder: (_, _) => pantalla!),
+      if (plantillas != null)
+        GoRoute(path: '/plantillas', builder: (_, _) => plantillas),
       if (sinFecha != null)
         GoRoute(path: '/sin-fecha', builder: (_, _) => sinFecha),
       GoRoute(
@@ -331,10 +402,12 @@ Future<(FakeTasksRepo, AperturasDeFormulario)> montarVista(
         connectivityChangesProvider.overrideWithValue(
           () => const Stream<List<ConnectivityResult>>.empty(),
         ),
+        ...overrides,
       ],
       // Como la app real: textos de Material en español ("Aceptar", "Cancelar").
       child: MaterialApp.router(
         routerConfig: router,
+        debugShowCheckedModeBanner: false,
         theme: tema,
         locale: const Locale('es'),
         supportedLocales: const [Locale('es')],

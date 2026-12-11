@@ -40,7 +40,7 @@ void main() {
     await escribir(tester, 'login-correo', 'ana@ejemplo.com');
     await escribir(tester, 'login-clave', 'una-clave-larga-1');
     await tocar(tester, find.byKey(const Key('login-enviar')));
-    expect(find.byKey(const Key('pantalla-hoy')), findsOneWidget);
+    expect(find.byKey(const Key('pantalla-calendario')), findsOneWidget);
   });
 
   testWidgets('Enter en la contraseña envía el formulario', (tester) async {
@@ -51,7 +51,7 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     expect(app.adapter.to('/auth/login'), hasLength(1));
-    expect(find.byKey(const Key('pantalla-hoy')), findsOneWidget);
+    expect(find.byKey(const Key('pantalla-calendario')), findsOneWidget);
   });
 
   testWidgets('credenciales erróneas: mensaje genérico en español',
@@ -105,7 +105,7 @@ void main() {
     expect(app.adapter.to('/auth/login'), hasLength(1));
     completer.complete(json(200, _auth()));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('pantalla-hoy')), findsOneWidget);
+    expect(find.byKey(const Key('pantalla-calendario')), findsOneWidget);
   });
 
   testWidgets('sin conexión: aviso "hace falta conexión"', (tester) async {
@@ -129,7 +129,7 @@ void main() {
   testWidgets('con sesión guardada se abre directamente la principal',
       (tester) async {
     final app = await montarApp(tester, usuario: usuarioEjemplo());
-    expect(find.byKey(const Key('pantalla-hoy')), findsOneWidget);
+    expect(find.byKey(const Key('pantalla-calendario')), findsOneWidget);
     expect(app.container.read(sessionProvider), isA<SessionActive>());
   });
 
@@ -165,7 +165,7 @@ void main() {
       await escribir(tester, 'login-clave', 'una-clave-larga-1');
       await tocar(tester, find.byKey(const Key('login-enviar')));
       expect(find.text(aviso), findsOneWidget);
-      expect(find.byKey(const Key('pantalla-hoy')), findsNothing);
+      expect(find.byKey(const Key('pantalla-calendario')), findsNothing);
       expect(app.storage.value, isNull);
       // El botón vuelve a estar disponible (no queda en espera).
       await tocar(tester, find.byKey(const Key('login-enviar')));

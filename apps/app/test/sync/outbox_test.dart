@@ -637,4 +637,116 @@ void main() {
       expect(id, matches(_uuidV7));
     }
   });
+
+  group('watchPendingTaskIds (marca "Sin subir", solo lectura)', () {
+    Future<Set<String>> ids() => outbox.watchPendingTaskIds().first;
+
+    test('sin cambios en la cola no sale ninguna tarea', () async {
+      expect(await ids(), isEmpty);
+    });
+
+    test('una tarea editada sale por su id', () async {
+      await outbox.enqueueUpsert(
+        entity: SyncEntity.task,
+        rowId: 't1',
+        localVersion: 3,
+        payload: {'title': 'Pagar luz'},
+      );
+      expect(await ids(), {'t1'});
+    });
+
+    test('un completado y una excepción salen por su task_id', () async {
+      await outbox.enqueueUpsert(
+        entity: SyncEntity.taskCompletion,
+        rowId: 'c1',
+        localVersion: null,
+        payload: {
+          'taskId': 't2',
+          'occurrenceDate': '2026-12-09',
+          'completedAt': '2026-12-09T08:00:00.000Z',
+        },
+      );
+      await outbox.enqueueUpsert(
+        entity: SyncEntity.taskException,
+        rowId: 'x1',
+        localVersion: null,
+        payload: {
+          'taskId': 't3',
+          'occurrenceDate': '2026-12-10',
+          'kind': 'SKIP',
+        },
+      );
+      expect(await ids(), {'t2', 't3'});
+    });
+
+    test('un grupo en la cola no marca ninguna tarea', () async {
+      await outbox.enqueueUpsert(
+        entity: _g,
+        rowId: 'g1',
+        localVersion: null,
+        payload: _fila('Casa'),
+      );
+      expect(await ids(), isEmpty);
+    });
+
+    // QA del bloque 2, hallazgo 1: el motor llama a markSent antes del POST,
+    // así que sin red la entrada se queda con attempts = 1 y la tarea debe
+    // seguir marcada hasta que la respuesta del servidor borre la entrada.
+    test('con markSent siguen; al borrarse la entrada desaparecen', () async {
+      await outbox.enqueueUpsert(
+        entity: SyncEntity.task,
+        rowId: 't1',
+        localVersion: null,
+        payload: {'title': 'Pagar luz'},
+      );
+      await outbox.enqueueUpsert(
+        entity: SyncEntity.taskCompletion,
+        rowId: 'c1',
+        localVersion: null,
+        payload: {
+          'taskId': 't2',
+          'occurrenceDate': '2026-12-09',
+          'completedAt': '2026-12-09T08:00:00.000Z',
+        },
+      );
+      expect(await ids(), {'t1', 't2'});
+      final seqs = (await _cola(db)).map((e) => e.seq);
+      await outbox.markSent(seqs);
+      expect(await ids(), {'t1', 't2'}, reason: 'enviado no es recibido');
+
+      // Respuesta del servidor: el motor borra la entrada de la cola.
+      await (db.delete(db.syncOutbox)..where((o) => o.rowId.equals('t1'))).go();
+      expect(await ids(), {'t2'});
+      await db.delete(db.syncOutbox).go();
+      expect(await ids(), isEmpty);
+    });
+
+    test('emite de nuevo al cambiar la cola', () async {
+      final emisiones = <Set<String>>[];
+      final sub = outbox.watchPendingTaskIds().listen(emisiones.add);
+      addTearDown(sub.cancel);
+      await pumpEventQueue();
+      await outbox.enqueueUpsert(
+        entity: SyncEntity.task,
+        rowId: 't9',
+        localVersion: null,
+        payload: {'title': 'Nueva'},
+      );
+      await pumpEventQueue();
+      expect(emisiones.first, isEmpty);
+      expect(emisiones.last, {'t9'});
+    });
+
+    test('no escribe en la cola', () async {
+      await outbox.enqueueUpsert(
+        entity: SyncEntity.task,
+        rowId: 't1',
+        localVersion: null,
+        payload: {'title': 'Pagar luz'},
+      );
+      final antes = await _cola(db);
+      await ids();
+      expect(await _cola(db), antes);
+    });
+  });
 }

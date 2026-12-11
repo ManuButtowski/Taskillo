@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/features/auth/auth_providers.dart';
 import 'package:taskillo/features/auth/forgot_password_screen.dart';
+import 'package:taskillo/features/auth/loading_screen.dart';
 import 'package:taskillo/features/auth/login_screen.dart';
 import 'package:taskillo/features/auth/register_screen.dart';
 import 'package:taskillo/data/local/database.dart';
@@ -11,7 +12,8 @@ import 'package:taskillo/features/groups/groups_screen.dart';
 import 'package:taskillo/features/profile/profile_screen.dart';
 import 'package:taskillo/features/schedule/calendar_screen.dart';
 import 'package:taskillo/features/schedule/day_screen.dart';
-import 'package:taskillo/features/schedule/today_screen.dart';
+import 'package:taskillo/features/social/social_screen.dart';
+import 'package:taskillo/features/templates/templates_screen.dart';
 import 'package:taskillo/features/schedule/undated_screen.dart';
 import 'package:taskillo/features/shell/app_shell.dart';
 import 'package:taskillo/features/tasks/edit_scope_dialog.dart';
@@ -24,9 +26,12 @@ const _publicas = {'/entrar', '/registro', '/olvide'};
 /// pantallas de cuenta; con sesión, nunca vuelven a verse.
 final routerProvider = Provider<GoRouter>((ref) {
   final cambios = ValueNotifier<int>(0);
+  // Navegador raíz: formularios a pantalla completa, sin la barra de pestañas.
+  final raiz = GlobalKey<NavigatorState>(debugLabel: 'raiz');
   ref.listen<SessionState>(sessionProvider, (_, _) => cambios.value++);
 
   final router = GoRouter(
+    navigatorKey: raiz,
     initialLocation: '/',
     refreshListenable: cambios,
     redirect: (context, state) {
@@ -45,7 +50,20 @@ final routerProvider = Provider<GoRouter>((ref) {
         branches: [
           StatefulShellBranch(
             routes: [
-              GoRoute(path: '/', builder: (_, _) => const TodayScreen()),
+              GoRoute(
+                path: '/',
+                builder: (_, _) => const CalendarScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'sin-fecha',
+                    builder: (_, _) => const UndatedScreen(),
+                  ),
+                  GoRoute(
+                    path: 'plantillas',
+                    builder: (_, _) => const TemplatesScreen(),
+                  ),
+                ],
+              ),
             ],
           ),
           StatefulShellBranch(
@@ -56,39 +74,55 @@ final routerProvider = Provider<GoRouter>((ref) {
           StatefulShellBranch(
             routes: [
               GoRoute(
-                path: '/calendario',
-                builder: (_, _) => const CalendarScreen(),
+                path: '/grupos',
+                builder: (context, _) => GroupsScreen(
+                  onCrear: () => context.push('/grupos/nuevo'),
+                  onEditar: (g) => context.push('/grupos/editar', extra: g),
+                ),
+                routes: [
+                  // El editor se abre a pantalla completa, sin la barra.
+                  GoRoute(
+                    path: 'nuevo',
+                    parentNavigatorKey: raiz,
+                    builder: (_, _) => const GroupFormScreen(),
+                  ),
+                  GoRoute(
+                    path: 'editar',
+                    parentNavigatorKey: raiz,
+                    // Sin el grupo (p. ej. recarga directa), vuelve a la lista.
+                    redirect: (_, state) =>
+                        state.extra is LocalTaskGroup ? null : '/grupos',
+                    builder: (_, state) =>
+                        GroupFormScreen(grupo: state.extra! as LocalTaskGroup),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(path: '/social', builder: (_, _) => const SocialScreen()),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/perfil',
+                builder: (_, _) => const ProfileScreen(),
               ),
             ],
           ),
         ],
       ),
-      GoRoute(path: '/sin-fecha', builder: (_, _) => const UndatedScreen()),
-      GoRoute(path: '/cargando', builder: (_, _) => const _Cargando()),
+      // Enlaces antiguos: el calendario es ahora la pantalla de inicio.
+      GoRoute(path: '/calendario', redirect: (_, _) => '/'),
+      GoRoute(path: '/cargando', builder: (_, _) => const LoadingScreen()),
       GoRoute(path: '/entrar', builder: (_, _) => const LoginScreen()),
       GoRoute(path: '/registro', builder: (_, _) => const RegisterScreen()),
       GoRoute(path: '/olvide', builder: (_, _) => const ForgotPasswordScreen()),
       GoRoute(
-        path: '/grupos',
-        builder: (context, _) => GroupsScreen(
-          onCrear: () => context.push('/grupos/nuevo'),
-          onEditar: (g) => context.push('/grupos/editar', extra: g),
-        ),
-        routes: [
-          GoRoute(path: 'nuevo', builder: (_, _) => const GroupFormScreen()),
-          GoRoute(
-            path: 'editar',
-            // Sin el grupo (p. ej. recarga directa), vuelve a la lista.
-            redirect: (_, state) =>
-                state.extra is LocalTaskGroup ? null : '/grupos',
-            builder: (_, state) =>
-                GroupFormScreen(grupo: state.extra! as LocalTaskGroup),
-          ),
-        ],
-      ),
-      GoRoute(
         path: '/tareas',
-        // `/tareas` ya no es una pantalla (la sustituyen Hoy y Sin fecha): solo
+        // `/tareas` ya no es una pantalla (la sustituyen Calendario y Sin fecha): solo
         // quedan el formulario de nueva tarea y el de edición. En el redirect de
         // esta ruta padre, `matchedLocation` vale '/tareas' también al ir a sus
         // hijas: hay que mirar la ruta completa.
@@ -124,7 +158,6 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
         ],
       ),
-      GoRoute(path: '/perfil', builder: (_, _) => const ProfileScreen()),
     ],
   );
   ref.onDispose(() {
@@ -133,14 +166,3 @@ final routerProvider = Provider<GoRouter>((ref) {
   });
   return router;
 });
-
-class _Cargando extends StatelessWidget {
-  const _Cargando();
-
-  @override
-  Widget build(BuildContext context) => const Scaffold(
-    body: Center(
-      child: CircularProgressIndicator(semanticsLabel: 'Abriendo Taskillo'),
-    ),
-  );
-}
