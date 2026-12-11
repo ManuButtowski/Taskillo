@@ -21,11 +21,52 @@ export function formatRegistrationCode(code: string): string {
   return clean.length === 8 ? `${clean.slice(0, 4)}-${clean.slice(4)}` : clean;
 }
 
-function layout(title: string, bodyHtml: string): string {
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title></head>` +
-    `<body style="font-family:sans-serif;color:#222;max-width:480px;margin:0 auto;padding:16px">` +
-    `<h2 style="margin:0 0 16px">Taskillo</h2>${bodyHtml}` +
-    `<p style="color:#777;font-size:12px;margin-top:24px">Si no has sido tú, puedes ignorar este correo.</p></body></html>`;
+// Diseño de la lámina 3 (FR-023, research R9 plan A): tablas y estilos en línea, lo
+// único fiable en los clientes de correo, sin imágenes ni nada que se descargue. La
+// marca se dibuja en HTML (un cuadro con el degradado del logo, la "T" y la marca de
+// verificación) y el único enlace es el de recuperación. Colores del tema claro.
+const FONT = "-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+const C = {
+  page: '#F4F7FB',
+  card: '#FFFFFF',
+  border: '#E2E8F0',
+  text: '#0F172A',
+  muted: '#475569',
+  primary: '#1565C0',
+  primarySoft: '#DCEBFB',
+  onPrimarySoft: '#0B3F7A',
+  brandLight: '#5BB8F0',
+  brandDark: '#2C82DC',
+};
+
+const BRAND =
+  `<table role="presentation" data-marca="taskillo" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px">` +
+  `<tr><td style="width:28px;height:28px;background:${C.brandDark};` +
+  `background-image:linear-gradient(135deg,${C.brandLight},${C.brandDark});border-radius:7px;color:#FFFFFF;` +
+  `font-family:${FONT};font-size:16px;font-weight:700;line-height:28px;text-align:center">` +
+  `T<span style="font-size:10px;vertical-align:top">&#10003;</span></td>` +
+  `<td style="padding-left:10px;font-family:${FONT};font-size:20px;font-weight:700;color:${C.text}">Taskillo</td>` +
+  `</tr></table>`;
+
+const P = 'style="margin:0 0 12px"';
+const IGNORE = 'Si no has sido tú, puedes ignorar este correo.';
+
+function layout(title: string, bodyHtml: string, footer: string = IGNORE): string {
+  return (
+    `<!doctype html><html lang="es"><head><meta charset="utf-8">` +
+    `<meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title></head>` +
+    `<body style="margin:0;padding:0;background:${C.page}">` +
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${C.page}">` +
+    `<tr><td align="center" style="padding:24px 12px">` +
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" ` +
+    `style="max-width:480px;background:${C.card};border:1px solid ${C.border};border-radius:12px">` +
+    `<tr><td style="padding:28px 24px;font-family:${FONT};font-size:15px;line-height:1.55;color:${C.text}">` +
+    BRAND +
+    `<p ${P}>Hola,</p>` +
+    bodyHtml +
+    `<p style="margin:24px 0 0;font-size:12px;color:${C.muted}">${escapeHtml(footer)}</p>` +
+    `</td></tr></table></td></tr></table></body></html>`
+  );
 }
 
 export function registrationCodeEmail(code: string): Template {
@@ -38,9 +79,12 @@ export function registrationCodeEmail(code: string): Template {
       `Si no has sido tú, puedes ignorar este correo.\n`,
     html: layout(
       'Código de registro',
-      `<p>Tu código para crear la cuenta de Taskillo es:</p>` +
-        `<p style="font-size:28px;letter-spacing:3px;font-weight:bold">${escapeHtml(shown)}</p>` +
-        `<p>Escríbelo en la app. Caduca en ${REGISTER_CODE_TTL_MINUTES} minutos.</p>`,
+      `<p ${P}>Tu código para crear la cuenta de Taskillo es:</p>` +
+        `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 16px">` +
+        `<tr><td align="center" style="padding:18px 12px;background:${C.primarySoft};border-radius:10px;` +
+        `font-family:${FONT};font-size:30px;font-weight:700;letter-spacing:4px;color:${C.onPrimarySoft}">` +
+        `${escapeHtml(shown)}</td></tr></table>` +
+        `<p ${P}>Escríbelo en la app. Caduca en ${REGISTER_CODE_TTL_MINUTES} minutos.</p>`,
     ),
   };
 }
@@ -54,13 +98,14 @@ export function alreadyRegisteredEmail(): Template {
       'Si no has sido tú, puedes ignorar este correo.\n',
     html: layout(
       'Ya tienes cuenta',
-      `<p>Alguien ha intentado crear una cuenta con este correo, pero <strong>ya tienes cuenta</strong> en Taskillo.</p>` +
-        `<p>Inicia sesión o, si no recuerdas la contraseña, recupérala desde la pantalla de acceso.</p>`,
+      `<p ${P}>Alguien ha intentado crear una cuenta con este correo, pero <strong>ya tienes cuenta</strong> en Taskillo.</p>` +
+        `<p ${P}>Inicia sesión o, si no recuerdas la contraseña, recupérala desde la pantalla de acceso.</p>`,
     ),
   };
 }
 
 export function passwordResetEmail(link: string): Template {
+  const href = escapeHtml(link);
   return {
     subject: 'Recupera tu contraseña de Taskillo',
     text:
@@ -69,10 +114,14 @@ export function passwordResetEmail(link: string): Template {
       `Si no has sido tú, puedes ignorar este correo: tu contraseña no cambiará.\n`,
     html: layout(
       'Recuperar contraseña',
-      `<p>Has pedido recuperar tu contraseña. Pulsa el botón para elegir una nueva:</p>` +
-        `<p><a href="${escapeHtml(link)}" style="background:#4f46e5;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none">Cambiar contraseña</a></p>` +
-        `<p style="font-size:12px;word-break:break-all">${escapeHtml(link)}</p>` +
-        `<p>El enlace caduca en ${RESET_TOKEN_TTL_MINUTES / 60} hora y solo se puede usar una vez.</p>`,
+      `<p ${P}>Has pedido recuperar tu contraseña. Pulsa el botón para elegir una nueva:</p>` +
+        `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 12px">` +
+        `<tr><td style="background:${C.primary};border-radius:8px">` +
+        `<a href="${href}" style="display:inline-block;padding:12px 20px;font-family:${FONT};font-size:15px;` +
+        `font-weight:600;color:#FFFFFF;text-decoration:none">Cambiar contraseña</a></td></tr></table>` +
+        `<p style="margin:0 0 12px;font-size:12px;color:${C.muted};word-break:break-all">${href}</p>` +
+        `<p ${P}>El enlace caduca en ${RESET_TOKEN_TTL_MINUTES / 60} hora y solo se puede usar una vez.</p>`,
+      'Si no has sido tú, puedes ignorar este correo: tu contraseña no cambiará.',
     ),
   };
 }
