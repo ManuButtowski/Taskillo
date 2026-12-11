@@ -843,7 +843,8 @@ void main() {
       expect(find.text('Hoy · miércoles, 10 de marzo'), findsOneWidget);
       expect(find.text('2 tareas · 1 hecha'), findsOneWidget);
       // Atajos en su tarjeta.
-      expect(find.text('Tareas que se repiten'), findsOneWidget);
+      // Sin recurrentes (T022: el atajo dice cuántas se repiten).
+      expect(find.text('Ninguna tarea se repite'), findsOneWidget);
       expect(find.text('0 tareas'), findsOneWidget);
       // El selector de modo va en la barra superior.
       expect(

@@ -2,7 +2,9 @@
 // (principio VII): se escribieron antes que `rule_text.dart`.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taskillo/data/local/database.dart';
+import 'package:taskillo/domain/occurrences/engine.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
+import 'package:taskillo/features/tasks/engine_rows.dart';
 import 'package:taskillo/features/tasks/rule_text.dart';
 
 // "Hoy" fijo: miércoles 9 de diciembre de 2026 (lámina 6).
@@ -292,6 +294,56 @@ void main() {
         describeNext(LocalDate(2027, 11, 15), hoy),
         'lunes 15 de noviembre',
       );
+    });
+  });
+
+  // T022: Plantillas lee las excepciones y los completados del motor (sin filas de
+  // drift) y necesita la ocurrencia entera para editar "esta y las siguientes"
+  // anclada en su fecha original.
+  group('nextPendingOccurrence', () {
+    EngineTask motor(LocalTask t) => engineTaskOf(t);
+
+    test('con la de hoy completada, la siguiente', () {
+      final o = nextPendingOccurrence(
+        motor(_semanal('[1,3,5]')),
+        hoy,
+        completions: [EngineCompletion(taskId: 't', occurrenceDate: hoy)],
+      );
+      expect(o!.date, LocalDate(2026, 12, 11));
+      expect(o.occurrenceDate, LocalDate(2026, 12, 11));
+    });
+
+    test('una movida conserva su fecha original para anclar la edición', () {
+      final o = nextPendingOccurrence(
+        motor(_semanal('[1]')),
+        hoy,
+        exceptions: [
+          EngineException(
+            taskId: 't',
+            occurrenceDate: LocalDate(2026, 12, 7),
+            kind: ExceptionKind.move,
+            newDate: LocalDate(2026, 12, 10),
+          ),
+        ],
+      );
+      expect(o!.date, LocalDate(2026, 12, 10));
+      expect(o.occurrenceDate, LocalDate(2026, 12, 7));
+    });
+
+    test('terminada: null', () {
+      expect(
+        nextPendingOccurrence(motor(_semanal('[1]', hasta: '2026-11-30')), hoy),
+        isNull,
+      );
+    });
+
+    test('lo de otras tareas no cuenta', () {
+      final o = nextPendingOccurrence(
+        motor(_semanal('[3]')),
+        hoy,
+        completions: [EngineCompletion(taskId: 'otra', occurrenceDate: hoy)],
+      );
+      expect(o!.date, hoy);
     });
   });
 }

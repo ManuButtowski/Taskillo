@@ -107,7 +107,6 @@ void laminaSeis(FakeTasksRepo r) {
   );
 }
 
-
 /// Las tareas de la lámina 13 (semana del 7 al 13 de diciembre de 2026): las de la
 /// lámina 6 y el resto de la semana, más dos sin hora el miércoles.
 void laminaTrece(FakeTasksRepo r) {
@@ -157,4 +156,47 @@ void laminaTrece(FakeTasksRepo r) {
   );
   r.anadir('s1', 'Repasar TypeScript', fecha: hoyLamina, grupo: 'estudios');
   r.anadir('s2', 'Llamar al banco', fecha: hoyLamina, grupo: 'casa');
+}
+
+/// Las cuatro plantillas de la lámina 6 (miércoles 9 de diciembre de 2026).
+void laminaPlantillas(FakeTasksRepo r) {
+  final desde = LocalDate(2026, 11, 2);
+  r
+    ..anadirRecurrente(
+      'p1',
+      'Revisar API del backend',
+      tipo: RecurrenceType.weekly,
+      dias: const [1, 2, 3, 4, 5],
+      desde: desde,
+      hora: 540,
+      duracion: 120,
+      grupo: 'trabajo',
+    )
+    ..anadirRecurrente(
+      'p2',
+      'Rutina de fuerza',
+      tipo: RecurrenceType.weekly,
+      dias: const [1, 3, 5],
+      desde: desde,
+      hora: 840,
+      duracion: 90,
+      grupo: 'gimnasio',
+    )
+    ..anadirRecurrente(
+      'p3',
+      'Limpieza semanal',
+      tipo: RecurrenceType.weekly,
+      dias: const [6],
+      desde: desde,
+      hora: 600,
+      grupo: 'casa',
+    )
+    ..anadirRecurrente(
+      'p4',
+      'Repaso del mes',
+      tipo: RecurrenceType.monthly,
+      dias: const [31],
+      desde: desde,
+      grupo: 'estudios',
+    );
 }

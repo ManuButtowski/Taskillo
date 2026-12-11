@@ -11,6 +11,8 @@ import 'package:taskillo/features/tasks/task_detail.dart';
 import 'package:taskillo/features/tasks/task_tile.dart';
 import 'package:taskillo/features/tasks/tasks_providers.dart';
 import 'package:taskillo/features/tasks/tasks_repository.dart';
+import 'package:taskillo/features/templates/templates_screen.dart'
+    show textoDePlantillas;
 import 'package:taskillo/shared/ui/app_icons.dart';
 import 'package:taskillo/shared/ui/empty_state.dart';
 import 'package:taskillo/shared/ui/section_header.dart';
@@ -73,6 +75,10 @@ class CalendarScreen extends ConsumerWidget {
       visibleUndatedProvider.select(
         (a) => a.value?.where((u) => !u.done).length ?? 0,
       ),
+    );
+    // Recuento del atajo de Plantillas en amplio (US7-4); null mientras carga.
+    final plantillas = ref.watch(
+      visibleRecurringProvider.select((a) => a.value?.length),
     );
 
     void mover(int paso) => ref
@@ -234,7 +240,12 @@ class CalendarScreen extends ConsumerWidget {
                                     Symbols.event_repeat_rounded,
                                   ),
                                   title: const Text('Plantillas'),
-                                  subtitle: const Text('Tareas que se repiten'),
+                                  subtitle: Text(
+                                    plantillas == null
+                                        ? 'Tareas que se repiten'
+                                        : textoDePlantillas(plantillas),
+                                    key: const Key('atajo-plantillas-recuento'),
+                                  ),
                                   trailing: const Icon(AppIcons.next),
                                   onTap: () => context.push('/plantillas'),
                                 ),

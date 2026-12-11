@@ -2,6 +2,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/core/router.dart';
 import 'package:taskillo/data/local/database.dart';
+import 'package:taskillo/domain/occurrences/engine.dart';
+import 'package:taskillo/features/tasks/tasks_providers.dart';
+import 'package:taskillo/features/tasks/tasks_repository.dart';
 
 import '../support/app_harness.dart';
 import '../support/fake_adapter.dart';
@@ -85,6 +88,23 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('pantalla-calendario')), findsOneWidget);
     }
+  });
+
+  testWidgets('/plantillas: tocar una abre /tareas/editar con "esta y las '
+      'siguientes", a pantalla completa (T022)', (tester) async {
+    final app = await montar(tester);
+    final repo = app.container.read(tasksRepositoryProvider);
+    final hoy = app.container.read(todayProvider)();
+    await repo.create(TaskValues(
+      title: 'Regar las plantas',
+      recurrenceType: RecurrenceType.daily,
+      recurrenceStartDate: hoy,
+    ));
+    await ir(app, tester, '/plantillas');
+    await tester.tap(find.text('Regar las plantas'));
+    await tester.pumpAndSettle();
+    expect(titulo('Editar esta y las siguientes'), findsOneWidget);
+    expect(find.byKey(const Key('nav-rail')).hitTestable(), findsNothing);
   });
 
   testWidgets('/calendario redirige al Calendario de inicio', (tester) async {

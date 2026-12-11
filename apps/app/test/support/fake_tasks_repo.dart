@@ -78,6 +78,47 @@ class FakeTasksRepo implements TasksRepository {
     ));
   }
 
+  /// Tarea que se repite con cualquier regla (Plantillas).
+  void anadirRecurrente(
+    String id,
+    String titulo, {
+    required RecurrenceType tipo,
+    List<int>? dias,
+    required LocalDate desde,
+    LocalDate? hasta,
+    int? hora,
+    int? duracion,
+    String? grupo,
+  }) {
+    tareas.add((
+      LocalTask(
+        id: id,
+        title: titulo,
+        groupId: grupo,
+        startTime: hora,
+        durationMinutes: duracion,
+        recurrenceType: switch (tipo) {
+          RecurrenceType.daily => 'DAILY',
+          RecurrenceType.weekly => 'WEEKLY',
+          RecurrenceType.monthly => 'MONTHLY',
+        },
+        recurrenceDays: dias == null ? null : '[${dias.join(',')}]',
+        recurrenceStartDate: desde.toString(),
+        recurrenceEndDate: hasta?.toString(),
+      ),
+      EngineTask(
+        id: id,
+        groupId: grupo,
+        startTime: hora,
+        durationMinutes: duracion,
+        recurrenceType: tipo,
+        recurrenceDays: dias,
+        recurrenceStartDate: desde,
+        recurrenceEndDate: hasta,
+      ),
+    ));
+  }
+
   EngineInput get _entrada => EngineInput(
     tasks: [for (final t in tareas) t.$2],
     exceptions: excepciones,
@@ -110,6 +151,25 @@ class FakeTasksRepo implements TasksRepository {
           tareas.firstWhere((t) => t.$1.id == u.taskId).$1,
           done: u.done,
         ),
+    ],
+  );
+
+  @override
+  Stream<List<RecurringTask>> watchRecurring() => _observar(
+    () => [
+      for (final (t, _) in tareas)
+        if (t.recurrenceType != null)
+          RecurringTask(
+            t,
+            exceptions: [
+              for (final e in excepciones)
+                if (e.taskId == t.id) e,
+            ],
+            completions: [
+              for (final c in completados)
+                if (c.taskId == t.id) c,
+            ],
+          ),
     ],
   );
 
@@ -263,12 +323,14 @@ Future<(FakeTasksRepo, AperturasDeFormulario)> montarVista(
   List<LocalTaskGroup> grupos = const [],
   DateTime Function()? reloj,
   Size tamano = const Size(1000, 1600),
+
   /// Repositorio simulado propio (p. ej. uno que registra los rangos pedidos).
   FakeTasksRepo? repositorio,
   VoidCallback? alGuardar,
   Map<String, Widget>? ramas,
   String inicial = '/',
   ThemeData? tema,
+
   /// Proveedores fijados además de los del arnés (p. ej. el estado de
   /// sincronización en los goldens).
   List<Override> overrides = const [],

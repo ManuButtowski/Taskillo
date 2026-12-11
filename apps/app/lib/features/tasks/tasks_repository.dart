@@ -200,6 +200,27 @@ class TasksRepository {
     ];
   });
 
+  /// Tareas que se repiten (Plantillas, FR-015; research R12), de solo lectura: cada
+  /// una con sus excepciones y completados, para calcular la próxima pendiente con el
+  /// motor. Las borradas no están en la base local (el borrado quita la fila).
+  Stream<List<RecurringTask>> watchRecurring() => _watchSnapshot().map(
+    (s) => [
+      for (final t in s.tasks)
+        if (t.recurrenceType != null)
+          RecurringTask(
+            t,
+            exceptions: [
+              for (final e in s.input.exceptions)
+                if (e.taskId == t.id) e,
+            ],
+            completions: [
+              for (final c in s.input.completions)
+                if (c.taskId == t.id) c,
+            ],
+          ),
+    ],
+  );
+
   // ---------------------------------------------------------------------------
   // Tareas
   // ---------------------------------------------------------------------------
@@ -761,6 +782,19 @@ class TasksRepository {
       ),
     );
   });
+}
+
+/// Una tarea que se repite con sus excepciones y completados (entradas del motor).
+class RecurringTask {
+  const RecurringTask(
+    this.task, {
+    this.exceptions = const [],
+    this.completions = const [],
+  });
+
+  final LocalTask task;
+  final List<EngineException> exceptions;
+  final List<EngineCompletion> completions;
 }
 
 class _Snapshot {

@@ -88,24 +88,42 @@ LocalDate? nextOccurrence(
   List<LocalTaskException> exceptions = const [],
   List<LocalTaskCompletion> completions = const [],
   int horizon = 400,
+}) => nextPendingOccurrence(
+  engineTaskOf(t),
+  hoy,
+  exceptions: [for (final e in exceptions) engineExceptionOf(e)],
+  completions: [for (final c in completions) engineCompletionOf(c)],
+  horizon: horizon,
+)?.date;
+
+/// Como [nextOccurrence], pero con las entradas del motor y devolviendo la ocurrencia
+/// entera: Plantillas (T022) usa `date` para "Próxima" y `occurrenceDate` (la fecha
+/// original, distinta si se movió) para anclar la edición de "esta y las siguientes".
+/// Las excepciones y completados de otras tareas se ignoran.
+Occurrence? nextPendingOccurrence(
+  EngineTask t,
+  LocalDate hoy, {
+  List<EngineException> exceptions = const [],
+  List<EngineCompletion> completions = const [],
+  int horizon = 400,
 }) {
   final lista = occurrences(
     EngineInput(
-      tasks: [engineTaskOf(t)],
+      tasks: [t],
       exceptions: [
         for (final e in exceptions)
-          if (e.taskId == t.id) engineExceptionOf(e),
+          if (e.taskId == t.id) e,
       ],
       completions: [
         for (final c in completions)
-          if (c.taskId == t.id) engineCompletionOf(c),
+          if (c.taskId == t.id) c,
       ],
     ),
     DateRange(hoy, hoy.addDays(horizon)),
     RangeMode.belongs,
   );
   for (final o in lista) {
-    if (!o.done) return o.date;
+    if (!o.done) return o;
   }
   return null;
 }
