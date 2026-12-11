@@ -14,7 +14,7 @@ Se implementan **en este orden**, porque cada una se apoya en la anterior.
 | [002-grupos-y-sincronizacion](002-grupos-y-sincronizacion/spec.md) | M02 + M05 | cerrada (PASS de QA y CI en verde en el PR #3; ver `.claude/informes/002-grupos-y-sincronizacion/cierre.md`) | 001 |
 | [003-tareas-recurrencias-alarmas](003-tareas-recurrencias-alarmas/spec.md) | M03 | cerrada (PASS de QA y CI en verde en el PR #4; Windows verificado a mano en la T001 de la 004, punto 18 cerrado; ver `.claude/informes/003-tareas-recurrencias-alarmas/cierre.md` y `verificacion-windows.md`) | 002 |
 | [004-lista-calendario-cuadrante](004-lista-calendario-cuadrante/spec.md) | M04 | cerrada con condiciones (PASS de QA en los 5 bloques; abiertas: T015 en móvil Android real y CI en verde del PR antes del merge; ver `.claude/informes/004-lista-calendario-cuadrante/cierre.md`) | 003 |
-| [005-diseno-interfaz](005-diseno-interfaz/spec.md) | Transversal (M01–M05): diseño de interfaz de los mockups del MVP | plan y tareas listos (2026-12-10): 7 bloques, 35 tareas, ninguna `[OPUS]`. Antes del primer despliegue real | 004 |
+| [005-diseno-interfaz](005-diseno-interfaz/spec.md) | Transversal (M01–M05): diseño de interfaz de los mockups del MVP | cerrada con condiciones (PASS de QA en los 7 bloques; PR #13 fusionado; abiertas: T032 rendimiento en Android y decisión sobre la semana del Cuadrante y Día ↔ Semana, alarmas exactas en Android real, capturas de correos e iconos; ver `.claude/informes/005-diseno-interfaz/cierre.md`) | 004 |
 
 **Pasada de pulido tras la 004** (rama `pulido-tras-004`; plan en
 [`pulido-tras-004/`](pulido-tras-004/spec.md), sin número de spec; antes del primer despliegue
@@ -121,7 +121,7 @@ la fase anterior esté cerrada y en uso, partiendo de su módulo en `docs/especi
 
 | Spec prevista | Fase | Módulos |
 | :--- | :--- | :--- |
-| 005-widget-y-notificacion | 2 | M06 + Google, foto de perfil (R2) y "Recomendar Taskillo" de M01 |
+| 006-widget-y-notificacion (propuesta: antes se llamaba 005, número que ya ocupa el diseño de interfaz; al escribirlas, 006-gamificacion, 007-social-y-privacidad y 008-asistente pasarían a 007, 008 y 009) | 2 | M06 + Google, foto de perfil (R2) y "Recomendar Taskillo" de M01 |
 | 006-gamificacion | 3 | M07 (copas, rachas, gráficos, ranking de mis grupos) |
 | 007-social-y-privacidad | 4 | M08 + rankings entre amigos de M07 |
 | 008-asistente | 5 | M09 |
