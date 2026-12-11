@@ -86,7 +86,7 @@ void main() {
       // Lámina 8: fondo suave del color del grupo y barra lateral con el color.
       final esquema = Theme.of(tester.element(find.byKey(const Key('bloque-a'))))
           .colorScheme;
-      final (fondo, texto, _) = coloresDeBloque(
+      final (fondo, texto, _, _) = coloresDeBloque(
         const Color(0xFF2F6FEB),
         esquema,
       );
@@ -309,8 +309,9 @@ void main() {
       expect(contrasteWcag(estilo.color!, fondo), greaterThanOrEqualTo(4.5));
     });
 
-    test('el texto de los bloques llega a 4,5:1 con cualquier color de grupo, '
-        'en claro y oscuro, hecha o no (SC-006)', () {
+    test('el texto de los bloques llega a 4,5:1 y el icono del grupo a 3:1 con '
+        'cualquier color de grupo, en claro y oscuro, hecha o no (SC-006)', () {
+      expect(paletaGrupos, hasLength(12));
       for (final tema in [temaClaro(), temaOscuro()]) {
         for (final c in [...paletaGrupos, null]) {
           for (final hecha in [false, true]) {
@@ -320,7 +321,7 @@ void main() {
                   : LocalTaskGroup(id: c, name: c, colorHex: c, sortOrder: 0),
               brillo: tema.brightness,
             );
-            final (fondo, texto, secundario) = coloresDeBloque(
+            final (fondo, texto, secundario, icono) = coloresDeBloque(
               base,
               tema.colorScheme,
               hecha: hecha,
@@ -329,6 +330,13 @@ void main() {
             expect(
               contrasteWcag(secundario, fondo),
               greaterThanOrEqualTo(4.5),
+            );
+            // Guardia del hallazgo 2 del QA del bloque 4: el icono del grupo
+            // de la semana compacta es un elemento gráfico y pide 3:1.
+            expect(
+              contrasteWcag(icono, fondo),
+              greaterThanOrEqualTo(3.0),
+              reason: 'icono de $c en ${tema.brightness}, hecha: $hecha',
             );
           }
         }

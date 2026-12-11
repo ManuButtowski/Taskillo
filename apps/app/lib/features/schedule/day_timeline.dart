@@ -100,11 +100,13 @@ String etiquetaDeBloque(DaySlice s, LocalTask tarea, LocalTaskGroup? grupo) {
 /// Ancho de la barra lateral con el color del grupo de un bloque (lámina 8).
 const anchoDeBarra = 3.0;
 
-/// Fondo suave, texto y texto secundario de un bloque de [base] (lámina 8): el
-/// color del grupo mezclado con la superficie y el texto del tema, comprobado a
-/// 4,5:1 (SC-006). Una hecha va más apagada y con el texto en gris si llega al
-/// contraste.
-(Color fondo, Color texto, Color secundario) coloresDeBloque(
+/// Fondo suave, texto, texto secundario e icono de un bloque de [base] (lámina
+/// 8): el color del grupo mezclado con la superficie y el texto del tema,
+/// comprobado a 4,5:1 (SC-006). Una hecha va más apagada y con el texto en gris
+/// si llega al contraste. El icono del grupo (semana compacta) es el color del
+/// grupo, oscurecido hacia el texto lo justo para llegar a 3:1 sobre el fondo
+/// (elemento gráfico; hallazgo 2 del QA del bloque 4).
+(Color fondo, Color texto, Color secundario, Color icono) coloresDeBloque(
   Color base,
   ColorScheme esquema, {
   bool hecha = false,
@@ -115,7 +117,16 @@ const anchoDeBarra = 3.0;
   Color legible(Color c) =>
       contrasteWcag(c, fondo) >= 4.5 ? c : esquema.onSurface;
   final secundario = legible(esquema.onSurfaceVariant);
-  return (fondo, hecha ? secundario : esquema.onSurface, secundario);
+  var icono = base;
+  for (var t = 0.05; contrasteWcag(icono, fondo) < 3 && t <= 1; t += 0.05) {
+    icono = Color.lerp(base, esquema.onSurface, t)!;
+  }
+  return (
+    fondo,
+    hecha ? secundario : esquema.onSurface,
+    secundario,
+    hecha ? secundario : icono,
+  );
 }
 
 /// Eje de horas con los bloques, las marcas y la línea de "ahora".
@@ -242,7 +253,7 @@ class DayTimeline extends StatelessWidget {
     final grupo = grupos[tarea.groupId];
     final hecha = s.occurrence.done;
     final base = colorDeGrupo(grupo, brillo: tema.brightness);
-    final (color, sobre, secundario) = coloresDeBloque(
+    final (color, sobre, secundario, _) = coloresDeBloque(
       base,
       tema.colorScheme,
       hecha: hecha,

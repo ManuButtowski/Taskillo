@@ -313,7 +313,7 @@ class WeekTimeline extends StatelessWidget {
     final grupo = grupos[tarea.groupId];
     final hecha = s.occurrence.done;
     final base = colorDeGrupo(grupo, brillo: tema.brightness);
-    final (fondo, texto, secundario) = coloresDeBloque(
+    final (fondo, texto, secundario, colorDeIcono) = coloresDeBloque(
       base,
       tema.colorScheme,
       hecha: hecha,
@@ -382,7 +382,7 @@ class WeekTimeline extends StatelessWidget {
             key: Key('icono-${s.occurrence.taskId}-$dia'),
             size: 14,
             fill: 1,
-            color: hecha ? secundario : base,
+            color: colorDeIcono,
           ),
         ),
       );

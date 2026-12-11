@@ -3,6 +3,7 @@ import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:taskillo/core/theme.dart' show contrasteWcag;
 import 'package:taskillo/domain/occurrences/engine.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
 import 'package:taskillo/features/schedule/day_screen.dart';
@@ -228,6 +229,16 @@ void main() {
       await _montar(tester, tamano: const Size(400, 900));
       expect(find.byKey(Key('bloque-b-${_d(0)}')), findsOneWidget);
       expect(find.byKey(Key('icono-b-${_d(0)}')), findsOneWidget);
+      // Hallazgo 2 del QA del bloque 4: el icono usa el color de
+      // `coloresDeBloque`, que llega a 3:1 sobre el fondo del bloque.
+      final material = tester.widget<Material>(
+        find.byKey(Key('bloque-b-${_d(0)}')),
+      );
+      final icono = tester.widget<Icon>(find.byKey(Key('icono-b-${_d(0)}')));
+      expect(
+        contrasteWcag(icono.color!, material.color!),
+        greaterThanOrEqualTo(3.0),
+      );
       expect(find.text('Revisar API del backend'), findsNothing);
       expect(find.text('7 – 13 de diciembre'), findsOneWidget);
       // FR-014: en compacto la bandeja solo sale en modo Día.
