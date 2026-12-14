@@ -252,18 +252,26 @@ class AppDatabase extends _$AppDatabase {
   int get schemaVersion => 4;
 
   /// La app y el segundo plano de Android comparten la base y pueden abrirla a
-  /// la vez tras actualizar. Por eso la migración va entera en una transacción
-  /// que toma el cerrojo de escritura antes de leer la versión: quien llega
-  /// segundo espera y ya no encuentra nada que hacer, y un corte a mitad deja
-  /// el esquema anterior intacto.
+  /// la vez (al crearla y tras actualizar). Por eso la creación y la migración
+  /// van enteras en una transacción que toma el cerrojo de escritura antes de
+  /// leer la versión: quien llega segundo espera y ya no encuentra nada que
+  /// hacer, y un corte a mitad deja la base como estaba.
   @override
   MigrationStrategy get migration => MigrationStrategy(
+    onCreate: (m) => transaction(() async {
+      // Aún no hay tablas que tocar: crear la primera (lleva `IF NOT EXISTS`)
+      // toma el cerrojo. Si otra conexión la está creando, espera a que
+      // confirme y entonces ya no hace nada.
+      await m.createTable(taskGroups);
+      if (await _versionActual() >= schemaVersion) return;
+      await m.createAll();
+      await customStatement('PRAGMA user_version = $schemaVersion');
+    }),
     onUpgrade: (m, _, to) => transaction(() async {
       // No cambia ningún dato: solo toma el cerrojo de escritura.
       await customStatement('UPDATE sync_state SET id = id');
       // La versión que leyó drift al abrir puede haber quedado vieja.
-      final fila = await customSelect('PRAGMA user_version').getSingle();
-      final from = fila.read<int>('user_version');
+      final from = await _versionActual();
       if (from >= to) return;
 
       if (from < 2) await m.addColumn(syncState, syncState.generation);
@@ -287,6 +295,11 @@ class AppDatabase extends _$AppDatabase {
       await customStatement('PRAGMA user_version = $to');
     }),
   );
+
+  Future<int> _versionActual() async {
+    final fila = await customSelect('PRAGMA user_version').getSingle();
+    return fila.read<int>('user_version');
+  }
 }
 
 /// Con dos conexiones al mismo fichero (app y segundo plano), un escritor espera

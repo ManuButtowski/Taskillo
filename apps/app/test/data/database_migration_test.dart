@@ -98,10 +98,12 @@ AppDatabase _abrir(List<String> sql) => AppDatabase(
   ),
 );
 
-/// Abre el fichero en la versión 3 sin ejecutar ninguna migración.
+/// Abre el fichero en [schemaVersion] sin ejecutar ninguna migración.
 class _SinMigrar extends QueryExecutorUser {
+  _SinMigrar(this.schemaVersion);
+
   @override
-  int get schemaVersion => 3;
+  final int schemaVersion;
 
   @override
   Future<void> beforeOpen(
@@ -116,6 +118,7 @@ Future<void> _sinMigrar(
   File fichero, {
   List<String> preparar = const [],
   Future<void> Function(QueryExecutor executor)? accion,
+  int version = 3,
 }) async {
   final executor = NativeDatabase(
     fichero,
@@ -125,7 +128,7 @@ Future<void> _sinMigrar(
       }
     },
   );
-  await executor.ensureOpen(_SinMigrar());
+  await executor.ensureOpen(_SinMigrar(version));
   try {
     await accion?.call(executor);
   } finally {
@@ -388,4 +391,94 @@ void main() {
     expect(grupo.isVisibleInWidget, isTrue);
     expect(await db.select(db.crossIsolateLeases).get(), isEmpty);
   });
+
+  // Guardia del principio IX: lo mismo al crear una base nueva. La app y un
+  // motor en segundo plano (widget, avisos) pueden abrirla a la vez el primer
+  // día.
+  test('dos conexiones crean a la vez una base nueva y ninguna falla', () async {
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+    addTearDown(
+      () => driftRuntimeOptions.dontWarnAboutMultipleDatabases = false,
+    );
+
+    for (var ronda = 0; ronda < 5; ronda++) {
+      final dir = await Directory.systemTemp.createTemp('taskillo_nueva_');
+      addTearDown(() => dir.delete(recursive: true));
+      final fichero = File('${dir.path}/taskillo.sqlite');
+      final bases = [
+        for (var i = 0; i < 2; i++)
+          AppDatabase(
+            NativeDatabase.createInBackground(
+              fichero,
+              setup: _esperarSiOcupada,
+            ),
+          ),
+      ];
+      try {
+        final tareas = await Future.wait([
+          for (final db in bases) db.select(db.tasks).get(),
+        ]);
+        expect(tareas, [isEmpty, isEmpty]);
+        final version = await bases.first
+            .customSelect('PRAGMA user_version')
+            .getSingle();
+        expect(version.read<int>('user_version'), 4);
+      } finally {
+        for (final db in bases) {
+          await db.close();
+        }
+      }
+    }
+  });
+
+  // Guardia del principio IX: una creación cortada no puede dejar tablas sin
+  // versión, que impedirían abrir la base para siempre.
+  test(
+    'una creación cortada no deja objetos y el segundo intento abre',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('taskillo_nueva_');
+      addTearDown(() => dir.delete(recursive: true));
+      final fichero = File('${dir.path}/taskillo.sqlite');
+      // Un índice ajeno con el nombre del último índice de la app hace fallar
+      // la creación cuando ya están todas las tablas. La versión sigue en 0.
+      await _sinMigrar(
+        fichero,
+        version: 0,
+        preparar: [
+          'CREATE TABLE ajena (a INTEGER)',
+          'CREATE INDEX idx_sync_outbox_row ON ajena (a)',
+        ],
+      );
+
+      final cortada = AppDatabase(NativeDatabase(fichero));
+      await expectLater(
+        cortada.select(cortada.tasks).get(),
+        throwsA(anything),
+      );
+      await cortada.close();
+
+      await _sinMigrar(
+        fichero,
+        version: 0,
+        accion: (executor) async {
+          final objetos = await executor.runSelect(
+            'SELECT name FROM sqlite_master',
+            [],
+          );
+          expect(objetos.map((o) => o['name']).toSet(), {
+            'ajena',
+            'idx_sync_outbox_row',
+          });
+          await executor.runCustom('DROP TABLE ajena');
+        },
+      );
+
+      final db = AppDatabase(NativeDatabase(fichero));
+      addTearDown(db.close);
+      expect(await db.select(db.tasks).get(), isEmpty);
+      expect(await db.select(db.crossIsolateLeases).get(), isEmpty);
+      final version = await db.customSelect('PRAGMA user_version').getSingle();
+      expect(version.read<int>('user_version'), 4);
+    },
+  );
 }
