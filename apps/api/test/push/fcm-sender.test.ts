@@ -170,10 +170,16 @@ describe('FcmPushSender: envío', () => {
   it.each<[string, Handler]>([
     ['404 UNREGISTERED', () => fcmError(404, 'NOT_FOUND', 'UNREGISTERED')],
     ['400 INVALID_ARGUMENT', () => fcmError(400, 'INVALID_ARGUMENT', 'INVALID_ARGUMENT')],
-    ['400 INVALID_ARGUMENT sin details', () => fcmError(400, 'INVALID_ARGUMENT')],
-  ])('%s → invalid_token', async (_n, send) => {
+  ])('%s → invalid_token, con el borrado en el log y sin datos', async (_n, send) => {
     const { sender, logs } = build({ send });
     expect(await sender.send(TOKEN)).toBe('invalid_token');
+    expect(logs).toHaveLength(1);
+    expect(JSON.parse(logs[0]!)).toMatchObject({
+      level: 'warn',
+      msg: 'push_token_invalid',
+      status: expect.any(Number),
+      errorCode: expect.stringMatching(/^(UNREGISTERED|INVALID_ARGUMENT)$/),
+    });
     expectNothingSensitive(logs);
   });
 
@@ -181,6 +187,25 @@ describe('FcmPushSender: envío', () => {
     // Un proyecto mal escrito también da 404: no puede borrar los tokens de todos.
     ['404 sin UNREGISTERED', () => fcmError(404, 'NOT_FOUND')],
     ['400 de otro tipo', () => fcmError(400, 'FAILED_PRECONDITION')],
+    // Sin `details[].errorCode` el 400 puede ser culpa del mensaje o de la configuración: borraría
+    // los tokens de todos los móviles.
+    ['400 INVALID_ARGUMENT sin details', () => fcmError(400, 'INVALID_ARGUMENT')],
+    [
+      '400 INVALID_ARGUMENT de un campo del mensaje (google.rpc.BadRequest)',
+      () =>
+        json(400, {
+          error: {
+            code: 400,
+            status: 'INVALID_ARGUMENT',
+            details: [
+              {
+                '@type': 'type.googleapis.com/google.rpc.BadRequest',
+                fieldViolations: [{ field: 'message.android.ttl', description: TOKEN }],
+              },
+            ],
+          },
+        }),
+    ],
     ['403', () => fcmError(403, 'PERMISSION_DENIED', 'SENDER_ID_MISMATCH')],
     ['429', () => fcmError(429, 'RESOURCE_EXHAUSTED', 'QUOTA_EXCEEDED')],
     ['500', () => fcmError(500, 'INTERNAL', 'INTERNAL')],

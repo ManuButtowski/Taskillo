@@ -246,7 +246,9 @@ del sistema: gasta batería y no hace falta).
 - Mensaje: `POST https://fcm.googleapis.com/v1/projects/{FCM_PROJECT_ID}/messages:send` con
   exactamente `{ message: { token, data: { type: 'sync' }, android: { priority: 'HIGH', ttl: '3600s', collapse_key: 'sync' } } }`.
   **Nada más** (FR-009; lo comprueba un test sobre el cuerpo enviado).
-- Respuesta 404 `UNREGISTERED` o 400 `INVALID_ARGUMENT` → el token ya no vale: se borra de ese
+- Respuesta 404 `UNREGISTERED` o 400 `INVALID_ARGUMENT`, leídos **solo de `details[].errorCode`** (el
+  `error.status` gRPC no basta: un 400 del mensaje o de la configuración borraría todos los tokens) →
+  se registra `push_token_invalid` (estado y código, sin datos) y el token ya no vale: se borra de ese
   dispositivo (`UPDATE devices SET fcm_token = NULL WHERE id = ? AND fcm_token = ?`) (FR-010).
   Otros errores, tiempo agotado (5 s) o fallo del token OAuth → se registra
   `push_send_failed` con el código, **nunca el token** ni el id de usuario, y no se reintenta: la

@@ -5,7 +5,7 @@ import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Database } from '../../src/db/client.js';
 import type { PushNotifier } from '../../src/push/notifier.js';
-import { registerAccount, type Account } from '../support/accounts.js';
+import { freshIp, loginBody, registerAccount, type Account } from '../support/accounts.js';
 import { buildTestApp, type TestApp } from '../support/app.js';
 import { setupTestDb, truncateAll } from '../support/db.js';
 import { bearer, postJson } from '../support/http.js';
@@ -58,10 +58,10 @@ const statuses = async (res: Response) =>
   ((await res.json()) as { results: { status: string }[] }).results.map((r) => r.status);
 
 /** Falla si la promesa no resuelve en `ms` (la respuesta no debe esperar al aviso). */
-function within<T>(p: T | Promise<T>, ms = 3000): Promise<T> {
+function within<T>(p: T | Promise<T>, ms = 3000, failure = 'la respuesta esperó al aviso'): Promise<T> {
   return Promise.race([
     Promise.resolve(p),
-    new Promise<T>((_, reject) => setTimeout(() => reject(new Error('la respuesta esperó al aviso')), ms).unref()),
+    new Promise<T>((_, reject) => setTimeout(() => reject(new Error(failure)), ms).unref()),
   ]);
 }
 
@@ -173,6 +173,36 @@ describe('POST /sync/push avisa a los otros dispositivos', () => {
     expect(notifier.calls).toHaveLength(1);
     // El semáforo del usuario se liberó: el siguiente push no recibe 429.
     expect((await within(push(t, ana, [upsert(GYM)]))).status).toBe(200);
+  });
+
+  // Guardia del cableado (QA del bloque 2, hallazgo 2): sin él, producción no avisaría a nadie.
+  it('sin notificador inyectado, el aviso sale por el pushSender de la app al otro móvil', async () => {
+    const sent: string[] = [];
+    let delivered!: () => void;
+    const first = new Promise<void>((r) => (delivered = r));
+    const t = buildTestApp({
+      db,
+      pushSender: {
+        send: async (token) => {
+          sent.push(token);
+          delivered();
+          return 'ok';
+        },
+      },
+    });
+    const ana = await registerAccount(t, 'ana@example.com');
+    const login = await postJson(t.app, '/auth/login', loginBody(ana), freshIp());
+    const phone = (await login.json()) as { tokens: { accessToken: string } };
+    const registered = await t.app.request('/api/v1/me/push-token', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', ...bearer(phone.tokens.accessToken) },
+      body: JSON.stringify({ token: 'token-del-movil' }),
+    });
+    expect(registered.status).toBe(204);
+
+    expect((await push(t, ana, [upsert(GYM)])).status).toBe(200);
+    await within(first, 3000, 'el aviso no llegó al pushSender de la app');
+    expect(sent).toEqual(['token-del-movil']);
   });
 
   it('sin notificador inyectado, la app usa uno real con NoopPushSender y el push va igual', async () => {

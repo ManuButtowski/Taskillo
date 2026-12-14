@@ -59,15 +59,17 @@ export class FcmPushSender implements PushSender {
         }),
       );
       if (res.ok) return 'ok';
-      const errorCode = fcmErrorCode(res.body);
-      // Solo con el código de FCM: un proyecto mal escrito también da 404 y no invalida el token.
+      // Solo `details[].errorCode` de FCM invalida el token: un proyecto mal escrito también da 404, y
+      // un 400 del mensaje o de la configuración solo trae el estado gRPC y borraría todos los tokens.
+      const { fcmCode, grpcStatus } = fcmError(res.body);
       if (
-        (res.status === 404 && errorCode === 'UNREGISTERED') ||
-        (res.status === 400 && errorCode === 'INVALID_ARGUMENT')
+        (res.status === 404 && fcmCode === 'UNREGISTERED') ||
+        (res.status === 400 && fcmCode === 'INVALID_ARGUMENT')
       ) {
+        this.logger.warn('push_token_invalid', { status: res.status, errorCode: fcmCode });
         return 'invalid_token';
       }
-      this.logger.warn('push_send_failed', { stage, status: res.status, errorCode });
+      this.logger.warn('push_send_failed', { stage, status: res.status, errorCode: fcmCode ?? grpcStatus });
     } catch (err) {
       this.logger.warn('push_send_failed', {
         stage,
@@ -120,10 +122,13 @@ export class FcmPushSender implements PushSender {
   }
 }
 
-/** Código del error de FCM (`details[].errorCode`, o el estado gRPC), solo si parece un código. */
-function fcmErrorCode(body: unknown): string | undefined {
+/** Código de FCM (`details[].errorCode`) y estado gRPC del error, cada uno solo si parece un código. */
+function fcmError(body: unknown): { fcmCode?: string; grpcStatus?: string } {
   const error = (body as { error?: { status?: unknown; details?: unknown } } | null)?.error;
   const details = Array.isArray(error?.details) ? (error.details as { errorCode?: unknown }[]) : [];
-  const code = details.find((d) => typeof d?.errorCode === 'string')?.errorCode ?? error?.status;
-  return typeof code === 'string' && /^[A-Z_]{1,64}$/.test(code) ? code : undefined;
+  const asCode = (v: unknown) => (typeof v === 'string' && /^[A-Z_]{1,64}$/.test(v) ? v : undefined);
+  return {
+    fcmCode: asCode(details.find((d) => typeof d?.errorCode === 'string')?.errorCode),
+    grpcStatus: asCode(error?.status),
+  };
 }
