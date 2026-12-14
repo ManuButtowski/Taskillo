@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { describe, expect, it, vi } from 'vitest';
 import { loadConfig } from '../../src/config.js';
@@ -147,6 +148,15 @@ describe('diseño de la lámina 3 (T028)', () => {
     expect(registrationCodeEmail('<b>xx</b>').html).not.toContain('<b>xx');
   });
 });
+// Guardia del despliegue (principio IX): sin el COPY de assets, la imagen no lleva el PNG
+// del logo y las plantillas fallan al leerlo al enviar el primer correo.
+describe('imagen de la API', () => {
+  it('el Dockerfile copia apps/api/assets a la imagen final', () => {
+    const dockerfile = readFileSync(new URL('../../Dockerfile', import.meta.url), 'utf8');
+    expect(dockerfile).toMatch(/^COPY --from=build \/repo\/apps\/api\/assets \.\/assets$/m);
+  });
+});
+
 describe('selección de driver', () => {
   it('smtp por defecto', () => {
     expect(createMailer(loadConfig(baseEnv))).toBeInstanceOf(SmtpMailer);
@@ -225,6 +235,26 @@ describe.skipIf(!mailpitUp)('SmtpMailer contra Mailpit', () => {
     expect(body.messages[0]!.Subject).toBe(subject);
     const full = (await (await fetch(`${MAILPIT_URL}/api/v1/message/${body.messages[0]!.ID}`)).json()) as { Text: string };
     expect(full.Text).toContain('ABCD-EFGH');
+  });
+
+  it('el logo llega como adjunto inline image/png con Content-ID', async () => {
+    const to = `logo-${Date.now()}@example.com`;
+    const mailer = new SmtpMailer({ from: 'Taskillo <no-reply@devkomp.es>', host: MAILPIT_HOST, port: MAILPIT_SMTP_PORT, secure: false });
+    await mailer.send({ to, ...registrationCodeEmail('ABCDEFGH') });
+
+    const res = await fetch(`${MAILPIT_URL}/api/v1/search?query=${encodeURIComponent(`to:${to}`)}`);
+    const body = (await res.json()) as { messages: { ID: string }[] };
+    expect(body.messages).toHaveLength(1);
+    const full = (await (await fetch(`${MAILPIT_URL}/api/v1/message/${body.messages[0]!.ID}`)).json()) as {
+      HTML: string;
+      Inline: { ContentType: string; ContentID: string }[];
+      Attachments: unknown[];
+    };
+    expect(full.Inline).toHaveLength(1);
+    expect(full.Inline[0]!.ContentType).toBe('image/png');
+    expect(full.Inline[0]!.ContentID).toBe('taskillo-logo');
+    expect(full.Attachments).toHaveLength(0);
+    expect(full.HTML).toContain('cid:taskillo-logo');
   });
 });
 

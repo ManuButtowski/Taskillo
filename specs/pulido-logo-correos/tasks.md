@@ -31,7 +31,7 @@ no cambian: ya hacen `{ to, ...plantilla }`).
   alt="Taskillo" style="display:block;border:0">` junto a la palabra "Taskillo" (texto, se conserva
   `data-marca="taskillo"`); las tres plantillas devuelven `attachments` con ese cid. Asuntos y
   texto plano no cambian. Actualizar el comentario de cabecera (ya no es "plan A").
-- [ ] T003 Tests y guardias. En `mail.test.ts`: (1) cada HTML contiene exactamente un `<img` con
+- [x] T003 Tests y guardias. En `mail.test.ts`: (1) cada HTML contiene exactamente un `<img` con
   `src="cid:taskillo-logo"` y `alt="Taskillo"`; sigue sin `<svg`, `data:`, `url(`, `<link`,
   `<style` ni más `http(s):` que el enlace de recuperación (se retoca el test "sin imágenes"
   de T028: ahora admite solo esa `<img>`); (2) cada plantilla trae un adjunto con ese `cid`,
