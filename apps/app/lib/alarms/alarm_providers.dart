@@ -6,7 +6,9 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/local/database.dart';
+import '../core/cross_isolate_lease.dart';
 import '../features/auth/auth_providers.dart';
+import '../features/auth/stored_session.dart';
 import '../features/tasks/tasks_providers.dart';
 import '../core/router.dart';
 import 'alarm_scheduler.dart';
@@ -43,12 +45,16 @@ final alarmRenewalProvider = Provider<AlarmRenewal>(
 /// Reconciliación de alarmas con la base local. Arranca y para con la sesión
 /// (`SessionController`), que por eso no puede depender de ella al construirse.
 final alarmServiceProvider = Provider<AlarmService>((ref) {
+  final db = ref.watch(appDatabaseProvider);
   final service = AlarmService(
-    db: ref.watch(appDatabaseProvider),
+    db: db,
     scheduler: ref.watch(alarmSchedulerProvider),
     prefs: () => ref.read(sharedPreferencesProvider),
     now: ref.watch(clockProvider),
     zone: () => ref.read(userTimeZoneProvider),
+    sessionActive: () async =>
+        await storedSessionUser(db, ref.read(profileCacheProvider)) != null,
+    lease: ref.watch(crossIsolateLeaseProvider),
     explainExactAlarms: ref.read(exactAlarmExplainerProvider),
   );
   ref.onDispose(service.dispose);

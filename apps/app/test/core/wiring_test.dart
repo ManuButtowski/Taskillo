@@ -1,10 +1,13 @@
 import 'dart:ui' show IsolateNameServer;
 
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:taskillo/alarms/alarm_providers.dart';
+import 'package:taskillo/alarms/alarm_scheduler.dart';
 import 'package:taskillo/alarms/time_zones.dart';
 import 'package:taskillo/background/background_services.dart';
 import 'package:taskillo/background/background_tasks.dart';
@@ -15,6 +18,7 @@ import 'package:taskillo/data/local/db_change_signal.dart';
 import 'package:taskillo/data/local/local_session.dart';
 import 'package:taskillo/features/auth/auth_providers.dart';
 import 'package:taskillo/features/auth/profile_cache.dart';
+import 'package:taskillo/features/tasks/tasks_providers.dart';
 import 'package:taskillo/features/today_widget/today_providers.dart';
 import 'package:taskillo/sync/sync_engine.dart';
 
@@ -115,6 +119,39 @@ void main() {
       expect(alPublicar, [isNotNull, isNotNull]);
       expect(await dueno('today'), isNull, reason: 'se libera al acabar');
     });
+
+    // QA 006 bloque 5, hallazgo 1: sin el arrendamiento, la reconciliación de un
+    // motor se colaría entre el borrado del perfil y la cancelación de otro.
+    test('alarmServiceProvider reconcilia y cancela con "alarms" tomado', () async {
+      initTimeZones();
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final alLlamar = <String?>[];
+      final programador = _ProgramadorEspia(
+        () async => alLlamar.add(await dueno('alarms')),
+      );
+      final c = ProviderContainer(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          profileCacheProvider.overrideWithValue(
+            MemoryProfileCache(usuarioEjemplo()),
+          ),
+          alarmSchedulerProvider.overrideWithValue(programador),
+          clockProvider.overrideWithValue(() => DateTime.utc(2027, 1, 10, 8)),
+        ],
+      );
+      addTearDown(c.dispose);
+      await LocalSession(db).ensureOwner('u1');
+      await _tareaConAlarma(db);
+
+      await c.read(alarmServiceProvider).reconcile();
+      await c.read(alarmServiceProvider).cancelAll();
+
+      expect(programador.calls, [startsWith('schedule'), 'cancelAll']);
+      expect(alLlamar, [isNotNull, isNotNull]);
+      expect(await dueno('alarms'), isNull, reason: 'se libera al acabar');
+    });
   });
 
   // `BackgroundServices` compone sin Riverpod: nada impediría pasarle
@@ -133,9 +170,12 @@ void main() {
     await SharedPreferencesProfileCache(prefs).write(usuarioEjemplo());
     await LocalSession(db).ensureOwner('u1');
 
+    await _tareaConAlarma(db);
+
     String? alRenovar;
     String? alBajar;
     final alPublicar = <String?>[];
+    final alProgramar = <String?>[];
     final red = FakeAdapter((o) async {
       if (o.path.endsWith('/auth/refresh')) {
         alRenovar = await dueno('refresh');
@@ -164,8 +204,11 @@ void main() {
         refreshStorage: MemoryRefreshStorage('R1'),
         getPrefs: () async => prefs,
         httpAdapter: red,
-        scheduler: FakeScheduler(),
+        scheduler: _ProgramadorEspia(
+          () async => alProgramar.add(await dueno('alarms')),
+        ),
         surface: superficie,
+        now: () => DateTime.utc(2027, 1, 10, 8),
       ),
       closeDb: false,
     );
@@ -174,7 +217,8 @@ void main() {
     expect(alRenovar, isNotNull);
     expect(alBajar, isNotNull);
     expect(alPublicar, [isNotNull]);
-    for (final nombre in ['refresh', 'sync', 'today']) {
+    expect(alProgramar, [isNotNull]);
+    for (final nombre in ['refresh', 'sync', 'today', 'alarms']) {
       expect(await dueno(nombre), isNull, reason: '$nombre se libera');
     }
   });
@@ -210,4 +254,36 @@ void main() {
 
     expect(IsolateNameServer.lookupPortByName(kDbChangedPortName), isNotNull);
   });
+}
+
+/// Una tarea con alarma el 2027-01-11 a las 09:50 de Madrid.
+Future<void> _tareaConAlarma(AppDatabase db) => db
+    .into(db.tasks)
+    .insert(
+      TasksCompanion.insert(
+        id: 't1',
+        title: 'Dentista',
+        scheduledDate: const Value('2027-01-11'),
+        startTime: const Value(600),
+        alarmOffsetMinutes: const Value(10),
+      ),
+    );
+
+/// Programador que, al programar o cancelar todo, llama a [_alLlamar].
+class _ProgramadorEspia extends FakeScheduler {
+  _ProgramadorEspia(this._alLlamar);
+
+  final Future<void> Function() _alLlamar;
+
+  @override
+  Future<void> schedule(ScheduledAlarm a) async {
+    await _alLlamar();
+    await super.schedule(a);
+  }
+
+  @override
+  Future<void> cancelAll() async {
+    await _alLlamar();
+    await super.cancelAll();
+  }
 }

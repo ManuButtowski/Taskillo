@@ -12,6 +12,7 @@ const kLeaseMaxWait = <String, Duration>{
   'refresh': Duration(seconds: 40),
   'sync': Duration(seconds: 60),
   'today': Duration(seconds: 10),
+  'alarms': Duration(seconds: 10),
 };
 
 /// No se pudo tomar el arrendamiento a tiempo. Quien llama lo trata como un
@@ -29,8 +30,9 @@ class LeaseTimeoutException implements Exception {
 /// de `workmanager`, spec 006, research R4). Los cerrojos en memoria solo valen
 /// dentro de un aislado.
 ///
-/// Orden fijo para no interbloquearse: `sync` puede tomar `refresh` dentro;
-/// `refresh` y `today` nunca toman otro.
+/// Orden fijo para no interbloquearse: `sync` puede tomar `refresh` dentro, y
+/// los dos pueden tomar `today` o `alarms` (la sesión caducada a mitad de una
+/// renovación los toma); `today` y `alarms` nunca toman otro.
 abstract interface class CrossIsolateLease {
   /// Ejecuta [body] con el arrendamiento [name] tomado y lo libera al acabar,
   /// también si [body] lanza. Lanza [LeaseTimeoutException] si no llega.

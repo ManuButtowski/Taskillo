@@ -17,6 +17,7 @@ import '../core/token_store.dart';
 import '../data/generated/exports.dart' show User;
 import '../data/local/database.dart';
 import '../features/auth/profile_cache.dart';
+import '../features/auth/stored_session.dart';
 import '../features/tasks/tasks_repository.dart';
 import '../features/today_widget/today_publisher.dart';
 import '../features/today_widget/today_surface.dart';
@@ -63,13 +64,20 @@ class BackgroundServices {
       prefs: () => prefs,
       now: now,
       zone: () => zona,
+      // La misma sesión que al abrir: la app pudo cerrarla o caducarla después.
+      sessionActive: () async {
+        final abierta = user;
+        if (abierta == null) return false;
+        return (await storedSessionUser(db, profile))?.id == abierta.id;
+      },
+      lease: lease,
       askPermissions: false,
     );
     today = TodayPublisher(
       db: db,
       surface: surface,
       lease: lease,
-      readProfile: profile.read,
+      readProfile: profile.readFresh,
       now: now,
     );
   }
@@ -93,12 +101,13 @@ class BackgroundServices {
     final db = (openDb ?? AppDatabase.enSegundoPlano)();
     try {
       final prefs = await (getPrefs ?? SharedPreferences.getInstance)();
-      // Otro motor de Flutter pudo escribir el perfil después de crearse la caché.
-      await prefs.reload();
       final profile = SharedPreferencesProfileCache(prefs);
       return BackgroundServices._(
         db: db,
-        user: await _sessionUser(db, profile),
+        // Releído: otro motor de Flutter pudo escribirlo o borrarlo después de
+        // crearse la caché. Sin sesión o con la base de otro usuario no se toca
+        // nada (no deben sonar ni verse tareas ajenas).
+        user: await storedSessionUser(db, profile),
         profile: profile,
         refreshStorage: refreshStorage ?? SecureRefreshTokenStorage(),
         scheduler:
@@ -114,17 +123,6 @@ class BackgroundServices {
       await db.close();
       rethrow;
     }
-  }
-
-  /// El perfil guardado, solo si la base local es suya: sin sesión o con la base
-  /// de otro usuario no se toca nada (no deben sonar ni verse tareas ajenas).
-  static Future<User?> _sessionUser(AppDatabase db, ProfileCache profile) async {
-    final user = await profile.read();
-    if (user == null) return null;
-    final estado = await (db.select(
-      db.syncState,
-    )..where((s) => s.id.equals(1))).getSingleOrNull();
-    return estado?.ownerUserId == user.id ? user : null;
   }
 
   static bool get _android =>
@@ -163,17 +161,21 @@ class BackgroundServices {
   /// se ve nada fuera de la app. Se borra el perfil, como en la app, para que la
   /// renovación diaria no vuelva a programar alarmas. La base se conserva: si
   /// vuelve el mismo usuario, la cola sube; si entra otro, la app la vacía.
+  ///
+  /// El perfil se borra **antes** de cancelar y de publicar: la app, si está
+  /// viva, lo relee bajo los mismos arrendamientos y deja de programar alarmas
+  /// y de publicar tareas (QA 006, bloque 5, hallazgo 1).
   Future<void> endLostSession() async {
-    try {
-      await alarms.cancelAll();
-    } on Object catch (e) {
-      debugPrint('segundo plano: no se pudieron cancelar las alarmas (${e.runtimeType})');
-    }
     try {
       await tokens.clear();
       await profile.clear();
     } on Object catch (e) {
       debugPrint('segundo plano: no se pudo borrar la sesión (${e.runtimeType})');
+    }
+    try {
+      await alarms.cancelAll();
+    } on Object catch (e) {
+      debugPrint('segundo plano: no se pudieron cancelar las alarmas (${e.runtimeType})');
     }
     await today.publishSignedOut();
   }

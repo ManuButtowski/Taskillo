@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:taskillo/core/api_client.dart';
@@ -278,6 +281,14 @@ class SessionController extends Notifier<SessionState> {
   Future<void> sesionCaducada() async {
     if (state is SessionAnonymous) return;
     ref.read(syncSchedulerProvider).stop();
+    // Tokens y perfil, lo primero: una tarea de segundo plano ya abierta relee
+    // el perfil bajo los arrendamientos `alarms` y `today` y, sin él, no vuelve
+    // a programar ni a publicar lo que se cancela aquí (QA 006, bloque 5).
+    try {
+      await _repo.clearLocal();
+    } catch (e) {
+      debugPrint('sesión: no se pudo borrar la sesión local (${e.runtimeType})');
+    }
     // Sin sesión no debe sonar nada: ni en Android (alarmas ya programadas del
     // sistema) ni en un PC compartido, donde saldrían títulos de la cuenta
     // anterior. Se cancelan las alarmas, se vacía `scheduled_alarms` y se para
@@ -298,9 +309,47 @@ class SessionController extends Notifier<SessionState> {
     // el borrado pendiente se escribe ahora, no se pierde ni se escribe luego
     // en la base de otra cuenta.
     await ref.read(pendingDeletionsProvider.notifier).confirmar();
-    await _repo.clearLocal();
     // La base se conserva, pero sin sesión sus tareas no se enseñan fuera.
     await ref.read(todayPublisherProvider).publishSignedOut();
     state = const SessionAnonymous(caducada: true);
+  }
+
+  /// Una tarea de segundo plano pudo perder la sesión (`endLostSession`) con la
+  /// app viva: borró tokens y perfil, pero aquí la sesión sigue activa. Al
+  /// volver a primer plano se relee el perfil y, si ya no está, la sesión
+  /// caduca también aquí (QA 006, bloque 5, hallazgo 1).
+  Future<void> comprobarSesionGuardada() async {
+    if (state is! SessionActive) return;
+    final User? guardado;
+    try {
+      guardado = await ref.read(profileCacheProvider).readFresh();
+    } catch (e) {
+      debugPrint('sesión: no se pudo releer el perfil (${e.runtimeType})');
+      return;
+    }
+    if (guardado == null && state is SessionActive) await sesionCaducada();
+  }
+}
+
+/// Al volver a primer plano comprueba que la sesión guardada sigue
+/// ([SessionController.comprobarSesionGuardada]). Lo vigila `TaskilloApp`.
+final storedSessionWatcherProvider = Provider<void>((ref) {
+  final observador = _AlVolver(
+    () => unawaited(
+      ref.read(sessionProvider.notifier).comprobarSesionGuardada(),
+    ),
+  );
+  WidgetsBinding.instance.addObserver(observador);
+  ref.onDispose(() => WidgetsBinding.instance.removeObserver(observador));
+});
+
+class _AlVolver with WidgetsBindingObserver {
+  _AlVolver(this._alVolver);
+
+  final void Function() _alVolver;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _alVolver();
   }
 }

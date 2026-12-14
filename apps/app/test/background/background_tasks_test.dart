@@ -6,6 +6,7 @@ import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import 'package:taskillo/alarms/alarm_service.dart';
 import 'package:taskillo/alarms/time_zones.dart';
 import 'package:taskillo/background/background_services.dart';
@@ -303,6 +304,39 @@ void main() {
         superficie.publicadas.where((p) => p['state'] == 'signedOut'),
         isEmpty,
       );
+    });
+  });
+
+  // QA 006 bloque 5, hallazgo 1, caso B: la app caduca la sesión después de que
+  // una tarea de segundo plano haya abierto sus servicios. La app borra el
+  // perfil del almacén compartido; la caché en memoria de este motor lo conserva.
+  group('sesión perdida en la app con la tarea ya abierta', () {
+    late BackgroundServices s;
+
+    setUp(() async {
+      await sesion();
+      await tarea('t1', fecha: '2027-01-10');
+      s = await abrir();
+      addTearDown(() => s.close(closeDb: false));
+      await SharedPreferencesStorePlatform.instance.remove(
+        'flutter.perfil_usuario',
+      );
+      expect(prefs.getString('perfil_usuario'), isNotNull, reason: 'caché vieja');
+      await s.today.publishSignedOut();
+    });
+
+    test('no vuelve a publicar las tareas', () async {
+      await s.today.publish();
+
+      expect(superficie.ultima['state'], 'signedOut');
+      expect(superficie.publicadas.expand(titulosDe), isEmpty);
+    });
+
+    test('no programa las alarmas', () async {
+      await s.alarms.reconcile();
+
+      expect(scheduler.calls, isEmpty);
+      expect(await db.select(db.scheduledAlarms).get(), isEmpty);
     });
   });
 

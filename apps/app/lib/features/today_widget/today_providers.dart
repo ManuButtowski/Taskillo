@@ -28,7 +28,8 @@ final todayPublisherProvider = Provider<TodayPublisher>(
     db: ref.watch(appDatabaseProvider),
     surface: ref.watch(todaySurfaceProvider),
     lease: ref.watch(crossIsolateLeaseProvider),
-    readProfile: () => ref.read(profileCacheProvider).read(),
+    // Releído: una tarea de segundo plano pudo perder la sesión y borrarlo.
+    readProfile: () => ref.read(profileCacheProvider).readFresh(),
     now: ref.watch(clockProvider),
     hiddenTaskIds: () => ref.read(pendingDeletionsProvider).tareas,
   ),

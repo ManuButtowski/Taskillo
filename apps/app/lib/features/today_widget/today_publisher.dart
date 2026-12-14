@@ -25,7 +25,10 @@ class TodayPublisher {
   final TodaySurface _surface;
   final CrossIsolateLease _lease;
 
-  /// Perfil de la sesión guardada; `null` = sin sesión.
+  /// Perfil de la sesión guardada, releído del almacén compartido
+  /// (`ProfileCache.readFresh`); `null` = sin sesión. Se lee dentro del
+  /// arrendamiento: quien pierde o cierra la sesión borra el perfil antes de
+  /// publicar `signedOut`, así que una publicación posterior ya no lo ve.
   final Future<User?> Function() _readProfile;
   final DateTime Function() _now;
 

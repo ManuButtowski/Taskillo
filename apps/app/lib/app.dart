@@ -20,6 +20,8 @@ class TaskilloApp extends ConsumerWidget {
     ref.watch(dbChangeSignalProvider);
     // Widget y notificación de Android al día con lo que se ve (spec 006).
     ref.watch(todayPublishingProvider);
+    // Una tarea de segundo plano pudo perder la sesión con la app viva.
+    ref.watch(storedSessionWatcherProvider);
     // Abrir la app desde el widget o la notificación (spec 006).
     ref.watch(widgetLaunchProvider);
     // El estado de sincronización escucha al motor desde el arranque, no desde

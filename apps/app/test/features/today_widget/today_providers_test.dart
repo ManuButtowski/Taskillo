@@ -1,9 +1,14 @@
+import 'dart:ui' show AppLifecycleState;
+
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
+import 'package:taskillo/alarms/alarm_providers.dart';
+import 'package:taskillo/alarms/alarm_service.dart';
 import 'package:taskillo/data/generated/exports.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
@@ -16,6 +21,7 @@ import 'package:taskillo/features/today_widget/today_surface.dart';
 
 import '../../support/app_harness.dart';
 import '../../support/fake_adapter.dart';
+import '../../support/fake_alarm_scheduler.dart';
 import '../../support/fake_today_surface.dart';
 
 const _ana = User(
@@ -203,6 +209,110 @@ void main() {
     expect(superficie.ultima['state'], 'signedOut');
     expect(titulosDe(superficie.ultima), isEmpty);
     expect(await app.db.select(app.db.tasks).get(), hasLength(1));
+  });
+
+  // QA 006 bloque 5, hallazgo 1, caso A: una tarea de segundo plano pierde la
+  // sesión (`endLostSession`) con la app viva. Borra el perfil del almacén
+  // compartido, pero la caché en memoria de la app sigue teniéndolo.
+  group('sesión perdida en otro motor con la app viva', () {
+    Future<AppDePrueba> montarConPreferencias(
+      WidgetTester tester,
+      FakeTodaySurface superficie,
+    ) => montarApp(
+      tester,
+      usuario: _ana,
+      superficie: superficie,
+      handler: (o) async => json(200, {}),
+      overrides: [clockProvider.overrideWithValue(() => _ahora)],
+      perfilEnPreferencias: true,
+    );
+
+    Future<void> perderEnOtroMotor(AppDePrueba app) async {
+      await SharedPreferencesStorePlatform.instance.remove(
+        'flutter.perfil_usuario',
+      );
+      app.storage.value = null;
+      // La caché de este aislado no se ha enterado: es lo que reproduce el caso.
+      expect(
+        app.container.read(sharedPreferencesProvider).getString('perfil_usuario'),
+        isNotNull,
+      );
+    }
+
+    testWidgets('al cambiar de día no vuelve a publicar las tareas', (
+      tester,
+    ) async {
+      final superficie = FakeTodaySurface();
+      final app = await montarConPreferencias(tester, superficie);
+      await _crear(app, 'Privada', fecha: '2026-12-15');
+      await _rebote(tester);
+      expect(superficie.ultima['state'], 'signedIn');
+      // Que pase antes la reconciliación de alarmas: relee las preferencias y
+      // taparía el caso.
+      await tester.pump(kAlarmReconcileDebounce);
+      await tester.pumpAndSettle();
+
+      await perderEnOtroMotor(app);
+      final antes = superficie.publicadas.length;
+      _ahora = DateTime.utc(2026, 12, 15, 9);
+      await tester.pump(intervaloCambioDeDia);
+      await _rebote(tester);
+
+      final despues = superficie.publicadas.sublist(antes);
+      expect(despues, isNotEmpty);
+      expect(despues.map((i) => i['state']), everyElement('signedOut'));
+      expect(despues.expand(titulosDe), isEmpty);
+    });
+
+    testWidgets('no vuelve a programar las alarmas que canceló el otro motor', (
+      tester,
+    ) async {
+      final superficie = FakeTodaySurface();
+      final app = await montarConPreferencias(tester, superficie);
+      final programador =
+          app.container.read(alarmSchedulerProvider) as FakeScheduler;
+      await _rebote(tester);
+
+      await perderEnOtroMotor(app);
+      await app.container
+          .read(tasksRepositoryProvider)
+          .create(
+            TaskValues(
+              title: 'Privada',
+              scheduledDate: LocalDate(2026, 12, 15),
+              startTime: 600,
+              alarmOffsetMinutes: 10,
+            ),
+          );
+      await tester.pump(kAlarmReconcileDebounce);
+      await tester.pumpAndSettle();
+      await app.container.read(alarmServiceProvider).reprogramarFuturas();
+      await tester.pumpAndSettle();
+
+      expect(programador.scheduled, isEmpty);
+      expect(await app.db.select(app.db.scheduledAlarms).get(), isEmpty);
+    });
+
+    testWidgets('al volver a primer plano la app da la sesión por caducada', (
+      tester,
+    ) async {
+      final superficie = FakeTodaySurface();
+      final app = await montarConPreferencias(tester, superficie);
+      await _crear(app, 'Privada');
+      await _rebote(tester);
+
+      await perderEnOtroMotor(app);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      await _rebote(tester);
+
+      final sesion = app.container.read(sessionProvider);
+      expect(sesion, isA<SessionAnonymous>());
+      expect((sesion as SessionAnonymous).caducada, isTrue);
+      expect(superficie.ultima['state'], 'signedOut');
+      // Como al caducar en la propia app: la base se conserva.
+      expect(await app.db.select(app.db.tasks).get(), hasLength(1));
+    });
   });
 
   group('plataforma', () {

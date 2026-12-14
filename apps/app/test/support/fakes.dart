@@ -24,6 +24,8 @@ class MemoryProfileCache implements ProfileCache {
   @override
   Future<User?> read() async => user;
   @override
+  Future<User?> readFresh() async => user;
+  @override
   Future<void> write(User u) async => user = u;
   @override
   Future<void> clear() async => user = null;
