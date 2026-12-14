@@ -160,6 +160,42 @@ en línea (CID), lo que toca `mailer.ts` y los dos transportes (SMTP y Resend), 
 permite FR-026. SVG y `data:` no se ven en Gmail. Con plan A la diferencia con la lámina 3 se
 anota en la comparación de SC-001.
 
+### R9 · actualización 2026-12-14: plan B (logo real como imagen CID)
+
+Manuel vio el correo en Mailpit: la marca dibujada en HTML "no es exactamente nuestro logo".
+Se pasa al plan B. Es una corrección pequeña de la 005 (diferencia 54, T028), no una spec
+nueva; el plan está en `specs/pulido-logo-correos/tasks.md`.
+
+- **Adjunto**: PNG incrustado con `cid:taskillo-logo` (`Content-ID`, `Content-Disposition:
+  inline`, `image/png`). El HTML lleva `<img src="cid:taskillo-logo" width="32" height="32"
+  alt="Taskillo">`. SVG y `data:` siguen descartados (Gmail no los pinta); nada de URL remota.
+- **Interfaz**: `MailMessage` gana `attachments?: MailAttachment[]` (`filename`, `content:
+  Buffer`, `contentType`, `cid`). Es opcional: `FakeMailer`, `sendInBackground`, `auth.ts` y
+  `recovery.ts` (que hacen `{ to, ...plantilla }`) siguen valiendo sin tocarlos. Las tres plantillas
+  devuelven el adjunto; los tres transportes lo envían: `SmtpMailer` (IONOS y Mailpit, el
+  mismo transporte de nodemailer) con `attachments: [{ filename, content, contentType, cid }]`, y
+  `ResendMailer` con `attachments: [{ filename, content (base64), content_type, content_id }]`.
+- **Fichero**: `apps/api/assets/logo-correo.png`, derivado de `marca/logo.svg` (el vector
+  maestro; no se redibuja) a 64 x 64 px (2x de los 32 px que se muestran), fondo transparente,
+  de pocos KB. Vive en `apps/api/` porque `.dockerignore` excluye `specs/` y el contexto de
+  la imagen no lo vería. Se lee una vez (caché en memoria) con ruta relativa a
+  `import.meta.url` (`../../assets/` desde `src/mail/` y desde `dist/mail/`: sirve igual en
+  `pnpm dev`, en los tests y en la imagen). El `Dockerfile` añade `COPY --from=build
+  /repo/apps/api/assets ./assets` en la imagen final (`tsc` no copia ficheros que no son `.ts`).
+- **Sin cambios**: contrato OpenAPI (`pnpm contrato` no debe dar diferencias), esquema,
+  privacidad, respuestas de las rutas, asuntos y texto plano. El adjunto es una constante
+  del servidor: no lleva datos de la cuenta.
+- **Sin el PNG**: el logo es decorativo y nunca rompe el flujo. Si `loadLogo()` no puede leer
+  el fichero, avisa una vez en el log (sin datos de cuenta), cachea el fallo y las plantillas
+  salen sin `<img>` ni adjunto (queda la palabra "Taskillo" en texto), con el mismo asunto y
+  texto plano; las respuestas de las rutas no cambian.
+- **Cliente que bloquea imágenes**: el `alt="Taskillo"` y la palabra "Taskillo" en texto al
+  lado del logo (como ahora) mantienen la identidad. Los adjuntos CID suelen verse sin pedir
+  permiso, a diferencia de las imágenes remotas.
+- **Condición abierta (no bloquea el cierre)**: Manuel comprueba a mano el aspecto en Mailpit
+  y, tras desplegar, un correo real en Gmail y en Outlook. Si alguno lo muestra como adjunto
+  descargable o roto, se abre una corrección con el cliente concreto.
+
 ## R10. Página de nueva contraseña (FR-024)
 
 **Decisión**: los tres estados de la lámina 4 con el logo como **`<svg>` en línea** en el HTML

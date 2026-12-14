@@ -19,6 +19,16 @@ export class ResendMailer implements Mailer {
         subject: message.subject,
         text: message.text,
         html: message.html,
+        ...(message.attachments?.length
+          ? {
+              attachments: message.attachments.map((a) => ({
+                filename: a.filename,
+                content: a.content.toString('base64'),
+                content_type: a.contentType,
+                content_id: a.cid,
+              })),
+            }
+          : {}),
       }),
     });
     if (!res.ok) {

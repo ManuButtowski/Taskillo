@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { describe, expect, it, vi } from 'vitest';
 import { loadConfig } from '../../src/config.js';
@@ -79,12 +80,14 @@ describe('diseño de la lámina 3 (T028)', () => {
     );
   });
 
-  it('sin imágenes, SVG, recursos externos ni más URL que la de recuperación', () => {
+  it('solo la imagen del logo (cid), sin SVG, recursos externos ni más URL que la de recuperación', () => {
     for (const m of todas()) {
       const html = m.html.toLowerCase();
-      expect(html).not.toContain('<img');
+      expect(html.match(/<img/g)).toHaveLength(1);
+      expect(m.html).toContain('<img src="cid:taskillo-logo" width="32" height="32" alt="Taskillo"');
+      expect(html.match(/src=/g)).toHaveLength(1);
       expect(html).not.toContain('<svg');
-      expect(html).not.toContain('src=');
+      expect(html).not.toContain('data:');
       expect(html).not.toContain('url(');
       expect(html).not.toContain('<link');
       expect(html).not.toContain('<style');
@@ -97,12 +100,23 @@ describe('diseño de la lámina 3 (T028)', () => {
     for (const u of urls) expect(u).toBe(LINK);
   });
 
-  it('marca dibujada en HTML con "Taskillo", tarjeta con borde y "Hola,"', () => {
+  it('marca con logo y palabra en texto, "Taskillo", tarjeta con borde y "Hola,"', () => {
     for (const m of todas()) {
       expect(m.html).toContain('data-marca="taskillo"');
       expect(m.html).toContain('>Taskillo<');
       expect(m.html).toMatch(/border:1px solid #[0-9A-F]{6}/i);
       expect(m.html).toContain('<p style="margin:0 0 12px">Hola,</p>');
+    }
+  });
+
+  it('cada plantilla trae el logo como adjunto PNG real de menos de 10 KB con el cid del HTML', () => {
+    for (const m of todas()) {
+      expect(m.attachments).toHaveLength(1);
+      const [adj] = m.attachments;
+      expect(adj!.cid).toBe('taskillo-logo');
+      expect(adj!.contentType).toBe('image/png');
+      expect([...adj!.content.subarray(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
+      expect(adj!.content.length).toBeLessThan(10 * 1024);
     }
   });
 
@@ -134,6 +148,15 @@ describe('diseño de la lámina 3 (T028)', () => {
     expect(registrationCodeEmail('<b>xx</b>').html).not.toContain('<b>xx');
   });
 });
+// Guardia del despliegue (principio IX): sin el COPY de assets, la imagen no lleva el PNG
+// del logo y las plantillas fallan al leerlo al enviar el primer correo.
+describe('imagen de la API', () => {
+  it('el Dockerfile copia apps/api/assets a la imagen final', () => {
+    const dockerfile = readFileSync(new URL('../../Dockerfile', import.meta.url), 'utf8');
+    expect(dockerfile).toMatch(/^COPY --from=build \/repo\/apps\/api\/assets \.\/assets$/m);
+  });
+});
+
 describe('selección de driver', () => {
   it('smtp por defecto', () => {
     expect(createMailer(loadConfig(baseEnv))).toBeInstanceOf(SmtpMailer);
@@ -212,6 +235,74 @@ describe.skipIf(!mailpitUp)('SmtpMailer contra Mailpit', () => {
     expect(body.messages[0]!.Subject).toBe(subject);
     const full = (await (await fetch(`${MAILPIT_URL}/api/v1/message/${body.messages[0]!.ID}`)).json()) as { Text: string };
     expect(full.Text).toContain('ABCD-EFGH');
+  });
+
+  it('el logo llega como adjunto inline image/png con Content-ID', async () => {
+    const to = `logo-${Date.now()}@example.com`;
+    const mailer = new SmtpMailer({ from: 'Taskillo <no-reply@devkomp.es>', host: MAILPIT_HOST, port: MAILPIT_SMTP_PORT, secure: false });
+    await mailer.send({ to, ...registrationCodeEmail('ABCDEFGH') });
+
+    const res = await fetch(`${MAILPIT_URL}/api/v1/search?query=${encodeURIComponent(`to:${to}`)}`);
+    const body = (await res.json()) as { messages: { ID: string }[] };
+    expect(body.messages).toHaveLength(1);
+    const full = (await (await fetch(`${MAILPIT_URL}/api/v1/message/${body.messages[0]!.ID}`)).json()) as {
+      HTML: string;
+      Inline: { ContentType: string; ContentID: string }[];
+      Attachments: unknown[];
+    };
+    expect(full.Inline).toHaveLength(1);
+    expect(full.Inline[0]!.ContentType).toBe('image/png');
+    expect(full.Inline[0]!.ContentID).toBe('taskillo-logo');
+    expect(full.Attachments).toHaveLength(0);
+    expect(full.HTML).toContain('cid:taskillo-logo');
+  });
+});
+
+describe('adjuntos inline (logo CID)', () => {
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+  const adjunto = { filename: 'logo.png', content: png, contentType: 'image/png', cid: 'taskillo-logo' };
+  const message = { to: 'ana@example.com', subject: 'Hola', text: 't', html: '<img src="cid:taskillo-logo">' };
+
+  it('Resend envía content en base64, content_type y content_id', async () => {
+    const fetchFn = vi.fn(async () => new Response('{"id":"1"}', { status: 200 }));
+    await new ResendMailer({ from: 'a@b.es', apiKey: 'k' }, fetchFn as unknown as typeof fetch).send({
+      ...message,
+      attachments: [adjunto],
+    });
+    const [, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(init.body as string).attachments).toEqual([
+      { filename: 'logo.png', content: png.toString('base64'), content_type: 'image/png', content_id: 'taskillo-logo' },
+    ]);
+  });
+
+  it('Resend sin adjuntos no añade el campo', async () => {
+    const fetchFn = vi.fn(async () => new Response('{}', { status: 200 }));
+    await new ResendMailer({ from: 'a@b.es', apiKey: 'k' }, fetchFn as unknown as typeof fetch).send(message);
+    const [, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).not.toHaveProperty('attachments');
+  });
+
+  async function enviarPorSmtp(msg: typeof message & { attachments?: (typeof adjunto)[] }) {
+    const mailer = new SmtpMailer({ from: 'Taskillo <a@b.es>', host: 'x', port: 1025, secure: false });
+    let sent: Record<string, unknown> = {};
+    (mailer as unknown as { transport: unknown }).transport = {
+      sendMail: async (o: Record<string, unknown>) => {
+        sent = o;
+      },
+    };
+    await mailer.send(msg);
+    return sent;
+  }
+
+  it('SMTP pasa el adjunto como inline con cid', async () => {
+    const sent = await enviarPorSmtp({ ...message, attachments: [adjunto] });
+    expect(sent.attachments).toEqual([
+      { filename: 'logo.png', content: png, contentType: 'image/png', cid: 'taskillo-logo', contentDisposition: 'inline' },
+    ]);
+  });
+
+  it('SMTP sin adjuntos no añade el campo', async () => {
+    expect(await enviarPorSmtp(message)).not.toHaveProperty('attachments');
   });
 });
 
