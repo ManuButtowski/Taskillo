@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:drift/drift.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
 import '../data/local/database.dart';
@@ -149,3 +150,8 @@ class SqliteCrossIsolateLease implements CrossIsolateLease {
     }
   }
 }
+
+/// El arrendamiento real sobre la base local de la app.
+final crossIsolateLeaseProvider = Provider<CrossIsolateLease>(
+  (ref) => SqliteCrossIsolateLease(ref.watch(appDatabaseProvider)),
+);

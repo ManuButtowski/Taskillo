@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/cross_isolate_lease.dart';
 import '../data/generated/models/pull_response.dart';
 import '../data/generated/models/push_request.dart';
 import '../data/generated/models/push_response.dart';
@@ -68,6 +69,7 @@ class SyncEngine {
     void Function(String message)? log,
     int Function()? nowMs,
     this._onRejected,
+    this._lease = CrossIsolateLease.none,
   }) : _adapters = {for (final a in adapters) a.entity.value: a},
        _log = log ?? ((m) => debugPrint(m)),
        _nowMs = nowMs ?? (() => DateTime.now().millisecondsSinceEpoch);
@@ -82,6 +84,11 @@ class SyncEngine {
   final void Function(String message) _log;
   final int Function() _nowMs;
   final void Function(SyncRejection rechazo)? _onRejected;
+
+  /// Un solo ciclo a la vez entre todos los motores de Flutter que comparten
+  /// la base (spec 006, research R4); dentro del aislado ya lo garantiza
+  /// [_current].
+  final CrossIsolateLease _lease;
 
   Future<void>? _current;
   Future<void>? _queued;
@@ -172,7 +179,12 @@ class SyncEngine {
     if (espera != null) _noAntesDeMs = ahora + espera.inMilliseconds;
   }
 
-  Future<void> _cycle() async {
+  /// Si el arrendamiento no llega, lanza [LeaseTimeoutException] antes de tocar
+  /// la cola: el ciclo falla como cualquier fallo transitorio y el siguiente
+  /// aviso lo vuelve a intentar.
+  Future<void> _cycle() => _lease.run('sync', _cycleConArrendamiento);
+
+  Future<void> _cycleConArrendamiento() async {
     final owner = _duenoDe(await _estado());
     await _push(owner);
     await _pull(owner);
@@ -360,5 +372,6 @@ final syncEngineProvider = Provider<SyncEngine>(
     outbox: ref.watch(outboxProvider),
     dio: ref.watch(dioProvider),
     onRejected: (r) => ref.read(syncRejectionsProvider.notifier).add(r),
+    lease: ref.watch(crossIsolateLeaseProvider),
   ),
 );

@@ -11,6 +11,13 @@ abstract interface class RefreshTokenStorage {
 
 /// Implementación real sobre `flutter_secure_storage`. En Windows (11.2.0) usa un
 /// fichero protegido con DPAPI, no Credential Locker; en Android, Keystore.
+///
+/// Varios motores de Flutter (la app y los de `workmanager`) leen y rotan este
+/// token bajo el arrendamiento `refresh` (spec 006, research R4). Que lo que
+/// escribe uno lo lea el otro al instante depende de que **compartan proceso**:
+/// en Android se guarda en `SharedPreferences`, una sola instancia en memoria
+/// por proceso. Si algún componente pasa a otro proceso (`android:process`),
+/// esto deja de valer y dos renovaciones podrían presentar el mismo token.
 class SecureRefreshTokenStorage implements RefreshTokenStorage {
   SecureRefreshTokenStorage([FlutterSecureStorage? storage])
       : _storage = storage ?? const FlutterSecureStorage();

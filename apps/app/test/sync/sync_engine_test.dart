@@ -6,6 +6,7 @@ import 'package:dio/dio.dart';
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:taskillo/core/cross_isolate_lease.dart';
 import 'package:taskillo/data/generated/models/sync_entity.dart';
 import 'package:taskillo/data/generated/models/task_group_row.dart';
 import 'package:taskillo/data/local/database.dart';
@@ -281,6 +282,18 @@ class _FallaAlGuardar extends TaskGroupAdapter {
   }
 }
 
+/// Arrendamiento que no llega la primera vez (otro motor lo tuvo demasiado).
+class _LeaseQueFallaUnaVez implements CrossIsolateLease {
+  var _fallado = false;
+
+  @override
+  Future<T> run<T>(String name, Future<T> Function() body) {
+    if (_fallado) return body();
+    _fallado = true;
+    return Future.error(LeaseTimeoutException(name));
+  }
+}
+
 void main() {
   late AppDatabase db;
   late Outbox outbox;
@@ -382,22 +395,25 @@ void main() {
     // Guardia del hallazgo 1 del QA del bloque 2 (marca "Sin subir"): tras un
     // ciclo fallido por red, la tarea sigue marcada y cuenta lo mismo que el
     // aviso "N cambios pendientes".
-    test('sin red, la tarea con cambios sigue en watchPendingTaskIds', () async {
-      await outbox.enqueueUpsert(
-        entity: SyncEntity.task,
-        rowId: 't1',
-        localVersion: 2,
-        payload: _entradaTarea,
-      );
-      servidor.onPush = (_, o) async => throw sinRed(o);
+    test(
+      'sin red, la tarea con cambios sigue en watchPendingTaskIds',
+      () async {
+        await outbox.enqueueUpsert(
+          entity: SyncEntity.task,
+          rowId: 't1',
+          localVersion: 2,
+          payload: _entradaTarea,
+        );
+        servidor.onPush = (_, o) async => throw sinRed(o);
 
-      await expectLater(motor().sync(), throwsA(isA<DioException>()));
+        await expectLater(motor().sync(), throwsA(isA<DioException>()));
 
-      expect((await cola()).single.attempts, 1);
-      final marcadas = await outbox.watchPendingTaskIds().first;
-      expect(marcadas, {'t1'});
-      expect(marcadas, hasLength(await outbox.watchPendingCount().first));
-    });
+        expect((await cola()).single.attempts, 1);
+        final marcadas = await outbox.watchPendingTaskIds().first;
+        expect(marcadas, {'t1'});
+        expect(marcadas, hasLength(await outbox.watchPendingCount().first));
+      },
+    );
 
     test('envía el cambio con changeId, baseVersion y la fila; el delete sin '
         'fila', () async {
@@ -853,48 +869,51 @@ void main() {
       },
     );
 
-    test('barrera de respaldo (sin CancelToken): si cambia el dueño con el push '
-        'en vuelo, falla con StateError y la base y la cola del nuevo dueño '
-        'quedan intactas', () async {
-      await sembrar('x');
-      await editar('x', 'Casa');
-      final enVuelo = Completer<void>();
-      final puerta = Completer<void>();
-      servidor.onPush = (body, _) async {
-        enVuelo.complete();
-        await puerta.future;
-        return json(200, servidor.aplicarTodo(body));
-      };
+    test(
+      'barrera de respaldo (sin CancelToken): si cambia el dueño con el push '
+      'en vuelo, falla con StateError y la base y la cola del nuevo dueño '
+      'quedan intactas',
+      () async {
+        await sembrar('x');
+        await editar('x', 'Casa');
+        final enVuelo = Completer<void>();
+        final puerta = Completer<void>();
+        servidor.onPush = (body, _) async {
+          enVuelo.complete();
+          await puerta.future;
+          return json(200, servidor.aplicarTodo(body));
+        };
 
-      final ciclo = motor().sync();
-      final fallo = expectLater(
-        ciclo,
-        throwsA(
-          isA<StateError>().having(
-            (e) => e.message,
-            'message',
-            contains('cambió de dueño'),
+        final ciclo = motor().sync();
+        final fallo = expectLater(
+          ciclo,
+          throwsA(
+            isA<StateError>().having(
+              (e) => e.message,
+              'message',
+              contains('cambió de dueño'),
+            ),
           ),
-        ),
-      );
-      await enVuelo.future;
-      // Cierre de sesión de u1 y entrada de u2, que ya tiene datos y cola.
-      final sesion = LocalSession(db);
-      await sesion.wipeAll();
-      await sesion.ensureOwner('u2');
-      await sembrar('mio', name: 'De u2');
-      await editar('mio', 'Editado por u2');
-      final colaAntes = [for (final e in await cola()) (e.seq, e.rowId)];
-      expect(colaAntes, isNotEmpty);
-      puerta.complete();
+        );
+        await enVuelo.future;
+        // Cierre de sesión de u1 y entrada de u2, que ya tiene datos y cola.
+        final sesion = LocalSession(db);
+        await sesion.wipeAll();
+        await sesion.ensureOwner('u2');
+        await sembrar('mio', name: 'De u2');
+        await editar('mio', 'Editado por u2');
+        final colaAntes = [for (final e in await cola()) (e.seq, e.rowId)];
+        expect(colaAntes, isNotEmpty);
+        puerta.complete();
 
-      await fallo;
-      expect((await leerEstado()).ownerUserId, 'u2');
-      expect((await grupo('mio'))!.name, 'Editado por u2');
-      expect(await grupo('x'), isNull);
-      expect([for (final e in await cola()) (e.seq, e.rowId)], colaAntes);
-      expect(servidor.pullSince, isEmpty);
-    });
+        await fallo;
+        expect((await leerEstado()).ownerUserId, 'u2');
+        expect((await grupo('mio'))!.name, 'Editado por u2');
+        expect(await grupo('x'), isNull);
+        expect([for (final e in await cola()) (e.seq, e.rowId)], colaAntes);
+        expect(servidor.pullSince, isEmpty);
+      },
+    );
 
     test('cierre y nueva entrada del MISMO usuario con el pull en vuelo: no '
         'guarda la página ni el cursor en la base nueva', () async {
@@ -964,19 +983,20 @@ void main() {
         cambios(servidor.pushBodies.last).single['taskGroup']!
             as Map<String, Object?>;
 
-    test('el pull lo guarda y una edición posterior lo vuelve a enviar', () async {
-      servidor.onPull = (since, _) async => json(
-        200,
-        pagina([fila('x', isVisibleInWidget: false)], cursor: 1),
-      );
-      await motor().sync();
-      expect((await grupo('x'))!.isVisibleInWidget, isFalse);
+    test(
+      'el pull lo guarda y una edición posterior lo vuelve a enviar',
+      () async {
+        servidor.onPull = (since, _) async =>
+            json(200, pagina([fila('x', isVisibleInWidget: false)], cursor: 1));
+        await motor().sync();
+        expect((await grupo('x'))!.isVisibleInWidget, isFalse);
 
-      await editar('x', 'Casa');
-      await motor().sync();
+        await editar('x', 'Casa');
+        await motor().sync();
 
-      expect(enviado()['isVisibleInWidget'], isFalse);
-    });
+        expect(enviado()['isVisibleInWidget'], isFalse);
+      },
+    );
 
     test('la fila de la respuesta del push también lo guarda', () async {
       await sembrar('x');
@@ -1195,6 +1215,90 @@ void main() {
 
       expect(servidor.pullSince, hasLength(1));
       expect(logs, isNotEmpty);
+    });
+
+    // Spec 006, research R4: la app y un motor de `workmanager` tienen cada uno
+    // su `SyncEngine` sobre la misma base.
+    test(
+      'dos motores sobre la misma base no hacen push ni pull a la vez',
+      () async {
+        await sembrar('x');
+        await editar('x', 'Casa');
+        final puerta = Completer<void>();
+        var enVuelo = 0;
+        var maxEnVuelo = 0;
+        Future<T> contar<T>(Future<T> Function() f) async {
+          enVuelo++;
+          if (enVuelo > maxEnVuelo) maxEnVuelo = enVuelo;
+          try {
+            return await f();
+          } finally {
+            enVuelo--;
+          }
+        }
+
+        servidor.onPush = (body, _) =>
+            contar(() async => json(200, servidor.aplicarTodo(body)));
+        servidor.onPull = (since, _) => contar(() async {
+          if (servidor.pullSince.length == 1) await puerta.future;
+          return json(200, pagina([], cursor: since));
+        });
+        final lease = SqliteCrossIsolateLease(
+          db,
+          pollInterval: const Duration(milliseconds: 5),
+        );
+        SyncEngine conArrendamiento() => SyncEngine(
+          db: db,
+          outbox: outbox,
+          dio: dio,
+          log: logs.add,
+          nowMs: () => reloj,
+          lease: lease,
+        );
+
+        final app = conArrendamiento().sync();
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+        final fondo = conArrendamiento().sync();
+        await Future<void>.delayed(const Duration(milliseconds: 60));
+        expect(servidor.pullSince, hasLength(1), reason: 'el segundo espera');
+        puerta.complete();
+        await Future.wait([app, fondo]);
+
+        expect(servidor.pushBodies, hasLength(1));
+        expect(servidor.pullSince, hasLength(2));
+        expect(maxEnVuelo, 1);
+      },
+    );
+
+    test('si el arrendamiento no llega, el ciclo falla sin tocar la cola y el '
+        'siguiente lo sube', () async {
+      await sembrar('x');
+      await editar('x', 'Casa');
+      final m = SyncEngine(
+        db: db,
+        outbox: outbox,
+        dio: dio,
+        log: logs.add,
+        nowMs: () => reloj,
+        lease: _LeaseQueFallaUnaVez(),
+      );
+      final eventos = <SyncCycleEventKind>[];
+      m.events.listen((e) => eventos.add(e.kind));
+
+      await expectLater(m.sync(), throwsA(isA<LeaseTimeoutException>()));
+      expect(servidor.pushBodies, isEmpty);
+      expect(servidor.pullSince, isEmpty);
+      expect((await cola()).single.attempts, 0, reason: 'no se marcó enviada');
+
+      await m.sync();
+      expect(servidor.pushBodies, hasLength(1));
+      expect(await cola(), isEmpty);
+      expect(eventos, [
+        SyncCycleEventKind.started,
+        SyncCycleEventKind.failed,
+        SyncCycleEventKind.started,
+        SyncCycleEventKind.succeeded,
+      ]);
     });
   });
 
@@ -1720,7 +1824,8 @@ void main() {
       await pedir(m);
       expect(servidor.pullSince, hasLength(antes), reason: 'aún en espera');
 
-      servidor.onPull = (since, o) async => json(200, pagina([], cursor: since));
+      servidor.onPull = (since, o) async =>
+          json(200, pagina([], cursor: since));
       reloj += 1000;
       await pedir(m);
       expect(servidor.pullSince, hasLength(antes + 1));
@@ -1738,7 +1843,8 @@ void main() {
       await pedir(m);
       expect(servidor.pullSince, hasLength(antes));
 
-      servidor.onPull = (since, o) async => json(200, pagina([], cursor: since));
+      servidor.onPull = (since, o) async =>
+          json(200, pagina([], cursor: since));
       reloj += 1000;
       await pedir(m);
       expect(servidor.pullSince, hasLength(antes + 1));
@@ -1753,7 +1859,8 @@ void main() {
       await pedir(m);
       expect(servidor.pullSince, hasLength(antes));
 
-      servidor.onPull = (since, o) async => json(200, pagina([], cursor: since));
+      servidor.onPull = (since, o) async =>
+          json(200, pagina([], cursor: since));
       reloj += 1;
       await pedir(m);
       expect(servidor.pullSince, hasLength(antes + 1));
@@ -1773,7 +1880,8 @@ void main() {
     test('un sync() explícito (p. ej. al cerrar sesión) no espera', () async {
       final m = motor();
       await falla429(m, '60');
-      servidor.onPull = (since, o) async => json(200, pagina([], cursor: since));
+      servidor.onPull = (since, o) async =>
+          json(200, pagina([], cursor: since));
 
       await m.sync();
 
@@ -1799,32 +1907,36 @@ void main() {
       expect(servidor.pullSince, hasLength(1));
     });
 
-    test('un ciclo en cola al que se suma un sync() explícito sí se hace', () async {
-      final m = motor();
-      final suelta = Completer<void>();
-      var llamadas = 0;
-      servidor.onPull = (since, o) async {
-        llamadas++;
-        if (llamadas == 1) {
-          await suelta.future;
-          return r429('30');
-        }
-        return json(200, pagina([], cursor: since));
-      };
-      m.requestSync();
-      await pumpEventQueue();
-      m.requestSync();
-      final explicito = m.sync();
-      suelta.complete();
-      await explicito;
+    test(
+      'un ciclo en cola al que se suma un sync() explícito sí se hace',
+      () async {
+        final m = motor();
+        final suelta = Completer<void>();
+        var llamadas = 0;
+        servidor.onPull = (since, o) async {
+          llamadas++;
+          if (llamadas == 1) {
+            await suelta.future;
+            return r429('30');
+          }
+          return json(200, pagina([], cursor: since));
+        };
+        m.requestSync();
+        await pumpEventQueue();
+        m.requestSync();
+        final explicito = m.sync();
+        suelta.complete();
+        await explicito;
 
-      expect(servidor.pullSince, hasLength(2));
-    });
+        expect(servidor.pullSince, hasLength(2));
+      },
+    );
 
     test('un ciclo correcto borra la espera', () async {
       final m = motor();
       await falla429(m, '30');
-      servidor.onPull = (since, o) async => json(200, pagina([], cursor: since));
+      servidor.onPull = (since, o) async =>
+          json(200, pagina([], cursor: since));
       await m.sync();
       final antes = servidor.pullSince.length;
 

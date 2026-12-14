@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:taskillo/core/api_client.dart';
 import 'package:taskillo/core/config.dart';
+import 'package:taskillo/core/cross_isolate_lease.dart';
 import 'package:taskillo/core/fallo_de_red.dart';
 import 'package:taskillo/core/token_store.dart';
 import 'package:taskillo/alarms/alarm_providers.dart';
@@ -93,6 +94,7 @@ final dioProvider = Provider<Dio>((ref) {
     onSesionCaducada: () =>
         ref.read(sessionProvider.notifier).sesionCaducada(),
     onRenovando: (v) => ref.read(renovandoSesionProvider.notifier).fijar(v),
+    lease: ref.watch(crossIsolateLeaseProvider),
   );
 });
 
