@@ -259,9 +259,11 @@ export async function setPushToken(db: Db, userId: string, familyId: string, tok
     const device = await liveDeviceOfFamily(tx, userId, familyId);
     if (!device) return 'no_session';
     if (device.platform !== 'android') return 'unsupported_platform';
-    // En fila de uno por token: dos registros simultáneos del mismo chocarían con
-    // devices_fcm_token_key (500). 2006 = espacio "push-token" (2002 es el de la sincronización).
-    await tx.execute(sql`SELECT pg_advisory_xact_lock(2006, hashtext(${token}))`);
+    // Los registros van en fila de uno: dos simultáneos del mismo token chocarían con
+    // devices_fcm_token_key, y dos que se cruzan los tokens se interbloquearían (500 en ambos
+    // casos). Un cerrojo único basta porque la ruta está limitada a 10 por minuto.
+    // 2006 = espacio "push-token" (2002 es el de la sincronización).
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(2006, 0)`);
     await tx
       .update(devices)
       .set({ fcmToken: null })

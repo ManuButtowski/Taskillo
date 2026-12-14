@@ -115,6 +115,16 @@ describe('PUT /me/push-token', () => {
     expect((await put(t, ana, { token: 'a'.repeat(4096) })).status).toBe(204);
   });
 
+  it('dos móviles de la misma cuenta conservan cada uno su token', async () => {
+    const t = build();
+    const ana = await register(t, 'ana@example.com');
+    const tablet = await loginAgain(t, ana);
+    expect((await put(t, ana, { token: TOKEN })).status).toBe(204);
+    expect((await put(t, tablet, { token: OTHER })).status).toBe(204);
+    expect(await tokenOf(ana.deviceId)).toBe(TOKEN);
+    expect(await tokenOf(tablet.deviceId)).toBe(OTHER);
+  });
+
   it('el token que tenía otro dispositivo, aunque sea de otra cuenta, se le quita y no cambia nada más', async () => {
     const t = build();
     const ana = await register(t, 'ana@example.com');
@@ -143,6 +153,21 @@ describe('PUT /me/push-token', () => {
       const res = await Promise.all(accounts.map((a) => put(t, a, { token: `${TOKEN}${round}` })));
       expect(res.map((r) => r.status)).toEqual(accounts.map(() => 204));
       expect(await sql`SELECT 1 FROM devices WHERE fcm_token = ${`${TOKEN}${round}`}`).toHaveLength(1);
+    }
+  });
+
+  it('dos dispositivos que se intercambian los tokens a la vez: los dos 204, sin interbloqueo', async () => {
+    const t = build();
+    const ana = await register(t, 'ana@example.com');
+    const ben = await register(t, 'ben@example.com');
+    expect((await put(t, ana, { token: TOKEN })).status).toBe(204);
+    expect((await put(t, ben, { token: OTHER })).status).toBe(204);
+    for (let round = 0; round < 8; round++) {
+      const [forAna, forBen] = round % 2 === 0 ? [OTHER, TOKEN] : [TOKEN, OTHER];
+      const res = await Promise.all([put(t, ana, { token: forAna }), put(t, ben, { token: forBen })]);
+      expect(res.map((r) => r.status)).toEqual([204, 204]);
+      expect(await tokenOf(ana.deviceId)).toBe(forAna);
+      expect(await tokenOf(ben.deviceId)).toBe(forBen);
     }
   });
 });
