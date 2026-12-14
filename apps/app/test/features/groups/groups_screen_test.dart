@@ -84,6 +84,7 @@ class _Repo implements GroupsRepository {
     required String name,
     required String colorHex,
     String? icon,
+    bool isVisibleInWidget = true,
   }) async {
     creados.add(name);
     final g = LocalTaskGroup(
@@ -104,6 +105,7 @@ class _Repo implements GroupsRepository {
     required String name,
     required String colorHex,
     required String? icon,
+    bool? isVisibleInWidget,
   }) async {
     editados.add((id, name));
     fijar([

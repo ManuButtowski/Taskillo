@@ -129,6 +129,7 @@ class TaskGroupAdapter extends SyncEntityAdapter<TaskGroupRow> {
           colorHex: row.colorHex,
           icon: Value(row.icon),
           sortOrder: row.sortOrder,
+          isVisibleInWidget: Value(row.isVisibleInWidget),
           version: Value(row.version),
           serverSeq: Value(row.serverSeq),
           updatedAt: Value(row.updatedAt.millisecondsSinceEpoch),

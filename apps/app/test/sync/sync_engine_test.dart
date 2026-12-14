@@ -81,6 +81,11 @@ class _Servidor {
                   sortOrder:
                       (c['taskGroup'] as Map<String, Object?>)['sortOrder']
                           as int,
+                  isVisibleInWidget:
+                      (c['taskGroup']
+                              as Map<String, Object?>)['isVisibleInWidget']
+                          as bool? ??
+                      true,
                   version: ((c['baseVersion'] as int?) ?? 0) + 1,
                   seq: nextSeq(),
                 ),
@@ -102,6 +107,7 @@ Map<String, Object?> fila(
   int sortOrder = 0,
   String colorHex = '#3B82F6',
   String? icon,
+  bool isVisibleInWidget = true,
   String updatedAt = '2026-11-27T10:00:00.000Z',
 }) => {
   'id': id,
@@ -109,7 +115,7 @@ Map<String, Object?> fila(
   'colorHex': colorHex,
   'icon': icon,
   'sortOrder': sortOrder,
-  'isVisibleInWidget': true,
+  'isVisibleInWidget': isVisibleInWidget,
   'createdAt': '2026-11-27T09:00:00.000Z',
   'updatedAt': updatedAt,
   'deletedAt': deleted ? '2026-11-27T11:00:00.000Z' : null,
@@ -416,6 +422,7 @@ void main() {
           'colorHex': '#3B82F6',
           'icon': null,
           'sortOrder': 0,
+          'isVisibleInWidget': true,
         },
       });
       expect(c[1], {
@@ -948,6 +955,137 @@ void main() {
 
       expect(await grupo('a'), isNull);
       expect((await leerEstado()).cursor, 0);
+    });
+  });
+
+  // T009 (spec 006, FR-007): el ajuste viaja con el grupo en los dos sentidos.
+  group('isVisibleInWidget del grupo', () {
+    Map<String, Object?> enviado() =>
+        cambios(servidor.pushBodies.last).single['taskGroup']!
+            as Map<String, Object?>;
+
+    test('el pull lo guarda y una edición posterior lo vuelve a enviar', () async {
+      servidor.onPull = (since, _) async => json(
+        200,
+        pagina([fila('x', isVisibleInWidget: false)], cursor: 1),
+      );
+      await motor().sync();
+      expect((await grupo('x'))!.isVisibleInWidget, isFalse);
+
+      await editar('x', 'Casa');
+      await motor().sync();
+
+      expect(enviado()['isVisibleInWidget'], isFalse);
+    });
+
+    test('la fila de la respuesta del push también lo guarda', () async {
+      await sembrar('x');
+      await editar('x', 'Casa');
+      servidor.onPush = (body, _) async => json(200, {
+        'results': [
+          resultado(
+            cambios(body).single['changeId'] as String,
+            'applied',
+            row: fila('x', isVisibleInWidget: false, version: 2),
+          ),
+        ],
+      });
+
+      await motor().sync();
+
+      expect((await grupo('x'))!.isVisibleInWidget, isFalse);
+    });
+
+    test('un cambio encolado antes de la spec 006 (sin el campo) se envía tal '
+        'cual', () async {
+      const antiguo = <String, Object?>{
+        'name': 'Casa',
+        'colorHex': '#3B82F6',
+        'icon': null,
+        'sortOrder': 0,
+      };
+      await outbox.enqueueUpsert(
+        entity: SyncEntity.taskGroup,
+        rowId: 'x',
+        localVersion: 1,
+        payload: antiguo,
+      );
+
+      await motor().sync();
+
+      expect(enviado(), antiguo);
+    });
+
+    test('desmarcarlo en un dispositivo llega al otro por el pull', () async {
+      // Servidor con estado: guarda lo que sube un dispositivo y lo sirve al otro.
+      final filas = <String, Map<String, Object?>>{};
+      var seq = 0;
+      servidor.onPush = (body, _) async => json(200, {
+        'results': [
+          for (final c in cambios(body))
+            resultado(
+              c['changeId'] as String,
+              'applied',
+              row: filas[c['id'] as String] = fila(
+                c['id'] as String,
+                name: (c['taskGroup']! as Map)['name'] as String,
+                isVisibleInWidget:
+                    (c['taskGroup']! as Map)['isVisibleInWidget'] as bool,
+                version: ((c['baseVersion'] as int?) ?? 0) + 1,
+                seq: ++seq,
+              ),
+            ),
+        ],
+      });
+      servidor.onPull = (since, _) async => json(
+        200,
+        pagina([
+          for (final f in filas.values)
+            if ((f['serverSeq']! as int) > since) f,
+        ], cursor: seq),
+      );
+
+      final otra = AppDatabase(NativeDatabase.memory());
+      addTearDown(otra.close);
+      await otra
+          .into(otra.syncState)
+          .insert(
+            SyncStateCompanion.insert(
+              id: const Value(1),
+              ownerUserId: const Value('u1'),
+              schemaVersion: 1,
+            ),
+          );
+      final motorOtro = SyncEngine(
+        db: otra,
+        outbox: Outbox(otra),
+        dio: dio,
+        adapters: defaultSyncAdapters,
+        log: logs.add,
+        nowMs: () => reloj,
+      );
+      final creado = await repo.create(name: 'Casa', colorHex: '#3B82F6');
+      await motor().sync();
+      await motorOtro.sync();
+      expect(
+        (await otra.select(otra.taskGroups).getSingle()).isVisibleInWidget,
+        isTrue,
+      );
+
+      await repo.update(
+        creado.id,
+        name: 'Casa',
+        colorHex: '#3B82F6',
+        icon: null,
+        isVisibleInWidget: false,
+      );
+      await motor().sync();
+      await motorOtro.sync();
+
+      expect(
+        (await otra.select(otra.taskGroups).getSingle()).isVisibleInWidget,
+        isFalse,
+      );
     });
   });
 

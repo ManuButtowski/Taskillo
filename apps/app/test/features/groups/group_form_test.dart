@@ -35,6 +35,7 @@ class _Repo implements GroupsRepository {
     required String name,
     required String colorHex,
     String? icon,
+    bool isVisibleInWidget = true,
   }) async {
     if (fallo != null) throw fallo!;
     creados.add((name: name, colorHex: colorHex, icon: icon));
@@ -54,6 +55,7 @@ class _Repo implements GroupsRepository {
     required String name,
     required String colorHex,
     required String? icon,
+    bool? isVisibleInWidget,
   }) async {
     editados.add((id: id, name: name, colorHex: colorHex, icon: icon));
   }
