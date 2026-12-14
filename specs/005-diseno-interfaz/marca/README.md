@@ -12,6 +12,15 @@ reproducen sus trazados.
 | `icono-app-redondeado.png` | 1024 px, fondo `#0B121F` con esquinas redondeadas y transparentes | Icono de Windows (`app_icon.ico`) |
 | `icono-app-cuadrado.png` | 1024 px, fondo `#0B121F` a sangre | Imagen base del icono de Android |
 
+## Logo de los correos
+
+`apps/api/assets/logo-correo.png` (64 x 64 px, transparente, ~2,6 KB) se genera desde `logo.svg` con
+ImageMagick (con librsvg) en Docker, desde la raíz del repositorio:
+
+```bash
+MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD:/repo" alpine:3.20 sh -c "apk add --no-cache imagemagick imagemagick-svg librsvg >/dev/null && magick -background none -density 576 /repo/specs/005-diseno-interfaz/marca/logo.svg -resize 64x64 -strip PNG32:/repo/apps/api/assets/logo-correo.png"
+```
+
 ## Origen de los mockups
 
 Las láminas de `../mockups/` se hicieron en HTML/CSS con este logo, **Roboto** y **Material

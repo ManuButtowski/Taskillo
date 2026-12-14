@@ -215,6 +215,54 @@ describe.skipIf(!mailpitUp)('SmtpMailer contra Mailpit', () => {
   });
 });
 
+describe('adjuntos inline (logo CID)', () => {
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+  const adjunto = { filename: 'logo.png', content: png, contentType: 'image/png', cid: 'taskillo-logo' };
+  const message = { to: 'ana@example.com', subject: 'Hola', text: 't', html: '<img src="cid:taskillo-logo">' };
+
+  it('Resend envía content en base64, content_type y content_id', async () => {
+    const fetchFn = vi.fn(async () => new Response('{"id":"1"}', { status: 200 }));
+    await new ResendMailer({ from: 'a@b.es', apiKey: 'k' }, fetchFn as unknown as typeof fetch).send({
+      ...message,
+      attachments: [adjunto],
+    });
+    const [, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(init.body as string).attachments).toEqual([
+      { filename: 'logo.png', content: png.toString('base64'), content_type: 'image/png', content_id: 'taskillo-logo' },
+    ]);
+  });
+
+  it('Resend sin adjuntos no añade el campo', async () => {
+    const fetchFn = vi.fn(async () => new Response('{}', { status: 200 }));
+    await new ResendMailer({ from: 'a@b.es', apiKey: 'k' }, fetchFn as unknown as typeof fetch).send(message);
+    const [, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).not.toHaveProperty('attachments');
+  });
+
+  async function enviarPorSmtp(msg: typeof message & { attachments?: (typeof adjunto)[] }) {
+    const mailer = new SmtpMailer({ from: 'Taskillo <a@b.es>', host: 'x', port: 1025, secure: false });
+    let sent: Record<string, unknown> = {};
+    (mailer as unknown as { transport: unknown }).transport = {
+      sendMail: async (o: Record<string, unknown>) => {
+        sent = o;
+      },
+    };
+    await mailer.send(msg);
+    return sent;
+  }
+
+  it('SMTP pasa el adjunto como inline con cid', async () => {
+    const sent = await enviarPorSmtp({ ...message, attachments: [adjunto] });
+    expect(sent.attachments).toEqual([
+      { filename: 'logo.png', content: png, contentType: 'image/png', cid: 'taskillo-logo', contentDisposition: 'inline' },
+    ]);
+  });
+
+  it('SMTP sin adjuntos no añade el campo', async () => {
+    expect(await enviarPorSmtp(message)).not.toHaveProperty('attachments');
+  });
+});
+
 describe('opciones del transporte SMTP (T014)', () => {
   const comun = { from: 'Taskillo <no-reply@devkomp.es>', host: 'smtp.ejemplo.es', port: 587 };
 

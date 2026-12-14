@@ -13,7 +13,7 @@ no cambian: ya hacen `{ to, ...plantilla }`).
 
 ## Bloque único — Logo CID (orden obligatorio)
 
-- [ ] T001 Recurso y transporte. (a) Generar `apps/api/assets/logo-correo.png` desde
+- [x] T001 Recurso y transporte. (a) Generar `apps/api/assets/logo-correo.png` desde
   `specs/005-diseno-interfaz/marca/logo.svg` (no se redibuja) a 64 x 64 px, transparente, pocos KB
   (herramienta a elección: Docker con ImageMagick/rsvg, o un script puntual; anotar el comando en
   `specs/005-diseno-interfaz/marca/README.md`). (b) `MailMessage.attachments?: MailAttachment[]`
