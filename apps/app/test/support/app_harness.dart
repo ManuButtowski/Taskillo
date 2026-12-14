@@ -15,6 +15,8 @@ import 'package:taskillo/data/generated/exports.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/data/local/local_session.dart';
 import 'package:taskillo/features/auth/auth_providers.dart';
+import 'package:taskillo/features/today_widget/today_providers.dart';
+import 'package:taskillo/features/today_widget/today_surface.dart';
 import 'package:taskillo/sync/sync_scheduler.dart';
 
 import 'fake_adapter.dart';
@@ -59,6 +61,8 @@ Future<AppDePrueba> montarApp(
   bool hayRed = false,
   LocalSession Function(AppDatabase db)? localSession,
   List<Override> overrides = const [],
+  // Sin widget ni notificación salvo que el test los pida.
+  TodaySurface superficie = TodaySurface.noop,
 }) async {
   SharedPreferences.setMockInitialValues({});
   // Pantalla de escritorio: así no hace falta desplazar para tocar botones.
@@ -99,6 +103,7 @@ Future<AppDePrueba> montarApp(
     // Sin notificaciones del sistema: el programador de alarmas es falso.
     alarmSchedulerProvider.overrideWithValue(FakeScheduler()),
     alarmRenewalProvider.overrideWithValue(const NoopAlarmRenewal()),
+    todaySurfaceProvider.overrideWithValue(superficie),
     ...overrides,
     hayRedProvider.overrideWithValue(() async => hayRed),
     connectivityChangesProvider

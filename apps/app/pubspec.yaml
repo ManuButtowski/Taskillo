@@ -51,6 +51,7 @@ dependencies:
   timezone: ^0.11.2
   workmanager: ^0.10.10
   material_symbols_icons: ^4.2960.0
+  home_widget: ^0.11.0
 
 dev_dependencies:
   flutter_test:

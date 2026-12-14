@@ -11,6 +11,7 @@ import 'package:taskillo/alarms/alarm_providers.dart';
 import 'package:taskillo/data/generated/exports.dart';
 import 'package:taskillo/data/local/local_session.dart';
 import 'package:taskillo/features/tasks/pending_deletions.dart';
+import 'package:taskillo/features/today_widget/today_providers.dart';
 import 'package:taskillo/sync/outbox.dart';
 import 'package:taskillo/sync/sync_engine.dart';
 import 'package:taskillo/sync/sync_rejections.dart';
@@ -189,6 +190,9 @@ class SessionController extends Notifier<SessionState> {
     } catch (e) {
       debugPrint('alarmas: no se pudo cancelar la renovación (${e.runtimeType})');
     }
+    // El widget y la notificación dejan de enseñar tareas antes de vaciar la
+    // base: si el proceso muriera a medias, no quedarían a la vista.
+    await ref.read(todayPublisherProvider).publishSignedOut();
     await ref.read(localSessionProvider).wipeAll();
     state = const SessionAnonymous();
   }
@@ -295,6 +299,8 @@ class SessionController extends Notifier<SessionState> {
     // en la base de otra cuenta.
     await ref.read(pendingDeletionsProvider.notifier).confirmar();
     await _repo.clearLocal();
+    // La base se conserva, pero sin sesión sus tareas no se enseñan fuera.
+    await ref.read(todayPublisherProvider).publishSignedOut();
     state = const SessionAnonymous(caducada: true);
   }
 }

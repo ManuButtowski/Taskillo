@@ -8,10 +8,13 @@ import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/data/local/db_change_signal.dart';
 import 'package:taskillo/data/local/local_session.dart';
 import 'package:taskillo/features/auth/auth_providers.dart';
+import 'package:taskillo/features/today_widget/today_providers.dart';
 import 'package:taskillo/sync/sync_engine.dart';
 
 import '../support/app_harness.dart';
 import '../support/fake_adapter.dart';
+import '../support/fake_today_surface.dart';
+import '../support/fakes.dart';
 
 /// Cableado de las piezas compartidas entre motores de Flutter (spec 006,
 /// research R4 y R5): el resto de tests las montan a mano y no notarían que la
@@ -83,6 +86,26 @@ void main() {
 
       expect(alBajar, isNotNull);
       expect(await dueno('sync'), isNull, reason: 'se libera al acabar');
+    });
+
+    test('todayPublisherProvider publica con "today" tomado', () async {
+      final alPublicar = <String?>[];
+      final superficie = FakeTodaySurface()
+        ..alPublicar = (_) async => alPublicar.add(await dueno('today'));
+      final c = ProviderContainer(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          todaySurfaceProvider.overrideWithValue(superficie),
+          profileCacheProvider.overrideWithValue(MemoryProfileCache()),
+        ],
+      );
+      addTearDown(c.dispose);
+
+      await c.read(todayPublisherProvider).publish();
+      await c.read(todayPublisherProvider).publishSignedOut();
+
+      expect(alPublicar, [isNotNull, isNotNull]);
+      expect(await dueno('today'), isNull, reason: 'se libera al acabar');
     });
   });
 
