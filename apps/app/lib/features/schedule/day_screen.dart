@@ -131,9 +131,8 @@ class _DayScreenState extends ConsumerState<DayScreen> {
   }
 
   /// Un paso de las flechas: un día en Día y una semana en Semana.
-  void _mover(LocalDate dia, int paso) => _elegirDia(
-    dia.addDays(_modo == ScheduleMode.week ? 7 * paso : paso),
-  );
+  void _mover(LocalDate dia, int paso) =>
+      _elegirDia(dia.addDays(_modo == ScheduleMode.week ? 7 * paso : paso));
 
   Future<void> _elegirFecha(LocalDate actual) async {
     final r = await showDatePicker(
@@ -335,6 +334,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
       onAnterior: () => _mover(dia, -1),
       onSiguiente: () => _mover(dia, 1),
       onTexto: () => _elegirFecha(dia),
+      unaLinea: amplio,
     );
 
     final eje = semana
@@ -372,10 +372,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
               ),
             ],
           )
-        : Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: eje,
-          );
+        : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: eje);
 
     return TaskDetailHost(
       destination: DetailDestination.schedule,
@@ -388,7 +385,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
           // En amplio, periodo y modo van en la barra (lámina 13).
           actions: [
             if (amplio) ...[
-              SizedBox(width: 340, child: periodo),
+              SizedBox(width: 400, child: periodo),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 child: selectorDeModo,
@@ -657,8 +654,13 @@ class _Periodo extends StatelessWidget {
     required this.onAnterior,
     required this.onSiguiente,
     required this.onTexto,
+    this.unaLinea = false,
   });
 
+  /// En la barra superior (alto fijo) el texto va en una sola línea y se reduce
+  /// si no cabe; fuera de ella puede partirse en varias líneas y la fila crece.
+  /// En ningún caso se recorta: una fecha nunca se ve cortada.
+  final bool unaLinea;
   final String texto;
   final String anterior;
   final String siguiente;
@@ -669,6 +671,14 @@ class _Periodo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
+    final etiqueta = Text(
+      texto,
+      key: const Key('cuadrante-periodo'),
+      textAlign: TextAlign.center,
+      maxLines: unaLinea ? 1 : null,
+      softWrap: !unaLinea,
+      style: tema.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w500),
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Row(
@@ -686,16 +696,9 @@ class _Periodo extends StatelessWidget {
               style: TextButton.styleFrom(
                 foregroundColor: tema.colorScheme.onSurface,
               ),
-              child: Text(
-                texto,
-                key: const Key('cuadrante-periodo'),
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: tema.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
+              child: unaLinea
+                  ? FittedBox(fit: BoxFit.scaleDown, child: etiqueta)
+                  : etiqueta,
             ),
           ),
           IconButton(

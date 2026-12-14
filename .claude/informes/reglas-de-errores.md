@@ -27,3 +27,9 @@ Preferencia de guardia: regla de lint → test → paso de CI → (último recur
 
 - **Error:** `accesibilidad_test.dart` pasaba en Windows y falló en la CI (Linux): la pauta de contraste de Flutter midió la pista «dd/mm/aaaa» del formulario a 2,9 y 4,0:1. La CI de la rama no se había ejecutado hasta abrir el PR.
 - **Guardia:** excepción acotada `_ruidoDeMedida` en `accesibilidad_test.dart` (solo ese texto, comentada). Y antes de subir una rama con tests de pauta (contraste, 48 dp, etiquetas), correrlos en el contenedor de los goldens (`taskillo-goldens:3.50.1`, con `apps/app/android` incluido), no solo en Windows.
+
+## Un título de fecha nunca se recorta (spec 005, cabecera del Cuadrante)
+
+- **Error:** en el Cuadrante en Semana, «14 – 20 de diciembre de 2026» saltaba a dos líneas dentro de la barra superior (alto fijo) y «2026» quedaba cortado (`maxLines: 2` con puntos suspensivos).
+- **Guardia:** el periodo va en una línea con `FittedBox(scaleDown)` en la barra (anchura 400 dp) y, fuera de ella, sin límite de líneas para que la fila crezca. Test que monta el Cuadrante en Semana a 360 dp (letra 130 %), 600, 900 y 1280 dp, con una semana que cruza de mes y otra de año: sin excepciones, sin `didExceedMaxLines`, dentro de su botón, y en la barra una línea con texto efectivo >= 11 sp. Ninguna fecha lleva `maxLines` con altura fija.
+- **Dónde vive:** `apps/app/test/features/schedule/cuadrante_periodo_test.dart` y `apps/app/test/features/accesibilidad_test.dart`.

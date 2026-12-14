@@ -290,6 +290,25 @@ void main() {
           .set(ScheduleMode.week);
       await tester.pumpAndSettle();
       await _comprobar(tester, 'Cuadrante semana');
+      // La fecha de la cabecera no se corta en una semana que cruza de año.
+      ProviderScope.containerOf(tester.element(find.byType(DayScreen)))
+          .read(selectedDayProvider.notifier)
+          .select(LocalDate(2026, 12, 30));
+      await tester.pumpAndSettle();
+      final periodo = find.byKey(const Key('cuadrante-periodo'));
+      expect(
+        tester.renderObject<RenderParagraph>(periodo).didExceedMaxLines,
+        isFalse,
+        reason: 'periodo recortado',
+      );
+      expect(
+        tester.getRect(periodo).bottom,
+        lessThanOrEqualTo(
+          tester.getRect(find.byKey(const Key('cuadrante-fecha'))).bottom + 0.5,
+        ),
+        reason: 'periodo fuera de su botón',
+      );
+      await _comprobar(tester, 'Cuadrante semana cruzando de año');
     });
 
     // QA del bloque 4, leve 4: las tarjetas de la bandeja "Sin hora" no cortan
