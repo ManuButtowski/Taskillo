@@ -44,7 +44,7 @@ no cambian: ya hacen `{ to, ...plantilla }`).
   `.claude/informes/reglas-de-errores.md` el guardia del Dockerfile. Actualizar la diferencia
   54 (`.claude/informes/005-diseno-interfaz/diferencias.md`: resuelta con plan B) y una fila en
   `decisiones.md` de la 005.
-- [ ] T004 (cierre) `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm contrato` (sin cambios en
+- [x] T004 (cierre) `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm contrato` (sin cambios en
   `packages/contrato/`) y, si Docker está disponible, `docker build -f apps/api/Dockerfile .` y
   `docker run --rm --entrypoint ls <imagen> assets` para ver el PNG. Enviar un correo real contra
   Mailpit local y dejar una captura en `.claude/informes/005-diseno-interfaz/`.
