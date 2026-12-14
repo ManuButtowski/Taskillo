@@ -154,11 +154,10 @@ describe('migración 0001: objetos', () => {
     expect(byName.server_seq).toMatch(/nextval\('sync_seq'/);
   });
 
-  it('no crea las columnas de widget ni de privacidad (FR-003)', async () => {
+  it('no crea las columnas de privacidad, que llegan en la Fase 4', async () => {
     const cols = await sql`SELECT table_name || '.' || column_name AS col FROM information_schema.columns
                            WHERE table_schema = 'public'
-                             AND column_name IN ('is_visible_in_widget', 'is_visible_to_friends',
-                                                 'private_schedule_mode')`;
+                             AND column_name IN ('is_visible_to_friends', 'private_schedule_mode')`;
     expect(cols).toEqual([]);
   });
 });

@@ -7,6 +7,7 @@
 import { sql } from 'drizzle-orm';
 import {
   bigint,
+  boolean,
   char,
   check,
   customType,
@@ -78,6 +79,8 @@ export const devices = pgTable(
     userId: uuid('user_id').notNull(),
     platform: varchar('platform', { length: 10 }).$type<DevicePlatform>().notNull(),
     name: varchar('name', { length: 100 }),
+    // Spec 006: destino de los avisos FCM. Nunca sale en ninguna respuesta.
+    fcmToken: text('fcm_token'),
     lastSyncSeq: bigint('last_sync_seq', { mode: 'number' }).notNull().default(0), // spec 002
     lastSeenAt: timestamptz('last_seen_at').notNull().defaultNow(),
     createdAt: timestamptz('created_at').notNull().defaultNow(),
@@ -88,6 +91,13 @@ export const devices = pgTable(
     ),
     check('devices_platform_chk', sql`platform IN ('android','windows','linux','macos')`),
     check('devices_last_sync_seq_chk', sql`last_sync_seq >= 0`),
+    unique('devices_fcm_token_key').on(t.fcmToken),
+    // El máximo va con char_length: una repetición {1,4096} supera el límite (255) de las
+    // expresiones regulares de PostgreSQL y el CHECK fallaría al evaluarse.
+    check(
+      'devices_fcm_token_chk',
+      sql`fcm_token IS NULL OR (platform = 'android' AND fcm_token ~ '^[A-Za-z0-9_:-]+$' AND char_length(fcm_token) <= 4096)`,
+    ),
     unique('devices_id_user_key').on(t.id, t.userId), // destino de la FK compuesta
     index('idx_devices_user').on(t.userId),
   ],
@@ -181,7 +191,7 @@ const serverSeq = () =>
     .notNull()
     .default(sql`nextval('sync_seq')`);
 
-// 5. GRUPOS DE TAREAS (sin columnas de widget ni de privacidad: FR-003)
+// 5. GRUPOS DE TAREAS (sin columnas de privacidad: llegan en la Fase 4)
 export const taskGroups = pgTable(
   'task_groups',
   {
@@ -191,6 +201,8 @@ export const taskGroups = pgTable(
     colorHex: char('color_hex', { length: 7 }).notNull().default('#3B82F6'),
     icon: varchar('icon', { length: 50 }),
     sortOrder: integer('sort_order').notNull().default(0),
+    // Spec 006: visible en el widget y la notificación de Android.
+    isVisibleInWidget: boolean('is_visible_in_widget').notNull().default(true),
     createdAt: timestamptz('created_at').notNull().defaultNow(),
     updatedAt: timestamptz('updated_at').notNull().defaultNow(),
     deletedAt: timestamptz('deleted_at'),
