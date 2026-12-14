@@ -16,7 +16,8 @@ ALTER TABLE devices ADD COLUMN fcm_token TEXT;
 ALTER TABLE devices ADD CONSTRAINT devices_fcm_token_key UNIQUE (fcm_token);
 ALTER TABLE devices ADD CONSTRAINT devices_fcm_token_chk CHECK (
   fcm_token IS NULL
-  OR (platform = 'android' AND fcm_token ~ '^[A-Za-z0-9_:-]{1,4096}$')
+  -- la longitud va aparte: PostgreSQL rechaza repeticiones como {1,4096}
+  OR (platform = 'android' AND fcm_token ~ '^[A-Za-z0-9_:-]+$' AND char_length(fcm_token) <= 4096)
 );
 
 -- Grupo: visible en widget y notificación (FR-007)
