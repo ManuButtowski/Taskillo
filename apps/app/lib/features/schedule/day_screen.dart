@@ -314,6 +314,13 @@ class _DayScreenState extends ConsumerState<DayScreen> {
         g.id: g,
     };
     final semana = modo == ScheduleMode.week;
+    // En la barra, el periodo necesita 1100 dp de ventana por cada 100 % de letra
+    // (1265 al 115 %): si no, el título, el periodo, el modo y el indicador no
+    // caben juntos y el periodo baja a su propia fila, como en compacto.
+    final periodoEnBarra =
+        amplio &&
+        MediaQuery.sizeOf(context).width >=
+            MediaQuery.textScalerOf(context).scale(1100);
 
     final selectorDeModo = SegmentedButton<ScheduleMode>(
       key: const Key('cuadrante-modo'),
@@ -334,7 +341,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
       onAnterior: () => _mover(dia, -1),
       onSiguiente: () => _mover(dia, 1),
       onTexto: () => _elegirFecha(dia),
-      unaLinea: amplio,
+      unaLinea: periodoEnBarra,
     );
 
     final eje = semana
@@ -385,7 +392,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
           // En amplio, periodo y modo van en la barra (lámina 13).
           actions: [
             if (amplio) ...[
-              SizedBox(width: 400, child: periodo),
+              if (periodoEnBarra) SizedBox(width: 400, child: periodo),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 child: selectorDeModo,
@@ -421,8 +428,8 @@ class _DayScreenState extends ConsumerState<DayScreen> {
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                       child: selectorDeModo,
                     ),
-                    periodo,
                   ],
+                  if (!periodoEnBarra) periodo,
                   Expanded(child: cuerpo),
                 ],
               ),

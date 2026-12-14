@@ -96,17 +96,24 @@ class WeekHeader extends StatelessWidget {
                   constraints: const BoxConstraints(minHeight: 48),
                   child: Center(
                     child: detallada
-                        ? Text(
-                            '${_nombres[i]} ${dias[i].day}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: tema.textTheme.labelLarge?.copyWith(
-                              color: dias[i] == hoy
-                                  ? esquema.primary
-                                  : esquema.onSurfaceVariant,
-                              fontWeight: dias[i] == hoy
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
+                        // Una fecha nunca se recorta: si no cabe, se reduce.
+                        ? Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                '${_nombres[i]} ${dias[i].day}',
+                                maxLines: 1,
+                                softWrap: false,
+                                style: tema.textTheme.labelLarge?.copyWith(
+                                  color: dias[i] == hoy
+                                      ? esquema.primary
+                                      : esquema.onSurfaceVariant,
+                                  fontWeight: dias[i] == hoy
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                ),
+                              ),
                             ),
                           )
                         : _compacta(context, i),
@@ -142,11 +149,15 @@ class WeekHeader extends StatelessWidget {
             decoration: esHoy
                 ? BoxDecoration(color: esquema.primary, shape: BoxShape.circle)
                 : null,
-            child: Text(
-              '${dias[i].day}',
-              style: tema.textTheme.bodyLarge?.copyWith(
-                color: esHoy ? esquema.onPrimary : esquema.onSurface,
-                fontWeight: esHoy ? FontWeight.w700 : FontWeight.w400,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                '${dias[i].day}',
+                softWrap: false,
+                style: tema.textTheme.bodyLarge?.copyWith(
+                  color: esHoy ? esquema.onPrimary : esquema.onSurface,
+                  fontWeight: esHoy ? FontWeight.w700 : FontWeight.w400,
+                ),
               ),
             ),
           ),
@@ -267,11 +278,14 @@ class WeekTimeline extends StatelessWidget {
       top: _y(h * 60) - 8,
       width: anchoDeHoras - 6,
       child: ExcludeSemantics(
-        child: Text(
-          horaDeMinuto(h * 60),
-          textAlign: TextAlign.right,
-          style: tema.textTheme.labelSmall?.copyWith(
-            color: tema.colorScheme.onSurfaceVariant,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerRight,
+          child: Text(
+            horaDeMinuto(h * 60),
+            style: tema.textTheme.labelSmall?.copyWith(
+              color: tema.colorScheme.onSurfaceVariant,
+            ),
           ),
         ),
       ),
@@ -595,10 +609,13 @@ class WeekTimeline extends StatelessWidget {
                     color: color,
                     borderRadius: BorderRadius.circular(4),
                   ),
-                  child: Text(
-                    horaDeMinuto(g.minuto),
-                    style: tema.textTheme.labelSmall?.copyWith(
-                      color: tema.colorScheme.onPrimary,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      horaDeMinuto(g.minuto),
+                      style: tema.textTheme.labelSmall?.copyWith(
+                        color: tema.colorScheme.onPrimary,
+                      ),
                     ),
                   ),
                 ),

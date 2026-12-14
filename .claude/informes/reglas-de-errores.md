@@ -33,3 +33,9 @@ Preferencia de guardia: regla de lint → test → paso de CI → (último recur
 - **Error:** en el Cuadrante en Semana, «14 – 20 de diciembre de 2026» saltaba a dos líneas dentro de la barra superior (alto fijo) y «2026» quedaba cortado (`maxLines: 2` con puntos suspensivos).
 - **Guardia:** el periodo va en una línea con `FittedBox(scaleDown)` en la barra (anchura 400 dp) y, fuera de ella, sin límite de líneas para que la fila crezca. Test que monta el Cuadrante en Semana a 360 dp (letra 130 %), 600, 900 y 1280 dp, con una semana que cruza de mes y otra de año: sin excepciones, sin `didExceedMaxLines`, dentro de su botón, y en la barra una línea con texto efectivo >= 11 sp. Ninguna fecha lleva `maxLines` con altura fija.
 - **Dónde vive:** `apps/app/test/features/schedule/cuadrante_periodo_test.dart` y `apps/app/test/features/accesibilidad_test.dart`.
+
+## Fechas y números con la letra muy grande (spec 005, QA de la cabecera del Cuadrante)
+
+- **Error (repetido: fecha cortada):** el guardia del apartado anterior solo miraba el periodo. La cabecera de días de la semana partía «28» (se leía «2») en compacto y ponía «Miércoles…» en amplio con la letra al 150-200 %; el título «Cuadrante» se cortaba con el indicador en error.
+- **Guardia:** con la app entera (raíl o barra inferior) y «Error al sincronizar», a 320-2210 dp y letra 100-200 %, cada texto de `semana-cabecera`, el periodo y el título se lee entero (sin líneas de más, sin recorte de alto ni ancho, sin palabra o número partido y con 11 sp reales como mínimo); además, las horas del eje y los números de la tira del Calendario al 200 %. Un texto de fecha en una celda de ancho fijo va en `FittedBox(scaleDown)`, nunca con puntos suspensivos.
+- **Dónde vive:** `apps/app/test/features/schedule/cuadrante_periodo_test.dart`.

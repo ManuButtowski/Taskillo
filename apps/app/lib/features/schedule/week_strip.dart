@@ -185,11 +185,16 @@ class _Dia extends StatelessWidget {
             ? Border.all(color: c.primary, width: 2)
             : null,
       ),
-      child: Text(
-        '${dia.day}',
-        style: tema.textTheme.titleMedium?.copyWith(
-          color: colorNumero,
-          fontWeight: (elegido || esHoy) ? FontWeight.w700 : null,
+      // Con la letra al 200 % no cabe en el círculo: se reduce, no se recorta.
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          '${dia.day}',
+          softWrap: false,
+          style: tema.textTheme.titleMedium?.copyWith(
+            color: colorNumero,
+            fontWeight: (elegido || esHoy) ? FontWeight.w700 : null,
+          ),
         ),
       ),
     );
