@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/alarms/time_zones.dart';
 import 'package:taskillo/core/breakpoints.dart';
 import 'package:taskillo/core/theme.dart';
+import 'package:taskillo/core/theme_mode.dart';
 import 'package:taskillo/core/errores.dart';
 import 'package:taskillo/data/generated/exports.dart';
 import 'package:taskillo/features/auth/auth_providers.dart';
@@ -338,6 +339,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             ..._seccionZona(user),
           ],
           _separador(),
+          ..._seccionTema(),
+          _separador(),
           ..._seccionClave(amplio: false),
           if (user != null) ...[_separador(), ..._seccionCuenta(user)],
           _separador(),
@@ -379,6 +382,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           ..._seccionZona(user),
                         ],
                       ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  _tarjeta(
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: _seccionTema(),
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -844,6 +854,38 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       ),
     );
   }
+
+  /// Sistema, claro u oscuro. Con poco ancho para la letra, los tres van en
+  /// columna para que ningún nombre se parta.
+  List<Widget> _seccionTema() => [
+    _titulo('Tema'),
+    LayoutBuilder(
+      builder: (context, hueco) {
+        final escala = MediaQuery.textScalerOf(context).scale(16) / 16;
+        return SegmentedButton<ThemeMode>(
+          key: const Key('perfil-tema'),
+          direction: hueco.maxWidth < 320 * escala
+              ? Axis.vertical
+              : Axis.horizontal,
+          segments: const [
+            ButtonSegment(value: ThemeMode.system, label: Text('Sistema')),
+            ButtonSegment(value: ThemeMode.light, label: Text('Claro')),
+            ButtonSegment(value: ThemeMode.dark, label: Text('Oscuro')),
+          ],
+          selected: {ref.watch(themeModeProvider)},
+          onSelectionChanged: (elegido) =>
+              ref.read(themeModeProvider.notifier).elegir(elegido.single),
+        );
+      },
+    ),
+    const SizedBox(height: 8),
+    Text(
+      '«Sistema» sigue el ajuste de este dispositivo.',
+      style: Theme.of(
+        context,
+      ).textTheme.bodySmall?.copyWith(color: _secundario),
+    ),
+  ];
 
   List<Widget> _seccionSesion({required bool amplio}) {
     final rojo = Theme.of(context).colorScheme.error;

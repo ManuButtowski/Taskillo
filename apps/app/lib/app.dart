@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'alarms/alarm_providers.dart';
 import 'core/router.dart';
 import 'core/theme.dart';
+import 'core/theme_mode.dart';
 import 'features/auth/auth_providers.dart';
 import 'sync/sync_status.dart';
 
@@ -21,6 +22,7 @@ class TaskilloApp extends ConsumerWidget {
       title: 'Taskillo',
       theme: temaClaro(),
       darkTheme: temaOscuro(),
+      themeMode: ref.watch(themeModeProvider),
       // Textos del sistema (selector de fecha y hora, menús, "Atrás"...) en
       // español; las traducciones de Material vienen con `material_ui`.
       locale: const Locale('es'),
