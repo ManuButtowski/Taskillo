@@ -36,6 +36,21 @@ const envSchema = z
     SMTP_PASSWORD: z.string().optional(),
     RESEND_API_KEY: z.string().optional(),
     MAILPIT_URL: z.string().optional(),
+    // Avisos a Android (FCM HTTP v1): las tres o ninguna. En un .env la clave va en una línea con \n.
+    FCM_PROJECT_ID: z.string().optional(),
+    FCM_CLIENT_EMAIL: z.string().optional(),
+    FCM_PRIVATE_KEY: z
+      .string()
+      .transform((v) => v.replace(/\\n/g, '\n'))
+      .optional(),
+  })
+  .superRefine((e, ctx) => {
+    const names = ['FCM_PROJECT_ID', 'FCM_CLIENT_EMAIL', 'FCM_PRIVATE_KEY'] as const;
+    const missing = names.filter((name) => !e[name]);
+    if (missing.length === names.length) return;
+    for (const name of missing) {
+      ctx.addIssue({ code: 'custom', path: [name], message: 'las tres variables FCM_* van juntas (o ninguna)' });
+    }
   })
   .refine((e) => e.NODE_ENV !== 'production' || !JWT_SECRET_DE_EJEMPLO.test(e.JWT_SECRET), {
     path: ['JWT_SECRET'],

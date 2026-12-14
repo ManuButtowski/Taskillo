@@ -185,3 +185,51 @@ describe('loadConfig: SMTP_REQUIRE_TLS (T014)', () => {
     expect(() => loadConfig({ ...base, SMTP_REQUIRE_TLS: 'quizá' })).toThrow(/SMTP_REQUIRE_TLS/);
   });
 });
+
+describe('loadConfig: FCM (spec 006, T004)', () => {
+  // Valores falsos: basta con que sean distinguibles en el mensaje de error.
+  const fcm = {
+    FCM_PROJECT_ID: 'proyecto-de-test',
+    FCM_CLIENT_EMAIL: 'avisos@proyecto-de-test.iam.gserviceaccount.com',
+    FCM_PRIVATE_KEY: '-----BEGIN PRIVATE KEY-----\\nAAAA\\n-----END PRIVATE KEY-----\\n',
+  };
+  const names = Object.keys(fcm) as (keyof typeof fcm)[];
+
+  it('sin ninguna (o vacías) quedan sin definir', () => {
+    for (const env of [base, { ...base, FCM_PROJECT_ID: '', FCM_CLIENT_EMAIL: '', FCM_PRIVATE_KEY: '' }]) {
+      const c = loadConfig(env);
+      for (const name of names) expect(c[name]).toBeUndefined();
+    }
+  });
+
+  it('con las tres, los \\n escapados de la clave pasan a saltos de línea reales', () => {
+    const c = loadConfig({ ...base, ...fcm });
+    expect(c.FCM_PROJECT_ID).toBe(fcm.FCM_PROJECT_ID);
+    expect(c.FCM_CLIENT_EMAIL).toBe(fcm.FCM_CLIENT_EMAIL);
+    expect(c.FCM_PRIVATE_KEY).toBe('-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n');
+  });
+
+  it('una clave con saltos reales (ya interpretados por el .env) no cambia', () => {
+    const real = '-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n';
+    expect(loadConfig({ ...base, ...fcm, FCM_PRIVATE_KEY: real }).FCM_PRIVATE_KEY).toBe(real);
+  });
+
+  it.each([
+    ['solo el proyecto', ['FCM_PROJECT_ID']],
+    ['solo el correo', ['FCM_CLIENT_EMAIL']],
+    ['solo la clave', ['FCM_PRIVATE_KEY']],
+    ['falta la clave', ['FCM_PROJECT_ID', 'FCM_CLIENT_EMAIL']],
+  ] as const)('con %s falla nombrando las que faltan, sin imprimir valores', (_n, set) => {
+    const env = { ...base, ...Object.fromEntries(set.map((name) => [name, fcm[name]])) };
+    let msg = '';
+    try {
+      loadConfig(env);
+    } catch (e) {
+      msg = (e as Error).message;
+    }
+    for (const name of names.filter((n) => !(set as readonly string[]).includes(n))) {
+      expect(msg).toContain(`${name}: `);
+    }
+    for (const value of Object.values(fcm)) expect(msg).not.toContain(value);
+  });
+});
