@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'alarms/alarm_providers.dart';
 import 'core/router.dart';
 import 'core/theme.dart';
+import 'data/local/db_change_signal.dart';
 import 'features/auth/auth_providers.dart';
 import 'sync/sync_status.dart';
 
@@ -13,6 +14,8 @@ class TaskilloApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(alarmZoneWatcherProvider);
+    // Escrituras de los motores de segundo plano (widget, avisos): research R5.
+    ref.watch(dbChangeSignalProvider);
     // El estado de sincronización escucha al motor desde el arranque, no desde
     // el primer indicador que se monte (se leería "Sincronizado" tras un fallo
     // anterior). Solo se crea: no se observa, así no reconstruye la app.
