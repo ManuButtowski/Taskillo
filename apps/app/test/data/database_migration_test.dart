@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -34,6 +36,58 @@ final _esquemaV2 = [
   'PRAGMA user_version = 2',
 ];
 
+/// Esquema 3 completo (el que creaba drift antes de la spec 006), con un grupo
+/// y una tarea.
+const _esquemaV3 = [
+  'CREATE TABLE task_groups (id TEXT NOT NULL, name TEXT NOT NULL, '
+      'color_hex TEXT NOT NULL, icon TEXT NULL, sort_order INTEGER NOT NULL, '
+      'version INTEGER NULL, server_seq INTEGER NULL, updated_at INTEGER NULL, '
+      'PRIMARY KEY (id))',
+  'CREATE TABLE tasks (id TEXT NOT NULL, group_id TEXT NULL, '
+      'title TEXT NOT NULL, notes TEXT NULL, scheduled_date TEXT NULL, '
+      'start_time INTEGER NULL, duration_minutes INTEGER NULL, '
+      'alarm_offset_minutes INTEGER NULL, alarm_time INTEGER NULL, '
+      'recurrence_type TEXT NULL, recurrence_days TEXT NULL, '
+      'recurrence_start_date TEXT NULL, recurrence_end_date TEXT NULL, '
+      'version INTEGER NULL, server_seq INTEGER NULL, updated_at INTEGER NULL, '
+      'PRIMARY KEY (id))',
+  'CREATE TABLE task_exceptions (id TEXT NOT NULL, task_id TEXT NOT NULL, '
+      'occurrence_date TEXT NOT NULL, kind TEXT NOT NULL, new_date TEXT NULL, '
+      'new_start_time INTEGER NULL, new_duration_minutes INTEGER NULL, '
+      'version INTEGER NULL, server_seq INTEGER NULL, updated_at INTEGER NULL, '
+      'PRIMARY KEY (id))',
+  'CREATE TABLE task_completions (id TEXT NOT NULL, task_id TEXT NOT NULL, '
+      'occurrence_date TEXT NOT NULL, completed_at INTEGER NOT NULL, '
+      'version INTEGER NULL, server_seq INTEGER NULL, updated_at INTEGER NULL, '
+      'PRIMARY KEY (id))',
+  'CREATE TABLE scheduled_alarms (notification_id INTEGER NOT NULL PRIMARY KEY '
+      'AUTOINCREMENT, task_id TEXT NOT NULL, occurrence_date TEXT NOT NULL, '
+      'fire_at INTEGER NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, '
+      'fired_at INTEGER NULL, UNIQUE (task_id, occurrence_date))',
+  'CREATE TABLE sync_outbox (seq INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, '
+      'change_id TEXT NOT NULL UNIQUE, entity TEXT NOT NULL, '
+      'row_id TEXT NOT NULL, op TEXT NOT NULL, base_version INTEGER NULL, '
+      'payload TEXT NULL, created_at INTEGER NOT NULL, '
+      'attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT NULL)',
+  'CREATE TABLE sync_state (id INTEGER NOT NULL, owner_user_id TEXT NULL, '
+      'cursor INTEGER NOT NULL DEFAULT 0, schema_version INTEGER NOT NULL, '
+      'last_sync_at INTEGER NULL, generation TEXT NULL, PRIMARY KEY (id))',
+  'CREATE INDEX idx_task_groups_order ON task_groups (sort_order, id)',
+  'CREATE INDEX idx_tasks_scheduled_date ON tasks (scheduled_date)',
+  'CREATE INDEX idx_tasks_recurrence_type ON tasks (recurrence_type)',
+  'CREATE INDEX idx_tasks_group_id ON tasks (group_id)',
+  'CREATE INDEX idx_task_exceptions_task ON task_exceptions (task_id)',
+  'CREATE INDEX idx_task_completions_occurrence '
+      'ON task_completions (task_id, occurrence_date)',
+  'CREATE INDEX idx_sync_outbox_row ON sync_outbox (entity, row_id)',
+  "INSERT INTO task_groups (id, name, color_hex, sort_order) "
+      "VALUES ('a', 'Casa', '#3B82F6', 0)",
+  "INSERT INTO tasks (id, group_id, title) VALUES ('t', 'a', 'Regar')",
+  "INSERT INTO sync_state (id, owner_user_id, cursor, schema_version, "
+      "generation) VALUES (1, 'u1', 7, 2, 'g0')",
+  'PRAGMA user_version = 3',
+];
+
 AppDatabase _abrir(List<String> sql) => AppDatabase(
   NativeDatabase.memory(
     setup: (raw) {
@@ -43,6 +97,18 @@ AppDatabase _abrir(List<String> sql) => AppDatabase(
     },
   ),
 );
+
+/// Abre el fichero en la versión 3 sin ejecutar ninguna migración.
+class _SinMigrar extends QueryExecutorUser {
+  @override
+  int get schemaVersion => 3;
+
+  @override
+  Future<void> beforeOpen(
+    QueryExecutor executor,
+    OpeningDetails details,
+  ) async {}
+}
 
 void main() {
   test(
@@ -174,19 +240,57 @@ void main() {
       );
     });
 
-    test('desde la versión 1 también llega a la 3', () async {
+    test('desde la versión 1 también llega a la última', () async {
       final db = _abrir(_esquemaV1);
       addTearDown(db.close);
       expect(await db.select(db.tasks).get(), isEmpty);
       expect((await db.select(db.syncState).getSingle()).generation, isNull);
     });
 
-    test('una base nueva se crea ya en la versión 3', () async {
+    test('una base nueva se crea ya en la versión 4', () async {
       final db = AppDatabase(NativeDatabase.memory());
       addTearDown(db.close);
-      expect(db.schemaVersion, 3);
+      expect(db.schemaVersion, 4);
       expect(await db.select(db.tasks).get(), isEmpty);
       expect(await db.select(db.scheduledAlarms).get(), isEmpty);
+      expect(await db.select(db.crossIsolateLeases).get(), isEmpty);
     });
+  });
+
+  test('de la versión 3 a la 4 (fichero real): los grupos quedan visibles en el '
+      'widget, se conservan las tareas y se crea cross_isolate_leases', () async {
+    final dir = await Directory.systemTemp.createTemp('taskillo_v3_');
+    addTearDown(() => dir.delete(recursive: true));
+    final fichero = File('${dir.path}/taskillo.sqlite');
+
+    // Se crea el fichero con el esquema 3 y se cierra antes de abrirlo con la app.
+    final v3 = NativeDatabase(
+      fichero,
+      setup: (raw) {
+        for (final s in _esquemaV3) {
+          raw.execute(s);
+        }
+      },
+    );
+    await v3.ensureOpen(_SinMigrar());
+    await v3.close();
+
+    final db = AppDatabase(NativeDatabase(fichero));
+    addTearDown(db.close);
+
+    final grupo = await db.select(db.taskGroups).getSingle();
+    expect(grupo.name, 'Casa');
+    expect(grupo.isVisibleInWidget, isTrue);
+    final tarea = await db.select(db.tasks).getSingle();
+    expect((tarea.title, tarea.groupId), ('Regar', 'a'));
+    expect((await db.select(db.syncState).getSingle()).cursor, 7);
+
+    await db
+        .into(db.crossIsolateLeases)
+        .insert(CrossIsolateLeasesCompanion.insert(name: 'sync'));
+    final arriendo = await db.select(db.crossIsolateLeases).getSingle();
+    expect((arriendo.holder, arriendo.expiresAt), (null, null));
+    final version = await db.customSelect('PRAGMA user_version').getSingle();
+    expect(version.read<int>('user_version'), 4);
   });
 }

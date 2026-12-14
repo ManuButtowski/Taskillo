@@ -297,6 +297,7 @@ LocalTaskGroup grupoDePrueba(String id, String nombre) => LocalTaskGroup(
   colorHex: '#2F6FEB',
   icon: 'work',
   sortOrder: 0,
+  isVisibleInWidget: true,
 );
 
 /// Lo que recibió el formulario simulado al editar o crear.

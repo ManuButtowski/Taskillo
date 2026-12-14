@@ -41,6 +41,7 @@ LocalTaskGroup _grupo(String hex, {String? icono = 'work'}) => LocalTaskGroup(
   colorHex: hex,
   icon: icono,
   sortOrder: 0,
+  isVisibleInWidget: true,
 );
 
 void main() {
@@ -293,6 +294,7 @@ void main() {
                     colorHex: '#8B5CF6',
                     icon: 'school',
                     sortOrder: 0,
+                    isVisibleInWidget: true,
                   ),
                   brightness: Brightness.light,
                 ),

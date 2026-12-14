@@ -7,6 +7,9 @@ class TaskGroupInput {
     required this.colorHex,
     required this.icon,
     required this.sortOrder,
+
+    /// Visible en el widget y la notificación de Android. Si falta o es null, se conserva el valor guardado (TRUE en un alta).
+    this.isVisibleInWidget,
     this.additionalProperties = const {},
   });
 
@@ -19,6 +22,9 @@ class TaskGroupInput {
       colorHex: json["colorHex"] as String,
       icon: json["icon"] as String?,
       sortOrder: json["sortOrder"] as int,
+      isVisibleInWidget: json.containsKey("isVisibleInWidget")
+          ? json["isVisibleInWidget"] as bool?
+          : null,
       additionalProperties: {
         for (final entry in json.entries)
           if (!_knownKeys.contains(entry.key)) entry.key: entry.value,
@@ -35,7 +41,16 @@ class TaskGroupInput {
 
   final int sortOrder;
 
-  static const _knownKeys = <String>{"name", "colorHex", "icon", "sortOrder"};
+  /// Visible en el widget y la notificación de Android. Si falta o es null, se conserva el valor guardado (TRUE en un alta).
+  final bool? isVisibleInWidget;
+
+  static const _knownKeys = <String>{
+    "name",
+    "colorHex",
+    "icon",
+    "sortOrder",
+    "isVisibleInWidget",
+  };
 
   final Map<String, Object?> additionalProperties;
 
@@ -46,5 +61,7 @@ class TaskGroupInput {
     "colorHex": this.colorHex,
     "icon": this.icon,
     "sortOrder": this.sortOrder,
+    if (this.isVisibleInWidget != null)
+      "isVisibleInWidget": this.isVisibleInWidget,
   };
 }

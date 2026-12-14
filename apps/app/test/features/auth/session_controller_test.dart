@@ -729,6 +729,7 @@ void main() {
               'colorHex': '#3B82F6',
               'icon': null,
               'sortOrder': 0,
+              'isVisibleInWidget': true,
               'createdAt': '2026-11-27T09:00:00.000Z',
               'updatedAt': '2026-11-27T10:00:00.000Z',
               'deletedAt': null,

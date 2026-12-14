@@ -45,6 +45,7 @@ const _grupoLargo = LocalTaskGroup(
   colorHex: '#0E7490',
   icon: 'construction',
   sortOrder: 4,
+  isVisibleInWidget: true,
 );
 
 final _grupos = [...gruposLamina, _grupoLargo];

@@ -128,6 +128,7 @@ void main() {
       name: 'Casa',
       colorHex: '#3B82F6',
       sortOrder: 0,
+      isVisibleInWidget: true,
     );
     await ir(app, tester, '/grupos/editar', extra: grupo);
     expect(titulo('Editar grupo'), findsOneWidget);

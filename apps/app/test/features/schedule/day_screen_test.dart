@@ -318,7 +318,7 @@ void main() {
             final base = colorDeGrupo(
               c == null
                   ? null
-                  : LocalTaskGroup(id: c, name: c, colorHex: c, sortOrder: 0),
+                  : LocalTaskGroup(id: c, name: c, colorHex: c, sortOrder: 0, isVisibleInWidget: true,),
               brillo: tema.brightness,
             );
             final (fondo, texto, secundario, icono) = coloresDeBloque(

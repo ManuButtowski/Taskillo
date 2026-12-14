@@ -44,6 +44,7 @@ class _Repo implements GroupsRepository {
       colorHex: colorHex,
       icon: icon,
       sortOrder: 0,
+      isVisibleInWidget: true,
     );
   }
 
@@ -131,6 +132,7 @@ LocalTaskGroup _g() => const LocalTaskGroup(
   colorHex: '#16A34A',
   icon: 'home',
   sortOrder: 0,
+  isVisibleInWidget: true,
 );
 
 void main() {

@@ -32,6 +32,7 @@ const _trabajo = LocalTaskGroup(
   colorHex: '#2F6FEB',
   icon: 'work',
   sortOrder: 0,
+  isVisibleInWidget: true,
 );
 
 const _estudios = LocalTaskGroup(
@@ -40,6 +41,7 @@ const _estudios = LocalTaskGroup(
   colorHex: '#8B5CF6',
   icon: 'school',
   sortOrder: 1,
+  isVisibleInWidget: true,
 );
 
 TaskTile _fila(

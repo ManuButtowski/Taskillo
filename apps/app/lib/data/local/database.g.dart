@@ -58,6 +58,21 @@ class $TaskGroupsTable extends TaskGroups
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _isVisibleInWidgetMeta = const VerificationMeta(
+    'isVisibleInWidget',
+  );
+  @override
+  late final GeneratedColumn<bool> isVisibleInWidget = GeneratedColumn<bool>(
+    'is_visible_in_widget',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_visible_in_widget" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
   static const VerificationMeta _versionMeta = const VerificationMeta(
     'version',
   );
@@ -98,6 +113,7 @@ class $TaskGroupsTable extends TaskGroups
     colorHex,
     icon,
     sortOrder,
+    isVisibleInWidget,
     version,
     serverSeq,
     updatedAt,
@@ -149,6 +165,15 @@ class $TaskGroupsTable extends TaskGroups
     } else if (isInserting) {
       context.missing(_sortOrderMeta);
     }
+    if (data.containsKey('is_visible_in_widget')) {
+      context.handle(
+        _isVisibleInWidgetMeta,
+        isVisibleInWidget.isAcceptableOrUnknown(
+          data['is_visible_in_widget']!,
+          _isVisibleInWidgetMeta,
+        ),
+      );
+    }
     if (data.containsKey('version')) {
       context.handle(
         _versionMeta,
@@ -196,6 +221,10 @@ class $TaskGroupsTable extends TaskGroups
         DriftSqlType.int,
         data['${effectivePrefix}sort_order'],
       )!,
+      isVisibleInWidget: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_visible_in_widget'],
+      )!,
       version: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}version'],
@@ -224,6 +253,10 @@ class LocalTaskGroup extends DataClass implements Insertable<LocalTaskGroup> {
   final String? icon;
   final int sortOrder;
 
+  /// Se ve en el widget y la notificación de Android (spec 006, FR-007). No
+  /// cambia nada de lo que muestra la app.
+  final bool isVisibleInWidget;
+
   /// Última versión conocida del servidor; null = nunca la devolvió.
   final int? version;
   final int? serverSeq;
@@ -236,6 +269,7 @@ class LocalTaskGroup extends DataClass implements Insertable<LocalTaskGroup> {
     required this.colorHex,
     this.icon,
     required this.sortOrder,
+    required this.isVisibleInWidget,
     this.version,
     this.serverSeq,
     this.updatedAt,
@@ -250,6 +284,7 @@ class LocalTaskGroup extends DataClass implements Insertable<LocalTaskGroup> {
       map['icon'] = Variable<String>(icon);
     }
     map['sort_order'] = Variable<int>(sortOrder);
+    map['is_visible_in_widget'] = Variable<bool>(isVisibleInWidget);
     if (!nullToAbsent || version != null) {
       map['version'] = Variable<int>(version);
     }
@@ -269,6 +304,7 @@ class LocalTaskGroup extends DataClass implements Insertable<LocalTaskGroup> {
       colorHex: Value(colorHex),
       icon: icon == null && nullToAbsent ? const Value.absent() : Value(icon),
       sortOrder: Value(sortOrder),
+      isVisibleInWidget: Value(isVisibleInWidget),
       version: version == null && nullToAbsent
           ? const Value.absent()
           : Value(version),
@@ -292,6 +328,7 @@ class LocalTaskGroup extends DataClass implements Insertable<LocalTaskGroup> {
       colorHex: serializer.fromJson<String>(json['colorHex']),
       icon: serializer.fromJson<String?>(json['icon']),
       sortOrder: serializer.fromJson<int>(json['sortOrder']),
+      isVisibleInWidget: serializer.fromJson<bool>(json['isVisibleInWidget']),
       version: serializer.fromJson<int?>(json['version']),
       serverSeq: serializer.fromJson<int?>(json['serverSeq']),
       updatedAt: serializer.fromJson<int?>(json['updatedAt']),
@@ -306,6 +343,7 @@ class LocalTaskGroup extends DataClass implements Insertable<LocalTaskGroup> {
       'colorHex': serializer.toJson<String>(colorHex),
       'icon': serializer.toJson<String?>(icon),
       'sortOrder': serializer.toJson<int>(sortOrder),
+      'isVisibleInWidget': serializer.toJson<bool>(isVisibleInWidget),
       'version': serializer.toJson<int?>(version),
       'serverSeq': serializer.toJson<int?>(serverSeq),
       'updatedAt': serializer.toJson<int?>(updatedAt),
@@ -318,6 +356,7 @@ class LocalTaskGroup extends DataClass implements Insertable<LocalTaskGroup> {
     String? colorHex,
     Value<String?> icon = const Value.absent(),
     int? sortOrder,
+    bool? isVisibleInWidget,
     Value<int?> version = const Value.absent(),
     Value<int?> serverSeq = const Value.absent(),
     Value<int?> updatedAt = const Value.absent(),
@@ -327,6 +366,7 @@ class LocalTaskGroup extends DataClass implements Insertable<LocalTaskGroup> {
     colorHex: colorHex ?? this.colorHex,
     icon: icon.present ? icon.value : this.icon,
     sortOrder: sortOrder ?? this.sortOrder,
+    isVisibleInWidget: isVisibleInWidget ?? this.isVisibleInWidget,
     version: version.present ? version.value : this.version,
     serverSeq: serverSeq.present ? serverSeq.value : this.serverSeq,
     updatedAt: updatedAt.present ? updatedAt.value : this.updatedAt,
@@ -338,6 +378,9 @@ class LocalTaskGroup extends DataClass implements Insertable<LocalTaskGroup> {
       colorHex: data.colorHex.present ? data.colorHex.value : this.colorHex,
       icon: data.icon.present ? data.icon.value : this.icon,
       sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
+      isVisibleInWidget: data.isVisibleInWidget.present
+          ? data.isVisibleInWidget.value
+          : this.isVisibleInWidget,
       version: data.version.present ? data.version.value : this.version,
       serverSeq: data.serverSeq.present ? data.serverSeq.value : this.serverSeq,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
@@ -352,6 +395,7 @@ class LocalTaskGroup extends DataClass implements Insertable<LocalTaskGroup> {
           ..write('colorHex: $colorHex, ')
           ..write('icon: $icon, ')
           ..write('sortOrder: $sortOrder, ')
+          ..write('isVisibleInWidget: $isVisibleInWidget, ')
           ..write('version: $version, ')
           ..write('serverSeq: $serverSeq, ')
           ..write('updatedAt: $updatedAt')
@@ -366,6 +410,7 @@ class LocalTaskGroup extends DataClass implements Insertable<LocalTaskGroup> {
     colorHex,
     icon,
     sortOrder,
+    isVisibleInWidget,
     version,
     serverSeq,
     updatedAt,
@@ -379,6 +424,7 @@ class LocalTaskGroup extends DataClass implements Insertable<LocalTaskGroup> {
           other.colorHex == this.colorHex &&
           other.icon == this.icon &&
           other.sortOrder == this.sortOrder &&
+          other.isVisibleInWidget == this.isVisibleInWidget &&
           other.version == this.version &&
           other.serverSeq == this.serverSeq &&
           other.updatedAt == this.updatedAt);
@@ -390,6 +436,7 @@ class TaskGroupsCompanion extends UpdateCompanion<LocalTaskGroup> {
   final Value<String> colorHex;
   final Value<String?> icon;
   final Value<int> sortOrder;
+  final Value<bool> isVisibleInWidget;
   final Value<int?> version;
   final Value<int?> serverSeq;
   final Value<int?> updatedAt;
@@ -400,6 +447,7 @@ class TaskGroupsCompanion extends UpdateCompanion<LocalTaskGroup> {
     this.colorHex = const Value.absent(),
     this.icon = const Value.absent(),
     this.sortOrder = const Value.absent(),
+    this.isVisibleInWidget = const Value.absent(),
     this.version = const Value.absent(),
     this.serverSeq = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -411,6 +459,7 @@ class TaskGroupsCompanion extends UpdateCompanion<LocalTaskGroup> {
     required String colorHex,
     this.icon = const Value.absent(),
     required int sortOrder,
+    this.isVisibleInWidget = const Value.absent(),
     this.version = const Value.absent(),
     this.serverSeq = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -425,6 +474,7 @@ class TaskGroupsCompanion extends UpdateCompanion<LocalTaskGroup> {
     Expression<String>? colorHex,
     Expression<String>? icon,
     Expression<int>? sortOrder,
+    Expression<bool>? isVisibleInWidget,
     Expression<int>? version,
     Expression<int>? serverSeq,
     Expression<int>? updatedAt,
@@ -436,6 +486,7 @@ class TaskGroupsCompanion extends UpdateCompanion<LocalTaskGroup> {
       if (colorHex != null) 'color_hex': colorHex,
       if (icon != null) 'icon': icon,
       if (sortOrder != null) 'sort_order': sortOrder,
+      if (isVisibleInWidget != null) 'is_visible_in_widget': isVisibleInWidget,
       if (version != null) 'version': version,
       if (serverSeq != null) 'server_seq': serverSeq,
       if (updatedAt != null) 'updated_at': updatedAt,
@@ -449,6 +500,7 @@ class TaskGroupsCompanion extends UpdateCompanion<LocalTaskGroup> {
     Value<String>? colorHex,
     Value<String?>? icon,
     Value<int>? sortOrder,
+    Value<bool>? isVisibleInWidget,
     Value<int?>? version,
     Value<int?>? serverSeq,
     Value<int?>? updatedAt,
@@ -460,6 +512,7 @@ class TaskGroupsCompanion extends UpdateCompanion<LocalTaskGroup> {
       colorHex: colorHex ?? this.colorHex,
       icon: icon ?? this.icon,
       sortOrder: sortOrder ?? this.sortOrder,
+      isVisibleInWidget: isVisibleInWidget ?? this.isVisibleInWidget,
       version: version ?? this.version,
       serverSeq: serverSeq ?? this.serverSeq,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -485,6 +538,9 @@ class TaskGroupsCompanion extends UpdateCompanion<LocalTaskGroup> {
     if (sortOrder.present) {
       map['sort_order'] = Variable<int>(sortOrder.value);
     }
+    if (isVisibleInWidget.present) {
+      map['is_visible_in_widget'] = Variable<bool>(isVisibleInWidget.value);
+    }
     if (version.present) {
       map['version'] = Variable<int>(version.value);
     }
@@ -508,6 +564,7 @@ class TaskGroupsCompanion extends UpdateCompanion<LocalTaskGroup> {
           ..write('colorHex: $colorHex, ')
           ..write('icon: $icon, ')
           ..write('sortOrder: $sortOrder, ')
+          ..write('isVisibleInWidget: $isVisibleInWidget, ')
           ..write('version: $version, ')
           ..write('serverSeq: $serverSeq, ')
           ..write('updatedAt: $updatedAt, ')
@@ -4102,6 +4159,280 @@ class SyncStateCompanion extends UpdateCompanion<SyncStateData> {
   }
 }
 
+class $CrossIsolateLeasesTable extends CrossIsolateLeases
+    with TableInfo<$CrossIsolateLeasesTable, LocalCrossIsolateLease> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CrossIsolateLeasesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _holderMeta = const VerificationMeta('holder');
+  @override
+  late final GeneratedColumn<String> holder = GeneratedColumn<String>(
+    'holder',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _expiresAtMeta = const VerificationMeta(
+    'expiresAt',
+  );
+  @override
+  late final GeneratedColumn<int> expiresAt = GeneratedColumn<int>(
+    'expires_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [name, holder, expiresAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'cross_isolate_leases';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<LocalCrossIsolateLease> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('holder')) {
+      context.handle(
+        _holderMeta,
+        holder.isAcceptableOrUnknown(data['holder']!, _holderMeta),
+      );
+    }
+    if (data.containsKey('expires_at')) {
+      context.handle(
+        _expiresAtMeta,
+        expiresAt.isAcceptableOrUnknown(data['expires_at']!, _expiresAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {name};
+  @override
+  LocalCrossIsolateLease map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return LocalCrossIsolateLease(
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      holder: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}holder'],
+      ),
+      expiresAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}expires_at'],
+      ),
+    );
+  }
+
+  @override
+  $CrossIsolateLeasesTable createAlias(String alias) {
+    return $CrossIsolateLeasesTable(attachedDatabase, alias);
+  }
+}
+
+class LocalCrossIsolateLease extends DataClass
+    implements Insertable<LocalCrossIsolateLease> {
+  /// `refresh`, `sync` o `today`.
+  final String name;
+
+  /// Id aleatorio de quien lo tiene; null = libre.
+  final String? holder;
+
+  /// ms desde epoch; caducado = libre.
+  final int? expiresAt;
+  const LocalCrossIsolateLease({
+    required this.name,
+    this.holder,
+    this.expiresAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['name'] = Variable<String>(name);
+    if (!nullToAbsent || holder != null) {
+      map['holder'] = Variable<String>(holder);
+    }
+    if (!nullToAbsent || expiresAt != null) {
+      map['expires_at'] = Variable<int>(expiresAt);
+    }
+    return map;
+  }
+
+  CrossIsolateLeasesCompanion toCompanion(bool nullToAbsent) {
+    return CrossIsolateLeasesCompanion(
+      name: Value(name),
+      holder: holder == null && nullToAbsent
+          ? const Value.absent()
+          : Value(holder),
+      expiresAt: expiresAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(expiresAt),
+    );
+  }
+
+  factory LocalCrossIsolateLease.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return LocalCrossIsolateLease(
+      name: serializer.fromJson<String>(json['name']),
+      holder: serializer.fromJson<String?>(json['holder']),
+      expiresAt: serializer.fromJson<int?>(json['expiresAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'name': serializer.toJson<String>(name),
+      'holder': serializer.toJson<String?>(holder),
+      'expiresAt': serializer.toJson<int?>(expiresAt),
+    };
+  }
+
+  LocalCrossIsolateLease copyWith({
+    String? name,
+    Value<String?> holder = const Value.absent(),
+    Value<int?> expiresAt = const Value.absent(),
+  }) => LocalCrossIsolateLease(
+    name: name ?? this.name,
+    holder: holder.present ? holder.value : this.holder,
+    expiresAt: expiresAt.present ? expiresAt.value : this.expiresAt,
+  );
+  LocalCrossIsolateLease copyWithCompanion(CrossIsolateLeasesCompanion data) {
+    return LocalCrossIsolateLease(
+      name: data.name.present ? data.name.value : this.name,
+      holder: data.holder.present ? data.holder.value : this.holder,
+      expiresAt: data.expiresAt.present ? data.expiresAt.value : this.expiresAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocalCrossIsolateLease(')
+          ..write('name: $name, ')
+          ..write('holder: $holder, ')
+          ..write('expiresAt: $expiresAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(name, holder, expiresAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LocalCrossIsolateLease &&
+          other.name == this.name &&
+          other.holder == this.holder &&
+          other.expiresAt == this.expiresAt);
+}
+
+class CrossIsolateLeasesCompanion
+    extends UpdateCompanion<LocalCrossIsolateLease> {
+  final Value<String> name;
+  final Value<String?> holder;
+  final Value<int?> expiresAt;
+  final Value<int> rowid;
+  const CrossIsolateLeasesCompanion({
+    this.name = const Value.absent(),
+    this.holder = const Value.absent(),
+    this.expiresAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CrossIsolateLeasesCompanion.insert({
+    required String name,
+    this.holder = const Value.absent(),
+    this.expiresAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : name = Value(name);
+  static Insertable<LocalCrossIsolateLease> custom({
+    Expression<String>? name,
+    Expression<String>? holder,
+    Expression<int>? expiresAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (name != null) 'name': name,
+      if (holder != null) 'holder': holder,
+      if (expiresAt != null) 'expires_at': expiresAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CrossIsolateLeasesCompanion copyWith({
+    Value<String>? name,
+    Value<String?>? holder,
+    Value<int?>? expiresAt,
+    Value<int>? rowid,
+  }) {
+    return CrossIsolateLeasesCompanion(
+      name: name ?? this.name,
+      holder: holder ?? this.holder,
+      expiresAt: expiresAt ?? this.expiresAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (holder.present) {
+      map['holder'] = Variable<String>(holder.value);
+    }
+    if (expiresAt.present) {
+      map['expires_at'] = Variable<int>(expiresAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CrossIsolateLeasesCompanion(')
+          ..write('name: $name, ')
+          ..write('holder: $holder, ')
+          ..write('expiresAt: $expiresAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -4116,6 +4447,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   );
   late final $SyncOutboxTable syncOutbox = $SyncOutboxTable(this);
   late final $SyncStateTable syncState = $SyncStateTable(this);
+  late final $CrossIsolateLeasesTable crossIsolateLeases =
+      $CrossIsolateLeasesTable(this);
   late final Index idxTaskGroupsOrder = Index(
     'idx_task_groups_order',
     'CREATE INDEX idx_task_groups_order ON task_groups (sort_order, id)',
@@ -4156,6 +4489,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     scheduledAlarms,
     syncOutbox,
     syncState,
+    crossIsolateLeases,
     idxTaskGroupsOrder,
     idxTasksScheduledDate,
     idxTasksRecurrenceType,
@@ -4172,6 +4506,7 @@ typedef $$TaskGroupsTableCreateCompanionBuilder = TaskGroupsCompanion Function({
   required String colorHex,
   Value<String?> icon,
   required int sortOrder,
+  Value<bool> isVisibleInWidget,
   Value<int?> version,
   Value<int?> serverSeq,
   Value<int?> updatedAt,
@@ -4183,6 +4518,7 @@ typedef $$TaskGroupsTableUpdateCompanionBuilder = TaskGroupsCompanion Function({
   Value<String> colorHex,
   Value<String?> icon,
   Value<int> sortOrder,
+  Value<bool> isVisibleInWidget,
   Value<int?> version,
   Value<int?> serverSeq,
   Value<int?> updatedAt,
@@ -4220,6 +4556,11 @@ class $$TaskGroupsTableFilterComposer
 
   ColumnFilters<int> get sortOrder => $composableBuilder(
     column: $table.sortOrder,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isVisibleInWidget => $composableBuilder(
+    column: $table.isVisibleInWidget,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4273,6 +4614,11 @@ class $$TaskGroupsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get isVisibleInWidget => $composableBuilder(
+    column: $table.isVisibleInWidget,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get version => $composableBuilder(
     column: $table.version,
     builder: (column) => ColumnOrderings(column),
@@ -4312,6 +4658,11 @@ class $$TaskGroupsTableAnnotationComposer
 
   GeneratedColumn<int> get sortOrder =>
       $composableBuilder(column: $table.sortOrder, builder: (column) => column);
+
+  GeneratedColumn<bool> get isVisibleInWidget => $composableBuilder(
+    column: $table.isVisibleInWidget,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<int> get version =>
       $composableBuilder(column: $table.version, builder: (column) => column);
@@ -4359,6 +4710,7 @@ class $$TaskGroupsTableTableManager
                 Value<String> colorHex = const Value.absent(),
                 Value<String?> icon = const Value.absent(),
                 Value<int> sortOrder = const Value.absent(),
+                Value<bool> isVisibleInWidget = const Value.absent(),
                 Value<int?> version = const Value.absent(),
                 Value<int?> serverSeq = const Value.absent(),
                 Value<int?> updatedAt = const Value.absent(),
@@ -4369,6 +4721,7 @@ class $$TaskGroupsTableTableManager
                 colorHex: colorHex,
                 icon: icon,
                 sortOrder: sortOrder,
+                isVisibleInWidget: isVisibleInWidget,
                 version: version,
                 serverSeq: serverSeq,
                 updatedAt: updatedAt,
@@ -4381,6 +4734,7 @@ class $$TaskGroupsTableTableManager
                 required String colorHex,
                 Value<String?> icon = const Value.absent(),
                 required int sortOrder,
+                Value<bool> isVisibleInWidget = const Value.absent(),
                 Value<int?> version = const Value.absent(),
                 Value<int?> serverSeq = const Value.absent(),
                 Value<int?> updatedAt = const Value.absent(),
@@ -4391,6 +4745,7 @@ class $$TaskGroupsTableTableManager
                 colorHex: colorHex,
                 icon: icon,
                 sortOrder: sortOrder,
+                isVisibleInWidget: isVisibleInWidget,
                 version: version,
                 serverSeq: serverSeq,
                 updatedAt: updatedAt,
@@ -6215,6 +6570,192 @@ typedef $$SyncStateTableProcessedTableManager =
       SyncStateData,
       PrefetchHooks Function()
     >;
+typedef $$CrossIsolateLeasesTableCreateCompanionBuilder =
+    CrossIsolateLeasesCompanion Function({
+      required String name,
+      Value<String?> holder,
+      Value<int?> expiresAt,
+      Value<int> rowid,
+    });
+typedef $$CrossIsolateLeasesTableUpdateCompanionBuilder =
+    CrossIsolateLeasesCompanion Function({
+      Value<String> name,
+      Value<String?> holder,
+      Value<int?> expiresAt,
+      Value<int> rowid,
+    });
+
+class $$CrossIsolateLeasesTableFilterComposer
+    extends Composer<_$AppDatabase, $CrossIsolateLeasesTable> {
+  $$CrossIsolateLeasesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get holder => $composableBuilder(
+    column: $table.holder,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get expiresAt => $composableBuilder(
+    column: $table.expiresAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$CrossIsolateLeasesTableOrderingComposer
+    extends Composer<_$AppDatabase, $CrossIsolateLeasesTable> {
+  $$CrossIsolateLeasesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get holder => $composableBuilder(
+    column: $table.holder,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get expiresAt => $composableBuilder(
+    column: $table.expiresAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$CrossIsolateLeasesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CrossIsolateLeasesTable> {
+  $$CrossIsolateLeasesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get holder =>
+      $composableBuilder(column: $table.holder, builder: (column) => column);
+
+  GeneratedColumn<int> get expiresAt =>
+      $composableBuilder(column: $table.expiresAt, builder: (column) => column);
+}
+
+class $$CrossIsolateLeasesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CrossIsolateLeasesTable,
+          LocalCrossIsolateLease,
+          $$CrossIsolateLeasesTableFilterComposer,
+          $$CrossIsolateLeasesTableOrderingComposer,
+          $$CrossIsolateLeasesTableAnnotationComposer,
+          $$CrossIsolateLeasesTableCreateCompanionBuilder,
+          $$CrossIsolateLeasesTableUpdateCompanionBuilder,
+          (
+            LocalCrossIsolateLease,
+            BaseReferences<
+              _$AppDatabase,
+              $CrossIsolateLeasesTable,
+              LocalCrossIsolateLease
+            >,
+          ),
+          LocalCrossIsolateLease,
+          PrefetchHooks Function()
+        > {
+  $$CrossIsolateLeasesTableTableManager(
+    _$AppDatabase db,
+    $CrossIsolateLeasesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CrossIsolateLeasesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CrossIsolateLeasesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CrossIsolateLeasesTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> name = const Value.absent(),
+                Value<String?> holder = const Value.absent(),
+                Value<int?> expiresAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CrossIsolateLeasesCompanion(
+                name: name,
+                holder: holder,
+                expiresAt: expiresAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String name,
+                Value<String?> holder = const Value.absent(),
+                Value<int?> expiresAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CrossIsolateLeasesCompanion.insert(
+                name: name,
+                holder: holder,
+                expiresAt: expiresAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CrossIsolateLeasesTable, LocalCrossIsolateLease>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $CrossIsolateLeasesTable,
+                    LocalCrossIsolateLease
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$CrossIsolateLeasesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CrossIsolateLeasesTable,
+      LocalCrossIsolateLease,
+      $$CrossIsolateLeasesTableFilterComposer,
+      $$CrossIsolateLeasesTableOrderingComposer,
+      $$CrossIsolateLeasesTableAnnotationComposer,
+      $$CrossIsolateLeasesTableCreateCompanionBuilder,
+      $$CrossIsolateLeasesTableUpdateCompanionBuilder,
+      (
+        LocalCrossIsolateLease,
+        BaseReferences<
+          _$AppDatabase,
+          $CrossIsolateLeasesTable,
+          LocalCrossIsolateLease
+        >,
+      ),
+      LocalCrossIsolateLease,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -6233,4 +6774,6 @@ class $AppDatabaseManager {
       $$SyncOutboxTableTableManager(_db, _db.syncOutbox);
   $$SyncStateTableTableManager get syncState =>
       $$SyncStateTableTableManager(_db, _db.syncState);
+  $$CrossIsolateLeasesTableTableManager get crossIsolateLeases =>
+      $$CrossIsolateLeasesTableTableManager(_db, _db.crossIsolateLeases);
 }

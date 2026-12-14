@@ -7,6 +7,7 @@ class TaskGroupRow {
     required this.colorHex,
     required this.icon,
     required this.sortOrder,
+    required this.isVisibleInWidget,
     required this.createdAt,
     required this.updatedAt,
     required this.deletedAt,
@@ -28,6 +29,7 @@ class TaskGroupRow {
       colorHex: json["colorHex"] as String,
       icon: json["icon"] as String?,
       sortOrder: json["sortOrder"] as int,
+      isVisibleInWidget: json["isVisibleInWidget"] as bool,
       createdAt: DateTime.parse(json["createdAt"] as String).toUtc(),
       updatedAt: DateTime.parse(json["updatedAt"] as String).toUtc(),
       deletedAt: json["deletedAt"] == null
@@ -52,6 +54,8 @@ class TaskGroupRow {
 
   final int sortOrder;
 
+  final bool isVisibleInWidget;
+
   final DateTime createdAt;
 
   final DateTime updatedAt;
@@ -68,6 +72,7 @@ class TaskGroupRow {
     "colorHex",
     "icon",
     "sortOrder",
+    "isVisibleInWidget",
     "createdAt",
     "updatedAt",
     "deletedAt",
@@ -85,6 +90,7 @@ class TaskGroupRow {
     "colorHex": this.colorHex,
     "icon": this.icon,
     "sortOrder": this.sortOrder,
+    "isVisibleInWidget": this.isVisibleInWidget,
     "createdAt": this.createdAt.toUtc().toIso8601String(),
     "updatedAt": this.updatedAt.toUtc().toIso8601String(),
     "deletedAt": this.deletedAt?.toUtc().toIso8601String(),

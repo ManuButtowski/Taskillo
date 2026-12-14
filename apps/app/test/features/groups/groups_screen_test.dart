@@ -71,6 +71,7 @@ class _Repo implements GroupsRepository {
           colorHex: porId[ids[i]]!.colorHex,
           icon: porId[ids[i]]!.icon,
           sortOrder: i,
+          isVisibleInWidget: true,
         ),
     ]);
   }
@@ -91,6 +92,7 @@ class _Repo implements GroupsRepository {
       colorHex: colorHex,
       icon: icon,
       sortOrder: grupos.length,
+      isVisibleInWidget: true,
     );
     fijar([...grupos, g]);
     return g;
@@ -113,6 +115,7 @@ class _Repo implements GroupsRepository {
                 colorHex: colorHex,
                 icon: icon,
                 sortOrder: g.sortOrder,
+                isVisibleInWidget: true,
               )
             : g,
     ]);
@@ -134,6 +137,7 @@ LocalTaskGroup _g(
   colorHex: color,
   icon: icono,
   sortOrder: orden,
+  isVisibleInWidget: true,
 );
 
 Future<_Repo> _montar(
