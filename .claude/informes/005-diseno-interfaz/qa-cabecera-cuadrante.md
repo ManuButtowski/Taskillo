@@ -179,3 +179,72 @@ con las demás diferencias.
   ("09:00–1…"), también al 100 % cuando se solapan. Es anterior y no son fechas.
 - A 320 dp con 130 % o más, el título "Calendario" sale como "Calen…" (igual en `main`).
 - A 320 dp con 200 % el periodo del Cuadrante ocupa cinco líneas; entero, pero deja poco eje.
+
+## Tercera revisión (commit 78a902b) · 2026-12-14
+
+**Resultado:** PASS
+
+Los tres hallazgos de la segunda revisión están resueltos. Solo quedan leves. El resultado de la
+cabecera de este informe (FAIL) es el de la primera revisión; vale este.
+
+### Tests ejecutados
+
+- Windows: `flutter analyze` (sin avisos) y `flutter test --exclude-tags golden` (1352 aprobados,
+  0 fallidos).
+- Linux (`taskillo-goldens:3.50.1`, con `apps/app/android`): `flutter analyze` (sin avisos) y la
+  batería no golden (1352 aprobados, 0 fallidos).
+- `scripts/goldens.sh --check`: 38 aprobados. 78a902b no cambia ninguna referencia.
+- `pnpm typecheck`: sin errores.
+- En una copia de la app fuera del repositorio (no queda nada en el worktree):
+  - Guardias sin el arreglo, devolviendo a ab2ce65 un fichero de producción cada vez: los cuatro
+    fallan. `calendar_screen.dart` (fecha partida a 1100-1200 dp), `app_shell.dart` (320 y 360 dp
+    desde 130 %), `top_bar.dart` (320 dp desde 130 %) y `day_screen.dart` (escala no lineal).
+  - Capturas del Calendario a 1100 dp (100, 130, 150 y 200 %; también a 500 dp de alto), 1200 dp
+    (175 %) y 1600 dp (200 %); barra inferior a 320 y 360 dp (100, 130 y 200 %); pestañas, Sin
+    fecha, Plantillas, formulario y grupo nuevo; barra con texto en negrita y márgenes laterales.
+
+### Criterios de aceptación
+
+- [x] Fecha del Calendario amplio: entera a 1100-1600 dp con 100-200 %. «Nueva tarea» baja cuando
+  no cabe; con poca altura la cabecera se desplaza con la lista y el botón recibe foco y abre el
+  formulario. La columna de detalle no cambia. A 100 % sigue como la lámina 12.
+- [x] Barra inferior: cinco etiquetas enteras, en una línea, a 320-599 dp con 100-200 %.
+- [x] Escala no lineal a 1100 dp: periodo en su fila y «Cuadrante» entero.
+- [x] Títulos de `TopBar` (pestañas, Sin fecha, Plantillas): enteros; mínimo real 22 sp.
+- [x] Cuadrante, regresión: cubierto por sus tests y los goldens; captura a 320 dp sin cortes.
+- [x] `git log c99345c..HEAD` sin atribuciones; `git diff c99345c..HEAD --stat` solo app e
+  informes, sin `.claude/settings.json`.
+
+### Sobre el límite de escala de la barra inferior
+
+Aceptable y no necesita decisión previa de Manuel. Material ya limita estas etiquetas a 1,3; aquí
+el tope baja a lo que cabe (13,6 px a 360 dp; 12 px a 320 dp; 11,05 px a 320 dp con negrita y
+12 dp de margen a cada lado). SC-005 pide que nada se corte ni se solape a 130 % y 360 dp, y se
+cumple; el lector de pantalla recibe la etiqueta completa y el resto de la pantalla sí crece. La
+contrapartida es que quien sube la letra casi no ve crecer las pestañas: está anotada en la fila
+72 de `diferencias.md` para que Manuel la acepte o no con las demás. A 320 dp «Calendario» y
+«Cuadrante» quedan a unos 2,5 px: se leen, pero justas (con 100 % de letra ya era así).
+
+### Hallazgos
+
+1. **[leve]** (ya salió: título cortado) Los títulos «Nueva tarea» (320 dp desde 130 %, 360 dp al
+   200 %) y «Nuevo grupo» (320 dp al 200 %) acaban en puntos suspensivos. `task_form.dart` y
+   `group_form.dart` usan su propia `AppBar`, no `TopBar`, y esta rama no los toca. A 360 dp y
+   130 % (SC-005) se leen enteros. Para tarea aparte.
+   - Guardia propuesto: en `_pestanasEnteras` (`accesibilidad_test.dart`), abrir `/tareas/nueva`
+     y `/grupos/nuevo` y aplicar `seLeeEntero` al título; corrección, el mismo `FittedBox` de
+     `TopBar`.
+2. **[leve]** (nuevo en 78a902b) Con la ventana compacta por debajo de 5 dp de ancho (también
+   0x0), `_escalaDeEtiquetas` devuelve un valor negativo y salta el `assert`
+   `maxScaleFactor >= minScaleFactor` de `withClampedTextScaling`. Visto solo forzando el tamaño
+   en un test; con 280 dp no hay error. En uso normal no se alcanza ese ancho.
+   - Guardia propuesto: `math.max(0.0, ...)` al devolver la escala y un test que ponga la vista a
+     tamaño cero sin excepciones.
+3. **[leve]** Con «Nueva tarea» debajo, la cabecera va dentro de la lista y conserva el
+   desplazamiento: al elegir otro día con la lista bajada, la fecha queda arriba, fuera de la
+   vista, hasta subir (por lectura del código). Solo con letra grande.
+4. **[leve]** (sigue) En la barra superior la fecha del periodo no crece con la letra.
+
+### Condiciones abiertas
+
+- Manuel: ver las filas 68-72 de `diferencias.md`.
