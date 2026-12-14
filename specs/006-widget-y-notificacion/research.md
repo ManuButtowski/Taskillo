@@ -180,6 +180,10 @@ sin detalle. Sin sesión, la URI se descarta (el router ya lleva a login).
 | `taskillo.widget_action.task` | `widget-complete:<taskId>:<fecha>` | `KEEP` | ninguna; urgente | Kotlin (`TodayActionReceiver`) |
 | `taskillo.push_token.task` | `taskillo.push_token` | `REPLACE` | red conectada | Kotlin (`onNewToken`) |
 
+- **«Urgente» solo en API 31 o superior** (corrección del 2026-12-15, tras QA del bloque 5):
+  `workmanager_android` 0.10.9 no implementa `getForegroundInfoAsync`, que WorkManager exige para el
+  trabajo expedito antes de Android 12. Desde Dart se encola sin `expedited`; desde Kotlin
+  (`BackgroundWork.kt`, T021 y T026) `setExpedited` solo con `SDK_INT >= 31`. Vale también para R6.
 - Todas pasan por `runBackgroundTask` (hoy en `lib/alarms/background.dart`; pasa a
   `lib/background/background_tasks.dart`) con un contenedor sin Riverpod
   (`BackgroundServices`): base `AppDatabase.enSegundoPlano()`, `TokenStore` con el almacén seguro,
