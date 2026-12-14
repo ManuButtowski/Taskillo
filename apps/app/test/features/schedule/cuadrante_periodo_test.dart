@@ -17,6 +17,7 @@ import '../../support/app_harness.dart';
 import '../../support/fake_adapter.dart';
 import '../../support/fake_tasks_repo.dart';
 import '../../support/fakes.dart';
+import '../../support/se_lee_entero.dart';
 
 DateTime _reloj() => DateTime.utc(2026, 12, 9, 9, 15);
 
@@ -26,7 +27,7 @@ class _ConError extends SyncStatusNotifier {
 }
 
 /// Cuadrante en Semana dentro de la app entera (con raíl o barra inferior).
-Future<void> _montarSemana(
+Future<AppDePrueba> _montarSemana(
   WidgetTester tester,
   double ancho,
   double letra,
@@ -48,44 +49,19 @@ Future<void> _montarSemana(
   tester.platformDispatcher.textScaleFactorTestValue = letra;
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   await tester.pumpAndSettle();
+  return a;
 }
 
-/// El párrafo se lee entero: sin líneas de más, sin alto ni ancho recortados, sin
-/// partir un número ni una palabra y con al menos 11 sp reales. Con [unaLinea],
-/// además, en una sola línea.
-void _seLeeEntero(
-  WidgetTester tester,
-  Finder parrafo, {
-  required bool unaLinea,
-}) {
-  final p = tester.renderObject<RenderParagraph>(parrafo);
-  final texto = p.text.toPlainText();
-  expect(p.didExceedMaxLines, isFalse, reason: '"$texto" excede líneas');
-  expect(
-    p.size.height,
-    greaterThanOrEqualTo(p.getMinIntrinsicHeight(p.size.width) - 0.5),
-    reason: '"$texto" recortado en alto',
-  );
-  if (unaLinea) {
-    expect(
-      p.size.width,
-      greaterThanOrEqualTo(p.getMaxIntrinsicWidth(double.infinity) - 0.5),
-      reason: '"$texto" no cabe en una línea',
-    );
-  }
-  for (final palabra in RegExp(r'[^ ]+').allMatches(texto)) {
-    final cajas = p.getBoxesForSelection(
-      TextSelection(baseOffset: palabra.start, extentOffset: palabra.end),
-    );
-    expect(
-      {for (final c in cajas) c.top.round()},
-      hasLength(1),
-      reason: '"${palabra[0]}" partido en "$texto"',
-    );
-  }
-  final escala = tester.getRect(parrafo).width / p.size.width;
-  final fuente = p.textScaler.scale(p.text.style!.fontSize!) * escala;
-  expect(fuente, greaterThanOrEqualTo(11), reason: '"$texto" ilegible');
+/// Escala como la de Android 14+: dobla la letra pequeña y deja igual la de
+/// 100 sp en adelante.
+class _NoLineal extends TextScaler {
+  const _NoLineal();
+
+  @override
+  double scale(double fontSize) => fontSize < 100 ? fontSize * 2 : fontSize;
+
+  @override
+  double get textScaleFactor => 2;
 }
 
 void main() {
@@ -129,13 +105,13 @@ void main() {
         expect(textos, findsNWidgets(ancho >= 1100 ? 7 : 14));
         for (var i = 0; i < textos.evaluate().length; i++) {
           final t = textos.at(i);
-          _seLeeEntero(tester, t, unaLinea: true);
+          seLeeEntero(tester, t, unaLinea: true);
           final r = tester.getRect(t);
           expect(r.left, greaterThanOrEqualTo(0));
           expect(r.right, lessThanOrEqualTo(ancho));
         }
 
-        _seLeeEntero(
+        seLeeEntero(
           tester,
           find.byKey(const Key('cuadrante-periodo')),
           unaLinea: ancho >= 1100,
@@ -145,7 +121,7 @@ void main() {
           of: find.byKey(const Key('pantalla-cuadrante')),
           matching: find.byType(AppBar),
         );
-        _seLeeEntero(
+        seLeeEntero(
           tester,
           find.descendant(of: barra, matching: find.text('Cuadrante')),
           unaLinea: true,
@@ -166,10 +142,10 @@ void main() {
         of: find.byKey(const Key('pantalla-cuadrante')),
         matching: find.text('09:00'),
       );
-      _seLeeEntero(tester, hora, unaLinea: true);
+      seLeeEntero(tester, hora, unaLinea: true);
       await tester.tap(find.text('Día'));
       await tester.pumpAndSettle();
-      _seLeeEntero(tester, hora, unaLinea: true);
+      seLeeEntero(tester, hora, unaLinea: true);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 1));
     });
@@ -189,12 +165,107 @@ void main() {
       );
       expect(numeros.evaluate().length, greaterThanOrEqualTo(7));
       for (var i = 0; i < numeros.evaluate().length; i++) {
-        _seLeeEntero(tester, numeros.at(i), unaLinea: true);
+        seLeeEntero(tester, numeros.at(i), unaLinea: true);
       }
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 1));
     });
   }
+
+  // Calendario en amplio: la fecha del día elegido comparte la columna central con
+  // "Nueva tarea"; ni se parte dentro de una palabra ni se oculta.
+  for (final ancho in [1100.0, 1150.0, 1200.0, 1280.0, 1600.0]) {
+    for (final letra in [1.0, 1.3, 1.5, 1.75, 2.0]) {
+      for (final e in {
+        'de hoy': LocalDate(2026, 12, 9),
+        'de otro año': LocalDate(2027, 9, 29),
+      }.entries) {
+        testWidgets(
+          'Calendario a $ancho dp y letra $letra: fecha ${e.key} entera',
+          (tester) async {
+            final a = await _montarSemana(
+              tester,
+              ancho,
+              letra,
+              LocalDate(2026, 12, 9),
+            );
+            await irAPestana(tester, 'Calendario');
+            a.container
+                .read(calendarSelectedDayProvider.notifier)
+                .select(e.value);
+            await tester.pumpAndSettle();
+            expect(tester.takeException(), isNull);
+
+            final titulo = find.byKey(const Key('calendario-titulo-dia'));
+            final recuento = find.byKey(const Key('calendario-recuento'));
+            final boton = find.byKey(const Key('calendario-nueva-tarea'));
+            final columna = tester.getRect(
+              find.byKey(const Key('calendario-col-lista')),
+            );
+            seLeeEntero(tester, titulo, unaLinea: false);
+            seLeeEntero(tester, recuento, unaLinea: false);
+            for (final f in [titulo, recuento, boton]) {
+              final r = tester.getRect(f);
+              expect(r.left, greaterThanOrEqualTo(columna.left));
+              expect(r.right, lessThanOrEqualTo(columna.right));
+              expect(r.bottom, lessThanOrEqualTo(columna.bottom));
+            }
+            final b = tester.getRect(boton);
+            expect(b.overlaps(tester.getRect(titulo)), isFalse);
+            expect(b.overlaps(tester.getRect(recuento)), isFalse);
+            // Con la letra normal, como la lámina 12: el botón a la derecha.
+            if (letra == 1) {
+              expect(b.left, greaterThan(tester.getRect(titulo).right - 0.5));
+              expect(b.top, lessThan(tester.getRect(recuento).bottom));
+            }
+            await tester.pumpWidget(const SizedBox());
+            await tester.pump(const Duration(seconds: 1));
+          },
+        );
+      }
+    }
+  }
+
+  // Android 14+: la escala no es lineal (desde 100 sp es 1:1), así que el ancho
+  // que pide la barra se calcula con un tamaño de letra real.
+  testWidgets('escala no lineal a 1100 dp: periodo abajo y título entero', (
+    tester,
+  ) async {
+    await montarVista(
+      tester,
+      pantalla: Builder(
+        builder: (context) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: const _NoLineal()),
+          child: const DayScreen(),
+        ),
+      ),
+      preparar: laminaTrece,
+      grupos: gruposLamina,
+      reloj: _reloj,
+      tamano: const Size(1100, 900),
+      overrides: [syncStatusProvider.overrideWith(_ConError.new)],
+    );
+    ProviderScope.containerOf(tester.element(find.byType(DayScreen)))
+        .read(scheduleModeProvider.notifier)
+        .set(ScheduleMode.week);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final barra = find.byType(AppBar);
+    seLeeEntero(
+      tester,
+      find.descendant(of: barra, matching: find.text('Cuadrante')),
+      unaLinea: true,
+    );
+    expect(
+      find.descendant(
+        of: barra,
+        matching: find.byKey(const Key('cuadrante-periodo')),
+      ),
+      findsNothing,
+    );
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+  });
 
   for (final ancho in [360.0, 800.0, 1280.0]) {
     testWidgets('tocar la fecha abre el selector a $ancho dp', (tester) async {

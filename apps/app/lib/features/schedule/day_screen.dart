@@ -316,11 +316,13 @@ class _DayScreenState extends ConsumerState<DayScreen> {
     final semana = modo == ScheduleMode.week;
     // En la barra, el periodo necesita 1100 dp de ventana por cada 100 % de letra
     // (1265 al 115 %): si no, el título, el periodo, el modo y el indicador no
-    // caben juntos y el periodo baja a su propia fila, como en compacto.
+    // caben juntos y el periodo baja a su propia fila, como en compacto. El
+    // factor se mide con un tamaño de letra real (16): en Android 14 o posterior
+    // la escala no es lineal y `scale(1100)` devuelve 1100.
     final periodoEnBarra =
         amplio &&
         MediaQuery.sizeOf(context).width >=
-            MediaQuery.textScalerOf(context).scale(1100);
+            MediaQuery.textScalerOf(context).scale(16) / 16 * 1100;
 
     final selectorDeModo = SegmentedButton<ScheduleMode>(
       key: const Key('cuadrante-modo'),

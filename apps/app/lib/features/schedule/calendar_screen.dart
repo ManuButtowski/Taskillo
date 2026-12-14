@@ -279,24 +279,39 @@ class CalendarScreen extends ConsumerWidget {
                       key: const Key('calendario-col-lista'),
                       margin: EdgeInsets.zero,
                       clipBehavior: Clip.antiAlias,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Padding(
+                      child: LayoutBuilder(
+                        builder: (context, limites) {
+                          // Con letra grande "Nueva tarea" baja de línea, para que
+                          // la fecha no se parta por la mitad de una palabra; la
+                          // cabecera pasa entonces a desplazarse con la lista y
+                          // nunca queda oculta.
+                          final enFila =
+                              limites.maxWidth >=
+                              MediaQuery.textScalerOf(context).scale(16) /
+                                  16 *
+                                  _anchoDeCabeceraEnFila;
+                          final cabecera = Padding(
                             padding: const EdgeInsets.fromLTRB(20, 16, 16, 8),
                             child: _CabeceraAmplia(
                               dia: dia,
                               hoy: hoy,
                               onNueva: nueva,
+                              enFila: enFila,
                             ),
-                          ),
-                          Expanded(
-                            child: ListView(
-                              padding: const EdgeInsets.only(bottom: 16),
-                              children: [lista],
-                            ),
-                          ),
-                        ],
+                          );
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (enFila) cabecera,
+                              Expanded(
+                                child: ListView(
+                                  padding: const EdgeInsets.only(bottom: 16),
+                                  children: [if (!enFila) cabecera, lista],
+                                ),
+                              ),
+                            ],
+                          );
+                        },
                       ),
                     ),
                   ),
@@ -391,18 +406,24 @@ class CalendarScreen extends ConsumerWidget {
   }
 }
 
+/// Ancho mínimo de la columna central, al 100 % de letra, para que la fecha y
+/// "Nueva tarea" compartan fila (a 1100 dp mide 336).
+const _anchoDeCabeceraEnFila = 320.0;
+
 /// "Hoy · miércoles, 9 de diciembre", "7 tareas · 1 hecha" y "Nueva tarea"
-/// (lámina 12).
+/// (lámina 12). Sin [enFila], el botón va debajo de la fecha.
 class _CabeceraAmplia extends ConsumerWidget {
   const _CabeceraAmplia({
     required this.dia,
     required this.hoy,
     required this.onNueva,
+    required this.enFila,
   });
 
   final LocalDate dia;
   final LocalDate hoy;
   final VoidCallback onNueva;
+  final bool enFila;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -416,38 +437,43 @@ class _CabeceraAmplia extends ConsumerWidget {
     final titulo = dia == hoy ? 'Hoy · $base' : _mayuscula(base);
     final cuenta = l.length == 1 ? '1 tarea' : '${l.length} tareas';
     final hecho = hechas == 1 ? '1 hecha' : '$hechas hechas';
-    return Row(
+    final textos = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Semantics(
-                header: true,
-                child: Text(
-                  titulo,
-                  key: const Key('calendario-titulo-dia'),
-                  style: tema.textTheme.titleLarge,
-                ),
-              ),
-              Text(
-                '$cuenta · $hecho',
-                key: const Key('calendario-recuento'),
-                style: tema.textTheme.bodyMedium?.copyWith(
-                  color: tema.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
+        Semantics(
+          header: true,
+          child: Text(
+            titulo,
+            key: const Key('calendario-titulo-dia'),
+            style: tema.textTheme.titleLarge,
           ),
         ),
-        FilledButton.icon(
-          key: const Key('calendario-nueva-tarea'),
-          onPressed: onNueva,
-          icon: const Icon(AppIcons.add),
-          label: const Text('Nueva tarea'),
+        Text(
+          '$cuenta · $hecho',
+          key: const Key('calendario-recuento'),
+          style: tema.textTheme.bodyMedium?.copyWith(
+            color: tema.colorScheme.onSurfaceVariant,
+          ),
         ),
       ],
     );
+    final boton = FilledButton.icon(
+      key: const Key('calendario-nueva-tarea'),
+      onPressed: onNueva,
+      icon: const Icon(AppIcons.add),
+      label: const Text('Nueva tarea'),
+    );
+    return enFila
+        ? Row(
+            children: [
+              Expanded(child: textos),
+              boton,
+            ],
+          )
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [textos, const SizedBox(height: 8), boton],
+          );
   }
 }
 
