@@ -25,7 +25,7 @@ no cambian: ya hacen `{ to, ...plantilla }`).
   /repo/apps/api/assets ./assets` en la imagen final. Tests en `apps/api/test/mail/mail.test.ts`:
   `SmtpMailer` con `jsonTransport`/transporte simulado y `ResendMailer` con `fetch` simulado
   incluyen el adjunto con cid e `image/png`; sin adjunto, mismo cuerpo que antes.
-- [ ] T002 Plantillas. `apps/api/src/mail/templates.ts`: `loadLogo()` lee el PNG una vez (caché),
+- [x] T002 Plantillas. `apps/api/src/mail/templates.ts`: `loadLogo()` lee el PNG una vez (caché),
   ruta con `import.meta.url` + `../../assets/logo-correo.png` (vale en `src/` y `dist/`); la
   celda de la marca pasa de cuadro de texto a `<img src="cid:taskillo-logo" width="32" height="32"
   alt="Taskillo" style="display:block;border:0">` junto a la palabra "Taskillo" (texto, se conserva

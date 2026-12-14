@@ -1,7 +1,18 @@
-// Plantillas de correo en español (texto y HTML). Sin recursos externos.
-import type { MailMessage } from './mailer.js';
+// Plantillas de correo en español (texto y HTML). El logo viaja incrustado (cid), sin recursos remotos.
+import { readFileSync } from 'node:fs';
+import type { MailAttachment, MailMessage } from './mailer.js';
 
-type Template = Pick<MailMessage, 'subject' | 'text' | 'html'>;
+type Template = Pick<MailMessage, 'subject' | 'text' | 'html'> & { attachments: MailAttachment[] };
+
+export const LOGO_CID = 'taskillo-logo';
+
+let logoCache: Buffer | undefined;
+
+/** Lee una vez el PNG del logo (ruta válida desde src/ y desde dist/) y lo guarda en memoria. */
+function loadLogo(): MailAttachment {
+  logoCache ??= readFileSync(new URL('../../assets/logo-correo.png', import.meta.url));
+  return { filename: 'taskillo-logo.png', content: logoCache, contentType: 'image/png', cid: LOGO_CID };
+}
 
 export const REGISTER_CODE_TTL_MINUTES = 30;
 export const RESET_TOKEN_TTL_MINUTES = 60;
@@ -21,10 +32,11 @@ export function formatRegistrationCode(code: string): string {
   return clean.length === 8 ? `${clean.slice(0, 4)}-${clean.slice(4)}` : clean;
 }
 
-// Diseño de la lámina 3 (FR-023, research R9 plan A): tablas y estilos en línea, lo
-// único fiable en los clientes de correo, sin imágenes ni nada que se descargue. La
-// marca se dibuja en HTML (un cuadro con el degradado del logo, la "T" y la marca de
-// verificación) y el único enlace es el de recuperación. Colores del tema claro.
+// Diseño de la lámina 3 (FR-023, research R9 plan B): tablas y estilos en línea, lo
+// único fiable en los clientes de correo. La marca es el logo real, un PNG de 64 px
+// incrustado como cid:taskillo-logo y mostrado a 32 px, junto a la palabra "Taskillo" en
+// texto (si el cliente bloquea imágenes, se lee igual). El único enlace es el de
+// recuperación. Colores del tema claro.
 const FONT = "-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 const C = {
   page: '#F4F7FB',
@@ -35,16 +47,12 @@ const C = {
   primary: '#1565C0',
   primarySoft: '#DCEBFB',
   onPrimarySoft: '#0B3F7A',
-  brandLight: '#5BB8F0',
-  brandDark: '#2C82DC',
 };
 
 const BRAND =
   `<table role="presentation" data-marca="taskillo" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px">` +
-  `<tr><td style="width:28px;height:28px;background:${C.brandDark};` +
-  `background-image:linear-gradient(135deg,${C.brandLight},${C.brandDark});border-radius:7px;color:#FFFFFF;` +
-  `font-family:${FONT};font-size:16px;font-weight:700;line-height:28px;text-align:center">` +
-  `T<span style="font-size:10px;vertical-align:top">&#10003;</span></td>` +
+  `<tr><td style="width:32px;height:32px"><img src="cid:${LOGO_CID}" width="32" height="32" alt="Taskillo" ` +
+  `style="display:block;border:0"></td>` +
   `<td style="padding-left:10px;font-family:${FONT};font-size:20px;font-weight:700;color:${C.text}">Taskillo</td>` +
   `</tr></table>`;
 
@@ -77,6 +85,7 @@ export function registrationCodeEmail(code: string): Template {
       `Hola,\n\nTu código para crear la cuenta de Taskillo es: ${shown}\n\n` +
       `Escríbelo en la app. Caduca en ${REGISTER_CODE_TTL_MINUTES} minutos.\n\n` +
       `Si no has sido tú, puedes ignorar este correo.\n`,
+    attachments: [loadLogo()],
     html: layout(
       'Código de registro',
       `<p ${P}>Tu código para crear la cuenta de Taskillo es:</p>` +
@@ -96,6 +105,7 @@ export function alreadyRegisteredEmail(): Template {
       'Hola,\n\nAlguien ha intentado crear una cuenta con este correo, pero ya tienes cuenta en Taskillo.\n\n' +
       'Inicia sesión o, si no recuerdas la contraseña, recupérala desde la pantalla de acceso.\n\n' +
       'Si no has sido tú, puedes ignorar este correo.\n',
+    attachments: [loadLogo()],
     html: layout(
       'Ya tienes cuenta',
       `<p ${P}>Alguien ha intentado crear una cuenta con este correo, pero <strong>ya tienes cuenta</strong> en Taskillo.</p>` +
@@ -112,6 +122,7 @@ export function passwordResetEmail(link: string): Template {
       `Hola,\n\nHas pedido recuperar tu contraseña. Abre este enlace para elegir una nueva:\n\n${link}\n\n` +
       `El enlace caduca en ${RESET_TOKEN_TTL_MINUTES / 60} hora y solo se puede usar una vez.\n\n` +
       `Si no has sido tú, puedes ignorar este correo: tu contraseña no cambiará.\n`,
+    attachments: [loadLogo()],
     html: layout(
       'Recuperar contraseña',
       `<p ${P}>Has pedido recuperar tu contraseña. Pulsa el botón para elegir una nueva:</p>` +

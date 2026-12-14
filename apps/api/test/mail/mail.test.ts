@@ -79,12 +79,14 @@ describe('diseño de la lámina 3 (T028)', () => {
     );
   });
 
-  it('sin imágenes, SVG, recursos externos ni más URL que la de recuperación', () => {
+  it('solo la imagen del logo (cid), sin SVG, recursos externos ni más URL que la de recuperación', () => {
     for (const m of todas()) {
       const html = m.html.toLowerCase();
-      expect(html).not.toContain('<img');
+      expect(html.match(/<img/g)).toHaveLength(1);
+      expect(m.html).toContain('<img src="cid:taskillo-logo" width="32" height="32" alt="Taskillo"');
+      expect(html.match(/src=/g)).toHaveLength(1);
       expect(html).not.toContain('<svg');
-      expect(html).not.toContain('src=');
+      expect(html).not.toContain('data:');
       expect(html).not.toContain('url(');
       expect(html).not.toContain('<link');
       expect(html).not.toContain('<style');
@@ -97,12 +99,23 @@ describe('diseño de la lámina 3 (T028)', () => {
     for (const u of urls) expect(u).toBe(LINK);
   });
 
-  it('marca dibujada en HTML con "Taskillo", tarjeta con borde y "Hola,"', () => {
+  it('marca con logo y palabra en texto, "Taskillo", tarjeta con borde y "Hola,"', () => {
     for (const m of todas()) {
       expect(m.html).toContain('data-marca="taskillo"');
       expect(m.html).toContain('>Taskillo<');
       expect(m.html).toMatch(/border:1px solid #[0-9A-F]{6}/i);
       expect(m.html).toContain('<p style="margin:0 0 12px">Hola,</p>');
+    }
+  });
+
+  it('cada plantilla trae el logo como adjunto PNG real de menos de 10 KB con el cid del HTML', () => {
+    for (const m of todas()) {
+      expect(m.attachments).toHaveLength(1);
+      const [adj] = m.attachments;
+      expect(adj!.cid).toBe('taskillo-logo');
+      expect(adj!.contentType).toBe('image/png');
+      expect([...adj!.content.subarray(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
+      expect(adj!.content.length).toBeLessThan(10 * 1024);
     }
   });
 
