@@ -136,3 +136,9 @@ jobs:
           retention-days: 7
 
       - run: flutter build apk --debug
+
+      # JUnit de la lógica Kotlin del widget y la notificación (spec 006). Va
+      # después del APK, que es quien genera `gradlew` (no está en Git).
+      - name: Tests de la parte nativa de Android
+        working-directory: apps/app/android
+        run: ./gradlew :app:testDebugUnitTest

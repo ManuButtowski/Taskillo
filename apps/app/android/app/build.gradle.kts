@@ -81,6 +81,11 @@ kotlin {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // La misma versión que trae `workmanager_android`: el widget encola desde Kotlin.
+    implementation("androidx.work:work-runtime-ktx:2.11.2")
+    testImplementation("junit:junit:4.13.2")
+    // `org.json` de verdad en los tests: el de `android.jar` solo lanza.
+    testImplementation("org.json:json:20240303")
 }
 
 flutter {
