@@ -110,6 +110,43 @@ class _SinMigrar extends QueryExecutorUser {
   ) async {}
 }
 
+/// Ejecuta [accion] sobre el fichero sin migrarlo. [preparar] corre antes, sobre
+/// la conexión recién abierta.
+Future<void> _sinMigrar(
+  File fichero, {
+  List<String> preparar = const [],
+  Future<void> Function(QueryExecutor executor)? accion,
+}) async {
+  final executor = NativeDatabase(
+    fichero,
+    setup: (raw) {
+      for (final s in preparar) {
+        raw.execute(s);
+      }
+    },
+  );
+  await executor.ensureOpen(_SinMigrar());
+  try {
+    await accion?.call(executor);
+  } finally {
+    await executor.close();
+  }
+}
+
+/// Fichero nuevo con el esquema 3, ya cerrado, en un directorio temporal.
+Future<File> _ficheroV3() async {
+  final dir = await Directory.systemTemp.createTemp('taskillo_v3_');
+  addTearDown(() => dir.delete(recursive: true));
+  final fichero = File('${dir.path}/taskillo.sqlite');
+  await _sinMigrar(fichero, preparar: _esquemaV3);
+  return fichero;
+}
+
+/// La misma espera ante bloqueos que la app. De nivel superior para poder
+/// enviarla al aislado de la conexión.
+// ignore: avoid_dynamic_calls
+void _esperarSiOcupada(dynamic db) => db.execute('PRAGMA busy_timeout = 5000');
+
 void main() {
   test(
     'de la versión 1 a la 2 añade la generación y conserva los datos',
@@ -259,22 +296,7 @@ void main() {
 
   test('de la versión 3 a la 4 (fichero real): los grupos quedan visibles en el '
       'widget, se conservan las tareas y se crea cross_isolate_leases', () async {
-    final dir = await Directory.systemTemp.createTemp('taskillo_v3_');
-    addTearDown(() => dir.delete(recursive: true));
-    final fichero = File('${dir.path}/taskillo.sqlite');
-
-    // Se crea el fichero con el esquema 3 y se cierra antes de abrirlo con la app.
-    final v3 = NativeDatabase(
-      fichero,
-      setup: (raw) {
-        for (final s in _esquemaV3) {
-          raw.execute(s);
-        }
-      },
-    );
-    await v3.ensureOpen(_SinMigrar());
-    await v3.close();
-
+    final fichero = await _ficheroV3();
     final db = AppDatabase(NativeDatabase(fichero));
     addTearDown(db.close);
 
@@ -292,5 +314,78 @@ void main() {
     expect((arriendo.holder, arriendo.expiresAt), (null, null));
     final version = await db.customSelect('PRAGMA user_version').getSingle();
     expect(version.read<int>('user_version'), 4);
+  });
+
+  // Guardia del principio IX: en Android la app y el aislado de `workmanager`
+  // comparten la base y pueden migrarla a la vez.
+  test('dos conexiones abren a la vez un fichero v3 y ninguna falla', () async {
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+    addTearDown(
+      () => driftRuntimeOptions.dontWarnAboutMultipleDatabases = false,
+    );
+
+    // Es una carrera: varias rondas, cada una con su fichero.
+    for (var ronda = 0; ronda < 5; ronda++) {
+      final fichero = await _ficheroV3();
+      final bases = [
+        for (var i = 0; i < 2; i++)
+          AppDatabase(
+            NativeDatabase.createInBackground(
+              fichero,
+              setup: _esperarSiOcupada,
+            ),
+          ),
+      ];
+      try {
+        final tareas = await Future.wait([
+          for (final db in bases) db.select(db.tasks).get(),
+        ]);
+        expect(tareas.map((t) => t.single.title), ['Regar', 'Regar']);
+      } finally {
+        for (final db in bases) {
+          await db.close();
+        }
+      }
+    }
+  });
+
+  // Guardia del principio IX: un fallo o la muerte del proceso a mitad no puede
+  // dejar la base a medio migrar.
+  test('una migración cortada deja el esquema v3 intacto y el segundo intento '
+      'abre', () async {
+    final fichero = await _ficheroV3();
+    // Un índice con el nombre de la tabla nueva hace fallar el segundo paso de
+    // la migración 3 a 4.
+    await _sinMigrar(
+      fichero,
+      preparar: ['CREATE INDEX cross_isolate_leases ON tasks (title)'],
+    );
+
+    final cortada = AppDatabase(NativeDatabase(fichero));
+    await expectLater(cortada.select(cortada.tasks).get(), throwsA(anything));
+    await cortada.close();
+
+    await _sinMigrar(
+      fichero,
+      accion: (executor) async {
+        final version = await executor.runSelect('PRAGMA user_version', []);
+        expect(version.single['user_version'], 3);
+        final columnas = await executor.runSelect(
+          'PRAGMA table_info(task_groups)',
+          [],
+        );
+        expect(
+          columnas.map((c) => c['name']),
+          isNot(contains('is_visible_in_widget')),
+        );
+        await executor.runCustom('DROP INDEX cross_isolate_leases');
+      },
+    );
+
+    final db = AppDatabase(NativeDatabase(fichero));
+    addTearDown(db.close);
+    final grupo = await db.select(db.taskGroups).getSingle();
+    expect(grupo.isVisibleInWidget, isTrue);
+    expect(await db.select(db.crossIsolateLeases).get(), isEmpty);
   });
 }

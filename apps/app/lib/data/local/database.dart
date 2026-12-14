@@ -251,9 +251,21 @@ class AppDatabase extends _$AppDatabase {
   @override
   int get schemaVersion => 4;
 
+  /// La app y el segundo plano de Android comparten la base y pueden abrirla a
+  /// la vez tras actualizar. Por eso la migración va entera en una transacción
+  /// que toma el cerrojo de escritura antes de leer la versión: quien llega
+  /// segundo espera y ya no encuentra nada que hacer, y un corte a mitad deja
+  /// el esquema anterior intacto.
   @override
   MigrationStrategy get migration => MigrationStrategy(
-    onUpgrade: (m, from, to) async {
+    onUpgrade: (m, _, to) => transaction(() async {
+      // No cambia ningún dato: solo toma el cerrojo de escritura.
+      await customStatement('UPDATE sync_state SET id = id');
+      // La versión que leyó drift al abrir puede haber quedado vieja.
+      final fila = await customSelect('PRAGMA user_version').getSingle();
+      final from = fila.read<int>('user_version');
+      if (from >= to) return;
+
       if (from < 2) await m.addColumn(syncState, syncState.generation);
       if (from < 3) {
         await m.createTable(tasks);
@@ -270,7 +282,10 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(taskGroups, taskGroups.isVisibleInWidget);
         await m.createTable(crossIsolateLeases);
       }
-    },
+      // Drift la fija después, fuera de la transacción: tiene que confirmarse
+      // junto con el esquema.
+      await customStatement('PRAGMA user_version = $to');
+    }),
   );
 }
 
