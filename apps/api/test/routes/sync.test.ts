@@ -143,6 +143,7 @@ describe('POST /sync/push: reglas de la fila', () => {
             colorHex: '#22C55E',
             icon: 'fitness_center',
             sortOrder: 0,
+            isVisibleInWidget: true,
             createdAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT[\d:.]+Z$/),
             updatedAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT[\d:.]+Z$/),
             deletedAt: null,
@@ -423,5 +424,28 @@ describe('límites de frecuencia por usuario', () => {
     const res = await pull(t, ana);
     expect(res.status).toBe(429);
     expect(Number(res.headers.get('retry-after'))).toBeGreaterThan(0);
+  });
+});
+
+describe('isVisibleInWidget en push y pull (spec 006)', () => {
+  it('un valor no booleano no da 422 al lote, y el pull lleva el campo de cada grupo', async () => {
+    const { t, ana } = await twoUsers();
+    const changes = [
+      upsert({ ...GYM, isVisibleInWidget: false }),
+      upsert({ ...GYM, name: 'Casa', isVisibleInWidget: 'si' }),
+      upsert({ ...GYM, name: 'Trabajo' }),
+    ];
+    const res = await push(t, ana, changes);
+    expect(res.status).toBe(200);
+    const { results } = (await res.json()) as { results: { status: string }[] };
+    expect(results.map((r) => r.status)).toEqual(['applied', 'rejected', 'applied']);
+
+    const page = (await (await pull(t, ana)).json()) as {
+      taskGroups: { name: string; isVisibleInWidget: boolean }[];
+    };
+    expect(page.taskGroups.map((g) => [g.name, g.isVisibleInWidget])).toEqual([
+      ['Gimnasio', false],
+      ['Trabajo', true],
+    ]);
   });
 });

@@ -132,6 +132,7 @@ describe('respuestas', () => {
     colorHex: '#22C55E',
     icon: null,
     sortOrder: 0,
+    isVisibleInWidget: true,
     createdAt: '2026-12-01T10:00:00.000Z',
     updatedAt: '2026-12-01T10:00:00.000Z',
     deletedAt: null,
@@ -180,6 +181,7 @@ describe('registro de entidades', () => {
       colorHex: '#22C55E',
       icon: 'fitness_center',
       sortOrder: 2,
+      isVisibleInWidget: false,
       createdAt: new Date('2026-12-01T10:00:00.000Z'),
       updatedAt: new Date('2026-12-02T10:00:00.000Z'),
       deletedAt: null,
@@ -193,6 +195,7 @@ describe('registro de entidades', () => {
       colorHex: '#22C55E',
       icon: 'fitness_center',
       sortOrder: 2,
+      isVisibleInWidget: false,
       createdAt: '2026-12-01T10:00:00.000Z',
       updatedAt: '2026-12-02T10:00:00.000Z',
       deletedAt: null,
@@ -210,6 +213,11 @@ describe('registro de entidades', () => {
     expect(def.sameContent(db, { ...input, name: 'Otro' })).toBe(false);
     expect(def.sameContent(db, { ...input, icon: null })).toBe(false);
     expect(def.sameContent(db, { ...input, sortOrder: 3 })).toBe(false);
+    // El campo del widget solo cuenta si viene (spec 006): null es como no enviarlo.
+    expect(def.toValues({ ...input, isVisibleInWidget: null })).toEqual(input);
+    expect(def.toValues({ ...input, isVisibleInWidget: true })).toEqual({ ...input, isVisibleInWidget: true });
+    expect(def.sameContent(db, { ...input, isVisibleInWidget: false })).toBe(true);
+    expect(def.sameContent(db, { ...input, isVisibleInWidget: true })).toBe(false);
   });
 });
 

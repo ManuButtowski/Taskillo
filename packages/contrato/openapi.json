@@ -465,6 +465,9 @@
           "sortOrder": {
             "type": "integer"
           },
+          "isVisibleInWidget": {
+            "type": "boolean"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -495,6 +498,7 @@
           "colorHex",
           "icon",
           "sortOrder",
+          "isVisibleInWidget",
           "createdAt",
           "updatedAt",
           "deletedAt",
@@ -882,6 +886,13 @@
           "sortOrder": {
             "type": "integer",
             "minimum": 0
+          },
+          "isVisibleInWidget": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Visible en el widget y la notificación de Android. Si falta o es null, se conserva el valor guardado (TRUE en un alta)."
           }
         },
         "required": [

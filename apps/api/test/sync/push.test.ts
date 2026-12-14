@@ -465,3 +465,80 @@ describe('cerrojo por usuario (research R2)', () => {
     }
   });
 });
+
+// Spec 006 (contracts/api.md §1, research R14): el campo es opcional en la entrada para que los
+// cambios encolados por una app anterior no pisen lo que otro dispositivo desmarcó.
+describe('isVisibleInWidget del grupo', () => {
+  const stored = async (id: string) =>
+    (await main.client<{ is_visible_in_widget: boolean }[]>`
+      SELECT is_visible_in_widget FROM task_groups WHERE id = ${id}`)[0]?.is_visible_in_widget;
+
+  /** Grupo del usuario guardado como oculto en el widget. */
+  async function seedHidden(u: string) {
+    const id = uuidv7();
+    const [res] = await push(u, [upsert(id, { ...GYM, isVisibleInWidget: false }, null)]);
+    expect(res!.status).toBe('applied');
+    return id;
+  }
+
+  it.each([
+    ['sin el campo', {}],
+    ['con null', { isVisibleInWidget: null }],
+  ])('alta %s → visible', async (_name, extra) => {
+    const u = await insertUser();
+    const id = uuidv7();
+    const [res] = await push(u, [upsert(id, { ...GYM, ...extra }, null)]);
+    expect(res!.status).toBe('applied');
+    expect(res!.taskGroup).toMatchObject({ isVisibleInWidget: true });
+    expect(await stored(id)).toBe(true);
+  });
+
+  it.each([
+    ['sin el campo', {}],
+    ['con null', { isVisibleInWidget: null }],
+  ])('edición %s conserva un false guardado', async (_name, extra) => {
+    const u = await insertUser();
+    const id = await seedHidden(u);
+    const [res] = await push(u, [upsert(id, { ...WORK, ...extra }, 1)]);
+    expect(res!.status).toBe('applied');
+    expect(res!.taskGroup).toMatchObject({ name: 'Trabajo', isVisibleInWidget: false });
+    expect(await stored(id)).toBe(false);
+  });
+
+  it('false y true se aplican, también si es lo único que cambia', async () => {
+    const u = await insertUser();
+    const g = await seedGroup(u);
+    const [hidden] = await push(u, [upsert(g.id, { ...GYM, isVisibleInWidget: false }, 1)]);
+    expect(hidden).toMatchObject({ status: 'applied', taskGroup: { isVisibleInWidget: false, version: 2 } });
+    expect(await stored(g.id)).toBe(false);
+    const [shown] = await push(u, [upsert(g.id, { ...GYM, isVisibleInWidget: true }, 2)]);
+    expect(shown).toMatchObject({ status: 'applied', taskGroup: { isVisibleInWidget: true, version: 3 } });
+    expect(await stored(g.id)).toBe(true);
+  });
+
+  it.each([
+    ['igual', { isVisibleInWidget: false }],
+    ['ausente', {}],
+    ['null', { isVisibleInWidget: null }],
+  ])('mismo contenido con el campo %s → unchanged', async (_name, extra) => {
+    const u = await insertUser();
+    const id = await seedHidden(u);
+    const [res] = await push(u, [upsert(id, { ...GYM, ...extra }, 1)]);
+    expect(res).toMatchObject({ status: 'unchanged', taskGroup: { version: 1, isVisibleInWidget: false } });
+  });
+
+  it('un valor no booleano rechaza solo ese cambio', async () => {
+    const u = await insertUser();
+    const g = await seedGroup(u);
+    const other = uuidv7();
+    const res = await push(u, [
+      upsert(g.id, { ...GYM, isVisibleInWidget: 'no' }, 1),
+      upsert(uuidv7(), { ...WORK, isVisibleInWidget: 0 }, null),
+      upsert(other, { ...WORK, isVisibleInWidget: false }, null),
+    ]);
+    expect(res.map((r) => r.status)).toEqual(['rejected', 'rejected', 'applied']);
+    expect(res[0]).toMatchObject({ error: { code: 'validation_error' }, taskGroup: { version: 1 } });
+    expect(await stored(g.id)).toBe(true);
+    expect(await stored(other)).toBe(false);
+  });
+});
