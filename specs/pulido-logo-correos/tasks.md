@@ -48,6 +48,9 @@ no cambian: ya hacen `{ to, ...plantilla }`).
   `packages/contrato/`) y, si Docker está disponible, `docker build -f apps/api/Dockerfile .` y
   `docker run --rm --entrypoint ls <imagen> assets` para ver el PNG. Enviar un correo real contra
   Mailpit local y dejar una captura en `.claude/informes/005-diseno-interfaz/`.
+- [x] T005 Corrección del informe de QA (`qa-logo-correos.md`): `loadLogo()` degrada a `null` si falta el
+  PNG (aviso único, fallo cacheado); plantillas sin `<img>` ni adjunto; tests en
+  `apps/api/test/mail/logo-ausente.test.ts` (plantillas y rutas `register`/`forgot-password`).
 
 ## Cómo se prueba
 

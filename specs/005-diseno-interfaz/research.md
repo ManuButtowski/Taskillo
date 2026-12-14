@@ -185,6 +185,10 @@ nueva; el plan está en `specs/pulido-logo-correos/tasks.md`.
 - **Sin cambios**: contrato OpenAPI (`pnpm contrato` no debe dar diferencias), esquema,
   privacidad, respuestas de las rutas, asuntos y texto plano. El adjunto es una constante
   del servidor: no lleva datos de la cuenta.
+- **Sin el PNG**: el logo es decorativo y nunca rompe el flujo. Si `loadLogo()` no puede leer
+  el fichero, avisa una vez en el log (sin datos de cuenta), cachea el fallo y las plantillas
+  salen sin `<img>` ni adjunto (queda la palabra "Taskillo" en texto), con el mismo asunto y
+  texto plano; las respuestas de las rutas no cambian.
 - **Cliente que bloquea imágenes**: el `alt="Taskillo"` y la palabra "Taskillo" en texto al
   lado del logo (como ahora) mantienen la identidad. Los adjuntos CID suelen verse sin pedir
   permiso, a diferencia de las imágenes remotas.

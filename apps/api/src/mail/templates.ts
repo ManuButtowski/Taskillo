@@ -6,12 +6,33 @@ type Template = Pick<MailMessage, 'subject' | 'text' | 'html'> & { attachments: 
 
 export const LOGO_CID = 'taskillo-logo';
 
-let logoCache: Buffer | undefined;
+let logoCache: MailAttachment | null | undefined;
 
-/** Lee una vez el PNG del logo (ruta válida desde src/ y desde dist/) y lo guarda en memoria. */
-function loadLogo(): MailAttachment {
-  logoCache ??= readFileSync(new URL('../../assets/logo-correo.png', import.meta.url));
-  return { filename: 'taskillo-logo.png', content: logoCache, contentType: 'image/png', cid: LOGO_CID };
+/**
+ * Lee una vez el PNG del logo (ruta válida desde src/ y desde dist/) y lo guarda en memoria.
+ * El logo es decorativo: si no se puede leer, se registra un aviso una sola vez (sin datos de
+ * cuentas) y devuelve null; el correo sale sin imagen y el flujo no cambia. El fallo también se
+ * guarda, así no se reintenta la lectura en cada correo.
+ */
+function loadLogo(): MailAttachment | null {
+  if (logoCache === undefined) {
+    try {
+      const content = readFileSync(new URL('../../assets/logo-correo.png', import.meta.url));
+      logoCache = { filename: 'taskillo-logo.png', content, contentType: 'image/png', cid: LOGO_CID };
+    } catch (err) {
+      logoCache = null;
+      const code = (err as { code?: unknown } | null)?.code;
+      console.warn(
+        JSON.stringify({ level: 'warn', msg: 'mail_logo_unavailable', code: typeof code === 'string' ? code : undefined }),
+      );
+    }
+  }
+  return logoCache;
+}
+
+function logoAttachments(): MailAttachment[] {
+  const logo = loadLogo();
+  return logo ? [logo] : [];
 }
 
 export const REGISTER_CODE_TTL_MINUTES = 30;
@@ -49,17 +70,25 @@ const C = {
   onPrimarySoft: '#0B3F7A',
 };
 
-const BRAND =
-  `<table role="presentation" data-marca="taskillo" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px">` +
-  `<tr><td style="width:32px;height:32px"><img src="cid:${LOGO_CID}" width="32" height="32" alt="Taskillo" ` +
-  `style="display:block;border:0"></td>` +
-  `<td style="padding-left:10px;font-family:${FONT};font-size:20px;font-weight:700;color:${C.text}">Taskillo</td>` +
-  `</tr></table>`;
+/** Marca del correo: con logo, la imagen cid junto a la palabra; sin él, solo la palabra. */
+function brand(hasLogo: boolean): string {
+  return (
+    `<table role="presentation" data-marca="taskillo" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px">` +
+    `<tr>` +
+    (hasLogo
+      ? `<td style="width:32px;height:32px"><img src="cid:${LOGO_CID}" width="32" height="32" alt="Taskillo" ` +
+        `style="display:block;border:0"></td>` +
+        `<td style="padding-left:10px;font-family:${FONT};font-size:20px;font-weight:700;color:${C.text}">Taskillo</td>`
+      : `<td style="font-family:${FONT};font-size:20px;font-weight:700;color:${C.text}">Taskillo</td>`) +
+    `</tr></table>`
+  );
+}
 
 const P = 'style="margin:0 0 12px"';
 const IGNORE = 'Si no has sido tú, puedes ignorar este correo.';
 
 function layout(title: string, bodyHtml: string, footer: string = IGNORE): string {
+  const hasLogo = loadLogo() !== null;
   return (
     `<!doctype html><html lang="es"><head><meta charset="utf-8">` +
     `<meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title></head>` +
@@ -69,7 +98,7 @@ function layout(title: string, bodyHtml: string, footer: string = IGNORE): strin
     `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" ` +
     `style="max-width:480px;background:${C.card};border:1px solid ${C.border};border-radius:12px">` +
     `<tr><td style="padding:28px 24px;font-family:${FONT};font-size:15px;line-height:1.55;color:${C.text}">` +
-    BRAND +
+    brand(hasLogo) +
     `<p ${P}>Hola,</p>` +
     bodyHtml +
     `<p style="margin:24px 0 0;font-size:12px;color:${C.muted}">${escapeHtml(footer)}</p>` +
@@ -85,7 +114,7 @@ export function registrationCodeEmail(code: string): Template {
       `Hola,\n\nTu código para crear la cuenta de Taskillo es: ${shown}\n\n` +
       `Escríbelo en la app. Caduca en ${REGISTER_CODE_TTL_MINUTES} minutos.\n\n` +
       `Si no has sido tú, puedes ignorar este correo.\n`,
-    attachments: [loadLogo()],
+    attachments: logoAttachments(),
     html: layout(
       'Código de registro',
       `<p ${P}>Tu código para crear la cuenta de Taskillo es:</p>` +
@@ -105,7 +134,7 @@ export function alreadyRegisteredEmail(): Template {
       'Hola,\n\nAlguien ha intentado crear una cuenta con este correo, pero ya tienes cuenta en Taskillo.\n\n' +
       'Inicia sesión o, si no recuerdas la contraseña, recupérala desde la pantalla de acceso.\n\n' +
       'Si no has sido tú, puedes ignorar este correo.\n',
-    attachments: [loadLogo()],
+    attachments: logoAttachments(),
     html: layout(
       'Ya tienes cuenta',
       `<p ${P}>Alguien ha intentado crear una cuenta con este correo, pero <strong>ya tienes cuenta</strong> en Taskillo.</p>` +
@@ -122,7 +151,7 @@ export function passwordResetEmail(link: string): Template {
       `Hola,\n\nHas pedido recuperar tu contraseña. Abre este enlace para elegir una nueva:\n\n${link}\n\n` +
       `El enlace caduca en ${RESET_TOKEN_TTL_MINUTES / 60} hora y solo se puede usar una vez.\n\n` +
       `Si no has sido tú, puedes ignorar este correo: tu contraseña no cambiará.\n`,
-    attachments: [loadLogo()],
+    attachments: logoAttachments(),
     html: layout(
       'Recuperar contraseña',
       `<p ${P}>Has pedido recuperar tu contraseña. Pulsa el botón para elegir una nueva:</p>` +
