@@ -22,12 +22,14 @@ import '../features/today_widget/today_publisher.dart';
 import '../features/today_widget/today_surface.dart';
 import '../sync/outbox.dart';
 import '../sync/sync_engine.dart';
+import 'sync_queue.dart';
 
 class BackgroundServices {
   BackgroundServices._({
     required this.db,
     required this.user,
     required this.profile,
+    required this.syncQueue,
     required RefreshTokenStorage refreshStorage,
     required AlarmScheduler scheduler,
     required TodaySurface surface,
@@ -74,7 +76,7 @@ class BackgroundServices {
 
   /// Abre la base y lee la sesión guardada. Los parámetros solo sustituyen, en
   /// los tests, lo que en producción son la base real, el almacén seguro, las
-  /// preferencias, la red, las notificaciones y el widget.
+  /// preferencias, la red, las notificaciones, el widget y `workmanager`.
   static Future<BackgroundServices> open({
     AppDatabase Function()? openDb,
     RefreshTokenStorage? refreshStorage,
@@ -82,6 +84,7 @@ class BackgroundServices {
     HttpClientAdapter? httpAdapter,
     AlarmScheduler? scheduler,
     TodaySurface? surface,
+    SyncQueue? syncQueue,
     DateTime Function()? now,
     String baseUrl = apiBaseUrl,
   }) async {
@@ -101,6 +104,7 @@ class BackgroundServices {
         scheduler:
             scheduler ?? AndroidAlarmScheduler(FlutterLocalNotificationsPlugin()),
         surface: surface ?? _surfaceOfPlatform(),
+        syncQueue: syncQueue ?? _syncQueueOfPlatform(),
         prefs: prefs,
         httpAdapter: httpAdapter,
         baseUrl: baseUrl,
@@ -123,16 +127,23 @@ class BackgroundServices {
     return estado?.ownerUserId == user.id ? user : null;
   }
 
+  static bool get _android =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
   static TodaySurface _surfaceOfPlatform() =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.android
-      ? const HomeWidgetTodaySurface()
-      : TodaySurface.noop;
+      _android ? const HomeWidgetTodaySurface() : TodaySurface.noop;
+
+  static SyncQueue _syncQueueOfPlatform() =>
+      _android ? const WorkmanagerSyncQueue() : const NoopSyncQueue();
 
   final AppDatabase db;
 
   /// Usuario de la sesión guardada; `null` = sin sesión o base de otro.
   final User? user;
   final ProfileCache profile;
+
+  /// Encola la sincronización de lo que se escriba en segundo plano.
+  final SyncQueue syncQueue;
   final CrossIsolateLease lease;
   final TokenStore tokens;
   final Outbox outbox;

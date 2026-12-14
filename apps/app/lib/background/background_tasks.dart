@@ -7,7 +7,11 @@ import 'package:workmanager/workmanager.dart';
 
 import '../alarms/time_zones.dart';
 import '../data/local/db_change_signal.dart';
+import '../features/today_widget/widget_actions.dart';
 import 'background_services.dart';
+import 'sync_queue.dart';
+
+export 'sync_queue.dart' show kSyncTask, kSyncUniqueName;
 
 /// Nombre único de la renovación diaria de alarmas (una sola por instalación).
 const kAlarmRenewalUniqueName = 'taskillo.alarm_renewal';
@@ -15,13 +19,7 @@ const kAlarmRenewalUniqueName = 'taskillo.alarm_renewal';
 /// Renovación diaria: reconcilia las alarmas y publica la instantánea.
 const kAlarmRenewalTask = 'taskillo.alarm_renewal.task';
 
-/// Nombre único de la sincronización (`APPEND_OR_REPLACE`, red conectada).
-const kSyncUniqueName = 'taskillo.sync';
-
-/// Un ciclo de sincronización, reconciliar alarmas y publicar.
-const kSyncTask = 'taskillo.sync.task';
-
-/// Completar desde el widget o la notificación (la encola Kotlin; T017).
+/// Completar desde el widget o la notificación (la encola Kotlin).
 const kWidgetActionTask = 'taskillo.widget_action.task';
 
 /// Nombre único del registro del token FCM (`REPLACE`, red conectada).
@@ -115,7 +113,8 @@ Future<bool> runBackgroundTask(
     return switch (task) {
       kAlarmRenewalTask => await _renewAlarms(s),
       kSyncTask => await _sync(s),
-      // T017 (completar desde el widget) y T027 (token FCM).
+      kWidgetActionTask => await runWidgetAction(s, input),
+      // T027 (token FCM).
       _ => true,
     };
   } on Object catch (e) {

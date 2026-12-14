@@ -1,12 +1,14 @@
 import 'dart:ui' show IsolateNameServer;
 
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:taskillo/alarms/time_zones.dart';
 import 'package:taskillo/background/background_services.dart';
 import 'package:taskillo/background/background_tasks.dart';
+import 'package:taskillo/background/sync_queue.dart';
 import 'package:taskillo/core/token_store.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/data/local/db_change_signal.dart';
@@ -175,6 +177,28 @@ void main() {
     for (final nombre in ['refresh', 'sync', 'today']) {
       expect(await dueno(nombre), isNull, reason: '$nombre se libera');
     }
+  });
+
+  // Sin esto, lo completado desde el widget no subiría hasta abrir la app.
+  test('el segundo plano encola la subida con `workmanager` en Android y con '
+      'nada en el resto', () async {
+    SharedPreferences.setMockInitialValues({});
+    Future<SyncQueue> cola(TargetPlatform plataforma) async {
+      debugDefaultTargetPlatformOverride = plataforma;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final s = await BackgroundServices.open(
+        openDb: () => AppDatabase(NativeDatabase.memory()),
+        refreshStorage: MemoryRefreshStorage(),
+        scheduler: FakeScheduler(),
+        surface: FakeTodaySurface(),
+      );
+      await s.close();
+      debugDefaultTargetPlatformOverride = null;
+      return s.syncQueue;
+    }
+
+    expect(await cola(TargetPlatform.android), isA<WorkmanagerSyncQueue>());
+    expect(await cola(TargetPlatform.windows), isA<NoopSyncQueue>());
   });
 
   // Si alguien quita `ref.watch(dbChangeSignalProvider)` de `TaskilloApp`, lo
