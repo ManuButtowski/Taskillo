@@ -87,3 +87,95 @@ misma clase de error, la regla "nunca se recorta" es de Manuel y el guardia nuev
 - Con letra 200 %, los números de la tira y del mes del Calendario miden 48 de línea en celdas de 40.
   En la vista Semana no se ven cortados, pero quedan casi pegados ("10111213" en la columna de 300 dp
   a 1280). La vista Mes no se ha mirado en captura.
+
+## Segunda revisión (commit e2fc49a) · 2026-12-14
+
+**Resultado:** FAIL
+
+El Cuadrante queda bien: en Semana y Día no se corta ni se parte ningún número ni palabra de una
+fecha. El FAIL es por el Calendario en amplio, que parte la fecha del día elegido (hallazgo 1). Es
+anterior a esta rama (igual en `main` c99345c) y la primera revisión no lo vio: dio el Calendario
+por bueno sin probar 1100-1200 dp con letra grande.
+
+### Tests ejecutados
+
+- Windows: `flutter analyze` (sin avisos) y `flutter test --exclude-tags golden` (1281 aprobados,
+  0 fallidos).
+- Linux (`taskillo-goldens:3.50.1`, con `apps/app/android`): `flutter analyze` (sin avisos) y la
+  batería no golden (1281 aprobados, 0 fallidos).
+- `scripts/goldens.sh --check`: 38 aprobados. `pnpm typecheck`: sin errores.
+- Pruebas temporales en una copia de la app fuera del repositorio (no queda nada en el worktree),
+  comparadas con la misma batería sobre `main`:
+  - Cuadrante Semana y Día y Calendario semana y mes a 320, 360, 480, 600, 700, 900, 1099, 1100,
+    1150, 1200, 1280, 1430 y 1600 dp, letra 100, 130, 150, 175 y 200 %, con "Error al sincronizar";
+    días 31 dic 2026 (semana 28 dic - 3 ene), 29 sep 2027 y 29 feb 2028.
+  - Capturas de los casos límite, arrastre real de una tarea sin hora, semántica y tamaños, y una
+    escala de letra no lineal como la de Android 14.
+
+### Criterios de aceptación
+
+- [x] Cuadrante Semana y Día: ninguna fecha, número de día ni hora del eje cortada o partida en
+  ninguna combinación. Mínimo real: 11 sp.
+- [x] Calendario, tira de días (semana y mes) y título del periodo: enteros en todas.
+- [ ] Calendario en amplio, fecha del día elegido: se parte (hallazgo 1).
+- [x] Letra 100 %: desde 1100 dp el periodo sigue en la barra como en la lámina 13; a 1099 dp es el
+  diseño medio. Sin solapes en la barra en ninguna combinación.
+- [x] Goldens (1787b99 frente a e2fc49a, los cuatro): solo cambia la columna de horas (cuatro en
+  total: día claro y oscuro 0,48 %, semana compacta 0,51 %, amplia 0,17 %; diferencia máxima 56 de
+  255). Es suavizado.
+- [x] Accesibilidad: las etiquetas de cabecera ("Hoy, miércoles 9 de diciembre", "Abre el día"), de
+  las flechas y de la fecha no cambian. Cabecera de 48 dp o más de alto y flechas de 48x48. A 360 dp
+  cada día mide 44 dp de ancho, como en `main` (siete columnas no caben a 48).
+- [x] Arrastre de una tarea sin hora (360, 900 y 1280 dp; 100 y 200 %): la guía aparece, su hora
+  se lee entera y al soltar se asigna.
+- [x] `git diff c99345c..HEAD --stat`: solo app e informes. Sin atribuciones ni
+  `.claude/settings.json`.
+- [x] Hallazgos anteriores: 1 (cabecera de días) corregido; 4 (línea en blanco) corregido; 5
+  (tests) corregido para el Cuadrante; 2 (título cortado) corregido con escala lineal (ver
+  hallazgo 2); 3 (la fecha no crece en la barra) sigue.
+
+### Hallazgos
+
+1. **[medio]** (**repetido**: fecha cortada; el guardia no mira el Calendario) La fecha del día
+   elegido (`_CabeceraAmplia`, `apps/app/lib/features/schedule/calendar_screen.dart`) comparte fila
+   con "Nueva tarea" en una columna estrecha y se parte por mitad de palabra o de año.
+   - Pasos: Calendario, ventana de 1100 a 1200 dp, letra al 130 % o más.
+   - Obtenido: a 1100 dp y 130 %, "Miércoles, 29 de se / ptiembre"; a 1100 y 150 %, "Hoy · miérco /
+     les, 9 de dici / embre"; a 175-200 % se parte también "2027" y a 200 % la fecha baja letra a
+     letra, desborda la columna (124 a 348 px) y parte queda oculta. También "3 tareas · 0 hechas".
+   - Combinaciones: 1100 (130-200 %), 1150 (150-200 %), 1200 (175-200 %). Desde 1280 y a 100 %, no.
+   - Esperado: la fecha se lee con las palabras y números enteros.
+   - Guardia propuesto: en `cuadrante_periodo_test.dart`, `_seLeeEntero` (con `unaLinea: false`)
+     para `calendario-titulo-dia` y `calendario-recuento` a 1100, 1150 y 1200 dp con 130, 150 y
+     200 %, sin excepciones. Corrección posible: que "Nueva tarea" baje de línea (`Wrap` o
+     `LayoutBuilder`) y el título use todo el ancho.
+2. **[leve]** (**repetido**: título cortado) La regla "1100 dp por cada 100 % de letra" usa
+   `textScalerOf(context).scale(1100)`. En Android 14 o posterior la escala no es lineal y a partir
+   de 100 sp es 1:1, así que devuelve 1100 con cualquier tamaño de letra: en una tableta apaisada el
+   periodo se queda en la barra y "Cuadrante" se corta (31 de 135 dp a 1100 con la curva de 200 %).
+   La fecha no se corta. Windows usa escala lineal y no le afecta. La fila 70 de `diferencias.md`
+   promete que el título cabe entero.
+   - Guardia propuesto: calcular el factor con un tamaño de texto real
+     (`scale(16) / 16 * 1100`) y probar `DayScreen` con un `TextScaler` no lineal a 1100 dp.
+3. **[medio, fuera de este cambio]** Las etiquetas de la barra inferior se parten ("Calendari / o",
+   "Cuadrant / e") a 360 dp **ya con el 130 %**, no solo al 200 %. Es igual en `main`. No son fechas,
+   pero incumple SC-005 de la spec 005 y `accesibilidad_test.dart` no lo detecta. Guardia propuesto:
+   en ese test, ninguna palabra partida en `nav-bar` a 360 dp y 130 %. Para tarea aparte.
+4. **[leve]** (ya salió: hallazgo 3 anterior) En la barra la fecha no crece con la letra. Al cruzar
+   el umbral (p. ej. 1429 a 1430 dp al 130 %) pasa de unos 21 px en fila propia a unos 13 px en la
+   barra. No se corta.
+
+### Sobre la desviación de la lámina 13
+
+Es razonable: con letra al 100 % no cambia nada desde 1100 dp, está anotada (fila 70) y evita el
+desbordamiento de la barra. No bloquea ni exige decisión previa; basta con que Manuel la vea junto
+con las demás diferencias.
+
+### Observaciones
+
+- Cada día de la cabecera se reduce por separado: con letra grande "Miércoles 30" se ve bastante más
+  pequeño que "Lunes 28". Se lee.
+- Los bloques de la semana acortan con puntos suspensivos el título y el rango horario
+  ("09:00–1…"), también al 100 % cuando se solapan. Es anterior y no son fechas.
+- A 320 dp con 130 % o más, el título "Calendario" sale como "Calen…" (igual en `main`).
+- A 320 dp con 200 % el periodo del Cuadrante ocupa cinco líneas; entero, pero deja poco eje.
