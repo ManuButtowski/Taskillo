@@ -7,6 +7,7 @@ import 'core/theme.dart';
 import 'data/local/db_change_signal.dart';
 import 'features/auth/auth_providers.dart';
 import 'features/today_widget/today_providers.dart';
+import 'features/today_widget/widget_launch.dart';
 import 'sync/sync_status.dart';
 
 class TaskilloApp extends ConsumerWidget {
@@ -19,6 +20,8 @@ class TaskilloApp extends ConsumerWidget {
     ref.watch(dbChangeSignalProvider);
     // Widget y notificación de Android al día con lo que se ve (spec 006).
     ref.watch(todayPublishingProvider);
+    // Abrir la app desde el widget o la notificación (spec 006).
+    ref.watch(widgetLaunchProvider);
     // El estado de sincronización escucha al motor desde el arranque, no desde
     // el primer indicador que se monte (se leería "Sincronizado" tras un fallo
     // anterior). Solo se crea: no se observa, así no reconstruye la app.
