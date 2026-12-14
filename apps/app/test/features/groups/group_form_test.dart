@@ -20,6 +20,9 @@ class _Repo implements GroupsRepository {
       <({String id, String name, String colorHex, String? icon})>[];
   final borrados = <(String, TareasDelGrupo)>[];
 
+  /// `isVisibleInWidget` de cada alta o edición.
+  final visibles = <bool?>[];
+
   /// Ids de las tareas vivas del grupo que se borra.
   var tareasDelGrupo = <String>[];
   GroupValidationException? fallo;
@@ -38,6 +41,7 @@ class _Repo implements GroupsRepository {
     bool isVisibleInWidget = true,
   }) async {
     if (fallo != null) throw fallo!;
+    visibles.add(isVisibleInWidget);
     creados.add((name: name, colorHex: colorHex, icon: icon));
     return LocalTaskGroup(
       id: 'nuevo',
@@ -57,6 +61,7 @@ class _Repo implements GroupsRepository {
     required String? icon,
     bool? isVisibleInWidget,
   }) async {
+    visibles.add(isVisibleInWidget);
     editados.add((id: id, name: name, colorHex: colorHex, icon: icon));
   }
 
@@ -637,6 +642,75 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  // T010 (spec 006, US5): interruptor de visibilidad en widget y notificación.
+  Finder interruptor() => find.byKey(const Key('grupo-visible-widget'));
+  bool activado(WidgetTester tester) =>
+      tester.widget<SwitchListTile>(interruptor()).value;
+
+  _prueba('crear: "Mostrar en el widget y la notificación" viene activado y se '
+      'guarda así', (tester) async {
+    final repo = await _abrir(tester);
+    expect(find.text('Mostrar en el widget y la notificación'), findsOneWidget);
+    expect(find.text('En la app se sigue viendo igual'), findsOneWidget);
+    expect(activado(tester), isTrue);
+    await tester.enterText(_campo, 'Trabajo');
+    await tester.pump();
+    await tester.tap(_guardar);
+    await tester.pumpAndSettle();
+    expect(repo.visibles, [true]);
+  });
+
+  _prueba('editar: apagarlo cuenta como cambio y se guarda apagado', (
+    tester,
+  ) async {
+    final repo = await _abrir(tester, grupo: _g());
+    await tester.tap(interruptor());
+    await tester.pump();
+    expect(activado(tester), isFalse);
+    await tester.tap(_guardar);
+    await tester.pumpAndSettle();
+    expect(repo.visibles, [false]);
+  });
+
+  _prueba('editar un grupo oculto lo muestra apagado; apagar y encender sin más '
+      'no cuenta como cambio', (tester) async {
+    await _abrir(tester, grupo: _g().copyWith(isVisibleInWidget: false));
+    expect(activado(tester), isFalse);
+    await tester.tap(interruptor());
+    await tester.pump();
+    await tester.tap(interruptor());
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('¿Descartar los cambios?'), findsNothing);
+    expect(find.text('Editar grupo'), findsNothing);
+  });
+
+  _prueba('salir tras apagarlo pregunta antes de descartar', (tester) async {
+    await _abrir(tester, grupo: _g());
+    await tester.tap(interruptor());
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('¿Descartar los cambios?'), findsOneWidget);
+  });
+
+  _prueba('el interruptor se anuncia con su etiqueta, su estado y la ayuda, y '
+      'mide al menos 48 dp', (tester) async {
+    final h = tester.ensureSemantics();
+    await _abrir(tester, grupo: _g());
+    final s = tester.getSemantics(interruptor());
+    expect(s.label, contains('Mostrar en el widget y la notificación'));
+    expect(s.label, contains('En la app se sigue viendo igual'));
+    expect(
+      s.getSemanticsData().flagsCollection.isToggled.toBoolOrNull(),
+      isTrue,
+    );
+    expect(tester.getSize(interruptor()).height, greaterThanOrEqualTo(48));
+    await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+    h.dispose();
   });
 
   _prueba('ningún control del editor baja de 48 dp '

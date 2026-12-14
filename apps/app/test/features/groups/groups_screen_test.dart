@@ -651,6 +651,18 @@ void main() {
       expect(find.byKey(const Key('grupo-editor-panel')), findsOneWidget);
     });
 
+    _prueba('el panel también ofrece mostrar el grupo en el widget (FR-013: en '
+        'todas las plataformas)', (tester) async {
+      await _montar(tester, tamano: amplio, grupos: [_g('a', 'Trabajo', 0)]);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('grupo-editor-panel')),
+          matching: find.text('Mostrar en el widget y la notificación'),
+        ),
+        findsOneWidget,
+      );
+    });
+
     _prueba('Cancelar descarta los cambios del panel', (tester) async {
       await _montar(tester, tamano: amplio, grupos: [_g('a', 'Trabajo', 0)]);
       await tester.enterText(
