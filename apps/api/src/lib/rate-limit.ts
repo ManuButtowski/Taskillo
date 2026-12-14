@@ -32,6 +32,8 @@ export const LIMITS = {
   /** Por user_id (spec 002). */
   syncPush: { max: 60, windowMs: MINUTE },
   syncPull: { max: 120, windowMs: MINUTE },
+  /** PUT y DELETE /me/push-token juntos, por user_id (spec 006). */
+  pushToken: { max: 10, windowMs: MINUTE },
 } as const satisfies Record<string, Limit>;
 
 export type Clock = () => number;

@@ -225,3 +225,62 @@ export async function listActiveDevices(db: DbExecutor, userId: string): Promise
     .orderBy(sql`${devices.lastSeenAt} DESC`, devices.id);
 }
 
+
+// ---------------------------------------------------------------------------------------------
+// Token de avisos (spec 006, research R12). Solo el dispositivo de una familia con sesión viva
+// puede registrarlo o quitarlo; el token nunca se devuelve ni se registra en el log.
+
+export type PushTokenResult = 'ok' | 'no_session' | 'unsupported_platform';
+
+/** Dispositivo de la familia del token de acceso, solo si le queda una sesión viva. */
+async function liveDeviceOfFamily(ex: DbExecutor, userId: string, familyId: string) {
+  const [row] = await ex
+    .select({ deviceId: devices.id, platform: devices.platform })
+    .from(sessions)
+    .innerJoin(devices, and(eq(devices.id, sessions.deviceId), eq(devices.userId, sessions.userId)))
+    .where(
+      and(
+        eq(sessions.familyId, familyId),
+        eq(sessions.userId, userId),
+        isNull(sessions.rotatedAt),
+        isNull(sessions.revokedAt),
+        gt(sessions.expiresAt, sql`now()`),
+      ),
+    );
+  return row ?? null;
+}
+
+/**
+ * PUT /me/push-token. El token es de una instalación: si lo tenía otra fila (aunque sea de otra
+ * cuenta) se le pone NULL, sin leer ni devolver nada de ella.
+ */
+export async function setPushToken(db: Db, userId: string, familyId: string, token: string): Promise<PushTokenResult> {
+  return db.transaction(async (tx) => {
+    const device = await liveDeviceOfFamily(tx, userId, familyId);
+    if (!device) return 'no_session';
+    if (device.platform !== 'android') return 'unsupported_platform';
+    // En fila de uno por token: dos registros simultáneos del mismo chocarían con
+    // devices_fcm_token_key (500). 2006 = espacio "push-token" (2002 es el de la sincronización).
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(2006, hashtext(${token}))`);
+    await tx
+      .update(devices)
+      .set({ fcmToken: null })
+      .where(and(eq(devices.fcmToken, token), ne(devices.id, device.deviceId)));
+    await tx
+      .update(devices)
+      .set({ fcmToken: token })
+      .where(and(eq(devices.id, device.deviceId), eq(devices.userId, userId)));
+    return 'ok';
+  });
+}
+
+/** DELETE /me/push-token: idempotente y para cualquier plataforma. */
+export async function clearPushToken(db: Db, userId: string, familyId: string): Promise<PushTokenResult> {
+  const device = await liveDeviceOfFamily(db, userId, familyId);
+  if (!device) return 'no_session';
+  await db
+    .update(devices)
+    .set({ fcmToken: null })
+    .where(and(eq(devices.id, device.deviceId), eq(devices.userId, userId)));
+  return 'ok';
+}
