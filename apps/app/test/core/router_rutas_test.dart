@@ -410,6 +410,87 @@ void main() {
       expect(pestana(tester), 4);
     });
 
+    // QA 006 bloque 5, hallazgo 2 (repetido del QA del bloque 6 de la 005): un
+    // enlace no puede descartar sin preguntar lo escrito en un formulario.
+    group('con un formulario con cambios', () {
+      const descartar = '¿Descartar los cambios?';
+      const formularios = [
+        ('tarea', '/tareas/nueva', 'tarea-form-titulo'),
+        ('grupo', '/grupos/nuevo', 'grupo-form-nombre'),
+      ];
+      const enlacesDelContrato = [
+        'taskillo://today',
+        'taskillo://occurrence?task=$id&date=2027-01-10',
+        'taskillo://new-task?date=2027-01-15',
+      ];
+
+      Future<AppDePrueba> conBorrador(
+        WidgetTester tester,
+        FakeLaunchSource enlaces,
+        String ruta,
+        String campo,
+      ) async {
+        final app = await montarConEnlaces(tester, enlaces);
+        await diaria(app);
+        await ir(app, tester, ruta);
+        await escribir(tester, campo, 'Borrador a medias');
+        await tester.pumpAndSettle();
+        return app;
+      }
+
+      for (final (formulario, ruta, campo) in formularios) {
+        for (final uri in enlacesDelContrato) {
+          testWidgets('$uri sobre el formulario de $formulario pregunta o lo '
+              'conserva', (tester) async {
+            final enlaces = FakeLaunchSource();
+            await conBorrador(tester, enlaces, ruta, campo);
+
+            await tocarEnlace(tester, enlaces, uri);
+
+            if (find.text(descartar).evaluate().isNotEmpty) {
+              await tester.tap(find.text('Seguir editando'));
+              await tester.pumpAndSettle();
+              // El de grupo repite el nombre en la vista previa.
+              expect(find.text('Borrador a medias'), findsWidgets);
+            } else {
+              expect(
+                find.text('Borrador a medias', skipOffstage: false),
+                findsWidgets,
+              );
+            }
+          });
+        }
+
+        testWidgets('al descartar el formulario de $formulario, '
+            'taskillo://today abre el Calendario', (tester) async {
+          final enlaces = FakeLaunchSource();
+          await conBorrador(tester, enlaces, ruta, campo);
+
+          await tocarEnlace(tester, enlaces, 'taskillo://today');
+          expect(find.text(descartar), findsOneWidget);
+          await tester.tap(find.text('Descartar'));
+          await tester.pumpAndSettle();
+
+          enElCalendario(tester);
+          expect(
+            find.text('Borrador a medias', skipOffstage: false),
+            findsNothing,
+          );
+        });
+      }
+
+      testWidgets('sin cambios, el enlace no pregunta', (tester) async {
+        final enlaces = FakeLaunchSource();
+        final app = await montarConEnlaces(tester, enlaces);
+        await ir(app, tester, '/tareas/nueva');
+
+        await tocarEnlace(tester, enlaces, 'taskillo://today');
+
+        expect(find.text(descartar), findsNothing);
+        enElCalendario(tester);
+      });
+    });
+
     testWidgets('sin sesión no hacen nada, tampoco al entrar después', (
       tester,
     ) async {

@@ -12,6 +12,7 @@ import '../../core/router.dart';
 import '../../data/local/database.dart';
 import '../../domain/occurrences/engine.dart';
 import '../../domain/occurrences/local_date.dart';
+import '../../shared/confirmar_salida.dart';
 import '../auth/auth_providers.dart';
 import '../schedule/schedule_providers.dart';
 import '../tasks/engine_rows.dart';
@@ -166,10 +167,14 @@ final widgetLaunchProvider = Provider<void>((ref) {
 Future<void> _abrir(Ref ref, LaunchTarget destino) async {
   final router = ref.read(routerProvider);
   switch (destino) {
+    // `go` sustituye las pantallas abiertas sin pasar por `pop`: con un
+    // formulario a medias, antes se pregunta como al salir de él.
     case TodayTarget():
+      if (!await confirmarSalidaPendiente()) return;
       _mostrarDia(ref, null, null);
       router.go('/');
     case OccurrenceTarget():
+      if (!await confirmarSalidaPendiente()) return;
       final (dia, clave) = await _buscar(ref, destino);
       _mostrarDia(ref, dia, clave);
       router.go('/');
