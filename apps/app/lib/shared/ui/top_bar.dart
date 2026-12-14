@@ -46,7 +46,12 @@ class TopBar extends StatelessWidget implements PreferredSizeWidget {
           Flexible(
             child: Semantics(
               header: true,
-              child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+              // Si no cabe (320 dp con letra grande) se reduce; nunca se corta.
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(title, maxLines: 1, softWrap: false),
+              ),
             ),
           ),
         ],

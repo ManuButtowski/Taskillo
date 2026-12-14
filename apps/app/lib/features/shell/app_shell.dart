@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/core/breakpoints.dart';
@@ -21,6 +23,35 @@ class AppShell extends StatelessWidget {
   const AppShell({super.key, required this.navigationShell});
 
   final StatefulNavigationShell navigationShell;
+
+  /// Mayor escala de letra con la que el nombre más largo cabe en una línea en
+  /// su destino de la barra. Material ya la limita a 1,3, pero con cinco destinos
+  /// a 320 o 360 dp eso parte "Calendario" y "Cuadrante". El lector de pantalla
+  /// sigue leyendo la etiqueta completa.
+  double _escalaDeEtiquetas(BuildContext context) {
+    var estilo =
+        NavigationBarTheme.of(context).labelTextStyle
+            ?.resolve(const {WidgetState.selected}) ??
+        Theme.of(context).textTheme.labelMedium!;
+    if (MediaQuery.boldTextOf(context)) {
+      estilo = estilo.copyWith(fontWeight: FontWeight.bold);
+    }
+    final pintor = TextPainter(textDirection: Directionality.of(context));
+    var masAncha = 0.0;
+    for (final d in _destinos) {
+      pintor
+        ..text = TextSpan(text: d.titulo, style: estilo)
+        ..layout();
+      masAncha = math.max(masAncha, pintor.width);
+    }
+    pintor.dispose();
+    final hueco =
+        (MediaQuery.sizeOf(context).width -
+            MediaQuery.paddingOf(context).horizontal) /
+        _destinos.length;
+    // 1 dp de holgura por el redondeo del reparto.
+    return math.min(1.3, (hueco - 1) / masAncha);
+  }
 
   void _ir(int i) =>
       navigationShell.goBranch(i, initialLocation: i == navigationShell.currentIndex);
@@ -56,18 +87,21 @@ class AppShell extends StatelessWidget {
       ),
       bottomNavigationBar: conRail
           ? null
-          : NavigationBar(
-              key: const Key('nav-bar'),
-              selectedIndex: actual,
-              onDestinationSelected: _ir,
-              destinations: [
-                for (final d in _destinos)
-                  NavigationDestination(
-                    icon: Icon(d.icono),
-                    selectedIcon: Icon(d.icono, fill: 1),
-                    label: d.titulo,
-                  ),
-              ],
+          : MediaQuery.withClampedTextScaling(
+              maxScaleFactor: _escalaDeEtiquetas(context),
+              child: NavigationBar(
+                key: const Key('nav-bar'),
+                selectedIndex: actual,
+                onDestinationSelected: _ir,
+                destinations: [
+                  for (final d in _destinos)
+                    NavigationDestination(
+                      icon: Icon(d.icono),
+                      selectedIcon: Icon(d.icono, fill: 1),
+                      label: d.titulo,
+                    ),
+                ],
+              ),
             ),
     );
   }

@@ -29,6 +29,7 @@ import '../support/app_harness.dart';
 import '../support/fake_adapter.dart';
 import '../support/fake_tasks_repo.dart';
 import '../support/fakes.dart';
+import '../support/se_lee_entero.dart';
 
 const _tamano = Size(360, 740);
 
@@ -246,7 +247,80 @@ User _usuarioLargo() => User.fromJson({
   'timezone': 'Europe/Madrid',
 });
 
+const _pestanas = ['Calendario', 'Cuadrante', 'Grupos', 'Social', 'Perfil'];
+
+/// Los nombres de las pestañas (barra o raíl) y el título de cada pantalla se leen
+/// enteros: una línea, sin partir palabras, dentro de su sitio y con la etiqueta
+/// completa para el lector de pantalla.
+void _pestanasEnteras() {
+  group('nombres de pestañas y títulos enteros', () {
+    for (final ancho in [320.0, 360.0, 411.0, 600.0, 1100.0]) {
+      for (final letra in [1.0, 1.3, 1.5, 2.0]) {
+        testWidgets('a $ancho dp y letra $letra', (tester) async {
+          final semantica = tester.ensureSemantics();
+          await montarApp(
+            tester,
+            usuario: usuarioEjemplo(),
+            handler: rutas({
+              'GET /me/sessions': (o) async => json(200, {'sessions': []}),
+            }),
+          );
+          tester.view.physicalSize = Size(ancho, 900);
+          tester.platformDispatcher.textScaleFactorTestValue = letra;
+          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+          await tester.pumpAndSettle();
+
+          final barra = ancho < 600;
+          final nav = find.byKey(Key(barra ? 'nav-bar' : 'nav-rail'));
+          for (final nombre in _pestanas) {
+            final etiqueta = find.descendant(
+              of: nav,
+              matching: find.text(nombre),
+            );
+            seLeeEntero(tester, etiqueta, unaLinea: true);
+            final r = tester.getRect(etiqueta);
+            final sitio = tester.getRect(
+              barra
+                  ? find.ancestor(
+                      of: etiqueta,
+                      matching: find.byType(NavigationDestination),
+                    )
+                  : nav,
+            );
+            expect(r.left, greaterThanOrEqualTo(sitio.left - 0.5));
+            expect(r.right, lessThanOrEqualTo(sitio.right + 0.5));
+            expect(r.bottom, lessThanOrEqualTo(sitio.bottom + 0.5));
+            if (barra) {
+              expect(sitio.width, greaterThanOrEqualTo(48));
+              expect(sitio.height, greaterThanOrEqualTo(48));
+            }
+            expect(
+              find.bySemanticsLabel(RegExp('^$nombre')),
+              findsWidgets,
+              reason: 'etiqueta de "$nombre" para el lector',
+            );
+          }
+
+          for (final nombre in _pestanas) {
+            await irAPestana(tester, nombre);
+            final titulo = find.descendant(
+              of: find.byType(AppBar),
+              matching: find.text(nombre),
+            );
+            seLeeEntero(tester, titulo, unaLinea: true);
+          }
+          semantica.dispose();
+          await tester.pumpWidget(const SizedBox());
+          await tester.pump(const Duration(seconds: 1));
+        });
+      }
+    }
+  });
+}
+
 void main() {
+  _pestanasEnteras();
+
   group('a 360 dp con la letra al 130 % (SC-005, SC-006)', () {
     _enLosDosTemas('Calendario en semana, en mes y el detalle', (
       tester,
@@ -290,6 +364,25 @@ void main() {
           .set(ScheduleMode.week);
       await tester.pumpAndSettle();
       await _comprobar(tester, 'Cuadrante semana');
+      // La fecha de la cabecera no se corta en una semana que cruza de año.
+      ProviderScope.containerOf(tester.element(find.byType(DayScreen)))
+          .read(selectedDayProvider.notifier)
+          .select(LocalDate(2026, 12, 30));
+      await tester.pumpAndSettle();
+      final periodo = find.byKey(const Key('cuadrante-periodo'));
+      expect(
+        tester.renderObject<RenderParagraph>(periodo).didExceedMaxLines,
+        isFalse,
+        reason: 'periodo recortado',
+      );
+      expect(
+        tester.getRect(periodo).bottom,
+        lessThanOrEqualTo(
+          tester.getRect(find.byKey(const Key('cuadrante-fecha'))).bottom + 0.5,
+        ),
+        reason: 'periodo fuera de su botón',
+      );
+      await _comprobar(tester, 'Cuadrante semana cruzando de año');
     });
 
     // QA del bloque 4, leve 4: las tarjetas de la bandeja "Sin hora" no cortan
