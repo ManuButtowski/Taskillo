@@ -11,7 +11,7 @@ import '../features/tasks/tasks_providers.dart';
 import '../core/router.dart';
 import 'alarm_scheduler.dart';
 import 'exact_alarm_dialog.dart';
-import 'background.dart';
+import '../background/background_tasks.dart';
 import 'alarm_service.dart';
 import 'time_zones.dart';
 

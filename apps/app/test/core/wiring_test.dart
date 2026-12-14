@@ -3,16 +3,22 @@ import 'dart:ui' show IsolateNameServer;
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:taskillo/alarms/time_zones.dart';
+import 'package:taskillo/background/background_services.dart';
+import 'package:taskillo/background/background_tasks.dart';
 import 'package:taskillo/core/token_store.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/data/local/db_change_signal.dart';
 import 'package:taskillo/data/local/local_session.dart';
 import 'package:taskillo/features/auth/auth_providers.dart';
+import 'package:taskillo/features/auth/profile_cache.dart';
 import 'package:taskillo/features/today_widget/today_providers.dart';
 import 'package:taskillo/sync/sync_engine.dart';
 
 import '../support/app_harness.dart';
 import '../support/fake_adapter.dart';
+import '../support/fake_alarm_scheduler.dart';
 import '../support/fake_today_surface.dart';
 import '../support/fakes.dart';
 
@@ -107,6 +113,68 @@ void main() {
       expect(alPublicar, [isNotNull, isNotNull]);
       expect(await dueno('today'), isNull, reason: 'se libera al acabar');
     });
+  });
+
+  // `BackgroundServices` compone sin Riverpod: nada impediría pasarle
+  // `CrossIsolateLease.none` o un arrendamiento sobre otra base. Se comprueba en
+  // la base que abre que cada pieza toma el suyo.
+  test('el segundo plano renueva, sincroniza y publica con los arrendamientos '
+      'de su base', () async {
+    initTimeZones();
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    Future<String?> dueno(String name) async => (await (db.select(
+      db.crossIsolateLeases,
+    )..where((l) => l.name.equals(name))).getSingleOrNull())?.holder;
+    await SharedPreferencesProfileCache(prefs).write(usuarioEjemplo());
+    await LocalSession(db).ensureOwner('u1');
+
+    String? alRenovar;
+    String? alBajar;
+    final alPublicar = <String?>[];
+    final red = FakeAdapter((o) async {
+      if (o.path.endsWith('/auth/refresh')) {
+        alRenovar = await dueno('refresh');
+        return json(200, {'tokens': tokensJson('A1', 'R2')});
+      }
+      if (o.headers['Authorization'] != 'Bearer A1') {
+        return json(401, errorJson('unauthorized'));
+      }
+      alBajar = await dueno('sync');
+      return json(200, {
+        'cursor': 0,
+        'hasMore': false,
+        'taskGroups': <Object?>[],
+        'tasks': <Object?>[],
+        'taskExceptions': <Object?>[],
+        'taskCompletions': <Object?>[],
+      });
+    });
+    final superficie = FakeTodaySurface()
+      ..alPublicar = (_) async => alPublicar.add(await dueno('today'));
+
+    final ok = await runBackgroundTask(
+      kSyncTask,
+      open: () => BackgroundServices.open(
+        openDb: () => db,
+        refreshStorage: MemoryRefreshStorage('R1'),
+        getPrefs: () async => prefs,
+        httpAdapter: red,
+        scheduler: FakeScheduler(),
+        surface: superficie,
+      ),
+      closeDb: false,
+    );
+
+    expect(ok, isTrue);
+    expect(alRenovar, isNotNull);
+    expect(alBajar, isNotNull);
+    expect(alPublicar, [isNotNull]);
+    for (final nombre in ['refresh', 'sync', 'today']) {
+      expect(await dueno(nombre), isNull, reason: '$nombre se libera');
+    }
   });
 
   // Si alguien quita `ref.watch(dbChangeSignalProvider)` de `TaskilloApp`, lo

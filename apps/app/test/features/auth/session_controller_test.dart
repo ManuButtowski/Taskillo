@@ -7,7 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:taskillo/alarms/alarm_providers.dart';
-import 'package:taskillo/alarms/background.dart';
+import 'package:taskillo/background/background_tasks.dart';
 import 'package:taskillo/alarms/time_zones.dart';
 import 'package:taskillo/core/token_store.dart';
 import 'package:taskillo/data/local/database.dart';

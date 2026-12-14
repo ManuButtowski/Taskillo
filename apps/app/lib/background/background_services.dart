@@ -1,0 +1,176 @@
+// Composición de los servicios en un aislado de segundo plano de Android
+// (spec 006, research R8). Sin Riverpod: el motor de `workmanager` no tiene
+// `ProviderContainer`. Todas las piezas comparten un solo arrendamiento sobre
+// la base que abren (research R4); no se puede pasar otro desde fuera.
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../alarms/alarm_scheduler.dart';
+import '../alarms/alarm_service.dart';
+import '../alarms/time_zones.dart';
+import '../core/api_client.dart';
+import '../core/config.dart';
+import '../core/cross_isolate_lease.dart';
+import '../core/token_store.dart';
+import '../data/generated/exports.dart' show User;
+import '../data/local/database.dart';
+import '../features/auth/profile_cache.dart';
+import '../features/tasks/tasks_repository.dart';
+import '../features/today_widget/today_publisher.dart';
+import '../features/today_widget/today_surface.dart';
+import '../sync/outbox.dart';
+import '../sync/sync_engine.dart';
+
+class BackgroundServices {
+  BackgroundServices._({
+    required this.db,
+    required this.user,
+    required this.profile,
+    required RefreshTokenStorage refreshStorage,
+    required AlarmScheduler scheduler,
+    required TodaySurface surface,
+    required SharedPreferences prefs,
+    required HttpClientAdapter? httpAdapter,
+    required String baseUrl,
+    required DateTime Function() now,
+  }) : lease = SqliteCrossIsolateLease(db),
+       tokens = TokenStore(refreshStorage),
+       outbox = Outbox(db) {
+    final zona = user?.timezone ?? kZonaPorDefecto;
+    dio = crearApiClient(
+      baseUrl: baseUrl,
+      tokens: tokens,
+      adapter: httpAdapter,
+      onSesionCaducada: () => _sessionLost = true,
+      lease: lease,
+    );
+    sync = SyncEngine(db: db, outbox: outbox, dio: dio, lease: lease);
+    tasks = TasksRepository(
+      db,
+      outbox,
+      // Quien escribe en segundo plano encola él mismo la sincronización.
+      onLocalChange: () {},
+      today: () => localDateIn(zona, now()),
+      now: now,
+    );
+    alarms = AlarmService(
+      db: db,
+      scheduler: scheduler,
+      prefs: () => prefs,
+      now: now,
+      zone: () => zona,
+      askPermissions: false,
+    );
+    today = TodayPublisher(
+      db: db,
+      surface: surface,
+      lease: lease,
+      readProfile: profile.read,
+      now: now,
+    );
+  }
+
+  /// Abre la base y lee la sesión guardada. Los parámetros solo sustituyen, en
+  /// los tests, lo que en producción son la base real, el almacén seguro, las
+  /// preferencias, la red, las notificaciones y el widget.
+  static Future<BackgroundServices> open({
+    AppDatabase Function()? openDb,
+    RefreshTokenStorage? refreshStorage,
+    Future<SharedPreferences> Function()? getPrefs,
+    HttpClientAdapter? httpAdapter,
+    AlarmScheduler? scheduler,
+    TodaySurface? surface,
+    DateTime Function()? now,
+    String baseUrl = apiBaseUrl,
+  }) async {
+    // Falla antes de enviar ninguna credencial, como en la app.
+    validarApiBaseUrl(baseUrl, release: kReleaseMode);
+    final db = (openDb ?? AppDatabase.enSegundoPlano)();
+    try {
+      final prefs = await (getPrefs ?? SharedPreferences.getInstance)();
+      // Otro motor de Flutter pudo escribir el perfil después de crearse la caché.
+      await prefs.reload();
+      final profile = SharedPreferencesProfileCache(prefs);
+      return BackgroundServices._(
+        db: db,
+        user: await _sessionUser(db, profile),
+        profile: profile,
+        refreshStorage: refreshStorage ?? SecureRefreshTokenStorage(),
+        scheduler:
+            scheduler ?? AndroidAlarmScheduler(FlutterLocalNotificationsPlugin()),
+        surface: surface ?? _surfaceOfPlatform(),
+        prefs: prefs,
+        httpAdapter: httpAdapter,
+        baseUrl: baseUrl,
+        now: now ?? DateTime.now,
+      );
+    } catch (_) {
+      await db.close();
+      rethrow;
+    }
+  }
+
+  /// El perfil guardado, solo si la base local es suya: sin sesión o con la base
+  /// de otro usuario no se toca nada (no deben sonar ni verse tareas ajenas).
+  static Future<User?> _sessionUser(AppDatabase db, ProfileCache profile) async {
+    final user = await profile.read();
+    if (user == null) return null;
+    final estado = await (db.select(
+      db.syncState,
+    )..where((s) => s.id.equals(1))).getSingleOrNull();
+    return estado?.ownerUserId == user.id ? user : null;
+  }
+
+  static TodaySurface _surfaceOfPlatform() =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+      ? const HomeWidgetTodaySurface()
+      : TodaySurface.noop;
+
+  final AppDatabase db;
+
+  /// Usuario de la sesión guardada; `null` = sin sesión o base de otro.
+  final User? user;
+  final ProfileCache profile;
+  final CrossIsolateLease lease;
+  final TokenStore tokens;
+  final Outbox outbox;
+  late final Dio dio;
+  late final SyncEngine sync;
+  late final TasksRepository tasks;
+  late final AlarmService alarms;
+  late final TodayPublisher today;
+
+  bool _sessionLost = false;
+
+  /// La renovación de la sesión falló de forma definitiva (refresh inválido o
+  /// reutilizado); el cliente ya ha borrado los tokens.
+  bool get sessionLost => _sessionLost;
+
+  /// Sesión perdida en segundo plano (research R8): sin sesión no suena nada ni
+  /// se ve nada fuera de la app. Se borra el perfil, como en la app, para que la
+  /// renovación diaria no vuelva a programar alarmas. La base se conserva: si
+  /// vuelve el mismo usuario, la cola sube; si entra otro, la app la vacía.
+  Future<void> endLostSession() async {
+    try {
+      await alarms.cancelAll();
+    } on Object catch (e) {
+      debugPrint('segundo plano: no se pudieron cancelar las alarmas (${e.runtimeType})');
+    }
+    try {
+      await tokens.clear();
+      await profile.clear();
+    } on Object catch (e) {
+      debugPrint('segundo plano: no se pudo borrar la sesión (${e.runtimeType})');
+    }
+    await today.publishSignedOut();
+  }
+
+  /// Libera los recursos; [closeDb] falso solo en los tests (base en memoria).
+  Future<void> close({bool closeDb = true}) async {
+    alarms.dispose();
+    dio.close(force: true);
+    if (closeDb) await db.close();
+  }
+}

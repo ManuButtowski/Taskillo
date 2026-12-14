@@ -6,7 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workmanager/workmanager.dart';
 
-import 'alarms/background.dart';
+import 'background/background_tasks.dart';
 import 'alarms/time_zones.dart';
 import 'app.dart';
 import 'features/auth/auth_providers.dart';
