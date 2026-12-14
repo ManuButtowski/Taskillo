@@ -85,9 +85,17 @@ class WorkmanagerAlarmRenewal implements AlarmRenewal {
 @pragma('vm:entry-point')
 void callbackDispatcher() {
   Workmanager().executeTask(
-    (task, input) => runBackgroundTask(task, input: input),
+    (task, input) =>
+        runBackgroundTask(task, input: input, open: openBackgroundServices),
   );
 }
+
+/// Cómo abre los servicios la tarea que llega por [callbackDispatcher]. Solo
+/// lo cambian los tests (servicios con falsos), para pasar por el mismo camino
+/// que `workmanager`, datos de entrada incluidos (QA 006, bloque 5, hallazgo 3).
+@visibleForTesting
+Future<BackgroundServices> Function() openBackgroundServices =
+    BackgroundServices.open;
 
 /// Lo que hace el `callbackDispatcher` al despertar. [open] y [closeDb] solo
 /// los cambian los tests (servicios con falsos y base en memoria). Devuelve
