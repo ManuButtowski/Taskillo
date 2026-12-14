@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taskillo/core/api_client.dart';
+import 'package:taskillo/core/cross_isolate_lease.dart';
 import 'package:taskillo/core/errores.dart';
 import 'package:taskillo/core/token_store.dart';
 import 'package:taskillo/features/auth/auth_repository.dart';
@@ -14,6 +15,7 @@ AuthRepository _repo(Handler h, {required bool? hayRed}) {
     tokens: TokenStore(MemoryRefreshStorage()),
     onSesionCaducada: () {},
     adapter: FakeAdapter(h),
+    lease: CrossIsolateLease.none,
   );
   return AuthRepository(
     dio: dio,

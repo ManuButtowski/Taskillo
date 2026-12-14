@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taskillo/core/api_client.dart';
+import 'package:taskillo/core/cross_isolate_lease.dart';
 import 'package:taskillo/core/token_store.dart';
 import 'package:taskillo/data/generated/exports.dart';
 
@@ -31,6 +32,7 @@ void main() {
       tokens: tokens,
       onSesionCaducada: () => caducadas++,
       adapter: adapter,
+      lease: CrossIsolateLease.none,
     );
 
     final pushA = dio.post<Object>('/sync/push', data: {'cuenta': 'A'});
@@ -67,6 +69,7 @@ void main() {
       tokens: tokens,
       onSesionCaducada: () {},
       adapter: adapter,
+      lease: CrossIsolateLease.none,
     );
 
     final pendiente = dio.get<Object>('/me');
@@ -96,6 +99,7 @@ void main() {
       tokens: tokens,
       onSesionCaducada: () {},
       adapter: adapter,
+      lease: CrossIsolateLease.none,
     );
     await tokens.clear();
     await tokens.save(Tokens.fromJson(tokensJson('AB', 'RB')));

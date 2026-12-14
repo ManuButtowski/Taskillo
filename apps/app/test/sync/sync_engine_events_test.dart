@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:taskillo/core/cross_isolate_lease.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/data/local/local_session.dart';
 import 'package:taskillo/sync/outbox.dart';
@@ -28,7 +29,7 @@ void main() {
     final dio = Dio(BaseOptions(baseUrl: 'http://x'))
       ..httpClientAdapter = adapter;
     await LocalSession(db).ensureOwner('u1');
-    motor = SyncEngine(db: db, outbox: Outbox(db), dio: dio, log: (_) {});
+    motor = SyncEngine(db: db, outbox: Outbox(db), dio: dio, log: (_) {}, lease: CrossIsolateLease.none);
   });
   tearDown(() => db.close());
 

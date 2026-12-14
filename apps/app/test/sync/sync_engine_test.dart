@@ -311,6 +311,7 @@ void main() {
     adapters: adapters ?? defaultSyncAdapters,
     log: logs.add,
     nowMs: () => reloj,
+    lease: CrossIsolateLease.none,
   );
 
   Future<void> estado({int cursor = 0}) => db
@@ -618,6 +619,7 @@ void main() {
         log: logs.add,
         nowMs: () => reloj,
         onRejected: avisos.add,
+        lease: CrossIsolateLease.none,
       ).sync();
 
       expect(avisos, hasLength(1));
@@ -1083,6 +1085,7 @@ void main() {
         adapters: defaultSyncAdapters,
         log: logs.add,
         nowMs: () => reloj,
+        lease: CrossIsolateLease.none,
       );
       final creado = await repo.create(name: 'Casa', colorHex: '#3B82F6');
       await motor().sync();

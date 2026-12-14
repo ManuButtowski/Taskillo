@@ -18,14 +18,16 @@ const _extraSesion = 'sesion';
 /// Crea el cliente HTTP de la API con renovación transparente de sesión.
 ///
 /// [lease] ordena las renovaciones entre motores de Flutter que comparten el
-/// almacén del refresh token (spec 006, research R4); por defecto no bloquea.
+/// almacén del refresh token (spec 006, research R4). Es obligatorio para que
+/// ninguna composición se quede sin él por olvido; los tests que no comparten
+/// base pasan [CrossIsolateLease.none].
 Dio crearApiClient({
   required String baseUrl,
   required TokenStore tokens,
   required void Function() onSesionCaducada,
   void Function(bool renovando)? onRenovando,
   HttpClientAdapter? adapter,
-  CrossIsolateLease lease = CrossIsolateLease.none,
+  required CrossIsolateLease lease,
 }) {
   final opciones = BaseOptions(
     baseUrl: '$baseUrl$apiPrefix',

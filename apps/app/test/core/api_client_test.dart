@@ -24,6 +24,7 @@ void main() {
       tokens: tokens,
       onSesionCaducada: () => caducadas++,
       adapter: adapter,
+      lease: CrossIsolateLease.none,
     );
   }
 

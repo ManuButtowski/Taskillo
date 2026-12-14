@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taskillo/core/api_client.dart';
+import 'package:taskillo/core/cross_isolate_lease.dart';
 import 'package:taskillo/core/token_store.dart';
 import 'package:taskillo/features/auth/auth_repository.dart';
 
@@ -24,6 +25,7 @@ void main() {
       tokens: tokens,
       onSesionCaducada: () {},
       adapter: adapter,
+      lease: CrossIsolateLease.none,
     );
     repo = AuthRepository(
       dio: dio,

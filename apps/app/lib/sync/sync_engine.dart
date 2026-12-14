@@ -69,7 +69,7 @@ class SyncEngine {
     void Function(String message)? log,
     int Function()? nowMs,
     this._onRejected,
-    this._lease = CrossIsolateLease.none,
+    required this._lease,
   }) : _adapters = {for (final a in adapters) a.entity.value: a},
        _log = log ?? ((m) => debugPrint(m)),
        _nowMs = nowMs ?? (() => DateTime.now().millisecondsSinceEpoch);
