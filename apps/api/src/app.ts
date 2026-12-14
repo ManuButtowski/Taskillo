@@ -9,6 +9,9 @@ import { requestLogger, type Logger } from './lib/logger.js';
 import { defaultTiming, type Timing } from './lib/min-duration.js';
 import { SlidingWindowLimiter } from './lib/rate-limit.js';
 import type { Mailer } from './mail/mailer.js';
+import { noopPushNotifier, SyncNotifier, type PushNotifier } from './push/notifier.js';
+import { NoopPushSender, type PushSender } from './push/sender.js';
+import { dbTargetStore } from './push/targets.js';
 import { authRoutes } from './routes/auth.js';
 import { health } from './routes/health.js';
 import { meRoutes } from './routes/me.js';
@@ -35,6 +38,10 @@ export interface AppDeps {
   timing?: Timing;
   /** Esperas máximas de la transacción del push (los tests las acortan). */
   syncPush?: Partial<PushTimeouts>;
+  /** Emisor de avisos a Android (spec 006); sin él, `NoopPushSender`. */
+  pushSender?: PushSender;
+  /** Notificador tras el push; si no se da, uno real sobre `db` y `pushSender`. */
+  syncNotifier?: PushNotifier;
 }
 
 /** Dependencias ya resueltas que reciben los módulos de rutas. */
@@ -49,6 +56,8 @@ export interface AppContext {
   timing: Timing;
   pushGate: PushGate;
   pushTimeouts: PushTimeouts;
+  /** Avisa a los otros móviles del usuario tras un push con cambios (spec 006). */
+  syncNotifier: PushNotifier;
 }
 
 function unavailable<T extends object>(name: string): T {
@@ -71,6 +80,16 @@ export function createApp(deps: AppDeps) {
     timing: deps.timing ?? defaultTiming,
     pushGate: new PushGate(),
     pushTimeouts: { ...DEFAULT_PUSH_TIMEOUTS, ...deps.syncPush },
+    // Uno por app: la agrupación de avisos (10 s por dispositivo) vive en su memoria.
+    syncNotifier:
+      deps.syncNotifier ??
+      (deps.db
+        ? new SyncNotifier({
+            store: dbTargetStore(deps.db.db),
+            sender: deps.pushSender ?? new NoopPushSender(),
+            logger: deps.logger,
+          })
+        : noopPushNotifier),
   };
 
   const app = new OpenAPIHono({ defaultHook: validationHook });

@@ -15,8 +15,8 @@ const database = createDb(config.DATABASE_URL, dbOptions(config));
 const limiter = new SlidingWindowLimiter();
 // Purga periódica del limitador; el timer no impide cerrar el proceso.
 schedulePrune(limiter);
-// Sin FCM_* avisa aquí, una vez, de que no habrá avisos a los móviles.
-createPushSender(config, logger);
+// La única instancia del emisor. Sin FCM_* avisa aquí, una vez, de que no habrá avisos a los móviles.
+const pushSender = createPushSender(config, logger);
 
 const app = createApp({
   logger,
@@ -26,6 +26,7 @@ const app = createApp({
   trustProxy: config.TRUST_PROXY,
   publicBaseUrl: config.PUBLIC_BASE_URL,
   limiter,
+  pushSender,
 });
 
 const server = serve({ fetch: app.fetch, port: config.PORT }, (info) => {
