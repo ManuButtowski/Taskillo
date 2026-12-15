@@ -126,7 +126,9 @@ final authRepositoryProvider = Provider<AuthRepository>(
     push: ref.watch(pushStoreProvider),
     hayRed: ref.watch(hayRedProvider),
     pendingRevocation: ref.watch(pendingRevocationStorageProvider),
-    gamification: ref.watch(gamificationRepositoryProvider),
+    // Perezoso: el repositorio de cuenta no necesita las preferencias hasta
+    // borrar lo local.
+    clearGamification: () => ref.read(gamificationRepositoryProvider).clear(),
   ),
 );
 

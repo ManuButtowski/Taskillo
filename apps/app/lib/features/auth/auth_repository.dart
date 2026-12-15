@@ -5,7 +5,6 @@ import 'package:taskillo/core/fallo_de_red.dart';
 import 'package:taskillo/core/token_store.dart';
 import 'package:taskillo/data/generated/exports.dart';
 import 'package:uuid/uuid.dart';
-import 'package:taskillo/features/stats/gamification_repository.dart';
 import 'package:taskillo/push/push_store.dart';
 
 import 'device_info.dart';
@@ -36,7 +35,7 @@ class AuthRepository {
     String Function()? newDeviceId,
     this._hayRed,
     this.pendingRevocation,
-    this.gamification,
+    this.clearGamification,
   }) : _newDeviceId = newDeviceId ?? (() => const Uuid().v7());
 
   final Dio dio;
@@ -58,9 +57,9 @@ class AuthRepository {
   /// guarda nada.
   final RefreshTokenStorage? pendingRevocation;
 
-  /// Copia local de los ajustes de gamificación (spec 007): se borra con el
+  /// Borra la copia local de los ajustes de gamificación (spec 007), con el
   /// perfil al terminar la sesión. Sin ella (tests, otros motores), no se toca.
-  final GamificationRepository? gamification;
+  final Future<void> Function()? clearGamification;
 
   Future<void>? _revocando;
 
@@ -337,7 +336,7 @@ class AuthRepository {
     await tokens.clear();
     await cache.clear();
     await push.clear();
-    await gamification?.clear();
+    await clearGamification?.call();
   }
 
   /// Envía la petición con un UUIDv7 de dispositivo nuevo; ante
