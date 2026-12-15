@@ -14,6 +14,7 @@ import 'package:taskillo/background/background_services.dart';
 import 'package:taskillo/background/background_tasks.dart';
 import 'package:taskillo/background/sync_queue.dart';
 import 'package:taskillo/core/token_store.dart';
+import 'package:taskillo/data/generated/models/user.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/data/local/db_change_signal.dart';
 import 'package:taskillo/data/local/local_session.dart';
@@ -155,6 +156,40 @@ void main() {
       expect(programador.calls, [startsWith('schedule'), 'cancelAll']);
       expect(alLlamar, [isNotNull, isNotNull]);
       expect(await dueno('alarms'), isNull, reason: 'se libera al acabar');
+    });
+
+    // Guardia del cableado (QA del bloque 3 de la 007): las alarmas suenan a
+    // la hora de reloj de la zona del perfil, no de una fija.
+    // cableado: alarmServiceProvider
+    test('alarmServiceProvider programa con la zona del perfil y el reloj de '
+        'la app', () async {
+      initTimeZones();
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final programador = FakeScheduler();
+      final c = ProviderContainer(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          profileCacheProvider.overrideWithValue(
+            MemoryProfileCache(usuarioEjemplo()),
+          ),
+          sessionProvider.overrideWith(() => _SesionEnZona('Pacific/Pago_Pago')),
+          alarmSchedulerProvider.overrideWithValue(programador),
+          clockProvider.overrideWithValue(() => DateTime.utc(2027, 1, 10, 8)),
+        ],
+      );
+      addTearDown(c.dispose);
+      await LocalSession(db).ensureOwner('u1');
+      await _tareaConAlarma(db);
+
+      await c.read(alarmServiceProvider).reconcile();
+
+      // 09:50 del 11-1 en Pago Pago (UTC-11) = 20:50 UTC.
+      expect(
+        programador.scheduled.values.single.fireAt,
+        DateTime.utc(2027, 1, 11, 20, 50),
+      );
     });
   });
 
@@ -404,4 +439,15 @@ class _ProgramadorEspia extends FakeScheduler {
     await _alLlamar();
     await super.cancelAll();
   }
+}
+
+class _SesionEnZona extends SessionController {
+  _SesionEnZona(this.zona);
+
+  final String zona;
+
+  @override
+  SessionState build() => SessionActive(
+    User.fromJson({...usuarioEjemplo().toJson(), 'timezone': zona}),
+  );
 }

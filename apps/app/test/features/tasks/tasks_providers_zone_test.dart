@@ -1,3 +1,4 @@
+// cableado: tasksRepositoryProvider
 // Cableado de la zona del perfil en el repositorio de la app (QA del bloque 2
 // de la 007, hallazgo 1): el resto de tests inyectan la zona a mano y no
 // notarían que `tasksRepositoryProvider` dejara de pasar la del perfil.
@@ -74,4 +75,20 @@ void main() {
     await c.read(deviceTimeZoneProvider.future);
     expect(await completarYLeerDia(c), '2027-03-11');
   });
+
+  // Guardia del cableado (QA del bloque 3 de la 007): "hoy" del repositorio
+  // sale de `todayProvider` (zona del perfil y reloj de la app); una tarea sin
+  // fecha se completa en ese día.
+  test(
+    'una tarea sin fecha se completa en el hoy de la zona del perfil',
+    () async {
+      // 08:00 UTC del 10 de marzo = 21:00 del 9 en Pago Pago (UTC−11).
+      final c = contenedor(DateTime.utc(2027, 3, 10, 8));
+      final repo = c.read(tasksRepositoryProvider);
+      final t = await repo.create(const TaskValues(title: 'Sin fecha'));
+      await repo.complete(t.id);
+      final fila = await db.select(db.taskCompletions).getSingle();
+      expect(fila.occurrenceDate, '2027-03-09');
+    },
+  );
 }

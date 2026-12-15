@@ -245,6 +245,31 @@ void main() {
     });
   });
 
+  // Guardia del cableado (QA del bloque 3 de la 007): "hoy" de las
+  // estadísticas es el del reloj de la app en la zona del perfil. Con un
+  // reloj lejos de la fecha real, un "hoy" fijo o del reloj del dispositivo
+  // no pasaría. cableado: statsTodayProvider statsSummaryProvider
+  // cableado: statsMonthAnchorProvider statsYearAnchorProvider
+  // cableado: statsRankingProvider currentDayProvider
+  test('hoy, mes, año, ranking y racha siguen el reloj de la app', () async {
+    final otroHoy = LocalDate(2025, 6, 11); // miércoles
+    ahora = _madrid(otroHoy, 12);
+    final c = contenedor();
+    await confirmado('t', otroHoy.addDays(-1)); // martes de esa semana
+    await confirmado('t', otroHoy.addDays(-7)); // la semana anterior
+
+    expect(c.read(statsTodayProvider), otroHoy);
+    expect(c.read(statsMonthAnchorProvider), (year: 2025, month: 6));
+    expect(c.read(statsYearAnchorProvider), 2025);
+    final s = await valor(c, statsSummaryProvider);
+    expect((s.currentStreak, s.longestStreak), (1, 1));
+    c.read(statsRankingPeriodProvider.notifier).set(StatsPeriod.week);
+    final semana = await valor(c, statsRankingProvider);
+    expect(semana.single.stats.cups, 1);
+    final mes = await valor(c, statsMonthProvider);
+    expect((mes.year, mes.month, mes.total.cups), (2025, 6, 2));
+  });
+
   group('mes, año, ranking y filtro', () {
     Future<void> datos() async {
       await db

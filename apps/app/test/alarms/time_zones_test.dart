@@ -128,6 +128,7 @@ void main() {
     });
   });
 
+  // cableado: todayProvider (zona del perfil, reloj de la app y medianoche)
   group('todayProvider', () {
     test('usa la zona del usuario, no la del reloj del dispositivo', () {
       var ahora = _utc(2027, 1, 10, 23, 30);

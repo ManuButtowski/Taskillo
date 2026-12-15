@@ -1156,6 +1156,7 @@ void main() {
 
   // Spec 007, T012 (research R4): copia local de `GET /me/gamification` ligada
   // a la sesión, con los providers reales (guardia del cableado).
+  // cableado: sessionProvider (refresca los ajustes al entrar)
   group('ajustes de gamificación', () {
     Handler servidor({int tope = 15}) => (o) async {
           if (o.path.endsWith('/auth/login')) {

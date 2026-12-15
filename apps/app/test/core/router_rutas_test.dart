@@ -307,6 +307,7 @@ void main() {
       expect(find.byKey(const Key('detalle-tarea')), findsOneWidget);
     });
 
+    // cableado: calendarDayProvider (falla si el día sin elegir no sigue a hoy)
     testWidgets('una ocurrencia movida abre el día al que se movió', (
       tester,
     ) async {
