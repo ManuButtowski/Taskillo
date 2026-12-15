@@ -212,6 +212,26 @@ void main() {
     expect(prefs.containsKey(kGamificationKey), isFalse);
   });
 
+  // QA del bloque 3 de la 007, hallazgo 3.
+  test('un refresco que empieza durante el PUT y acaba después no pisa la '
+      'meta nueva', () async {
+    final put = Completer<ResponseBody>();
+    final get = Completer<ResponseBody>();
+    montar((o) => o.method == 'PUT' ? put.future : get.future);
+
+    final guardado = repo.updateStreakGoal(5);
+    await Future<void>.delayed(Duration.zero);
+    final refresco = repo.refresh();
+    await Future<void>.delayed(Duration.zero);
+    put.complete(json(200, _cuerpo(20, [('2026-12-16', 5)])));
+    await guardado;
+    get.complete(json(200, _cuerpo(20, const [])));
+    final s = await refresco;
+
+    expect(repo.readLocal().streakGoals.single.goal, 5);
+    expect(s.streakGoals.single.goal, 5);
+  });
+
   test('un refresco lento no pisa una meta guardada después', () async {
     final respuestaGet = Completer<ResponseBody>();
     montar(

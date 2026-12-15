@@ -80,8 +80,9 @@ class GamificationRepository {
   final SharedPreferences _prefs;
   final Future<bool> Function()? _hayRed;
 
-  /// Sube con cada cambio de la copia que no viene de un refresco (meta
-  /// guardada, borrado): un refresco que empezó antes no la pisa.
+  /// Sube con cada cambio de la copia que no viene de un refresco (al empezar
+  /// y al terminar de guardar una meta, al borrar): un refresco que empezó
+  /// antes no la pisa.
   var _epoca = 0;
 
   /// La copia local, o [GamificationSettings.defaults] sin ella. No toca la
@@ -125,8 +126,12 @@ class GamificationRepository {
       );
       return r.data!;
     });
-    // Se cerró la sesión mientras tanto: la copia ya no es de este usuario.
+    // Se cerró la sesión mientras tanto (la copia ya no es de este usuario)
+    // o se guardó otra meta después: no se escribe.
     if (epoca != _epoca) return readLocal();
+    // Un refresco que empezó durante el `PUT` trae la meta anterior: al
+    // terminar se sube la época para que no la escriba (QA del bloque 3).
+    _epoca++;
     return _guardar(g);
   }
 
