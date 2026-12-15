@@ -1,4 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#0B121F</color>
+
+    <!-- Widget de hoy (spec 006): los tokens de `lib/core/theme.dart`. -->
+    <color name="today_surface">#FFFFFF</color>
+    <color name="today_on_surface">#0F172A</color>
+    <color name="today_on_surface_variant">#475569</color>
+    <color name="today_primary">#1565C0</color>
+    <color name="today_outline">#737E8F</color>
+    <color name="today_border">#E2E8F0</color>
+    <!-- `colorSinGrupo`: igual en claro y oscuro. -->
+    <color name="today_no_group">#6B7280</color>
 </resources>

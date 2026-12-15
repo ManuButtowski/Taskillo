@@ -1,0 +1,89 @@
+// Repinta todo lo que enseña las tareas de hoy y programa el cambio de día
+// (research R10 de la spec 006). Se llama aunque no haya ningún widget.
+package dev.devkomp.taskillo.today
+
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.view.View
+import android.widget.RemoteViews
+import dev.devkomp.taskillo.MainActivity
+import dev.devkomp.taskillo.R
+import es.antonborri.home_widget.HomeWidgetLaunchIntent
+import java.time.Instant
+import java.time.LocalDate
+
+object TodayRefresh {
+    fun all(context: Context) {
+        val now = Instant.now()
+        val view = TodayStore.view(context, now)
+        paintWidgets(context, view)
+        scheduleMidnight(context, view, now)
+    }
+
+    @Suppress("DEPRECATION") // `RemoteViewsService` es lo que hay desde API 24.
+    private fun paintWidgets(context: Context, view: TodayView) {
+        val manager = AppWidgetManager.getInstance(context)
+        val ids = manager.getAppWidgetIds(ComponentName(context, TodayWidgetProvider::class.java))
+        for (id in ids) {
+            val views = RemoteViews(context.packageName, R.layout.today_widget)
+            val date = when (view) {
+                is TodayView.Day -> view.date
+                TodayView.Outdated -> LocalDate.now()
+                TodayView.SignedOut -> null
+            }
+            views.setTextViewText(R.id.today_date, date?.let(TodayTexts::shortDate).orEmpty())
+
+            val list = view is TodayView.Day && view.items.isNotEmpty()
+            views.setViewVisibility(R.id.today_list, if (list) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.today_message, if (list) View.GONE else View.VISIBLE)
+            views.setTextViewText(R.id.today_message, TodayTexts.message(view))
+            views.setOnClickPendingIntent(
+                R.id.today_message,
+                HomeWidgetLaunchIntent.getActivity(
+                    context,
+                    MainActivity::class.java,
+                    Uri.parse("taskillo://today"),
+                ),
+            )
+            views.setViewVisibility(
+                R.id.today_add,
+                if (view is TodayView.Day) View.VISIBLE else View.INVISIBLE,
+            )
+
+            val adapter = Intent(context, TodayListService::class.java)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+            adapter.data = Uri.parse(adapter.toUri(Intent.URI_INTENT_SCHEME))
+            views.setRemoteAdapter(R.id.today_list, adapter)
+
+            manager.updateAppWidget(id, views)
+            manager.notifyAppWidgetViewDataChanged(id, R.id.today_list)
+        }
+    }
+
+    /** Sin sesión o sin un día que enseñar no hay nada que cambiar de día. */
+    private fun scheduleMidnight(context: Context, view: TodayView, now: Instant) {
+        val alarms = context.getSystemService(AlarmManager::class.java)
+        val intent = PendingIntent.getBroadcast(
+            context,
+            0,
+            Intent(context, TodayRefreshReceiver::class.java)
+                .setAction(TodayRefreshReceiver.ACTION_NEW_DAY),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        if (view !is TodayView.Day) {
+            alarms.cancel(intent)
+            return
+        }
+        // Inexacta: no necesita el permiso de alarmas exactas.
+        alarms.setAndAllowWhileIdle(
+            AlarmManager.RTC,
+            TodayModel.nextMidnight(now, view.zone),
+            intent,
+        )
+    }
+}

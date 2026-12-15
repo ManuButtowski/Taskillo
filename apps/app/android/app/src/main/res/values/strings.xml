@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="today_widget_name">Tareas de hoy</string>
+    <string name="today_widget_description">Las tareas pendientes de hoy, para completarlas sin abrir Taskillo.</string>
+    <string name="today_title">Hoy</string>
+    <string name="today_add">Añadir tarea</string>
+    <string name="today_preview_first">07:30  Gimnasio</string>
+    <string name="today_preview_second">18:00  Llamar a Rafa</string>
+    <string name="today_preview_third">Comprar pan</string>
+</resources>

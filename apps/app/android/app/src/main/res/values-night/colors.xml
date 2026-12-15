@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="today_surface">#0F172A</color>
+    <color name="today_on_surface">#E2E8F0</color>
+    <color name="today_on_surface_variant">#A7B4C6</color>
+    <color name="today_primary">#90C2F9</color>
+    <color name="today_outline">#8291A8</color>
+    <color name="today_border">#334155</color>
+</resources>
