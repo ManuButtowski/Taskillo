@@ -4,6 +4,7 @@ import 'package:taskillo/core/fallo_de_red.dart';
 import 'package:taskillo/core/token_store.dart';
 import 'package:taskillo/data/generated/exports.dart';
 import 'package:uuid/uuid.dart';
+import 'package:taskillo/push/push_store.dart';
 
 import 'device_info.dart';
 import 'profile_cache.dart';
@@ -29,6 +30,7 @@ class AuthRepository {
     required this.tokens,
     required this.cache,
     required this.device,
+    required this.push,
     String Function()? newDeviceId,
     this._hayRed,
   }) : _newDeviceId = newDeviceId ?? (() => const Uuid().v7());
@@ -37,6 +39,10 @@ class AuthRepository {
   final TokenStore tokens;
   final ProfileCache cache;
   final DeviceInfoProvider device;
+
+  /// El registro de avisos sigue a la sesión: el dispositivo de cada inicio y
+  /// su olvido al terminar (spec 006, research R12).
+  final PushStore push;
   final String Function() _newDeviceId;
 
   /// Comprobación de la red del dispositivo para distinguir "sin red" de
@@ -181,10 +187,12 @@ class AuthRepository {
     }
   }
 
-  /// Borra tokens y perfil cacheado (sin avisar al servidor).
+  /// Borra tokens, perfil cacheado y registro de avisos (sin avisar al
+  /// servidor).
   Future<void> clearLocal() async {
     await tokens.clear();
     await cache.clear();
+    await push.clear();
   }
 
   /// Envía la petición con un UUIDv7 de dispositivo nuevo; ante
@@ -193,10 +201,11 @@ class AuthRepository {
     String path,
     Map<String, Object?> Function(String deviceId) cuerpo,
   ) async {
+    var deviceId = '';
     Future<AuthResponse> intento() => _llamar(() async {
           final r = await dio.post<Map<String, Object?>>(
             path,
-            data: cuerpo(_newDeviceId()),
+            data: cuerpo(deviceId = _newDeviceId()),
             options: _publica,
           );
           return AuthResponse.fromJson(r.data!);
@@ -211,6 +220,7 @@ class AuthRepository {
     }
     await tokens.save(resp.tokens);
     await cache.write(resp.user);
+    await push.setDeviceId(deviceId);
     return resp.user;
   }
 

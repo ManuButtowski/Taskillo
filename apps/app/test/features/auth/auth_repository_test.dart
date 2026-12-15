@@ -17,6 +17,7 @@ void main() {
   late MemoryProfileCache cache;
   late FakeAdapter adapter;
   late AuthRepository repo;
+  late MemoryPushStore push;
 
   void montar(Handler handler) {
     adapter = FakeAdapter(handler);
@@ -32,6 +33,7 @@ void main() {
       tokens: tokens,
       cache: cache,
       device: FakeDeviceInfo(),
+      push: push,
     );
   }
 
@@ -42,6 +44,23 @@ void main() {
     storage = MemoryRefreshStorage();
     tokens = TokenStore(storage);
     cache = MemoryProfileCache();
+    push = MemoryPushStore();
+  });
+
+  // Avisos (spec 006, research R12): el registro sigue a la sesión.
+  test('iniciar sesión guarda el dispositivo y borrar lo local lo olvida', () async {
+    montar((o) async => sesion());
+
+    await repo.login(email: 'ana@ejemplo.com', password: 'secreta123');
+
+    final enviado = (adapter.requests.single.data as Map)['device'] as Map;
+    expect(push.device, enviado['id']);
+    expect(push.device, matches(_uuidV7));
+
+    push.par = (token: 't', deviceId: push.device);
+    await repo.clearLocal();
+    expect(push.device, isEmpty);
+    expect(push.par, isNull);
   });
 
   group('registro en dos pasos', () {

@@ -2,6 +2,7 @@ import 'dart:ui' show IsolateNameServer;
 
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -20,6 +21,7 @@ import 'package:taskillo/features/auth/auth_providers.dart';
 import 'package:taskillo/features/auth/profile_cache.dart';
 import 'package:taskillo/features/tasks/tasks_providers.dart';
 import 'package:taskillo/features/today_widget/today_providers.dart';
+import 'package:taskillo/push/push_providers.dart';
 import 'package:taskillo/sync/sync_engine.dart';
 
 import '../support/app_harness.dart';
@@ -154,6 +156,56 @@ void main() {
     });
   });
 
+  group('el registro de avisos usa su arrendamiento', () {
+    test('en la app y en el segundo plano, con "push" tomado', () async {
+      initTimeZones();
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      Future<String?> dueno() async => (await (db.select(
+        db.crossIsolateLeases,
+      )..where((l) => l.name.equals('push'))).getSingleOrNull())?.holder;
+      await SharedPreferencesProfileCache(prefs).write(usuarioEjemplo());
+      await LocalSession(db).ensureOwner('u1');
+      final alEnviar = <String?>[];
+      final red = FakeAdapter((o) async {
+        if (o.path.endsWith('/me/push-token')) alEnviar.add(await dueno());
+        return ResponseBody.fromString('', 204);
+      });
+      final c = ProviderContainer(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          tokenStoreProvider.overrideWithValue(
+            TokenStore(MemoryRefreshStorage('R1'))..accessToken = 'A1',
+          ),
+          httpAdapterProvider.overrideWithValue(red),
+          sessionProvider.overrideWith(_SesionActiva.new),
+        ],
+      );
+      addTearDown(c.dispose);
+
+      await c.read(pushRegistrationProvider).register(() async => 'app');
+      await runBackgroundTask(
+        kPushTokenTask,
+        input: {'token': 'fondo'},
+        open: () => BackgroundServices.open(
+          openDb: () => db,
+          refreshStorage: MemoryRefreshStorage('R1'),
+          getPrefs: () async => prefs,
+          httpAdapter: red,
+          scheduler: FakeScheduler(),
+          surface: FakeTodaySurface(),
+        ),
+        closeDb: false,
+      );
+
+      expect(alEnviar, [isNotNull, isNotNull]);
+      expect(await dueno(), isNull, reason: 'se libera al acabar');
+    });
+  });
+
   // `BackgroundServices` compone sin Riverpod: nada impediría pasarle
   // `CrossIsolateLease.none` o un arrendamiento sobre otra base. Se comprueba en
   // la base que abre que cada pieza toma el suyo.
@@ -254,6 +306,11 @@ void main() {
 
     expect(IsolateNameServer.lookupPortByName(kDbChangedPortName), isNotNull);
   });
+}
+
+class _SesionActiva extends SessionController {
+  @override
+  SessionState build() => SessionActive(usuarioEjemplo());
 }
 
 /// Una tarea con alarma el 2027-01-11 a las 09:50 de Madrid.

@@ -22,6 +22,7 @@ AuthRepository _repo(Handler h, {required bool? hayRed}) {
     tokens: TokenStore(MemoryRefreshStorage()),
     cache: MemoryProfileCache(),
     device: FakeDeviceInfo(),
+    push: MemoryPushStore(),
     hayRed: hayRed == null ? null : () async => hayRed,
   );
 }

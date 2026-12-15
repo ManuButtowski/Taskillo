@@ -21,6 +21,8 @@ import '../features/auth/stored_session.dart';
 import '../features/tasks/tasks_repository.dart';
 import '../features/today_widget/today_publisher.dart';
 import '../features/today_widget/today_surface.dart';
+import '../push/push_registration.dart';
+import '../push/push_store.dart';
 import '../sync/outbox.dart';
 import '../sync/sync_engine.dart';
 import 'sync_queue.dart';
@@ -40,6 +42,7 @@ class BackgroundServices {
     required DateTime Function() now,
   }) : lease = SqliteCrossIsolateLease(db),
        tokens = TokenStore(refreshStorage),
+       pushStore = SharedPreferencesPushStore(prefs),
        outbox = Outbox(db) {
     final zona = user?.timezone ?? kZonaPorDefecto;
     dio = crearApiClient(
@@ -79,6 +82,16 @@ class BackgroundServices {
       lease: lease,
       readProfile: profile.readFresh,
       now: now,
+    );
+    push = PushRegistration(
+      dio: dio,
+      store: pushStore,
+      lease: lease,
+      sessionActive: () async {
+        final abierta = user;
+        if (abierta == null) return false;
+        return (await storedSessionUser(db, profile))?.id == abierta.id;
+      },
     );
   }
 
@@ -145,6 +158,8 @@ class BackgroundServices {
   final CrossIsolateLease lease;
   final TokenStore tokens;
   final Outbox outbox;
+  final PushStore pushStore;
+  late final PushRegistration push;
   late final Dio dio;
   late final SyncEngine sync;
   late final TasksRepository tasks;
@@ -169,6 +184,7 @@ class BackgroundServices {
     try {
       await tokens.clear();
       await profile.clear();
+      await pushStore.clear();
     } on Object catch (e) {
       debugPrint('segundo plano: no se pudo borrar la sesión (${e.runtimeType})');
     }

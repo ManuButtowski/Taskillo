@@ -55,3 +55,8 @@ Preferencia de guardia: regla de lint → test → paso de CI → (último recur
 
 - **Error que previene:** el mismo "cableado sin test". Sin proyecto de Firebase nadie nota que el servicio deje de declararse, que un nombre de tarea o del canal cambie en un solo lado, o que la app deje de atender `syncRequested`.
 - **Guardia:** `test/features/today_widget/kotlin_contract_test.dart` (nombres, manifiesto con `fcmEnabled`, llamadas del servicio), `test/push/push_channel_test.dart` (la app montada atiende el canal real), `fcm_gradle_test.dart` (Firebase opcional y sin subir) y JUnit de `PushModel`.
+
+## El registro del token sigue a la sesión (spec 006, T027)
+
+- **Error que previene:** registrar el token de FCM de una cuenta en otra (sesión perdida o cambio de cuenta sin cerrar) o dar por bueno un registro que ya no vale. El token identifica al móvil, no a la cuenta: lo que cambia con la sesión es el dispositivo.
+- **Guardia:** el par `(token, deviceId)` solo se da por registrado con ese dispositivo (cada inicio de sesión crea uno nuevo) y `AuthRepository.clearLocal` y `endLostSession` lo olvidan. `test/push/push_registration_test.dart` (no repite el mismo par, repite con otro dispositivo, sin sesión no pide ni envía, 409 no se reintenta), `test/push/push_app_test.dart` (app montada: arranque, inicio y cierre de sesión) y `test/background/background_tasks_test.dart` (tarea `taskillo.push_token.task`: sin sesión o con otro dueño no envía, sesión perdida lo olvida). Arrendamiento `push` comprobado en `test/core/wiring_test.dart`.

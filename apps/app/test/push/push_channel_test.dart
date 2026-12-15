@@ -10,6 +10,20 @@ import '../support/fakes.dart';
 
 /// Lo que hace Kotlin al llegar un aviso con la app delante. Devuelve `true` si
 /// Dart lo atendió (si no, Kotlin lo manda al segundo plano).
+/// Kotlin sin Firebase: no da token (el registro no tiene nada que hacer).
+void _sinToken(WidgetTester tester) {
+  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+    const MethodChannel(kPushChannelName),
+    (call) async => null,
+  );
+  addTearDown(
+    () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel(kPushChannelName),
+      null,
+    ),
+  );
+}
+
 Future<bool> _avisoDesdeKotlin(WidgetTester tester, String metodo) async {
   ByteData? respuesta;
   await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
@@ -25,6 +39,7 @@ void main() {
   testWidgets('un aviso con sesión pide un ciclo de sincronización', (
     tester,
   ) async {
+    _sinToken(tester);
     final app = await montarApp(
       tester,
       usuario: usuarioEjemplo(),
@@ -46,6 +61,7 @@ void main() {
   });
 
   testWidgets('un método desconocido queda sin atender', (tester) async {
+    _sinToken(tester);
     final app = await montarApp(
       tester,
       usuario: usuarioEjemplo(),

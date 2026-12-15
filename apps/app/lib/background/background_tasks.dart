@@ -122,7 +122,7 @@ Future<bool> runBackgroundTask(
       kAlarmRenewalTask => await _renewAlarms(s),
       kSyncTask => await _sync(s),
       kWidgetActionTask => await runWidgetAction(s, input),
-      // T027 (token FCM).
+      kPushTokenTask => await _registerPushToken(s, input),
       _ => true,
     };
   } on Object catch (e) {
@@ -132,6 +132,21 @@ Future<bool> runBackgroundTask(
   } finally {
     await s?.close(closeDb: closeDb);
   }
+}
+
+/// El token nuevo que dio FCM (`onNewToken`). `false` = reintentar.
+Future<bool> _registerPushToken(
+  BackgroundServices s,
+  Map<String, dynamic>? input,
+) async {
+  final token = input?['token'];
+  if (token is! String) return true;
+  final hecho = await s.push.register(() async => token);
+  if (s.sessionLost) {
+    await s.endLostSession();
+    return true;
+  }
+  return hecho;
 }
 
 /// La ventana de 14 días avanza aunque no se abra la app; sin red.

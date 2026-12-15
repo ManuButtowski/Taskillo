@@ -15,6 +15,7 @@ import 'package:taskillo/data/generated/exports.dart';
 import 'package:taskillo/data/local/local_session.dart';
 import 'package:taskillo/features/tasks/pending_deletions.dart';
 import 'package:taskillo/features/today_widget/today_providers.dart';
+import 'package:taskillo/push/push_store.dart';
 import 'package:taskillo/sync/outbox.dart';
 import 'package:taskillo/sync/sync_engine.dart';
 import 'package:taskillo/sync/sync_rejections.dart';
@@ -71,6 +72,10 @@ final profileCacheProvider = Provider<ProfileCache>(
   (ref) => SharedPreferencesProfileCache(ref.watch(sharedPreferencesProvider)),
 );
 
+final pushStoreProvider = Provider<PushStore>(
+  (ref) => SharedPreferencesPushStore(ref.watch(sharedPreferencesProvider)),
+);
+
 final deviceInfoProvider = Provider<DeviceInfoProvider>(
   (ref) => const SystemDeviceInfoProvider(),
 );
@@ -108,6 +113,7 @@ final authRepositoryProvider = Provider<AuthRepository>(
     tokens: ref.watch(tokenStoreProvider),
     cache: ref.watch(profileCacheProvider),
     device: ref.watch(deviceInfoProvider),
+    push: ref.watch(pushStoreProvider),
     hayRed: ref.watch(hayRedProvider),
   ),
 );

@@ -6,6 +6,7 @@ import 'package:taskillo/data/generated/exports.dart';
 import 'package:taskillo/data/local/local_session.dart';
 import 'package:taskillo/features/auth/device_info.dart';
 import 'package:taskillo/features/auth/profile_cache.dart';
+import 'package:taskillo/push/push_store.dart';
 import 'package:taskillo/sync/sync_scheduler.dart';
 
 class FakeDeviceInfo implements DeviceInfoProvider {
@@ -29,6 +30,25 @@ class MemoryProfileCache implements ProfileCache {
   Future<void> write(User u) async => user = u;
   @override
   Future<void> clear() async => user = null;
+}
+
+class MemoryPushStore implements PushStore {
+  String device = '';
+  PushPair? par;
+
+  @override
+  Future<void> setDeviceId(String id) async => device = id;
+  @override
+  Future<String> deviceId() async => device;
+  @override
+  Future<PushPair?> registered() async => par;
+  @override
+  Future<void> markRegistered(PushPair p) async => par = p;
+  @override
+  Future<void> clear() async {
+    device = '';
+    par = null;
+  }
 }
 
 User usuarioEjemplo() => User.fromJson({

@@ -15,6 +15,7 @@ import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/data/local/db_change_signal.dart';
 import 'package:taskillo/data/local/local_session.dart';
 import 'package:taskillo/features/auth/profile_cache.dart';
+import 'package:taskillo/push/push_store.dart';
 
 import '../support/fake_adapter.dart';
 import '../support/fake_alarm_scheduler.dart';
@@ -97,8 +98,10 @@ void main() {
     );
   }
 
-  Future<bool> ejecutar(String task) => runBackgroundTask(
+  Future<bool> ejecutar(String task, {Map<String, dynamic>? input}) =>
+      runBackgroundTask(
     task,
+    input: input,
     open: abrir,
     // Para poder consultar la base en memoria después.
     closeDb: false,
@@ -304,6 +307,91 @@ void main() {
         superficie.publicadas.where((p) => p['state'] == 'signedOut'),
         isEmpty,
       );
+    });
+  });
+
+  group('registro del token FCM (taskillo.push_token.task)', () {
+    /// Renueva con A1/R2 y acepta el registro.
+    Future<ResponseBody> servidor(RequestOptions o) async {
+      if (o.path.endsWith('/auth/refresh')) {
+        return json(200, {'tokens': tokensJson('A1', 'R2')});
+      }
+      if (o.headers['Authorization'] != 'Bearer A1') {
+        return json(401, errorJson('unauthorized'));
+      }
+      return ResponseBody.fromString('', 204);
+    }
+
+    Future<bool> registrar(Object? token) =>
+        ejecutar(kPushTokenTask, input: {'token': token});
+
+    List<Object?> enviados() => [
+      for (final r in red.to('/me/push-token'))
+        if (r.headers['Authorization'] == 'Bearer A1') r.data,
+    ];
+
+    test('registra el token recibido con la sesión guardada, una vez', () async {
+      await sesion();
+      red.handler = servidor;
+
+      expect(await registrar('t1'), isTrue);
+      final peticiones = red.requests.length;
+      expect(await registrar('t1'), isTrue);
+
+      expect(enviados(), [
+        {'token': 't1'},
+      ]);
+      expect(red.requests, hasLength(peticiones), reason: 'ya lo tiene');
+    });
+
+    test('sin sesión o con la base de otro usuario no envía nada', () async {
+      red.handler = servidor;
+      expect(await registrar('t1'), isTrue);
+      await sesion(dueno: 'otro');
+      expect(await registrar('t1'), isTrue);
+
+      expect(red.requests, isEmpty);
+    });
+
+    test('datos sin token: no hace nada', () async {
+      await sesion();
+
+      expect(await registrar(null), isTrue);
+      expect(await registrar(7), isTrue);
+      expect(await ejecutar(kPushTokenTask), isTrue);
+
+      expect(red.requests, isEmpty);
+    });
+
+    test('error de red: pide reintento sin cerrar la sesión', () async {
+      await sesion();
+      red.handler = (o) async => throw DioException.connectionError(
+        requestOptions: o,
+        reason: 'sin red',
+      );
+
+      expect(await registrar('t1'), isFalse);
+
+      expect(almacen.value, 'R1');
+      expect(await SharedPreferencesProfileCache(prefs).read(), isNotNull);
+    });
+
+    test('sesión perdida: la cierra y olvida el registro', () async {
+      await sesion();
+      final guardado = SharedPreferencesPushStore(prefs);
+      await guardado.setDeviceId('d1');
+      await guardado.markRegistered((token: 'viejo', deviceId: 'd1'));
+      red.handler = (o) async => o.path.endsWith('/auth/refresh')
+          ? json(401, errorJson('invalid_refresh_token'))
+          : json(401, errorJson('unauthorized'));
+
+      expect(await registrar('t1'), isTrue, reason: 'no hay reintento');
+
+      expect(almacen.value, isNull);
+      expect(await SharedPreferencesProfileCache(prefs).read(), isNull);
+      expect(await guardado.registered(), isNull);
+      expect(await guardado.deviceId(), isEmpty);
+      expect(superficie.ultima['state'], 'signedOut');
     });
   });
 
