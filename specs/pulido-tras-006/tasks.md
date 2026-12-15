@@ -34,7 +34,7 @@ con su guardia.
 
 ## Bloque 1 — API: avisos push (`apps/api`)
 
-- [ ] T001 Interbloqueo de `PUT /me/push-token` cruzados (cierre 4e). `setPushToken` en
+- [x] T001 Interbloqueo de `PUT /me/push-token` cruzados (cierre 4e). `setPushToken` en
   `apps/api/src/push/` toma un cerrojo de transacción único (`pg_advisory_xact_lock` con una clave fija
   del espacio de push-token; la ruta admite 10 peticiones por minuto, así que no hay contención real).
   **Hecho**: el test de intercambio (dispositivo A con X y B con Y; A registra Y y B registra X a la vez,
