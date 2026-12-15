@@ -663,6 +663,36 @@ void main() {
       );
     });
 
+    _prueba('Cancelar y Guardar quedan fuera del área que se desplaza, también '
+        'con la ventana baja', (tester) async {
+      await _montar(
+        tester,
+        tamano: const Size(1280, 500),
+        grupos: [_g('a', 'Trabajo', 0)],
+      );
+      final desplazable = find.descendant(
+        of: find.byKey(const Key('grupo-editor-panel')),
+        matching: find.byType(SingleChildScrollView),
+      );
+      expect(desplazable, findsOneWidget);
+      for (final k in ['grupo-cancelar', 'grupo-guardar']) {
+        final boton = find.byKey(Key(k));
+        expect(boton, findsOneWidget);
+        expect(
+          find.descendant(of: desplazable, matching: boton),
+          findsNothing,
+          reason: '$k no debe estar dentro del scroll',
+        );
+        expect(
+          tester.getBottomRight(boton).dy,
+          lessThanOrEqualTo(
+            tester.view.physicalSize.height / tester.view.devicePixelRatio,
+          ),
+          reason: '$k visible sin desplazarse',
+        );
+      }
+    });
+
     _prueba('Cancelar descarta los cambios del panel', (tester) async {
       await _montar(tester, tamano: amplio, grupos: [_g('a', 'Trabajo', 0)]);
       await tester.enterText(
