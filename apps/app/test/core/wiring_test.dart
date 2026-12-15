@@ -18,6 +18,7 @@ import 'package:taskillo/data/generated/models/user.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/data/local/db_change_signal.dart';
 import 'package:taskillo/data/local/local_session.dart';
+import 'package:taskillo/features/stats/gamification_repository.dart';
 import 'package:taskillo/features/auth/auth_providers.dart';
 import 'package:taskillo/features/auth/profile_cache.dart';
 import 'package:taskillo/features/tasks/cup_marks.dart';
@@ -383,6 +384,10 @@ void main() {
         );
         expect(app.adapter.to('/me/gamification'), isEmpty);
 
+        // La app mantiene vivo el observador (si deja de vigilarlo, falla).
+        // ignore: deprecated_member_use
+        final vivo = app.container.exists(gamificationRefreshWatcherProvider);
+        expect(vivo, isTrue);
         await volverAPrimerPlano(tester);
 
         expect(

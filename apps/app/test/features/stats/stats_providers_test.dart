@@ -233,6 +233,8 @@ void main() {
       expect(s.streakProvisional, isTrue);
       final mes = await valor(c, statsMonthProvider);
       expect(mes.total.cups, 2);
+      // Las consultas del provider real usan el mismo tope.
+      expect((await c.read(statsQueriesProvider).total()).cups, 2);
     });
 
     test('una fila sin día de copas toma el de la zona del perfil', () async {
@@ -242,6 +244,12 @@ void main() {
 
       final mes = await valor(c, statsMonthProvider);
       expect(mes.days.keys, [LocalDate(2026, 12, 14)]);
+      final q = c.read(statsQueriesProvider);
+      final dias = await q.dailyTotals(
+        from: LocalDate(2026, 12, 1),
+        to: LocalDate(2026, 12, 31),
+      );
+      expect(dias.keys, [LocalDate(2026, 12, 14)]);
     });
   });
 

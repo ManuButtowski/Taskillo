@@ -64,6 +64,10 @@ void main() {
         }),
       ],
     );
+    // La app mantiene vivo el observador (si deja de vigilarlo, este test falla).
+    // ignore: deprecated_member_use
+    final vivo = app.container.exists(alarmZoneWatcherProvider);
+    expect(vivo, isTrue);
     // Sin cambio de zona no hay reconciliación.
     app.container.read(alarmServiceProvider);
     expect(servicio.pedidas, 0);
