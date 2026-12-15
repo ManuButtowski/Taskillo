@@ -65,3 +65,14 @@ Fecha: 2026-12-15. Rama `006-widget-y-notificacion`.
 - Móvil real, batería y autonomía (SC-005) y SC-003 con 20 completados: T031.
 - Servicio de mensajería (`TaskilloMessagingService`): sin `google-services.json` está deshabilitado en
   el manifiesto; no se simuló un aviso con `adb`.
+
+## Re-medida del widget 2×2 (pulido tras la 006, T008)
+
+Guion: instalar el APK de depuración, iniciar sesión con una cuenta de prueba local con tareas hoy
+(títulos largos: "Llamar al fontanero por la fuga del baño"), pulsación larga en el escritorio,
+Widgets, "taskillo", arrastrar "Tareas de hoy" y, con los tiradores, dejarlo en 2×2 (unos 172 dp de
+ancho; los lanzadores dan entre 110 y 180 dp). Con menos de 200 dp (`TodayLayoutRules.NARROW_BELOW_DP`)
+el widget usa `today_row_narrow.xml`: la hora encima y el título en dos líneas; y la fecha de la
+cabecera baja a 12 sp. El resultado: `capturas/` de la pasada (`.claude/informes/pulido-tras-006/capturas/`),
+`t008-2x2-despues.png` (se leen unos 24 caracteres del título y "mar 15 dic" entera) y
+`t008-4x3-despues-edicion.png` (4×3 sin cambios: es la fila de siempre).

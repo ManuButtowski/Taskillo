@@ -99,7 +99,7 @@ con su guardia.
 
 ## Bloque 3 — Widget de Android (`apps/app/android` y `apps/app/test`)
 
-- [ ] T008 Widget 2×2 (cierre 4a; leve 4 del bloque 6). En `res/layout/today_row.xml` (y el XML del
+- [x] T008 Widget 2×2 (cierre 4a; leve 4 del bloque 6). En `res/layout/today_row.xml` (y el XML del
   widget si hace falta) los títulos de tamaño estrecho caben en dos líneas (`maxLines="2"`) o la hora
   pasa encima del título, y la fecha de la cabecera no se corta. El tamaño por defecto (4×3) no cambia.
   **Hecho**: nueva captura del emulador en 2×2 (`.claude/informes/pulido-tras-006/`, junto a la medida

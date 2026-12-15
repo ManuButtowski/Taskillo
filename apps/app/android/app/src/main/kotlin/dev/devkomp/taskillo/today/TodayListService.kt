@@ -1,6 +1,7 @@
 // Las filas de la lista del widget, leídas de la instantánea.
 package dev.devkomp.taskillo.today
 
+import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -11,10 +12,13 @@ import dev.devkomp.taskillo.R
 
 class TodayListService : RemoteViewsService() {
     override fun onGetViewFactory(intent: Intent): RemoteViewsFactory =
-        TodayListFactory(applicationContext)
+        TodayListFactory(
+            applicationContext,
+            intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID),
+        )
 }
 
-private class TodayListFactory(private val context: Context) :
+private class TodayListFactory(private val context: Context, private val widgetId: Int) :
     RemoteViewsService.RemoteViewsFactory {
     private var items: List<TodayItem> = emptyList()
     private var generation = ""
@@ -36,7 +40,8 @@ private class TodayListFactory(private val context: Context) :
     override fun getViewAt(position: Int): RemoteViews? {
         // El sistema puede pedir una fila que acaba de desaparecer.
         val item = items.getOrNull(position) ?: return null
-        val row = RemoteViews(context.packageName, R.layout.today_row)
+        val layout = if (narrow()) R.layout.today_row_narrow else R.layout.today_row
+        val row = RemoteViews(context.packageName, layout)
         row.setTextViewText(R.id.today_task_title, item.title)
         row.setTextViewText(R.id.today_time, item.startTime.orEmpty())
         row.setViewVisibility(
@@ -56,6 +61,12 @@ private class TodayListFactory(private val context: Context) :
         return row
     }
 
+    private fun narrow(): Boolean {
+        if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return false
+        val options = AppWidgetManager.getInstance(context).getAppWidgetOptions(widgetId)
+        return TodayLayoutRules.isNarrow(options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0))
+    }
+
     private fun colorOf(hex: String?): Int {
         val neutral = context.getColor(R.color.today_no_group)
         if (hex == null) return neutral
@@ -68,7 +79,8 @@ private class TodayListFactory(private val context: Context) :
 
     override fun getLoadingView(): RemoteViews? = null
 
-    override fun getViewTypeCount() = 1
+    // La fila normal y la estrecha.
+    override fun getViewTypeCount() = 2
 
     override fun getItemId(position: Int): Long =
         items.getOrNull(position)

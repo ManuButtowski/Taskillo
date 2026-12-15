@@ -9,6 +9,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import dev.devkomp.taskillo.MainActivity
@@ -38,6 +39,12 @@ object TodayRefresh {
                 TodayView.SignedOut -> null
             }
             views.setTextViewText(R.id.today_date, date?.let(TodayTexts::shortDate).orEmpty())
+            val width = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+            views.setTextViewTextSize(
+                R.id.today_date,
+                TypedValue.COMPLEX_UNIT_SP,
+                if (TodayLayoutRules.isNarrow(width)) TodayLayoutRules.NARROW_DATE_SP else 14f,
+            )
 
             val list = view is TodayView.Day && view.items.isNotEmpty()
             views.setViewVisibility(R.id.today_list, if (list) View.VISIBLE else View.GONE)
