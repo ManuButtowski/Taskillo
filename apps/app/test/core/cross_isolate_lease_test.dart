@@ -13,6 +13,9 @@ import 'package:taskillo/data/local/database.dart';
 // ignore: avoid_dynamic_calls
 void _esperarSiOcupada(dynamic db) => db.execute('PRAGMA busy_timeout = 5000');
 
+// ignore: avoid_dynamic_calls
+void _noEsperar(dynamic db) => db.execute('PRAGMA busy_timeout = 0');
+
 /// Dos conexiones independientes sobre el mismo fichero, como la app y el motor
 /// de `workmanager` (cada una en su aislado, sin compartir nada de drift).
 Future<(AppDatabase, AppDatabase)> _dosConexiones() async {
@@ -50,6 +53,24 @@ SqliteCrossIsolateLease _lease(
   pollInterval: const Duration(milliseconds: 10),
 );
 
+/// Espera a que alguien tenga el arrendamiento [name]. Sustituye a las esperas
+/// con tiempo fijo: en una máquina cargada (la CI de Linux) el otro aislado
+/// puede tardar más en abrir la base y tomarlo, y el test que depende de que ya
+/// lo tenga falla de forma intermitente.
+Future<void> _esperarTomado(AppDatabase db, String name) async {
+  final limite = Stopwatch()..start();
+  while (true) {
+    final filas = await (db.select(
+      db.crossIsolateLeases,
+    )..where((l) => l.name.equals(name))).get();
+    if (filas.isNotEmpty && filas.single.holder != null) return;
+    if (limite.elapsed > const Duration(seconds: 10)) {
+      fail('Nadie tomó el arrendamiento $name');
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+  }
+}
+
 void main() {
   test('solo uno entra a la vez y el otro espera', () async {
     final (a, b) = await _dosConexiones();
@@ -74,8 +95,12 @@ void main() {
       await soltar.future;
     });
     // A ya está dentro antes de que B lo intente.
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await _esperarTomado(a, 'sync');
     final segundo = leaseB.run('sync', () => cuerpo('B'));
+    // Sin tiempos fijos: en una máquina cargada A puede tardar más de 300 ms.
+    while (!dentro.contains('A-')) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
     await Future<void>.delayed(const Duration(milliseconds: 300));
     expect(dentro, ['A+', 'A-'], reason: 'B espera mientras A lo tiene');
     soltar.complete();
@@ -89,7 +114,7 @@ void main() {
     final (a, b) = await _dosConexiones();
     final soltar = Completer<void>();
     final primero = _lease(a).run('refresh', () => soltar.future);
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await _esperarTomado(a, 'refresh');
 
     var entro = false;
     await expectLater(
@@ -148,6 +173,7 @@ void main() {
       );
       final soltar = Completer<void>();
       final primero = leaseA.run('sync', () => soltar.future);
+      await _esperarTomado(a, 'sync');
 
       // Más de tres caducidades: sin latido, B la tomaría.
       await expectLater(
@@ -169,6 +195,45 @@ void main() {
       expect(despues.expiresAt, caducidad);
     },
   );
+
+  test('un bloqueo inmediato de la base se trata como ocupado y se reintenta '
+      '(la CI de Linux falló con "database is locked")', () async {
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+    addTearDown(
+      () => driftRuntimeOptions.dontWarnAboutMultipleDatabases = false,
+    );
+    final dir = await Directory.systemTemp.createTemp('taskillo_lease_');
+    addTearDown(() => dir.delete(recursive: true));
+    final fichero = File('${dir.path}/taskillo.sqlite');
+    final a = AppDatabase(NativeDatabase.createInBackground(fichero));
+    await a.select(a.crossIsolateLeases).get();
+    // B no espera nada: falla al instante si la base está bloqueada.
+    final b = AppDatabase(
+      NativeDatabase.createInBackground(fichero, setup: _noEsperar),
+    );
+    addTearDown(() async {
+      await a.close();
+      await b.close();
+    });
+
+    // A escribe y tarda en confirmar: la base está bloqueada para B.
+    final escribiendo = Completer<void>();
+    final terminar = Completer<void>();
+    final bloqueo = a.transaction(() async {
+      await a.customStatement(
+        "INSERT OR IGNORE INTO cross_isolate_leases (name) VALUES ('otra')",
+      );
+      escribiendo.complete();
+      await terminar.future;
+    });
+    await escribiendo.future;
+
+    final entrada = _lease(b).run('sync', () async => 'dentro');
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    terminar.complete();
+    await bloqueo;
+    expect(await entrada, 'dentro');
+  });
 
   test('una excepción en el cuerpo la libera y se propaga', () async {
     final (a, b) = await _dosConexiones();
@@ -197,7 +262,7 @@ void main() {
     final entroB = Completer<void>();
     final soltarB = Completer<void>();
     final primero = leaseA.run('sync', () => soltarA.future);
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await _esperarTomado(a, 'sync');
 
     // A se queda colgado más allá de la caducidad y B la toma.
     ahora += 60001;
@@ -223,7 +288,7 @@ void main() {
     final (a, b) = await _dosConexiones();
     final soltar = Completer<void>();
     final primero = _lease(a).run('sync', () => soltar.future);
-    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await _esperarTomado(a, 'sync');
 
     // `sync` puede tomar `refresh` dentro (research R4).
     expect(

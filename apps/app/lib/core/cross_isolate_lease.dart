@@ -127,26 +127,47 @@ class SqliteCrossIsolateLease implements CrossIsolateLease {
   Future<void> _acquire(String name, String holder) async {
     final espera = Stopwatch()..start();
     final limite = _maxWait(name);
-    await _db.customStatement(
-      'INSERT OR IGNORE INTO cross_isolate_leases (name) VALUES (?)',
-      [name],
-    );
+    var creada = false;
     while (true) {
-      final ahora = _nowMs();
-      final cambiadas = await _db.customUpdate(
-        'UPDATE cross_isolate_leases SET holder = ?, expires_at = ? '
-        'WHERE name = ? AND (holder IS NULL OR expires_at < ?)',
-        variables: [
-          Variable.withString(holder),
-          Variable.withInt(ahora + ttl.inMilliseconds),
-          Variable.withString(name),
-          Variable.withInt(ahora),
-        ],
-      );
-      if (cambiadas == 1) return;
+      try {
+        if (!creada) {
+          await _db.customStatement(
+            'INSERT OR IGNORE INTO cross_isolate_leases (name) VALUES (?)',
+            [name],
+          );
+          creada = true;
+        }
+        final ahora = _nowMs();
+        final cambiadas = await _db.customUpdate(
+          'UPDATE cross_isolate_leases SET holder = ?, expires_at = ? '
+          'WHERE name = ? AND (holder IS NULL OR expires_at < ?)',
+          variables: [
+            Variable.withString(holder),
+            Variable.withInt(ahora + ttl.inMilliseconds),
+            Variable.withString(name),
+            Variable.withInt(ahora),
+          ],
+        );
+        if (cambiadas == 1) return;
+      } on Object catch (e) {
+        // Con el diario clásico de SQLite, si el otro motor está confirmando en
+        // ese instante, la sentencia falla al momento con "database is locked"
+        // sin esperar a `busy_timeout` (SQLite evita así un interbloqueo). Es
+        // lo mismo que encontrarlo ocupado: se reintenta hasta agotar la espera.
+        if (!_esBloqueo(e)) rethrow;
+      }
       if (espera.elapsed >= limite) throw LeaseTimeoutException(name);
       await Future<void>.delayed(pollInterval);
     }
+  }
+
+  /// `SQLITE_BUSY` (código 5) o `SQLITE_LOCKED` (6), que `drift` envuelve en
+  /// una `DriftRemoteException` al venir de otro aislado.
+  static bool _esBloqueo(Object e) {
+    final texto = e.toString();
+    return texto.contains('database is locked') ||
+        texto.contains('(code 5)') ||
+        texto.contains('(code 6)');
   }
 
   Future<void> _renew(String name, String holder) async {
@@ -167,15 +188,22 @@ class SqliteCrossIsolateLease implements CrossIsolateLease {
   }
 
   Future<void> _release(String name, String holder) async {
-    try {
-      await _db.customUpdate(
-        'UPDATE cross_isolate_leases SET holder = NULL '
-        'WHERE name = ? AND holder = ?',
-        variables: [Variable.withString(name), Variable.withString(holder)],
-      );
-    } catch (_) {
-      // Si no se puede liberar (base cerrada), caduca sola; no tapa el
-      // resultado ni el error del cuerpo.
+    // Un bloqueo momentáneo del otro motor se reintenta unas veces: si no, la
+    // fila seguiría tomada hasta caducar y el otro motor esperaría ese rato.
+    for (var intento = 0; intento < 20; intento++) {
+      try {
+        await _db.customUpdate(
+          'UPDATE cross_isolate_leases SET holder = NULL '
+          'WHERE name = ? AND holder = ?',
+          variables: [Variable.withString(name), Variable.withString(holder)],
+        );
+        return;
+      } on Object catch (e) {
+        // Si no se puede liberar (base cerrada), caduca sola; no tapa el
+        // resultado ni el error del cuerpo.
+        if (!_esBloqueo(e)) return;
+        await Future<void>.delayed(pollInterval);
+      }
     }
   }
 }
