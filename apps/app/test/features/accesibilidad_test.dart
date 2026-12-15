@@ -21,6 +21,7 @@ import 'package:taskillo/features/groups/groups_providers.dart';
 import 'package:taskillo/features/schedule/calendar_screen.dart';
 import 'package:taskillo/features/schedule/day_screen.dart';
 import 'package:taskillo/features/schedule/schedule_providers.dart';
+import 'package:taskillo/features/tasks/cup_marks.dart';
 import 'package:taskillo/features/tasks/task_form.dart';
 import 'package:taskillo/features/tasks/tasks_providers.dart';
 import 'package:taskillo/features/today_widget/notification_setting.dart';
@@ -192,6 +193,7 @@ Future<void> _vista(
   Brightness brillo,
   Widget pantalla, {
   void Function(FakeTasksRepo)? preparar,
+  List<Override> overrides = const [],
 }) async {
   await montarVista(
     tester,
@@ -201,7 +203,7 @@ Future<void> _vista(
     reloj: _reloj,
     tamano: _tamano,
     tema: _tema(brillo),
-    overrides: sincronizado,
+    overrides: [...sincronizado, ...overrides],
   );
 }
 
@@ -363,6 +365,68 @@ void main() {
       await tester.tap(find.text('Mes'));
       await tester.pumpAndSettle();
       await _comprobar(tester, 'Calendario mes');
+    });
+
+    // Spec 007, T009: copa confirmada, pendiente y sin copa por el tope en la
+    // lista del día, "N copas" en la cabecera y la línea de la copa en la ficha.
+    _enLosDosTemas('copas en la lista del día y en la ficha', (
+      tester,
+      brillo,
+    ) async {
+      int a(int hora) =>
+          DateTime.utc(2026, 12, 9, hora).millisecondsSinceEpoch;
+      LocalTaskCompletion c(String taskId, int hora, int? copa) =>
+          LocalTaskCompletion(
+            id: 'c-$taskId',
+            taskId: taskId,
+            occurrenceDate: '2026-12-09',
+            completedAt: a(hora),
+            pointsAwarded: copa,
+            cupDate: '2026-12-09',
+          );
+      await _vista(
+        tester,
+        brillo,
+        const CalendarScreen(),
+        preparar: (r) {
+          _datos(r);
+          for (final id in ['l1', 'l3']) {
+            r.completados.add(
+              EngineCompletion(taskId: id, occurrenceDate: hoyLamina),
+            );
+          }
+        },
+        overrides: [
+          cupMarksProvider.overrideWith(
+            (_) => Stream.value(
+              CupMarks.from(
+                [c('a', 7, 1), c('l1', 8, null), c('l3', 9, 0)],
+                cap: 2,
+                timeZone: 'Europe/Madrid',
+              ),
+            ),
+          ),
+        ],
+      );
+      expect(find.byKey(const Key('copas-del-dia')), findsOneWidget);
+      expect(find.byKey(const Key('copa-conseguida')), findsOneWidget);
+      expect(find.byKey(const Key('copa-pendiente')), findsOneWidget);
+      await _comprobar(tester, 'Calendario con copas');
+
+      for (final (id, texto) in [
+        ('l1', 'Copa pendiente de confirmar'),
+        ('l3', 'Sin copa: tope diario alcanzado'),
+      ]) {
+        final fila = find.byKey(ValueKey('fila-$id-2026-12-09'));
+        await tester.ensureVisible(fila);
+        await tester.pumpAndSettle();
+        await tester.tap(fila);
+        await tester.pumpAndSettle();
+        expect(find.text(texto), findsOneWidget);
+        await _comprobar(tester, 'detalle: $texto');
+        await tester.tap(find.byKey(const Key('detalle-cerrar')));
+        await tester.pumpAndSettle();
+      }
     });
 
     _enLosDosTemas('Cuadrante en día y en semana', (tester, brillo) async {

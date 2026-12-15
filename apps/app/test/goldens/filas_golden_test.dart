@@ -8,6 +8,7 @@ import 'package:taskillo/core/theme.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/domain/occurrences/engine.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
+import 'package:taskillo/features/tasks/cup_marks.dart';
 import 'package:taskillo/features/tasks/task_tile.dart';
 import 'package:taskillo/sync/outbox.dart';
 
@@ -49,10 +50,12 @@ TaskTile _fila(
   Occurrence o, {
   LocalTaskGroup? grupo,
   bool done = false,
+  CupMark? copa,
 }) => TaskTile(
   task: t,
   occurrence: o,
   done: done,
+  copa: copa,
   grupo: grupo,
   hoy: _hoy,
   onToggle: () {},
@@ -60,7 +63,7 @@ TaskTile _fila(
 );
 
 /// Filas de tarea de la lámina 6 y 10: hecha, pendiente con repetición y
-/// alarma, sin subir y sin hora. Referencias generadas en Linux con
+/// alarma, sin subir y sin hora. La hecha lleva su copa pendiente (spec 007). Referencias generadas en Linux con
 /// `scripts/goldens.sh`.
 void main() {
   for (final (nombre, tema) in [
@@ -87,6 +90,8 @@ void main() {
                     _occ('a', hora: 510, duracion: 30),
                     grupo: _trabajo,
                     done: true,
+                    // Copa pendiente de confirmar (spec 007).
+                    copa: (cup: true, provisional: true),
                   ),
                   _fila(
                     const LocalTask(

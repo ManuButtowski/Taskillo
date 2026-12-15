@@ -41,8 +41,11 @@ abstract final class AppIcons {
   static const IconData navSocial = Symbols.group_rounded;
   static const IconData navProfile = Symbols.account_circle_rounded;
 
-  // Ilustración de Social (lámina 9).
-  static const IconData trophy = Symbols.trophy_rounded;
+  // Copas (spec 007, research R12) y la ilustración de Social (lámina 9). La
+  // copa confirmada se pinta con relleno (`fill: 1`); la pendiente de
+  // confirmar, solo el contorno.
+  static const IconData trophy = Symbols.emoji_events_rounded;
+  static const IconData trophyPending = Symbols.emoji_events_rounded;
   static const IconData chat = Symbols.chat_bubble_rounded;
 
   // Estado de la sincronización (barra superior).

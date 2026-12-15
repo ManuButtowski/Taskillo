@@ -2,6 +2,7 @@
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/domain/occurrences/engine.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
+import 'package:taskillo/features/tasks/cup_marks.dart';
 import 'package:taskillo/sync/sync_status.dart';
 
 import '../support/fake_tasks_repo.dart';
@@ -204,3 +205,26 @@ void laminaPlantillas(FakeTasksRepo r) {
       grupo: 'estudios',
     );
 }
+
+/// Copa confirmada de "Reunión de equipo", la tarea hecha de la lámina 6
+/// (spec 007): la fila lleva el trofeo y la cabecera del día, "1 copa".
+final copasLamina = [
+  cupMarksProvider.overrideWith(
+    (_) => Stream.value(
+      CupMarks.from(
+        [
+          LocalTaskCompletion(
+            id: 'c-a',
+            taskId: 'a',
+            occurrenceDate: '2026-12-09',
+            completedAt: DateTime.utc(2026, 12, 9, 8).millisecondsSinceEpoch,
+            pointsAwarded: 1,
+            cupDate: '2026-12-09',
+          ),
+        ],
+        cap: kDefaultDailyCupCap,
+        timeZone: 'Europe/Madrid',
+      ),
+    ),
+  ),
+];

@@ -5,6 +5,7 @@ import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/domain/clock_time.dart';
 import 'package:taskillo/domain/occurrences/engine.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
+import 'package:taskillo/features/tasks/cup_marks.dart';
 import 'package:taskillo/shared/ui/app_icons.dart';
 import 'package:taskillo/shared/ui/group_chip.dart';
 import 'package:taskillo/sync/outbox.dart';
@@ -65,9 +66,14 @@ class TaskTile extends ConsumerStatefulWidget {
     this.showNoGroup = false,
     this.selected = false,
     this.trailing,
+    this.copa,
   });
 
   final LocalTask task;
+
+  /// Copa del completado (spec 007, R12); solo se pinta si la fila está hecha
+  /// y vale copa (confirmada o estimada). Sin copa por el tope no se ve nada.
+  final CupMark? copa;
 
   /// Ocurrencia que muestra; `null` en la bandeja "Sin fecha" (sin horario).
   final Occurrence? occurrence;
@@ -155,6 +161,7 @@ class TaskTile extends ConsumerStatefulWidget {
     final detalles = <Widget>[
       if (o != null) Text(textoDeHorario(o), style: secundario),
       for (final n in _notas) Text(n, style: secundario),
+      if (done && (copa?.cup ?? false)) CupBadge(provisional: copa!.provisional),
       if (grupo != null || showNoGroup)
         grupo == null
             ? Text('Sin grupo', style: secundario)
@@ -277,6 +284,46 @@ class _Opcion extends StatelessWidget {
       Text(texto, style: color == null ? null : TextStyle(color: color)),
     ],
   );
+}
+
+/// Copa de una fila hecha (spec 007, research R12): trofeo relleno si el
+/// servidor la confirmó; contorno y "pendiente" si aún no.
+class CupBadge extends StatelessWidget {
+  const CupBadge({super.key, required this.provisional});
+
+  final bool provisional;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!provisional) {
+      return Icon(
+        AppIcons.trophy,
+        key: const Key('copa-conseguida'),
+        fill: 1,
+        size: 18,
+        color: context.tokens.warning,
+        semanticLabel: 'Copa conseguida',
+      );
+    }
+    final color = Theme.of(context).colorScheme.onSurfaceVariant;
+    return Semantics(
+      label: 'Copa pendiente de confirmar',
+      excludeSemantics: true,
+      child: Row(
+        key: const Key('copa-pendiente'),
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(AppIcons.trophyPending, size: 16, color: color),
+          const SizedBox(width: 2),
+          Text(
+            'pendiente',
+            style: Theme.of(context).textTheme.labelMedium!
+                .copyWith(color: color),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// Marca "Sin subir" (FR-021, research R13): la tarea tiene cambios en la cola

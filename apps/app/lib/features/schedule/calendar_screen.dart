@@ -3,8 +3,10 @@ import 'package:go_router/go_router.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/core/breakpoints.dart';
+import 'package:taskillo/core/theme.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
+import 'package:taskillo/features/tasks/cup_marks.dart';
 import 'package:taskillo/features/tasks/pending_deletions.dart';
 import 'package:taskillo/features/tasks/task_actions.dart';
 import 'package:taskillo/features/tasks/task_detail.dart';
@@ -394,7 +396,10 @@ class CalendarScreen extends ConsumerWidget {
                       ],
                     ),
                   ),
-                  SectionHeader(textoDeCabeceraDeDia(dia, hoy)),
+                  SectionHeader(
+                    textoDeCabeceraDeDia(dia, hoy),
+                    trailing: DayCupTotal(dia: dia),
+                  ),
                   lista,
                 ],
               ),
@@ -448,12 +453,19 @@ class _CabeceraAmplia extends ConsumerWidget {
             style: tema.textTheme.titleLarge,
           ),
         ),
-        Text(
-          '$cuenta · $hecho',
-          key: const Key('calendario-recuento'),
-          style: tema.textTheme.bodyMedium?.copyWith(
-            color: tema.colorScheme.onSurfaceVariant,
-          ),
+        Wrap(
+          spacing: 12,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              '$cuenta · $hecho',
+              key: const Key('calendario-recuento'),
+              style: tema.textTheme.bodyMedium?.copyWith(
+                color: tema.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            DayCupTotal(dia: dia),
+          ],
         ),
       ],
     );
@@ -493,6 +505,7 @@ class DayTaskList extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ocurrencias = ref.watch(dayOccurrencesProvider(dia));
+    final copas = ref.watch(cupMarksProvider).value ?? CupMarks.empty;
     final acc = TaskActions.of(context, ref.read);
     final elegida = windowClassOf(context) == WindowClass.compact
         ? null
@@ -515,7 +528,7 @@ class DayTaskList extends ConsumerWidget {
           children: [
             for (var i = 0; i < l.length; i++) ...[
               if (i > 0) const Divider(height: 1),
-              _fila(ref, acc, l[i], elegida),
+              _fila(ref, acc, l[i], elegida, copas),
             ],
           ],
         );
@@ -528,6 +541,7 @@ class DayTaskList extends ConsumerWidget {
     TaskActions acc,
     TaskOccurrence o,
     OccurrenceKey? elegida,
+    CupMarks copas,
   ) {
     final t = o.task;
     final fecha = o.occurrence.occurrenceDate;
@@ -545,6 +559,7 @@ class DayTaskList extends ConsumerWidget {
       // Fila elegida resaltada cuando el detalle está al lado (lámina 12).
       selected: elegida != null && elegida == occurrenceKeyOf(o),
       done: o.occurrence.done,
+      copa: copas.forOccurrence(t, o.occurrence),
       grupo: grupos[t.groupId],
       onToggle: () =>
           acc.alternarHecha(t, hecha: o.occurrence.done, ocurrencia: od),
@@ -553,6 +568,52 @@ class DayTaskList extends ConsumerWidget {
         ocurrencia: od,
         occ: recurrente ? o.occurrence : null,
         editar: acc.editar,
+      ),
+    );
+  }
+}
+
+/// "N copas" ganadas en [dia] (spec 007, research R12): las de su día de copas,
+/// no las de las tareas del día; las provisionales cuentan con la estimación y
+/// se marcan "pendiente". Sin copas no ocupa nada.
+class DayCupTotal extends ConsumerWidget {
+  const DayCupTotal({super.key, required this.dia});
+
+  final LocalDate dia;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final total = ref.watch(
+      cupMarksProvider.select((m) => m.value?.dayTotal(dia)),
+    );
+    if (total == null || total.cups == 0) return const SizedBox.shrink();
+    final tema = Theme.of(context);
+    final color = tema.colorScheme.onSurfaceVariant;
+    final texto = total.cups == 1 ? '1 copa' : '${total.cups} copas';
+    return Semantics(
+      label:
+          '${total.cups == 1 ? '1 copa ganada' : '${total.cups} copas ganadas'}'
+          ' este día${total.provisional ? ', pendiente de confirmar' : ''}',
+      excludeSemantics: true,
+      child: Row(
+        key: const Key('copas-del-dia'),
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (total.provisional)
+            Icon(AppIcons.trophyPending, size: 16, color: color)
+          else
+            Icon(
+              AppIcons.trophy,
+              fill: 1,
+              size: 16,
+              color: context.tokens.warning,
+            ),
+          const SizedBox(width: 4),
+          Text(
+            total.provisional ? '$texto · pendiente' : texto,
+            style: tema.textTheme.labelMedium!.copyWith(color: color),
+          ),
+        ],
       ),
     );
   }

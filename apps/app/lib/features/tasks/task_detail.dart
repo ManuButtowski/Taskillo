@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/core/breakpoints.dart';
+import 'package:taskillo/core/theme.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/domain/clock_time.dart';
 import 'package:taskillo/domain/occurrences/engine.dart';
@@ -15,6 +16,7 @@ import 'package:taskillo/shared/ui/app_icons.dart';
 import 'package:taskillo/shared/ui/empty_state.dart';
 import 'package:taskillo/shared/ui/group_chip.dart';
 
+import 'cup_marks.dart';
 import 'engine_rows.dart';
 import 'pending_deletions.dart';
 import 'rule_text.dart';
@@ -480,13 +482,26 @@ class TaskDetailContent extends ConsumerWidget {
       color: esquema.onSurfaceVariant,
     );
 
-    Widget linea(IconData icono, String texto, [String? sub, String? sub2]) =>
-        Padding(
+    // [relleno]: el icono va relleno y en ámbar (la copa conseguida).
+    Widget linea(
+      IconData icono,
+      String texto, [
+      String? sub,
+      String? sub2,
+      bool relleno = false,
+    ]) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 8),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(icono, size: 22, color: esquema.onSurfaceVariant),
+              Icon(
+                icono,
+                size: 22,
+                fill: relleno ? 1 : null,
+                color: relleno
+                    ? context.tokens.warning
+                    : esquema.onSurfaceVariant,
+              ),
               const SizedBox(width: 16),
               Expanded(
                 child: Column(
@@ -506,6 +521,12 @@ class TaskDetailContent extends ConsumerWidget {
     final hasta = parseLocalDate(t.recurrenceEndDate);
     final alarma = textoDeAlarma(t, startTime: o?.startTime);
     final notas = t.notes?.trim();
+    // Copa del completado (spec 007, data-model.md "Estado de una copa").
+    final copa = target.done
+        ? ref.watch(
+            cupMarksProvider.select((m) => m.value?.forOccurrence(t, o)),
+          )
+        : null;
 
     return Semantics(
       scopesRoute: true,
@@ -592,6 +613,28 @@ class TaskDetailContent extends ConsumerWidget {
             if (alarma != null) linea(AppIcons.alarm, alarma),
             if (notas != null && notas.isNotEmpty)
               linea(Symbols.notes_rounded, notas),
+            if (copa != null)
+              KeyedSubtree(
+                key: const Key('detalle-copa'),
+                child: switch (copa) {
+                  (cup: true, provisional: false) => linea(
+                    AppIcons.trophy,
+                    'Copa conseguida',
+                    null,
+                    null,
+                    true,
+                  ),
+                  (cup: true, provisional: true) => linea(
+                    AppIcons.trophyPending,
+                    'Copa pendiente de confirmar',
+                  ),
+                  (cup: false, :final provisional) => linea(
+                    AppIcons.trophyPending,
+                    'Sin copa: tope diario alcanzado',
+                    provisional ? 'Pendiente de confirmar' : null,
+                  ),
+                },
+              ),
             const SizedBox(height: 16),
             SizedBox(
               width: double.infinity,
