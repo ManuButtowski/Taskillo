@@ -117,7 +117,7 @@ con su guardia.
 
 ## Bloque 4 — Cierre (batería y registro)
 
-- [ ] T010 (cierre) Batería: `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm contrato` y
+- [x] T010 (cierre) Batería: `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm contrato` y
   `pnpm db:generate` sin cambios; en la app `flutter analyze`, `flutter test --exclude-tags golden`,
   `dart run swagger_parser` y `dart run build_runner build` sin cambios; JUnit
   (`testDebugUnitTest`); goldens con `scripts/goldens.sh --check` si algo de la interfaz de Dart cambió.
