@@ -102,7 +102,7 @@ IONOS (`SMTP_*`) y T033 del pulido.
 hallazgos leves de `.claude/informes/006-widget-y-notificacion/cierre.md` (2×2, token FCM tras cerrar
 sesión sin red, arrendamiento `alarms` huérfano, mensaje ante `LeaseTimeoutException`, interbloqueo de
 `PUT /me/push-token`) y los leves de los QA de bloque sin resolver: 10 tareas en 4 bloques (bloque 2
-`[QA]`). Estado: **planificada, sin empezar (2026-12-15)**. No toca contrato ni esquema; deja fuera lo
+`[QA]`). Estado: **hecha y revisada (2026-12-15)**: T001 a T010 con QA en PASS, batería en verde (API 1041, app 1581); ver `.claude/informes/pulido-tras-006/cierre.md`; pendiente de PR. No toca contrato ni esquema; deja fuera lo
 de Manuel (T029, T031, T032) y la deuda S2.
 
 **Cambio respecto a §6.1 de la especificación:** la sincronización sube del puesto 004 al
