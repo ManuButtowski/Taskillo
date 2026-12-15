@@ -80,6 +80,8 @@ hechas, con los seis bloques en PASS de QA y la batería local en verde (app 912
 - **Deuda de seguridad aplazada:** S2, que la API rechace en `sync/*` los tokens de una familia de
   sesión revocada (ventana de hasta 15 min tras "cerrar sesión en todos"); spec futura, ver
   `.claude/informes/pulido-tras-004/decisiones.md`. S3 (Argon2id, mensaje de `push`) informativo.
+  Nota de la 006: al abordar S2, el aviso de cierre de sesión debe vaciar también el widget y la
+  notificación (hoy no se vacían por aviso remoto; ver `.claude/informes/006-widget-y-notificacion/cierre.md`).
 - Deuda que sigue abierta (solo leves y P3 11 a 14 de `impeccable.md`): ver el informe de T029.
 
 **Pasada de seguridad antes del despliegue** (rama `seguridad-antes-despliegue`; plan en
@@ -121,7 +123,7 @@ la fase anterior esté cerrada y en uso, partiendo de su módulo en `docs/especi
 
 | Spec prevista | Fase | Módulos |
 | :--- | :--- | :--- |
-| [006-widget-y-notificacion](006-widget-y-notificacion/spec.md) (implementada 2026-12-15, pendiente de cierre y de T029, T031 y T032 de Manuel: Firebase, móvil real y SC-002 desplegado; alcance elegido por Manuel: solo widget y notificación. Al escribirlas, 006-gamificacion, 007-social-y-privacidad y 008-asistente pasan a 007, 008 y 009) | 2 | M06 y el atributo de widget de M02. Google, foto de perfil (R2) y "Recomendar Taskillo" de M01 quedan para otra spec |
+| [006-widget-y-notificacion](006-widget-y-notificacion/spec.md) (**cerrada con condiciones, 2026-12-15**: PASS de QA; abiertas T029, T031 y T032 de Manuel: Firebase, móvil real con Android 12 a 14 y SC-002 desplegado; Android solo probado en la 16; al desplegar, API antes que la app y `FCM_*` en el VPS; ver `.claude/informes/006-widget-y-notificacion/cierre.md`; el widget no se vacía por aviso remoto tras "cerrar sesión en todos": se suma a la deuda S2; alcance elegido por Manuel: solo widget y notificación. Al escribirlas, 006-gamificacion, 007-social-y-privacidad y 008-asistente pasan a 007, 008 y 009) | 2 | M06 y el atributo de widget de M02. Google, foto de perfil (R2) y "Recomendar Taskillo" de M01 quedan para otra spec |
 | 006-gamificacion | 3 | M07 (copas, rachas, gráficos, ranking de mis grupos) |
 | 007-social-y-privacidad | 4 | M08 + rankings entre amigos de M07 |
 | 008-asistente | 5 | M09 |

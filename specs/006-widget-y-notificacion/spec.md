@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-14
 
-**Status**: Draft
+**Status**: Implemented (cerrada con condiciones, 2026-12-15)
 
 **Fase**: 2 · **Módulos**: M06 (y el atributo de widget de M02) · **Fuente**:
 `docs/especificacion.md` §3 (M06, M02) y §5.4
