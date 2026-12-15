@@ -396,6 +396,46 @@ describe('cerrar todas', () => {
   });
 });
 
+describe('token de avisos al revocar la sesión de un dispositivo (pulido 006, T006)', () => {
+  const android = (userId: string) =>
+    createSession(db.db, { userId, deviceId: uuidv7(), platform: 'android', name: 'Móvil' });
+  const tokenOf = async (deviceId: string) =>
+    (await sql<{ fcm_token: string | null }[]>`SELECT fcm_token FROM devices WHERE id = ${deviceId}`)[0]!.fcm_token;
+  const give = (deviceId: string, token: string) => sql`UPDATE devices SET fcm_token = ${token} WHERE id = ${deviceId}`;
+
+  it('cerrar todas deja a NULL el token de los dispositivos revocados, no el de la familia conservada ni el de otra cuenta', async () => {
+    const ana = await insertUser('ana');
+    const bea = await insertUser('bea');
+    const current = await android(ana);
+    const other = await android(ana);
+    const third = await android(ana);
+    const b = await android(bea);
+    for (const s of [current, other, third, b]) await give(s.deviceId, `tok-${s.deviceId}`);
+
+    await revokeAllSessions(db.db, ana, { exceptFamilyId: current.familyId });
+    expect(await tokenOf(other.deviceId)).toBeNull();
+    expect(await tokenOf(third.deviceId)).toBeNull();
+    expect(await tokenOf(current.deviceId)).toBe(`tok-${current.deviceId}`);
+    expect(await tokenOf(b.deviceId)).toBe(`tok-${b.deviceId}`);
+
+    await revokeAllSessions(db.db, ana);
+    expect(await tokenOf(current.deviceId)).toBeNull();
+    expect(await tokenOf(b.deviceId)).toBe(`tok-${b.deviceId}`);
+  });
+
+  it('la reutilización de un refresh token deja a NULL el token de ese dispositivo y no toca los demás de la cuenta', async () => {
+    const ana = await insertUser('ana');
+    const victim = await android(ana);
+    const other = await android(ana);
+    await give(victim.deviceId, 'tok-victima');
+    await give(other.deviceId, 'tok-otro');
+    expect((await rotateRefreshToken(db.db, victim.refreshToken)).ok).toBe(true);
+    expect(await rotateRefreshToken(db.db, victim.refreshToken)).toEqual({ ok: false, reason: 'reused' });
+    expect(await tokenOf(victim.deviceId)).toBeNull();
+    expect(await tokenOf(other.deviceId)).toBe('tok-otro');
+  });
+});
+
 describe('listar dispositivos activos', () => {
   it('solo los que tienen un token vivo, con su familia; el deviceId no cambia al rotar', async () => {
     const ana = await insertUser('ana');

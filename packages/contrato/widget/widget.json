@@ -1,0 +1,21 @@
+{
+  "descripcion": "Nombres que Dart y Kotlin comparten en el widget de hoy y la notificación (spec 006, contracts/widget-snapshot.md). Un nombre cambia aquí y en los dos lados; los tests de los dos lados lo leen.",
+  "snapshot": {
+    "version": 1,
+    "raiz": ["v", "state", "generation", "timezone", "generatedAt", "days"],
+    "raizSinSesion": ["v", "state", "generatedAt", "days"],
+    "ocurrencia": ["taskId", "occurrenceDate", "title", "startTime", "colorHex"],
+    "estados": { "conSesion": "signedIn", "sinSesion": "signedOut" }
+  },
+  "accionCompletar": {
+    "claveAccion": "action",
+    "accion": "complete",
+    "claves": ["action", "taskId", "occurrenceDate", "generation"]
+  },
+  "enlaces": {
+    "hoy": "taskillo://today",
+    "ocurrencia": "taskillo://occurrence?task={taskId}&date={occurrenceDate}",
+    "tareaNueva": "taskillo://new-task?date={date}",
+    "completarSiguiente": "taskillo://complete?task={taskId}&date={occurrenceDate}&generation={generation}"
+  }
+}

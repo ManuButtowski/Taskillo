@@ -23,6 +23,11 @@ const kAlarmInexactPendingKey = 'alarm_inexact_pending';
 /// Nombre del arrendamiento entre motores de las alarmas.
 const kAlarmsLease = 'alarms';
 
+/// Si una reconciliación se abandona porque el arrendamiento no llegó, se
+/// reintenta pasado este plazo: lo que tarda en caducar la fila de un motor que
+/// murió (60 s) más un margen. Sin él, esperaría al siguiente cambio o a las 6 h.
+const kAlarmLeaseRetry = Duration(seconds: 70);
+
 /// Agrupa los cambios de la base antes de reconciliar.
 const kAlarmReconcileDebounce = Duration(seconds: 1);
 
@@ -42,6 +47,7 @@ class AlarmService {
     this.explainExactAlarms,
     this.debounce = kAlarmReconcileDebounce,
     this.renewEvery = kAlarmRenewEvery,
+    this.leaseRetry = kAlarmLeaseRetry,
   });
 
   final AppDatabase _db;
@@ -70,10 +76,13 @@ class AlarmService {
   final Future<bool> Function()? explainExactAlarms;
   final Duration debounce;
   final Duration renewEvery;
+  final Duration leaseRetry;
 
   StreamSubscription<Object?>? _cambios;
   Timer? _espera;
   Timer? _renovacion;
+  Timer? _reintento;
+  bool _reintentoReprograma = false;
   bool _iniciado = false;
   bool _cerrado = false;
   Future<void> _cola = Future.value();
@@ -125,6 +134,8 @@ class AlarmService {
     _espera = null;
     _renovacion?.cancel();
     _renovacion = null;
+    _reintento?.cancel();
+    _reintento = null;
     final c = _cambios;
     _cambios = null;
     if (c != null) unawaited(c.cancel());
@@ -199,10 +210,26 @@ class AlarmService {
     if (_cerrado) return;
     try {
       await _conSesion(() => _reconcile(reprogramar: reprogramar));
+    } on LeaseTimeoutException {
+      debugPrint('alarmas: arrendamiento ocupado; se reintenta en ${leaseRetry.inSeconds} s');
+      _programarReintento(reprogramar);
     } on Object catch (e) {
       debugPrint('alarmas: no se pudo reconciliar (${e.runtimeType})');
     }
   });
+
+  /// Un solo reintento pendiente; si alguno pedía reprogramar, el siguiente también.
+  void _programarReintento(bool reprogramar) {
+    if (_cerrado || !_iniciado) return;
+    _reintentoReprograma = _reintentoReprograma || reprogramar;
+    _reintento?.cancel();
+    _reintento = Timer(leaseRetry, () {
+      _reintento = null;
+      final r = _reintentoReprograma;
+      _reintentoReprograma = false;
+      unawaited(reconcile(reprogramar: r));
+    });
+  }
 
   Future<void> _reconcile({bool reprogramar = false}) async {
     final tareas = await _db.select(_db.tasks).get();

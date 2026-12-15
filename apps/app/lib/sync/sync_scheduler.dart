@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/fallo_de_red.dart';
+import '../features/auth/auth_providers.dart';
 import 'sync_engine.dart';
 
 /// Periodo del sondeo mientras la ventana está visible (research.md R10: 25 s
@@ -28,11 +29,16 @@ class SyncScheduler {
     required this._connectivity,
     required this._lifecycle,
     this._hayRed,
+    this.onRedRecuperada,
     this.pullInterval = kPullInterval,
     this.debounce = kLocalChangeDebounce,
   });
 
   final void Function() requestSync;
+
+  /// Se llama cuando vuelve la red tras haberla perdido (p. ej. para cerrar en el
+  /// servidor una sesión cuyo cierre no llegó).
+  final void Function()? onRedRecuperada;
   final Duration pullInterval;
   final Duration debounce;
   final Stream<List<ConnectivityResult>> Function() _connectivity;
@@ -110,7 +116,10 @@ class SyncScheduler {
     final online = r.any((c) => c != ConnectivityResult.none);
     final recuperada = online && !_online;
     _online = online;
-    if (recuperada) requestSync();
+    if (recuperada) {
+      requestSync();
+      onRedRecuperada?.call();
+    }
   }
 
   void _onLifecycle(AppLifecycleState s) {
@@ -154,7 +163,9 @@ final syncSchedulerProvider = Provider<SyncScheduler>((ref) {
   final scheduler = SyncScheduler(
     // Lectura perezosa: el motor (base, dio) solo se crea al sincronizar.
     requestSync: () => ref.read(syncEngineProvider).requestSync(),
-    connectivity: () => Connectivity().onConnectivityChanged,
+    onRedRecuperada: () =>
+        unawaited(ref.read(authRepositoryProvider).revocarPendiente()),
+    connectivity: ref.read(connectivityChangesProvider),
     hayRed: ref.read(hayRedProvider),
     lifecycle: () => bridge.stream,
   );

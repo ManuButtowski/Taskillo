@@ -19,10 +19,19 @@ abstract interface class RefreshTokenStorage {
 /// por proceso. Si algún componente pasa a otro proceso (`android:process`),
 /// esto deja de valer y dos renovaciones podrían presentar el mismo token.
 class SecureRefreshTokenStorage implements RefreshTokenStorage {
-  SecureRefreshTokenStorage([FlutterSecureStorage? storage])
-      : _storage = storage ?? const FlutterSecureStorage();
+  SecureRefreshTokenStorage([
+    FlutterSecureStorage? storage,
+    this._clave = 'refresh_token',
+  ]) : _storage = storage ?? const FlutterSecureStorage();
 
-  static const _clave = 'refresh_token';
+  /// Clave del refresh token de la sesión.
+  static const claveSesion = 'refresh_token';
+
+  /// Clave del refresh token de un cierre de sesión que no llegó al servidor
+  /// (pulido tras la 006, T006). Vive solo hasta que se revoca.
+  static const clavePendiente = 'pending_logout_refresh_token';
+
+  final String _clave;
   final FlutterSecureStorage _storage;
 
   @override

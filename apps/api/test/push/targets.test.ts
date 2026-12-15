@@ -112,14 +112,14 @@ describe('selectPushTargets', () => {
     expect(ids(await selectPushTargets(db.db, ana, FOREIGN_FAMILY))).toEqual([kept.deviceId]);
   });
 
-  it('tras cerrar todas las sesiones no sale ninguno (aunque conserven la fila y el token)', async () => {
+  it('tras cerrar todas las sesiones no sale ninguno (conservan la fila, pero sin token)', async () => {
     const ana = await user();
     await device(ana);
     await device(ana);
     await revokeAllSessions(db.db, ana);
     expect(await selectPushTargets(db.db, ana, FOREIGN_FAMILY)).toEqual([]);
     const [row] = await sql<{ n: number }[]>`SELECT count(*)::int AS n FROM devices WHERE fcm_token IS NOT NULL`;
-    expect(row!.n).toBe(2);
+    expect(row!.n).toBe(0);
   });
 
   it('tras cambiar la contraseña solo queda la sesión que la cambió, que es la emisora', async () => {

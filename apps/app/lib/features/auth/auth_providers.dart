@@ -22,6 +22,7 @@ import 'package:taskillo/sync/sync_rejections.dart';
 import 'package:taskillo/sync/sync_scheduler.dart';
 
 import 'auth_repository.dart';
+import 'session_lost_notice.dart';
 import 'device_info.dart';
 import 'profile_cache.dart';
 
@@ -66,6 +67,14 @@ final sharedPreferencesProvider = Provider<SharedPreferences>(
 
 final tokenStoreProvider = Provider<TokenStore>(
   (ref) => TokenStore(SecureRefreshTokenStorage()),
+);
+
+/// Dónde espera su cierre una sesión que no llegó al servidor (T006 del pulido).
+final pendingRevocationStorageProvider = Provider<RefreshTokenStorage>(
+  (ref) => SecureRefreshTokenStorage(
+    null,
+    SecureRefreshTokenStorage.clavePendiente,
+  ),
 );
 
 final profileCacheProvider = Provider<ProfileCache>(
@@ -115,6 +124,7 @@ final authRepositoryProvider = Provider<AuthRepository>(
     device: ref.watch(deviceInfoProvider),
     push: ref.watch(pushStoreProvider),
     hayRed: ref.watch(hayRedProvider),
+    pendingRevocation: ref.watch(pendingRevocationStorageProvider),
   ),
 );
 
@@ -130,15 +140,28 @@ class SessionController extends Notifier<SessionState> {
   /// Lee la sesión guardada sin esperar al servidor. No lanza si la base local
   /// falla: la sesión queda anónima y el login lo explica.
   Future<void> iniciar() async {
+    // Un cierre de sesión anterior sin red se completa ahora, sin esperar.
+    unawaited(_repo.revocarPendiente());
     final user = await _repo.restore();
+    // Una tarea de segundo plano pudo perder la sesión: se avisa una vez.
+    final perdida = await _consumirAvisoPerdida();
     if (user == null) {
-      state = const SessionAnonymous();
+      state = SessionAnonymous(caducada: perdida);
       return;
     }
     try {
       await _activar(user, restaurada: true);
     } on AuthException catch (e) {
       if (e.code != kErrorBaseLocal) rethrow;
+    }
+  }
+
+  Future<bool> _consumirAvisoPerdida() async {
+    try {
+      return await consumeSessionLost(ref.read(sharedPreferencesProvider));
+    } catch (e) {
+      debugPrint('sesión: no se pudo leer el aviso de sesión perdida (${e.runtimeType})');
+      return false;
     }
   }
 
@@ -174,6 +197,9 @@ class SessionController extends Notifier<SessionState> {
       );
     }
     state = SessionActive(user);
+    // Tras entrar hay red: se cierra en el servidor lo que quedara de cierres
+    // anteriores sin red (no solo en el arranque en frío).
+    if (!restaurada) unawaited(_repo.revocarPendiente());
     ref.read(syncSchedulerProvider).start();
     // Alarmas: tras fijar el dueño, nunca antes (research R9, punto 6).
     await ref.read(alarmServiceProvider).start();
@@ -286,6 +312,7 @@ class SessionController extends Notifier<SessionState> {
   /// al fijar el dueño. Si la sesión ya se cerró a propósito, no hace nada.
   Future<void> sesionCaducada() async {
     if (state is SessionAnonymous) return;
+    await _consumirAvisoPerdida();
     ref.read(syncSchedulerProvider).stop();
     // Tokens y perfil, lo primero: una tarea de segundo plano ya abierta relee
     // el perfil bajo los arrendamientos `alarms` y `today` y, sin él, no vuelve

@@ -18,6 +18,7 @@ void main() {
   late FakeAdapter adapter;
   late AuthRepository repo;
   late MemoryPushStore push;
+  late MemoryRefreshStorage pendiente;
 
   void montar(Handler handler) {
     adapter = FakeAdapter(handler);
@@ -34,6 +35,7 @@ void main() {
       cache: cache,
       device: FakeDeviceInfo(),
       push: push,
+      pendingRevocation: pendiente,
     );
   }
 
@@ -45,6 +47,7 @@ void main() {
     tokens = TokenStore(storage);
     cache = MemoryProfileCache();
     push = MemoryPushStore();
+    pendiente = MemoryRefreshStorage();
   });
 
   // Avisos (spec 006, research R12): el registro sigue a la sesión.
@@ -273,6 +276,143 @@ void main() {
       await repo.logout();
       expect(storage.value, isNull);
       expect(cache.user, isNull);
+    });
+  });
+
+  // Pulido tras la 006, T006: el cierre de sesión que no llegó al servidor deja una
+  // revocación pendiente y se reintenta una sola vez.
+  group('revocación pendiente tras cerrar sesión sin red', () {
+    Future<void> cerrarSinRed() async {
+      storage.value = 'R1';
+      tokens.accessToken = 'A1';
+      cache.user = usuarioEjemplo();
+      montar((o) async => throw DioException.connectionError(
+          requestOptions: o, reason: 'sin red'));
+      await repo.logout();
+    }
+
+    test('sin red al cerrar: lo local se borra y queda la revocación pendiente', () async {
+      await cerrarSinRed();
+      expect(storage.value, isNull);
+      expect(tokens.accessToken, isNull);
+      expect(cache.user, isNull);
+      expect(pendiente.value, 'R1');
+    });
+
+    test('cierre normal o con la sesión ya inválida (401): nada pendiente', () async {
+      storage.value = 'R1';
+      tokens.accessToken = 'A1';
+      montar((o) async => ResponseBody.fromString('', 204));
+      await repo.logout();
+      expect(pendiente.value, isNull);
+
+      storage.value = 'R1';
+      tokens.accessToken = 'A1';
+      montar((o) async => o.path.endsWith('/auth/refresh')
+          ? json(401, errorJson('invalid_refresh_token'))
+          : json(401, errorJson('unauthorized')));
+      await repo.logout();
+      expect(pendiente.value, isNull);
+    });
+
+    test('al volver la red se renueva y se cierra una sola vez, y se borra de local', () async {
+      await cerrarSinRed();
+      montar((o) async => o.path.endsWith('/auth/refresh')
+          ? json(200, {'tokens': tokensJson('A2', 'R2')})
+          : ResponseBody.fromString('', 204));
+
+      await repo.revocarPendiente();
+      expect(adapter.requests.map((r) => r.path), ['/auth/refresh', '/auth/logout']);
+      expect((adapter.requests.first.data as Map)['refreshToken'], 'R1');
+      expect(adapter.to('/auth/logout').single.headers['Authorization'], 'Bearer A2');
+      expect(pendiente.value, isNull);
+      // Y no toca la sesión del dispositivo.
+      expect(storage.value, isNull);
+      expect(tokens.accessToken, isNull);
+
+      await repo.revocarPendiente();
+      expect(adapter.requests, hasLength(2));
+    });
+
+    test('dos arranques a la vez: una sola revocación', () async {
+      await cerrarSinRed();
+      montar((o) async => o.path.endsWith('/auth/refresh')
+          ? json(200, {'tokens': tokensJson('A2', 'R2')})
+          : ResponseBody.fromString('', 204));
+      await Future.wait([repo.revocarPendiente(), repo.revocarPendiente()]);
+      expect(adapter.to('/auth/logout'), hasLength(1));
+    });
+
+    test('sigue sin red: se conserva; si la renovación ya rotó el token, se guarda el nuevo', () async {
+      await cerrarSinRed();
+      montar((o) async => throw DioException.connectionError(
+          requestOptions: o, reason: 'sin red'));
+      await repo.revocarPendiente();
+      expect(pendiente.value, 'R1');
+
+      montar((o) async => o.path.endsWith('/auth/refresh')
+          ? json(200, {'tokens': tokensJson('A2', 'R2')})
+          : throw DioException.connectionError(requestOptions: o, reason: 'sin red'));
+      await repo.revocarPendiente();
+      expect(pendiente.value, 'R2');
+    });
+
+    test('dos cierres sin red seguidos: la primera revocación no se pierde', () async {
+      await cerrarSinRed();
+      // Otra sesión (otro dispositivo y familia) y otro cierre sin red.
+      storage.value = 'R9';
+      tokens.accessToken = 'A9';
+      cache.user = usuarioEjemplo();
+      await repo.logout();
+
+      final cerrados = <String>[];
+      montar((o) async {
+        if (o.path.endsWith('/auth/refresh')) {
+          final r = (o.data as Map)['refreshToken'] as String;
+          cerrados.add(r);
+          return json(200, {'tokens': tokensJson('A-$r', 'N-$r')});
+        }
+        return ResponseBody.fromString('', 204);
+      });
+      await repo.revocarPendiente();
+      expect(cerrados, unorderedEquals(['R1', 'R9']));
+      expect(adapter.to('/auth/logout'), hasLength(2));
+      expect(pendiente.value, isNull);
+    });
+
+    test('con una de las dos fallando, solo queda pendiente la que no se cerró', () async {
+      await cerrarSinRed();
+      storage.value = 'R9';
+      tokens.accessToken = 'A9';
+      cache.user = usuarioEjemplo();
+      await repo.logout();
+
+      montar((o) async {
+        if (o.path.endsWith('/auth/refresh')) {
+          final r = (o.data as Map)['refreshToken'] as String;
+          if (r == 'R9') {
+            throw DioException.connectionError(requestOptions: o, reason: 'sin red');
+          }
+          return json(200, {'tokens': tokensJson('A2', 'R2')});
+        }
+        return ResponseBody.fromString('', 204);
+      });
+      await repo.revocarPendiente();
+      expect(pendiente.value, 'R9');
+    });
+
+    test('el servidor dice que la sesión ya no existe: se borra', () async {
+      await cerrarSinRed();
+      montar((o) async => json(401, errorJson('invalid_refresh_token')));
+      await repo.revocarPendiente();
+      expect(pendiente.value, isNull);
+    });
+
+    test('nunca lanza, ni con una respuesta rara', () async {
+      await cerrarSinRed();
+      montar((o) async => json(500, errorJson('internal_error')));
+      await repo.revocarPendiente();
+      expect(pendiente.value, 'R1');
     });
   });
 }

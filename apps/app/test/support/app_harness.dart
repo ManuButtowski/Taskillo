@@ -105,6 +105,7 @@ Future<AppDePrueba> montarApp(
   final container = ProviderContainer(overrides: [
     sharedPreferencesProvider.overrideWithValue(prefs),
     tokenStoreProvider.overrideWithValue(TokenStore(storage)),
+    pendingRevocationStorageProvider.overrideWithValue(MemoryRefreshStorage()),
     profileCacheProvider.overrideWithValue(
       perfilEnPreferencias ? perfil : cache,
     ),

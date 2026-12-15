@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:taskillo/core/api_client.dart';
 import 'package:taskillo/core/fallo_de_red.dart';
 import 'package:taskillo/core/token_store.dart';
@@ -33,6 +34,7 @@ class AuthRepository {
     required this.push,
     String Function()? newDeviceId,
     this._hayRed,
+    this.pendingRevocation,
   }) : _newDeviceId = newDeviceId ?? (() => const Uuid().v7());
 
   final Dio dio;
@@ -48,6 +50,13 @@ class AuthRepository {
   /// Comprobación de la red del dispositivo para distinguir "sin red" de
   /// "el servidor no responde". Sin ella, todo fallo sin respuesta es `network`.
   final Future<bool> Function()? _hayRed;
+
+  /// Refresh token de un cierre de sesión que no llegó al servidor, hasta que
+  /// [revocarPendiente] lo cierra allí. Sin él (tests, otros motores), no se
+  /// guarda nada.
+  final RefreshTokenStorage? pendingRevocation;
+
+  Future<void>? _revocando;
 
   static final _publica = Options(extra: {extraPublica: true});
 
@@ -177,13 +186,142 @@ class AuthRepository {
 
   /// Cierra la sesión: avisa al servidor si hay red y borra siempre los datos
   /// locales.
+  ///
+  /// Si el servidor no se enteró (sin red, tiempo agotado, 5xx o 429), la sesión
+  /// sigue viva allí y su dispositivo seguiría recibiendo avisos: se guarda el
+  /// refresh token solo para cerrarla en el siguiente arranque con red
+  /// ([revocarPendiente]).
   Future<void> logout() async {
     try {
       await dio.post<Object?>('/auth/logout');
-    } on DioException {
+    } on DioException catch (e) {
       // Sin red o sesión ya inválida: lo local se borra igualmente.
+      if (_sinLlegarAlServidor(e)) await _anotarRevocacion();
     } finally {
       await clearLocal();
+    }
+  }
+
+  bool _sinLlegarAlServidor(DioException e) {
+    final status = e.response?.statusCode;
+    return status == null || status >= 500 || status == 429 || status == 408;
+  }
+
+  /// Separador de los refresh tokens apuntados (un token nunca lleva saltos de
+  /// línea). Con un solo apunte el valor es el propio token.
+  static const _separador = '\n';
+
+  Future<List<String>> _leerApuntes(RefreshTokenStorage almacen) async {
+    final crudo = await almacen.read();
+    if (crudo == null) return [];
+    return crudo.split(_separador).where((t) => t.isNotEmpty).toList();
+  }
+
+  Future<void> _guardarApuntes(
+    RefreshTokenStorage almacen,
+    List<String> apuntes,
+  ) async {
+    if (apuntes.isEmpty) {
+      await almacen.delete();
+    } else {
+      await almacen.write(apuntes.join(_separador));
+    }
+  }
+
+  /// Apunta el refresh token vigente (el de antes de borrar lo local; la
+  /// petición pudo rotarlo) **sin perder los anteriores**: dos cierres sin red
+  /// seguidos dejan dos sesiones por cerrar.
+  Future<void> _anotarRevocacion() async {
+    final almacen = pendingRevocation;
+    if (almacen == null) return;
+    try {
+      final refresh = await tokens.refreshToken();
+      if (refresh == null) return;
+      final apuntes = await _leerApuntes(almacen);
+      if (!apuntes.contains(refresh)) apuntes.add(refresh);
+      await _guardarApuntes(almacen, apuntes);
+    } catch (_) {
+      // Sin almacén usable no hay nada que reintentar; lo local se borra igual.
+    }
+  }
+
+  /// Cierra en el servidor las sesiones de cierres anteriores que no llegaron:
+  /// para cada una renueva con el refresh token apuntado y llama a
+  /// `POST /auth/logout`. Una pasada a la vez; nunca lanza ni toca la sesión de
+  /// este dispositivo. Se borra el apunte cuando el servidor ya no tiene esa
+  /// sesión o la ha cerrado; sin red se conserva (con el token ya rotado, si lo
+  /// hubo) para el siguiente intento: arranque, inicio de sesión o vuelta de la
+  /// red.
+  Future<void> revocarPendiente() => _revocando ??= _revocarTodas().whenComplete(() {
+        _revocando = null;
+      });
+
+  Future<void> _revocarTodas() async {
+    final almacen = pendingRevocation;
+    if (almacen == null) return;
+    try {
+      final apuntes = await _leerApuntes(almacen);
+      for (final original in apuntes) {
+        String? restante = original;
+        var vigente = original;
+        try {
+          restante = await _revocar(original, (nuevo) async {
+            // El token rotado sustituye al original sin tocar los demás apuntes.
+            final actuales = await _leerApuntes(almacen);
+            final i = actuales.indexOf(vigente);
+            if (i >= 0) actuales[i] = nuevo;
+            vigente = nuevo;
+            await _guardarApuntes(almacen, actuales);
+          });
+        } catch (e) {
+          // Una respuesta rara no debe impedir cerrar las demás.
+          debugPrint('sesión: no se pudo cerrar una sesión pendiente (${e.runtimeType})');
+        }
+        // `restante` es el token que sigue pendiente (null si se cerró).
+        final actuales = await _leerApuntes(almacen);
+        actuales.removeWhere((t) => t == original || t == vigente);
+        if (restante != null) actuales.add(restante);
+        await _guardarApuntes(almacen, actuales);
+      }
+    } catch (e) {
+      debugPrint('sesión: no se pudo cerrar la sesión pendiente (${e.runtimeType})');
+    }
+  }
+
+  /// Cierra una sesión apuntada. Devuelve el token que sigue pendiente, o null
+  /// si ya no hay nada que cerrar.
+  Future<String?> _revocar(
+    String original,
+    Future<void> Function(String nuevo) alRotar,
+  ) async {
+    var refresh = original;
+    final String acceso;
+    try {
+      final r = await dio.post<Map<String, Object?>>(
+        '/auth/refresh',
+        data: RefreshRequest(refreshToken: refresh).toJson(),
+        options: _publica,
+      );
+      final nuevos = RefreshResponse.fromJson(r.data!).tokens;
+      // Rotado: el anterior ya no vale; si lo siguiente falla, se sigue con este.
+      refresh = nuevos.refreshToken;
+      acceso = nuevos.accessToken;
+      await alRotar(refresh);
+    } on DioException catch (e) {
+      // 401: la sesión ya no existe (caducó o se cerró por otra vía).
+      return e.response?.statusCode == 401 ? null : refresh;
+    }
+    try {
+      await dio.post<Object?>(
+        '/auth/logout',
+        options: Options(
+          extra: {extraPublica: true},
+          headers: {'Authorization': 'Bearer $acceso'},
+        ),
+      );
+      return null;
+    } on DioException catch (e) {
+      return e.response?.statusCode == 401 ? null : refresh;
     }
   }
 

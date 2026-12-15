@@ -1,7 +1,7 @@
 // Sesiones, dispositivos y rotación de refresh tokens (data-model.md, "Ciclo de vida de sesiones
 // y dispositivos"). Invariante: un dispositivo ↔ una familia. Todas las fechas salen de now() de
 // PostgreSQL, nunca del reloj de Node.
-import { and, eq, gt, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import type { Database } from '../db/client.js';
 import { devices, type DevicePlatform, sessions } from '../db/schema.js';
@@ -151,9 +151,25 @@ export async function rotateRefreshToken(db: Db, refreshToken: string): Promise<
     .update(sessions)
     .set({ revokedAt: sql`now()` })
     .where(and(eq(sessions.familyId, found.familyId), isNull(sessions.revokedAt)))
-    .returning({ id: sessions.id });
+    .returning({ id: sessions.id, deviceId: sessions.deviceId, userId: sessions.userId });
+  await clearFcmTokens(db, revoked);
   // Si ya estaba toda revocada ("cerrar todas"), el token viejo no dispara nada.
   return { ok: false, reason: revoked.length > 0 ? 'reused' : 'invalid' };
+}
+
+/**
+ * Un dispositivo cuya sesión se revoca deja de recibir avisos: se olvida su token FCM. (Cerrar sesión o
+ * quitar el dispositivo borran la fila entera.) La consulta de destinos ya exige una sesión viva; esto
+ * es la segunda barrera.
+ */
+async function clearFcmTokens(ex: DbExecutor, revoked: { deviceId: string; userId: string }[]): Promise<void> {
+  const ids = [...new Set(revoked.map((r) => r.deviceId))];
+  if (ids.length === 0) return;
+  const userIds = [...new Set(revoked.map((r) => r.userId))];
+  await ex
+    .update(devices)
+    .set({ fcmToken: null })
+    .where(and(inArray(devices.id, ids), inArray(devices.userId, userIds), isNotNull(devices.fcmToken)));
 }
 
 /** DELETE /me/sessions/{deviceId}: borra el dispositivo y, en cascada, todas sus sesiones. */
@@ -197,7 +213,8 @@ export async function revokeAllSessions(
         options.exceptFamilyId ? ne(sessions.familyId, options.exceptFamilyId) : undefined,
       ),
     )
-    .returning({ id: sessions.id });
+    .returning({ id: sessions.id, deviceId: sessions.deviceId, userId: sessions.userId });
+  await clearFcmTokens(db, rows);
   return rows.length;
 }
 

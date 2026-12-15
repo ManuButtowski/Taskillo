@@ -179,6 +179,9 @@ describe('DELETE /me/push-token', () => {
     const tablet = await loginAgain(t, ana);
     await put(t, ana, { token: TOKEN });
     await put(t, tablet, { token: OTHER });
+    // Antes de borrar, cada dispositivo de la cuenta tiene el suyo.
+    expect(await tokenOf(ana.deviceId)).toBe(TOKEN);
+    expect(await tokenOf(tablet.deviceId)).toBe(OTHER);
     for (let i = 0; i < 2; i++) {
       const res = await remove(t, ana);
       expect(res.status).toBe(204);

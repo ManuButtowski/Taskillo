@@ -56,6 +56,7 @@ void main() {
           tokenStoreProvider.overrideWithValue(
             TokenStore(MemoryRefreshStorage('R1'))..accessToken = 'A1',
           ),
+          pendingRevocationStorageProvider.overrideWithValue(MemoryRefreshStorage()),
           httpAdapterProvider.overrideWithValue(FakeAdapter(handler)),
         ],
       );
@@ -180,6 +181,7 @@ void main() {
           tokenStoreProvider.overrideWithValue(
             TokenStore(MemoryRefreshStorage('R1'))..accessToken = 'A1',
           ),
+          pendingRevocationStorageProvider.overrideWithValue(MemoryRefreshStorage()),
           httpAdapterProvider.overrideWithValue(red),
           sessionProvider.overrideWith(_SesionActiva.new),
         ],

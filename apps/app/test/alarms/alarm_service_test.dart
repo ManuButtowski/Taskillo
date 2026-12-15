@@ -574,6 +574,109 @@ void main() {
       expect(programaDentro, isTrue);
     });
 
+    test('si el arrendamiento no llega, reintenta solo cuando pasa el plazo', () async {
+      await _tarea(db, 't1');
+      service.dispose();
+      service = AlarmService(
+        db: db,
+        scheduler: scheduler = FakeScheduler(),
+        prefs: () => prefs,
+        now: () => now,
+        zone: () => zone,
+        sessionActive: () async => true,
+        lease: arrendamiento,
+        leaseRetry: const Duration(milliseconds: 40),
+      );
+      await service.start();
+      arrendamiento.ocupado = true;
+      await service.reconcile();
+      expect(await filas(), isEmpty);
+
+      arrendamiento.ocupado = false;
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      expect(await filas(), hasLength(1));
+      expect(scheduler.calls.where((c) => c.startsWith('schedule')), hasLength(1));
+    });
+
+    test('con una fila huérfana de otro motor, reconcile acaba programando sin intervención',
+        () async {
+      var reloj = 1000000;
+      final lease = SqliteCrossIsolateLease(
+        db,
+        nowMs: () => reloj,
+        maxWait: (_) => const Duration(milliseconds: 30),
+        pollInterval: const Duration(milliseconds: 5),
+      );
+      await db.customStatement(
+        'INSERT INTO cross_isolate_leases (name, holder, expires_at) VALUES (?, ?, ?)',
+        [kAlarmsLease, 'motor-muerto', reloj + 60000],
+      );
+      await _tarea(db, 't1');
+      service.dispose();
+      service = AlarmService(
+        db: db,
+        scheduler: scheduler = FakeScheduler(),
+        prefs: () => prefs,
+        now: () => now,
+        zone: () => zone,
+        sessionActive: () async => true,
+        lease: lease,
+        leaseRetry: const Duration(milliseconds: 40),
+      );
+      await service.start();
+      await service.reconcile();
+      expect(await filas(), isEmpty, reason: 'el dueño aún no ha caducado');
+
+      reloj += 61000; // caduca la fila
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(await filas(), hasLength(1));
+    });
+
+    test('parar el servicio cancela el reintento pendiente', () async {
+      await _tarea(db, 't1');
+      service.dispose();
+      service = AlarmService(
+        db: db,
+        scheduler: scheduler = FakeScheduler(),
+        prefs: () => prefs,
+        now: () => now,
+        zone: () => zone,
+        sessionActive: () async => true,
+        lease: arrendamiento,
+        leaseRetry: const Duration(milliseconds: 40),
+      );
+      await service.start();
+      arrendamiento.ocupado = true;
+      await service.reconcile();
+      await service.stop();
+      arrendamiento.ocupado = false;
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      expect(await filas(), isEmpty);
+    });
+
+    test('cancelAll no espera a un arrendamiento cuyo dueño ya expiró', () async {
+      var reloj = 5000000;
+      final lease = SqliteCrossIsolateLease(db, nowMs: () => reloj);
+      await db.customStatement(
+        'INSERT INTO cross_isolate_leases (name, holder, expires_at) VALUES (?, ?, ?)',
+        [kAlarmsLease, 'motor-muerto', reloj - 1],
+      );
+      service.dispose();
+      service = AlarmService(
+        db: db,
+        scheduler: scheduler = FakeScheduler(),
+        prefs: () => prefs,
+        now: () => now,
+        zone: () => zone,
+        sessionActive: () async => true,
+        lease: lease,
+      );
+      final reloj2 = Stopwatch()..start();
+      await service.cancelAll();
+      expect(reloj2.elapsed, lessThan(const Duration(seconds: 2)));
+      expect(scheduler.calls, ['cancelAll']);
+    });
+
     test('cancelAll cancela dentro del arrendamiento y, si no llega, igual',
         () async {
       await service.cancelAll();

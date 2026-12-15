@@ -28,7 +28,7 @@ ALTER TABLE task_groups ADD COLUMN is_visible_in_widget BOOLEAN NOT NULL DEFAULT
 
 - `TEXT`, nulo por defecto. Solo dispositivos `android` (`CHECK`). Único entre **todas** las filas
   (un token es de una instalación).
-- Formato: `^[A-Za-z0-9_:-]{1,4096}$` (mismo patrón en Zod).
+- Formato: `^[A-Za-z0-9_:-]{1,4096}$` es el patrón de **Zod**. El `CHECK` real (`0005_widget_push.sql`) separa el patrón (`~ '^[A-Za-z0-9_:-]+$'`) y la longitud (`char_length(fcm_token) <= 4096`), porque PostgreSQL rechaza repeticiones como `{1,4096}`.
 - Lo escribe solo `PUT /me/push-token` (dispositivo de la familia del token de acceso con sesión
   viva) y lo borra `DELETE /me/push-token`, el envío cuando FCM responde que el token ya no vale, o
   el `PUT` de otro dispositivo con el mismo token (se le pone `NULL`).
