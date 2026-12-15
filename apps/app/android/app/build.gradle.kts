@@ -6,6 +6,14 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Avisos (FCM, spec 006, research R13): `google-services.json` es de cada
+// proyecto de Firebase y no se sube. Sin él (CI, PC sin configurar) la app
+// compila y funciona igual, sin avisos y con el servicio desactivado.
+val fcmEnabled = file("google-services.json").exists()
+if (fcmEnabled) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 // Firma de release: apps/app/android/key.properties (ignorado por Git; plantilla en
 // key.properties.example). Sin él, el build de release falla; debug y la CI no lo necesitan.
 val keyPropertiesFile = rootProject.file("key.properties")
@@ -51,6 +59,7 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["fcmEnabled"] = fcmEnabled
     }
 
     signingConfigs {
@@ -83,6 +92,9 @@ dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     // La misma versión que trae `workmanager_android`: el widget encola desde Kotlin.
     implementation("androidx.work:work-runtime-ktx:2.11.2")
+    // Solo Gradle: sin `firebase_core` de Flutter, Windows no cambia (R13).
+    implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
+    implementation("com.google.firebase:firebase-messaging")
     testImplementation("junit:junit:4.13.2")
     // `org.json` de verdad en los tests: el de `android.jar` solo lanza.
     testImplementation("org.json:json:20240303")
