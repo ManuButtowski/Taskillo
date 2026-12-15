@@ -76,6 +76,9 @@ flutter run -d <android> --dart-define=API_BASE_URL=http://10.0.2.2:3000
 - En el móvil real **[MANUEL]**: con la base de prueba de 3 años generada por el test (o el banco
   de la 004 ampliado), abrir Estadísticas sin red y medir < 1 s desde el toque hasta ver el
   gráfico (cronómetro o `BENCH|`). Resultado en `.claude/informes/007-gamificacion/`.
+- En ese mismo móvil, comprobar que las estadísticas salen con algún día **provisional** (completar
+  sin red): sus consultas usan `json_each` de SQLite, comprobado en Windows y Linux pero no en un
+  Android real (QA del bloque 3, hallazgo 5). Si fallara, el resumen o el mes no cargarían.
 
 ## E. Lo que debe seguir igual
 
