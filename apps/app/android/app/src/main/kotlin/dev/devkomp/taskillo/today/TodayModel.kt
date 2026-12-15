@@ -56,7 +56,7 @@ object TodayModel {
     fun acceptsTap(lastAccepted: Long?, now: Long): Boolean =
         lastAccepted == null || abs(now - lastAccepted) >= TAP_GUARD_MILLIS
 
-    fun key(taskId: String, occurrenceDate: String) ="$taskId|$occurrenceDate"
+    fun key(taskId: String, occurrenceDate: String) = "$taskId|$occurrenceDate"
 
     /** Los enlaces que abren la app (contracts/widget-snapshot.md §4). */
     const val TODAY_URI = "taskillo://today"

@@ -34,6 +34,17 @@ void main() {
     expect(fuente, isNot(contains('alarms.setAndAllowWhileIdle(')));
   });
 
+  // Segunda revisión de ese QA: el JUnit prueba `acceptsTap`, no que el
+  // receptor la use.
+  test('el receptor filtra el doble toque antes de ocultar la tarea', () {
+    final fuente = _kotlin('TodayActionReceiver.kt');
+    final filtro = fuente.indexOf('if (!TodayStore.acceptsTap(context)) return');
+    final ocultar = fuente.indexOf('TodayStore.hide(');
+    expect(filtro, isNonNegative);
+    expect(ocultar, greaterThan(filtro));
+    expect('TodayStore.markTap('.allMatches(fuente), hasLength(2));
+  });
+
   test('Kotlin encola la tarea que despacha el callbackDispatcher', () {
     expect(_kotlin('BackgroundWork.kt'), contains('"$kWidgetActionTask"'));
   });
