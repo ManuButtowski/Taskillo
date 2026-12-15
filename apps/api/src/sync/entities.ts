@@ -287,8 +287,10 @@ const taskExceptionDef: SyncEntityDef<TaskExceptionRowValue, TaskExceptionInputV
 };
 
 type TaskCompletionDb = typeof taskCompletions.$inferSelect;
+/** Entrada del completado tras `normalize`: lleva el día de copas que calcula el servidor. */
+type NormalizedCompletion = TaskCompletionInputValue & { cupDate?: string };
 
-const taskCompletionDef: SyncEntityDef<TaskCompletionRowValue, TaskCompletionInputValue, TaskCompletionDb> = {
+const taskCompletionDef: SyncEntityDef<TaskCompletionRowValue, NormalizedCompletion, TaskCompletionDb> = {
   name: 'taskCompletion',
   pullKey: 'taskCompletions',
   pushField: 'taskCompletion',
@@ -306,22 +308,29 @@ const taskCompletionDef: SyncEntityDef<TaskCompletionRowValue, TaskCompletionInp
     version: r.version,
     serverSeq: Number(r.serverSeq),
   }),
+  // `cupDate` sale de `normalize` (nunca del cliente: no está en TaskCompletionInput). La copa no
+  // se escribe aquí: la reparte cups_recompute_day.
   toValues: (i) => ({
     taskId: i.taskId,
     occurrenceDate: i.occurrenceDate,
     completedAt: new Date(i.completedAt),
+    cupDate: i.cupDate,
   }),
   // Sin completedAt: completar dos veces la misma ocurrencia es `unchanged` y conserva la
   // primera hora (SC-005).
   sameContent: (r, i) => r.taskId === i.taskId.toLowerCase() && r.occurrenceDate === i.occurrenceDate,
   // completedAt = min(completedAt, now()) con el reloj del servidor, en milisegundos como la API.
-  normalize: async (tx, _userId, _id, input) => {
-    const [row] = await selectRows<{ at: string }>(
+  // Spec 007 (research R2): en la misma consulta, el día de copas con la zona del perfil vigente al
+  // aplicar el cambio. Solo se escribe en un alta o al revivir: un completado vivo es `unchanged`.
+  normalize: async (tx, userId, _id, input) => {
+    const [row] = await selectRows<{ at: string; cup_date: string }>(
       tx,
-      sql`SELECT to_char(LEAST(${input.completedAt}::timestamptz, now()) AT TIME ZONE 'UTC',
-                         'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at`,
+      sql`SELECT to_char(c.at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at,
+                 to_char((c.at AT TIME ZONE u.timezone)::date, 'YYYY-MM-DD') AS cup_date
+          FROM (SELECT date_trunc('milliseconds', LEAST(${input.completedAt}::timestamptz, now())) AS at) c
+          JOIN users u ON u.id = ${userId}`,
     );
-    return { ...input, completedAt: row!.at };
+    return { ...input, completedAt: row!.at, cupDate: row!.cup_date };
   },
   validate: async (tx, userId, id, i) => {
     if (id.toLowerCase() !== completionId(i.taskId, i.occurrenceDate)) return NOT_DERIVED;

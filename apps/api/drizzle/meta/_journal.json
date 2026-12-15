@@ -43,6 +43,13 @@
       "when": 1797260016762,
       "tag": "0005_widget_push",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797347180430,
+      "tag": "0006_gamification",
+      "breakpoints": true
     }
   ]
 }

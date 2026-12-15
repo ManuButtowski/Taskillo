@@ -17,6 +17,7 @@ import {
   integer,
   pgSequence,
   pgTable,
+  primaryKey,
   smallint,
   text,
   time,
@@ -264,7 +265,8 @@ export const syncPurgeMarks = pgTable(
 // ---------------------------------------------------------------------------------------------
 // Spec 003 (data-model.md, "Migración 0003"). Hora de reloj: DATE + TIME en la zona del usuario
 // (users.timezone); TIMESTAMPTZ solo en las columnas de servidor y en completed_at.
-// Sin las columnas de FR-014 (points_awarded, comment, photo_key, published_at).
+// Sin las columnas de FR-014 de la Fase 4 (comment, photo_key, published_at); points_awarded llega
+// con la spec 007 (migración 0006).
 
 export const RECURRENCE_TYPES = ['DAILY', 'WEEKLY', 'MONTHLY'] as const;
 export type RecurrenceType = (typeof RECURRENCE_TYPES)[number];
@@ -388,6 +390,10 @@ export const taskCompletions = pgTable(
     userId: uuid('user_id').notNull(),
     occurrenceDate: date('occurrence_date', { mode: 'string' }).notNull(), // fecha original
     completedAt: timestamptz('completed_at').notNull(), // del cliente, nunca posterior a now() (R2)
+    // Spec 007 (research R1 y R2): la copa (0 o 1) solo la escribe cups_recompute_day; el día de
+    // copas lo fija el servidor con users.timezone al dar de alta o revivir. Ninguno viene del cliente.
+    pointsAwarded: smallint('points_awarded').notNull().default(0),
+    cupDate: date('cup_date', { mode: 'string' }).notNull(),
     createdAt: timestamptz('created_at').notNull().defaultNow(),
     updatedAt: timestamptz('updated_at').notNull().defaultNow(),
     deletedAt: timestamptz('deleted_at'),
@@ -407,7 +413,31 @@ export const taskCompletions = pgTable(
     }).onDelete('cascade'),
     unique('task_completions_task_date_key').on(t.taskId, t.occurrenceDate),
     check('task_completions_version_chk', sql`version >= 1`),
+    check('task_completions_points_chk', sql`points_awarded IN (0, 1)`),
     index('idx_task_completions_sync').on(t.userId, t.serverSeq),
     index('idx_task_completions_purge').on(t.deletedAt).where(sql`deleted_at IS NOT NULL`),
+    index('idx_task_completions_cup_day').on(t.userId, t.cupDate).where(sql`deleted_at IS NULL`),
+  ],
+);
+
+// ---------------------------------------------------------------------------------------------
+// Spec 007 (data-model.md, servidor; research R4).
+
+// 11. HISTORIAL DE LA META DIARIA DE RACHA (no sincronizable: viaja por /me/gamification)
+// Meta de un día d = la fila con mayor effective_from <= d; sin filas, 1.
+export const streakGoals = pgTable(
+  'streak_goals',
+  {
+    userId: uuid('user_id').notNull(),
+    effectiveFrom: date('effective_from', { mode: 'string' }).notNull(), // hoy + 1 en users.timezone
+    goal: smallint('goal').notNull(),
+    createdAt: timestamptz('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ name: 'streak_goals_pkey', columns: [t.userId, t.effectiveFrom] }),
+    foreignKey({ name: 'streak_goals_user_id_fkey', columns: [t.userId], foreignColumns: [users.id] }).onDelete(
+      'cascade',
+    ),
+    check('streak_goals_goal_chk', sql`goal BETWEEN 1 AND 1000`),
   ],
 );

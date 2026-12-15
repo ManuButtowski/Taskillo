@@ -78,6 +78,7 @@ function insertCompletion(taskId: string, userId: string, fields: Fields = {}) {
     user_id: userId,
     occurrence_date: '2027-01-04',
     completed_at: '2027-01-04T10:00:00Z',
+    cup_date: '2027-01-04', // spec 007: NOT NULL
     ...fields,
   };
   return sql`INSERT INTO task_completions ${sql(row)} RETURNING *`;
@@ -217,10 +218,11 @@ describe('migraciones 0003 y 0004: objetos', () => {
     expect(cols).toHaveLength(6);
   });
 
-  it('no crea las columnas de FR-014 (gamificación y red social)', async () => {
+  // points_awarded llega con la spec 007 (migración 0006; test/db/gamification-schema.test.ts).
+  it('no crea las columnas de FR-014 de la red social (Fase 4)', async () => {
     const cols = await sql`SELECT table_name || '.' || column_name AS col FROM information_schema.columns
                            WHERE table_schema = 'public'
-                             AND column_name IN ('points_awarded', 'comment', 'photo_key', 'published_at')`;
+                             AND column_name IN ('comment', 'photo_key', 'published_at')`;
     expect(cols).toEqual([]);
     const idx = await sql`SELECT indexname FROM pg_indexes WHERE schemaname = 'public'
                           AND indexname IN ('idx_completions_published', 'idx_completions_user_date')`;
