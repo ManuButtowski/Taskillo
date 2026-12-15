@@ -60,3 +60,21 @@ Preferencia de guardia: regla de lint → test → paso de CI → (último recur
 
 - **Error que previene:** registrar el token de FCM de una cuenta en otra (sesión perdida o cambio de cuenta sin cerrar) o dar por bueno un registro que ya no vale. El token identifica al móvil, no a la cuenta: lo que cambia con la sesión es el dispositivo.
 - **Guardia:** el par `(token, deviceId)` solo se da por registrado con ese dispositivo (cada inicio de sesión crea uno nuevo) y `AuthRepository.clearLocal` y `endLostSession` lo olvidan. `test/push/push_registration_test.dart` (no repite el mismo par, repite con otro dispositivo, sin sesión no pide ni envía, 409 no se reintenta), `test/push/push_app_test.dart` (app montada: arranque, inicio y cierre de sesión) y `test/background/background_tasks_test.dart` (tarea `taskillo.push_token.task`: sin sesión o con otro dueño no envía, sesión perdida lo olvida). Arrendamiento `push` comprobado en `test/core/wiring_test.dart`.
+
+## Un título de fecha nunca se recorta (spec 005, cabecera del Cuadrante)
+
+- **Error:** en el Cuadrante en Semana, «14 – 20 de diciembre de 2026» saltaba a dos líneas dentro de la barra superior (alto fijo) y «2026» quedaba cortado (`maxLines: 2` con puntos suspensivos).
+- **Guardia:** el periodo va en una línea con `FittedBox(scaleDown)` en la barra (anchura 400 dp) y, fuera de ella, sin límite de líneas para que la fila crezca. Test que monta el Cuadrante en Semana a 360 dp (letra 130 %), 600, 900 y 1280 dp, con una semana que cruza de mes y otra de año: sin excepciones, sin `didExceedMaxLines`, dentro de su botón, y en la barra una línea con texto efectivo >= 11 sp. Ninguna fecha lleva `maxLines` con altura fija.
+- **Dónde vive:** `apps/app/test/features/schedule/cuadrante_periodo_test.dart` y `apps/app/test/features/accesibilidad_test.dart`.
+
+## Fechas y números con la letra muy grande (spec 005, QA de la cabecera del Cuadrante)
+
+- **Error (repetido: fecha cortada):** el guardia del apartado anterior solo miraba el periodo. La cabecera de días de la semana partía «28» (se leía «2») en compacto y ponía «Miércoles…» en amplio con la letra al 150-200 %; el título «Cuadrante» se cortaba con el indicador en error.
+- **Guardia:** con la app entera (raíl o barra inferior) y «Error al sincronizar», a 320-2210 dp y letra 100-200 %, cada texto de `semana-cabecera`, el periodo y el título se lee entero (sin líneas de más, sin recorte de alto ni ancho, sin palabra o número partido y con 11 sp reales como mínimo); además, las horas del eje y los números de la tira del Calendario al 200 %. Un texto de fecha en una celda de ancho fijo va en `FittedBox(scaleDown)`, nunca con puntos suspensivos.
+- **Dónde vive:** `apps/app/test/features/schedule/cuadrante_periodo_test.dart`.
+
+## Fechas, pestañas y títulos con letra grande (spec 005, QA de la cabecera del Cuadrante, segunda revisión)
+
+- **Error (repetido: fecha o título cortado):** el guardia solo miraba el Cuadrante. En el Calendario amplio la fecha del día elegido, al lado de «Nueva tarea», se partía en mitad de palabra o de año; las etiquetas de la barra inferior («Calendari/o», «Cuadrant/e») ya se partían a 360 dp con la letra al 130 %; «Calendario» salía como «Calen…» a 320 dp; y con la escala no lineal de Android 14 (`scale(1100)` devuelve 1100) «Cuadrante» se cortaba en tabletas.
+- **Guardia:** la comprobación `seLeeEntero` (`apps/app/test/support/se_lee_entero.dart`) se aplica a la fecha y el recuento del Calendario a 1100-1600 dp con letra 100-200 %; a las cinco etiquetas de la barra y del raíl (una línea, dentro de su destino, con etiqueta para el lector) y a los cinco títulos a 320-1100 dp; y hay un caso con `TextScaler` no lineal. Reglas: un texto que comparte fila con un botón lo hace bajar de línea cuando no cabe; una etiqueta de ancho fijo limita su escala a lo que mide el texto más largo; un umbral por tamaño de letra se calcula con `scale(16) / 16`, nunca escalando una medida de pantalla.
+- **Dónde vive:** `apps/app/test/features/schedule/cuadrante_periodo_test.dart` y `apps/app/test/features/accesibilidad_test.dart`.

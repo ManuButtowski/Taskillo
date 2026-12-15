@@ -223,12 +223,16 @@ class DayTimeline extends StatelessWidget {
       left: 0,
       top: _y(h * 60) - 8,
       width: anchoDeHoras - 6,
+      // Con la letra grande se reduce en vez de partirse ("09:0" / "0").
       child: ExcludeSemantics(
-        child: Text(
-          horaDeMinuto(h * 60),
-          textAlign: TextAlign.right,
-          style: tema.textTheme.labelSmall?.copyWith(
-            color: tema.colorScheme.onSurfaceVariant,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerRight,
+          child: Text(
+            horaDeMinuto(h * 60),
+            style: tema.textTheme.labelSmall?.copyWith(
+              color: tema.colorScheme.onSurfaceVariant,
+            ),
           ),
         ),
       ),
@@ -569,10 +573,13 @@ class DayTimeline extends StatelessWidget {
                     color: color,
                     borderRadius: BorderRadius.circular(4),
                   ),
-                  child: Text(
-                    horaDeMinuto(guia!),
-                    style: tema.textTheme.labelSmall?.copyWith(
-                      color: tema.colorScheme.onPrimary,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      horaDeMinuto(guia!),
+                      style: tema.textTheme.labelSmall?.copyWith(
+                        color: tema.colorScheme.onPrimary,
+                      ),
                     ),
                   ),
                 ),
