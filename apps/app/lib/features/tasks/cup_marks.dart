@@ -9,10 +9,9 @@ import '../../data/local/database.dart';
 import '../../domain/cups/cups.dart';
 import '../../domain/occurrences/engine.dart';
 import '../../domain/occurrences/local_date.dart';
+import '../stats/gamification_repository.dart';
 
-/// Tope diario de copas sin la copia de `GET /me/gamification` (data-model.md,
-/// `GamificationSettings`).
-const kDefaultDailyCupCap = 20;
+export '../stats/gamification_repository.dart' show kDefaultDailyCupCap;
 
 /// Copa de un completado: si vale copa y si está pendiente de confirmar.
 ///
@@ -115,8 +114,11 @@ class CupMarks {
       _byDay[day.toString()] ?? (cups: 0, provisional: false);
 }
 
-/// Tope diario de copas. T012 lo leerá de la copia de `GET /me/gamification`.
-final dailyCupCapProvider = Provider<int>((ref) => kDefaultDailyCupCap);
+/// Tope diario de copas: el de la copia de `GET /me/gamification` (o 20 sin
+/// ella, [kDefaultDailyCupCap]).
+final dailyCupCapProvider = Provider<int>(
+  (ref) => ref.watch(gamificationSettingsProvider.select((s) => s.dailyCupCap)),
+);
 
 /// Copas de la base local; se recalculan con cada cambio de los completados.
 final cupMarksProvider = StreamProvider.autoDispose<CupMarks>((ref) {

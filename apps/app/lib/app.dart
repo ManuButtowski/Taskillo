@@ -7,6 +7,7 @@ import 'core/theme.dart';
 import 'core/theme_mode.dart';
 import 'data/local/db_change_signal.dart';
 import 'features/auth/auth_providers.dart';
+import 'features/stats/gamification_repository.dart';
 import 'features/today_widget/today_providers.dart';
 import 'features/today_widget/widget_launch.dart';
 import 'push/push_providers.dart';
@@ -24,6 +25,8 @@ class TaskilloApp extends ConsumerWidget {
     ref.watch(todayPublishingProvider);
     // Una tarea de segundo plano pudo perder la sesión con la app viva.
     ref.watch(storedSessionWatcherProvider);
+    // Tope y meta diaria al día al volver a primer plano (spec 007).
+    ref.watch(gamificationRefreshWatcherProvider);
     // Abrir la app desde el widget o la notificación (spec 006).
     ref.watch(widgetLaunchProvider);
     // Avisos de cambios de otros dispositivos (solo Android).

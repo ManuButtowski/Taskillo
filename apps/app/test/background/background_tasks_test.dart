@@ -477,6 +477,22 @@ void main() {
       await prefs.reload();
       expect(prefs.getBool('session_lost_notice'), isTrue);
     });
+
+    test('borra la copia de gamificación con el perfil (spec 007)', () async {
+      await sesion();
+      await prefs.setString(
+        'gamificacion',
+        '{"dailyCupCap": 20, "streakGoals": []}',
+      );
+      almacen.value = null; // el cliente ya borró el token de la sesión perdida
+      final s = await abrir();
+      addTearDown(() => s.close(closeDb: false));
+
+      await s.endLostSession();
+
+      await prefs.reload();
+      expect(prefs.getString('gamificacion'), isNull);
+    });
   });
 
   test('una tarea desconocida termina bien sin abrir la base', () async {
