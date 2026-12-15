@@ -60,6 +60,7 @@ void main() {
     container = ProviderContainer(
       overrides: [
         tokenStoreProvider.overrideWithValue(TokenStore(storage)),
+    pendingRevocationStorageProvider.overrideWithValue(MemoryRefreshStorage()),
         profileCacheProvider.overrideWithValue(cache),
         deviceInfoProvider.overrideWithValue(FakeDeviceInfo()),
         httpAdapterProvider.overrideWithValue(adapter),

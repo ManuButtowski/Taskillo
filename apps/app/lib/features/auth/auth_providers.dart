@@ -68,6 +68,14 @@ final tokenStoreProvider = Provider<TokenStore>(
   (ref) => TokenStore(SecureRefreshTokenStorage()),
 );
 
+/// Dónde espera su cierre una sesión que no llegó al servidor (T006 del pulido).
+final pendingRevocationStorageProvider = Provider<RefreshTokenStorage>(
+  (ref) => SecureRefreshTokenStorage(
+    null,
+    SecureRefreshTokenStorage.clavePendiente,
+  ),
+);
+
 final profileCacheProvider = Provider<ProfileCache>(
   (ref) => SharedPreferencesProfileCache(ref.watch(sharedPreferencesProvider)),
 );
@@ -115,6 +123,7 @@ final authRepositoryProvider = Provider<AuthRepository>(
     device: ref.watch(deviceInfoProvider),
     push: ref.watch(pushStoreProvider),
     hayRed: ref.watch(hayRedProvider),
+    pendingRevocation: ref.watch(pendingRevocationStorageProvider),
   ),
 );
 
@@ -130,6 +139,8 @@ class SessionController extends Notifier<SessionState> {
   /// Lee la sesión guardada sin esperar al servidor. No lanza si la base local
   /// falla: la sesión queda anónima y el login lo explica.
   Future<void> iniciar() async {
+    // Un cierre de sesión anterior sin red se completa ahora, sin esperar.
+    unawaited(_repo.revocarPendiente());
     final user = await _repo.restore();
     if (user == null) {
       state = const SessionAnonymous();

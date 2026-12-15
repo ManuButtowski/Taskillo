@@ -77,7 +77,7 @@ con su guardia.
   estado no es error y no sale el texto del aviso de servidor. **Guardia**: ese test más uno que exija
   que todo fallo que no sea `DioException` y no tenga clasificación propia siga yendo a `servidor`
   (para que el cambio no oculte errores reales).
-- [ ] T006 Token FCM tras cerrar sesión sin red (cierre 4b; leve 3 del bloque 8). Hoy el servidor
+- [x] T006 Token FCM tras cerrar sesión sin red (cierre 4b; leve 3 del bloque 8). Hoy el servidor
   conserva el token del dispositivo hasta que otra cuenta lo registre o caduque la sesión. Objetivo: que
   no siga recibiendo avisos de una sesión que el usuario cerró. Opción preferida: el cierre de sesión sin
   red deja una revocación pendiente y se reintenta `POST /auth/logout` (o `DELETE /me/push-token`, según

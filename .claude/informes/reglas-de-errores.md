@@ -84,3 +84,9 @@ Preferencia de guardia: regla de lint → test → paso de CI → (último recur
 - **Error:** un motor que moría con el arrendamiento `alarms` o `sync` tomado dejaba a los demás esperando hasta 60 s; la reconciliación de alarmas abandonada por `LeaseTimeoutException` no se reintentaba hasta el siguiente cambio de la base o las 6 h; en Windows (instancia única) el primer ciclo esperaba a filas de un proceso ya muerto.
 - **Guardia:** en Windows `SqliteCrossIsolateLease.forPlatform` vacía los arrendamientos al arrancar (no en Android); `AlarmService` reintenta tras `kAlarmLeaseRetry` (70 s) y `stop()` cancela el reintento; `cancelAll` no espera a un dueño ya caducado.
 - **Dónde vive:** `apps/app/test/core/cross_isolate_lease_test.dart` y `apps/app/test/alarms/alarm_service_test.dart`.
+
+## Cierre de sesión sin red deja viva la sesión y el token de avisos (pulido tras la 006, T006)
+
+- **Error:** si `POST /auth/logout` no llegaba, la app borraba sus tokens y el servidor conservaba la sesión y el `fcm_token` del dispositivo (seguía recibiendo avisos).
+- **Guardia:** la app apunta el refresh token en una clave aparte (`pending_logout_refresh_token`) y `AuthRepository.revocarPendiente` (en `iniciar()`) renueva y cierra una sola vez, borrando el apunte; la API deja a `NULL` el `fcm_token` de los dispositivos cuya sesión se revoca (cerrar todas, contraseña, reutilización de refresh).
+- **Dónde vive:** `apps/app/test/features/auth/auth_repository_test.dart` y `apps/api/test/auth/sessions.test.ts`. Los tests que montan los providers reales sobrescriben `pendingRevocationStorageProvider`.

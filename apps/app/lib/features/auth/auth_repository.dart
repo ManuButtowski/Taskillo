@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:taskillo/core/api_client.dart';
 import 'package:taskillo/core/fallo_de_red.dart';
 import 'package:taskillo/core/token_store.dart';
@@ -33,6 +34,7 @@ class AuthRepository {
     required this.push,
     String Function()? newDeviceId,
     this._hayRed,
+    this.pendingRevocation,
   }) : _newDeviceId = newDeviceId ?? (() => const Uuid().v7());
 
   final Dio dio;
@@ -48,6 +50,13 @@ class AuthRepository {
   /// Comprobación de la red del dispositivo para distinguir "sin red" de
   /// "el servidor no responde". Sin ella, todo fallo sin respuesta es `network`.
   final Future<bool> Function()? _hayRed;
+
+  /// Refresh token de un cierre de sesión que no llegó al servidor, hasta que
+  /// [revocarPendiente] lo cierra allí. Sin él (tests, otros motores), no se
+  /// guarda nada.
+  final RefreshTokenStorage? pendingRevocation;
+
+  Future<void>? _revocando;
 
   static final _publica = Options(extra: {extraPublica: true});
 
@@ -177,13 +186,86 @@ class AuthRepository {
 
   /// Cierra la sesión: avisa al servidor si hay red y borra siempre los datos
   /// locales.
+  ///
+  /// Si el servidor no se enteró (sin red, tiempo agotado, 5xx o 429), la sesión
+  /// sigue viva allí y su dispositivo seguiría recibiendo avisos: se guarda el
+  /// refresh token solo para cerrarla en el siguiente arranque con red
+  /// ([revocarPendiente]).
   Future<void> logout() async {
     try {
       await dio.post<Object?>('/auth/logout');
-    } on DioException {
+    } on DioException catch (e) {
       // Sin red o sesión ya inválida: lo local se borra igualmente.
+      if (_sinLlegarAlServidor(e)) await _anotarRevocacion();
     } finally {
       await clearLocal();
+    }
+  }
+
+  bool _sinLlegarAlServidor(DioException e) {
+    final status = e.response?.statusCode;
+    return status == null || status >= 500 || status == 429 || status == 408;
+  }
+
+  /// Apunta el refresh token vigente (el de antes de borrar lo local; la
+  /// petición pudo rotarlo).
+  Future<void> _anotarRevocacion() async {
+    final almacen = pendingRevocation;
+    if (almacen == null) return;
+    try {
+      final refresh = await tokens.refreshToken();
+      if (refresh != null) await almacen.write(refresh);
+    } catch (_) {
+      // Sin almacén usable no hay nada que reintentar; lo local se borra igual.
+    }
+  }
+
+  /// Cierra en el servidor la sesión de un cierre anterior que no llegó: renueva
+  /// con el refresh token apuntado y llama a `POST /auth/logout`. Una sola a la
+  /// vez; nunca lanza ni toca la sesión de este dispositivo. Se borra el
+  /// apunte cuando el servidor ya no tiene esa sesión o la ha cerrado; sin red
+  /// se conserva (con el token ya rotado, si lo hubo) para el siguiente arranque.
+  Future<void> revocarPendiente() => _revocando ??= _revocar().whenComplete(() {
+        _revocando = null;
+      });
+
+  Future<void> _revocar() async {
+    final almacen = pendingRevocation;
+    if (almacen == null) return;
+    try {
+      var refresh = await almacen.read();
+      if (refresh == null) return;
+      final String acceso;
+      try {
+        final r = await dio.post<Map<String, Object?>>(
+          '/auth/refresh',
+          data: RefreshRequest(refreshToken: refresh).toJson(),
+          options: _publica,
+        );
+        final nuevos = RefreshResponse.fromJson(r.data!).tokens;
+        // Rotado: el anterior ya no vale; si lo siguiente falla, se sigue con este.
+        refresh = nuevos.refreshToken;
+        acceso = nuevos.accessToken;
+        await almacen.write(refresh);
+      } on DioException catch (e) {
+        // 401: la sesión ya no existe (caducó o se cerró por otra vía).
+        if (e.response?.statusCode == 401) await almacen.delete();
+        return;
+      }
+      try {
+        await dio.post<Object?>(
+          '/auth/logout',
+          options: Options(
+            extra: {extraPublica: true},
+            headers: {'Authorization': 'Bearer $acceso'},
+          ),
+        );
+        await almacen.delete();
+      } on DioException catch (e) {
+        if (e.response?.statusCode == 401) await almacen.delete();
+      }
+    } catch (e) {
+      debugPrint('sesión: no se pudo cerrar la sesión pendiente (${e.runtimeType})');
     }
   }
 
