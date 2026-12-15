@@ -40,6 +40,8 @@ doc/api/
 **/android/app/profile/
 **/android/app/release/
 **/android/key.properties
+# Configuración de Firebase de cada proyecto (spec 006): no se sube.
+apps/app/android/app/google-services.json
 *.jks
 *.keystore
 

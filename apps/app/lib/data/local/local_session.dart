@@ -8,7 +8,7 @@ import 'database.dart';
 /// Versión del esquema de sincronización de la app. Sube cuando cambia el
 /// contrato (tabla nueva, campos nuevos): las filas sin cambios pendientes se
 /// descargan de nuevo.
-const int kSyncSchemaVersion = 2;
+const int kSyncSchemaVersion = 3;
 
 /// Ciclo de vida de la base local (data-model.md, "Ciclo de vida de la base
 /// local").

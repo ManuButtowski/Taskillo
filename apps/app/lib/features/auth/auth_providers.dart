@@ -1,15 +1,21 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:taskillo/core/api_client.dart';
 import 'package:taskillo/core/config.dart';
+import 'package:taskillo/core/cross_isolate_lease.dart';
 import 'package:taskillo/core/fallo_de_red.dart';
 import 'package:taskillo/core/token_store.dart';
 import 'package:taskillo/alarms/alarm_providers.dart';
 import 'package:taskillo/data/generated/exports.dart';
 import 'package:taskillo/data/local/local_session.dart';
 import 'package:taskillo/features/tasks/pending_deletions.dart';
+import 'package:taskillo/features/today_widget/today_providers.dart';
+import 'package:taskillo/push/push_store.dart';
 import 'package:taskillo/sync/outbox.dart';
 import 'package:taskillo/sync/sync_engine.dart';
 import 'package:taskillo/sync/sync_rejections.dart';
@@ -66,6 +72,10 @@ final profileCacheProvider = Provider<ProfileCache>(
   (ref) => SharedPreferencesProfileCache(ref.watch(sharedPreferencesProvider)),
 );
 
+final pushStoreProvider = Provider<PushStore>(
+  (ref) => SharedPreferencesPushStore(ref.watch(sharedPreferencesProvider)),
+);
+
 final deviceInfoProvider = Provider<DeviceInfoProvider>(
   (ref) => const SystemDeviceInfoProvider(),
 );
@@ -93,6 +103,7 @@ final dioProvider = Provider<Dio>((ref) {
     onSesionCaducada: () =>
         ref.read(sessionProvider.notifier).sesionCaducada(),
     onRenovando: (v) => ref.read(renovandoSesionProvider.notifier).fijar(v),
+    lease: ref.watch(crossIsolateLeaseProvider),
   );
 });
 
@@ -102,6 +113,7 @@ final authRepositoryProvider = Provider<AuthRepository>(
     tokens: ref.watch(tokenStoreProvider),
     cache: ref.watch(profileCacheProvider),
     device: ref.watch(deviceInfoProvider),
+    push: ref.watch(pushStoreProvider),
     hayRed: ref.watch(hayRedProvider),
   ),
 );
@@ -187,6 +199,9 @@ class SessionController extends Notifier<SessionState> {
     } catch (e) {
       debugPrint('alarmas: no se pudo cancelar la renovación (${e.runtimeType})');
     }
+    // El widget y la notificación dejan de enseñar tareas antes de vaciar la
+    // base: si el proceso muriera a medias, no quedarían a la vista.
+    await ref.read(todayPublisherProvider).publishSignedOut();
     await ref.read(localSessionProvider).wipeAll();
     state = const SessionAnonymous();
   }
@@ -272,6 +287,14 @@ class SessionController extends Notifier<SessionState> {
   Future<void> sesionCaducada() async {
     if (state is SessionAnonymous) return;
     ref.read(syncSchedulerProvider).stop();
+    // Tokens y perfil, lo primero: una tarea de segundo plano ya abierta relee
+    // el perfil bajo los arrendamientos `alarms` y `today` y, sin él, no vuelve
+    // a programar ni a publicar lo que se cancela aquí (QA 006, bloque 5).
+    try {
+      await _repo.clearLocal();
+    } catch (e) {
+      debugPrint('sesión: no se pudo borrar la sesión local (${e.runtimeType})');
+    }
     // Sin sesión no debe sonar nada: ni en Android (alarmas ya programadas del
     // sistema) ni en un PC compartido, donde saldrían títulos de la cuenta
     // anterior. Se cancelan las alarmas, se vacía `scheduled_alarms` y se para
@@ -292,7 +315,47 @@ class SessionController extends Notifier<SessionState> {
     // el borrado pendiente se escribe ahora, no se pierde ni se escribe luego
     // en la base de otra cuenta.
     await ref.read(pendingDeletionsProvider.notifier).confirmar();
-    await _repo.clearLocal();
+    // La base se conserva, pero sin sesión sus tareas no se enseñan fuera.
+    await ref.read(todayPublisherProvider).publishSignedOut();
     state = const SessionAnonymous(caducada: true);
+  }
+
+  /// Una tarea de segundo plano pudo perder la sesión (`endLostSession`) con la
+  /// app viva: borró tokens y perfil, pero aquí la sesión sigue activa. Al
+  /// volver a primer plano se relee el perfil y, si ya no está, la sesión
+  /// caduca también aquí (QA 006, bloque 5, hallazgo 1).
+  Future<void> comprobarSesionGuardada() async {
+    if (state is! SessionActive) return;
+    final User? guardado;
+    try {
+      guardado = await ref.read(profileCacheProvider).readFresh();
+    } catch (e) {
+      debugPrint('sesión: no se pudo releer el perfil (${e.runtimeType})');
+      return;
+    }
+    if (guardado == null && state is SessionActive) await sesionCaducada();
+  }
+}
+
+/// Al volver a primer plano comprueba que la sesión guardada sigue
+/// ([SessionController.comprobarSesionGuardada]). Lo vigila `TaskilloApp`.
+final storedSessionWatcherProvider = Provider<void>((ref) {
+  final observador = _AlVolver(
+    () => unawaited(
+      ref.read(sessionProvider.notifier).comprobarSesionGuardada(),
+    ),
+  );
+  WidgetsBinding.instance.addObserver(observador);
+  ref.onDispose(() => WidgetsBinding.instance.removeObserver(observador));
+});
+
+class _AlVolver with WidgetsBindingObserver {
+  _AlVolver(this._alVolver);
+
+  final void Function() _alVolver;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _alVolver();
   }
 }

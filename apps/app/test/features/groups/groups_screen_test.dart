@@ -71,6 +71,7 @@ class _Repo implements GroupsRepository {
           colorHex: porId[ids[i]]!.colorHex,
           icon: porId[ids[i]]!.icon,
           sortOrder: i,
+          isVisibleInWidget: true,
         ),
     ]);
   }
@@ -83,6 +84,7 @@ class _Repo implements GroupsRepository {
     required String name,
     required String colorHex,
     String? icon,
+    bool isVisibleInWidget = true,
   }) async {
     creados.add(name);
     final g = LocalTaskGroup(
@@ -91,6 +93,7 @@ class _Repo implements GroupsRepository {
       colorHex: colorHex,
       icon: icon,
       sortOrder: grupos.length,
+      isVisibleInWidget: true,
     );
     fijar([...grupos, g]);
     return g;
@@ -102,6 +105,7 @@ class _Repo implements GroupsRepository {
     required String name,
     required String colorHex,
     required String? icon,
+    bool? isVisibleInWidget,
   }) async {
     editados.add((id, name));
     fijar([
@@ -113,6 +117,7 @@ class _Repo implements GroupsRepository {
                 colorHex: colorHex,
                 icon: icon,
                 sortOrder: g.sortOrder,
+                isVisibleInWidget: true,
               )
             : g,
     ]);
@@ -134,6 +139,7 @@ LocalTaskGroup _g(
   colorHex: color,
   icon: icono,
   sortOrder: orden,
+  isVisibleInWidget: true,
 );
 
 Future<_Repo> _montar(
@@ -643,6 +649,18 @@ void main() {
       expect(repo.editados, [('a', 'Oficina')]);
       expect(_nombres(tester), ['Oficina']);
       expect(find.byKey(const Key('grupo-editor-panel')), findsOneWidget);
+    });
+
+    _prueba('el panel también ofrece mostrar el grupo en el widget (FR-013: en '
+        'todas las plataformas)', (tester) async {
+      await _montar(tester, tamano: amplio, grupos: [_g('a', 'Trabajo', 0)]);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('grupo-editor-panel')),
+          matching: find.text('Mostrar en el widget y la notificación'),
+        ),
+        findsOneWidget,
+      );
     });
 
     _prueba('Cancelar descarta los cambios del panel', (tester) async {

@@ -19,6 +19,7 @@ export 'models/push_response.dart';
 export 'models/push_result.dart';
 export 'models/push_result_error.dart';
 export 'models/push_status.dart';
+export 'models/push_token_request.dart';
 export 'models/recurrence_type.dart';
 export 'models/refresh_request.dart';
 export 'models/refresh_response.dart';

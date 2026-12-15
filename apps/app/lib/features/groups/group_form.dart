@@ -51,6 +51,7 @@ class _GroupFormScreenState extends ConsumerState<GroupFormScreen> {
   late final TextEditingController _nombre;
   late String _colorHex;
   String? _icono;
+  late bool _visibleEnWidget;
   String? _error;
   bool _guardando = false;
 
@@ -66,6 +67,7 @@ class _GroupFormScreenState extends ConsumerState<GroupFormScreen> {
     _nombre.text = g?.name ?? '';
     _colorHex = g?.colorHex.toUpperCase() ?? _colorInicial;
     _icono = g?.icon;
+    _visibleEnWidget = g?.isVisibleInWidget ?? true;
     _error = null;
   }
 
@@ -82,7 +84,8 @@ class _GroupFormScreenState extends ConsumerState<GroupFormScreen> {
     final g = widget.grupo;
     return _nombre.text.trim() != (g?.name ?? '') ||
         _colorHex != (g?.colorHex.toUpperCase() ?? _colorInicial) ||
-        _icono != g?.icon;
+        _icono != g?.icon ||
+        _visibleEnWidget != (g?.isVisibleInWidget ?? true);
   }
 
   bool get _valido => _largo > 0 && _largo <= maxNombreGrupo;
@@ -115,6 +118,7 @@ class _GroupFormScreenState extends ConsumerState<GroupFormScreen> {
           name: _nombre.text.trim(),
           colorHex: _colorHex,
           icon: _icono,
+          isVisibleInWidget: _visibleEnWidget,
         );
       } else {
         await repo.update(
@@ -122,6 +126,7 @@ class _GroupFormScreenState extends ConsumerState<GroupFormScreen> {
           name: _nombre.text.trim(),
           colorHex: _colorHex,
           icon: _icono,
+          isVisibleInWidget: _visibleEnWidget,
         );
       }
       if (!mounted) return;
@@ -217,6 +222,8 @@ class _GroupFormScreenState extends ConsumerState<GroupFormScreen> {
                 ..._seccionColor(context, columnas: 6),
                 const SizedBox(height: 20),
                 ..._seccionIcono(context, columnas: 6),
+                const SizedBox(height: 20),
+                _interruptorWidget(context),
                 if (editando) ...[
                   const SizedBox(height: 28),
                   OutlinedButton.icon(
@@ -350,6 +357,8 @@ class _GroupFormScreenState extends ConsumerState<GroupFormScreen> {
                     const SizedBox(height: 20),
                     ...icono,
                   ],
+                  const SizedBox(height: 20),
+                  _interruptorWidget(context),
                   const SizedBox(height: 24),
                   Wrap(
                     alignment: WrapAlignment.end,
@@ -401,6 +410,20 @@ class _GroupFormScreenState extends ConsumerState<GroupFormScreen> {
       ),
     );
   }
+
+  /// Visibilidad del grupo en el widget y la notificación de Android (spec 006,
+  /// FR-007). Se ofrece en todas las plataformas: el ajuste se sincroniza.
+  Widget _interruptorWidget(BuildContext context) => SwitchListTile(
+    key: const Key('grupo-visible-widget'),
+    contentPadding: EdgeInsets.zero,
+    title: Text(
+      'Mostrar en el widget y la notificación',
+      style: Theme.of(context).textTheme.titleSmall,
+    ),
+    subtitle: const Text('En la app se sigue viendo igual'),
+    value: _visibleEnWidget,
+    onChanged: (v) => setState(() => _visibleEnWidget = v),
+  );
 
   Widget _titulo(BuildContext context, String texto) => Padding(
     padding: const EdgeInsets.only(bottom: 8),

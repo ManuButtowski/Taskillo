@@ -6,6 +6,7 @@ import 'package:taskillo/alarms/alarm_providers.dart';
 import 'package:taskillo/alarms/alarm_scheduler.dart';
 import 'package:taskillo/alarms/alarm_service.dart';
 import 'package:taskillo/alarms/time_zones.dart';
+import 'package:taskillo/core/cross_isolate_lease.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/features/auth/auth_providers.dart';
 
@@ -20,6 +21,8 @@ class _Servicio extends AlarmService {
         prefs: () => p,
         now: DateTime.now,
         zone: () => 'Europe/Madrid',
+        sessionActive: () async => true,
+        lease: CrossIsolateLease.none,
       );
 
   int pedidas = 0;

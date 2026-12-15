@@ -17,6 +17,11 @@ class TaskGroups extends Table {
   TextColumn get icon => text().nullable()();
   IntColumn get sortOrder => integer()();
 
+  /// Se ve en el widget y la notificación de Android (spec 006, FR-007). No
+  /// cambia nada de lo que muestra la app.
+  BoolColumn get isVisibleInWidget =>
+      boolean().withDefault(const Constant(true))();
+
   /// Última versión conocida del servidor; null = nunca la devolvió.
   IntColumn get version => integer().nullable()();
   IntColumn get serverSeq => integer().nullable()();
@@ -176,6 +181,24 @@ class SyncState extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// Arrendamiento entre motores de Flutter que comparten la base (spec 006,
+/// research R4). Solo local, sin datos del usuario: no se sincroniza ni se vacía
+/// al cerrar sesión.
+@DataClassName('LocalCrossIsolateLease')
+class CrossIsolateLeases extends Table {
+  /// `refresh`, `sync` o `today`.
+  TextColumn get name => text()();
+
+  /// Id aleatorio de quien lo tiene; null = libre.
+  TextColumn get holder => text().nullable()();
+
+  /// ms desde epoch; caducado = libre.
+  IntColumn get expiresAt => integer().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {name};
+}
+
 @DriftDatabase(
   tables: [
     TaskGroups,
@@ -185,6 +208,7 @@ class SyncState extends Table {
     ScheduledAlarms,
     SyncOutbox,
     SyncState,
+    CrossIsolateLeases,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -222,13 +246,34 @@ class AppDatabase extends _$AppDatabase {
       );
 
   /// 1: tablas iniciales. 2: `sync_state.generation`. 3: tareas, excepciones,
-  /// completados y alarmas programadas.
+  /// completados y alarmas programadas. 4: `task_groups.is_visible_in_widget` y
+  /// `cross_isolate_leases` (spec 006).
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
+  /// La app y el segundo plano de Android comparten la base y pueden abrirla a
+  /// la vez (al crearla y tras actualizar). Por eso la creación y la migración
+  /// van enteras en una transacción que toma el cerrojo de escritura antes de
+  /// leer la versión: quien llega segundo espera y ya no encuentra nada que
+  /// hacer, y un corte a mitad deja la base como estaba.
   @override
   MigrationStrategy get migration => MigrationStrategy(
-    onUpgrade: (m, from, to) async {
+    onCreate: (m) => transaction(() async {
+      // Aún no hay tablas que tocar: crear la primera (lleva `IF NOT EXISTS`)
+      // toma el cerrojo. Si otra conexión la está creando, espera a que
+      // confirme y entonces ya no hace nada.
+      await m.createTable(taskGroups);
+      if (await _versionActual() >= schemaVersion) return;
+      await m.createAll();
+      await customStatement('PRAGMA user_version = $schemaVersion');
+    }),
+    onUpgrade: (m, _, to) => transaction(() async {
+      // No cambia ningún dato: solo toma el cerrojo de escritura.
+      await customStatement('UPDATE sync_state SET id = id');
+      // La versión que leyó drift al abrir puede haber quedado vieja.
+      final from = await _versionActual();
+      if (from >= to) return;
+
       if (from < 2) await m.addColumn(syncState, syncState.generation);
       if (from < 3) {
         await m.createTable(tasks);
@@ -241,8 +286,20 @@ class AppDatabase extends _$AppDatabase {
         await m.createIndex(idxTaskExceptionsTask);
         await m.createIndex(idxTaskCompletionsOccurrence);
       }
-    },
+      if (from < 4) {
+        await m.addColumn(taskGroups, taskGroups.isVisibleInWidget);
+        await m.createTable(crossIsolateLeases);
+      }
+      // Drift la fija después, fuera de la transacción: tiene que confirmarse
+      // junto con el esquema.
+      await customStatement('PRAGMA user_version = $to');
+    }),
   );
+
+  Future<int> _versionActual() async {
+    final fila = await customSelect('PRAGMA user_version').getSingle();
+    return fila.read<int>('user_version');
+  }
 }
 
 /// Con dos conexiones al mismo fichero (app y segundo plano), un escritor espera

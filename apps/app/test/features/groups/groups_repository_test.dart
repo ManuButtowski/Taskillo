@@ -68,6 +68,7 @@ void main() {
         'colorHex': '#3B82F6',
         'icon': 'work',
         'sortOrder': 0,
+        'isVisibleInWidget': true,
       });
       expect(cambios, 1);
     });
@@ -108,6 +109,55 @@ void main() {
     });
   });
 
+  group('isVisibleInWidget (spec 006)', () {
+    Future<Object?> ultimoEnviado() async =>
+        (jsonDecode((await _cola(db)).last.payload!) as Map)['isVisibleInWidget'];
+
+    test('el alta lo guarda (activado por defecto) y lo encola', () async {
+      final visible = await repo.create(name: 'A', colorHex: '#3B82F6');
+      expect(visible.isVisibleInWidget, isTrue);
+      final oculto = await repo.create(
+        name: 'B',
+        colorHex: '#3B82F6',
+        isVisibleInWidget: false,
+      );
+      expect(oculto.isVisibleInWidget, isFalse);
+      expect(await ultimoEnviado(), isFalse);
+    });
+
+    test('editar lo cambia; sin indicarlo se conserva', () async {
+      await _sembrar(db, 'a', 0);
+      await repo.update(
+        'a',
+        name: 'N',
+        colorHex: '#3B82F6',
+        icon: null,
+        isVisibleInWidget: false,
+      );
+      expect((await repo.watchAll().first).single.isVisibleInWidget, isFalse);
+      expect(await ultimoEnviado(), isFalse);
+
+      await repo.update('a', name: 'M', colorHex: '#3B82F6', icon: null);
+      expect((await repo.watchAll().first).single.isVisibleInWidget, isFalse);
+      expect(await ultimoEnviado(), isFalse);
+    });
+
+    test('reordenar envía el valor de cada grupo', () async {
+      await repo.create(name: 'A', colorHex: '#3B82F6');
+      await repo.create(
+        name: 'B',
+        colorHex: '#3B82F6',
+        isVisibleInWidget: false,
+      );
+      await repo.reorder(['id-1', 'id-0']);
+      final porFila = {
+        for (final e in await _cola(db))
+          e.rowId: (jsonDecode(e.payload!) as Map)['isVisibleInWidget'],
+      };
+      expect(porFila, {'id-0': true, 'id-1': false});
+    });
+  });
+
   group('update', () {
     test('cambia la fila, conserva version y encola con base_version', () async {
       await _sembrar(db, 'a', 3, version: 5);
@@ -127,6 +177,7 @@ void main() {
         'colorHex': '#EF4444',
         'icon': null,
         'sortOrder': 3,
+        'isVisibleInWidget': true,
       });
       expect(cambios, 1);
     });

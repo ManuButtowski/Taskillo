@@ -1,0 +1,346 @@
+import 'dart:ui' show IsolateNameServer;
+
+import 'package:drift/drift.dart' show Value;
+import 'package:drift/native.dart';
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:taskillo/alarms/alarm_providers.dart';
+import 'package:taskillo/alarms/alarm_scheduler.dart';
+import 'package:taskillo/alarms/time_zones.dart';
+import 'package:taskillo/background/background_services.dart';
+import 'package:taskillo/background/background_tasks.dart';
+import 'package:taskillo/background/sync_queue.dart';
+import 'package:taskillo/core/token_store.dart';
+import 'package:taskillo/data/local/database.dart';
+import 'package:taskillo/data/local/db_change_signal.dart';
+import 'package:taskillo/data/local/local_session.dart';
+import 'package:taskillo/features/auth/auth_providers.dart';
+import 'package:taskillo/features/auth/profile_cache.dart';
+import 'package:taskillo/features/tasks/tasks_providers.dart';
+import 'package:taskillo/features/today_widget/today_providers.dart';
+import 'package:taskillo/push/push_providers.dart';
+import 'package:taskillo/sync/sync_engine.dart';
+
+import '../support/app_harness.dart';
+import '../support/fake_adapter.dart';
+import '../support/fake_alarm_scheduler.dart';
+import '../support/fake_today_surface.dart';
+import '../support/fakes.dart';
+
+/// Cableado de las piezas compartidas entre motores de Flutter (spec 006,
+/// research R4 y R5): el resto de tests las montan a mano y no notarían que la
+/// app dejara de conectarlas.
+void main() {
+  group('los providers usan el arrendamiento real sobre la base local', () {
+    late AppDatabase db;
+
+    setUp(() {
+      db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+    });
+
+    /// Quién tiene ahora el arrendamiento [name] en la base de la app.
+    Future<String?> dueno(String name) async => (await (db.select(
+      db.crossIsolateLeases,
+    )..where((l) => l.name.equals(name))).getSingleOrNull())?.holder;
+
+    /// Contenedor con los providers reales; solo se simulan la red, el almacén
+    /// seguro y el fichero de la base.
+    ProviderContainer contenedor(Handler handler) {
+      final c = ProviderContainer(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          tokenStoreProvider.overrideWithValue(
+            TokenStore(MemoryRefreshStorage('R1'))..accessToken = 'A1',
+          ),
+          httpAdapterProvider.overrideWithValue(FakeAdapter(handler)),
+        ],
+      );
+      addTearDown(c.dispose);
+      return c;
+    }
+
+    test('dioProvider renueva la sesión con "refresh" tomado', () async {
+      String? alRenovar;
+      final c = contenedor((o) async {
+        if (o.path.endsWith('/auth/refresh')) {
+          alRenovar = await dueno('refresh');
+          return json(200, {'tokens': tokensJson('A2', 'R2')});
+        }
+        return o.headers['Authorization'] == 'Bearer A2'
+            ? json(200, {'ok': true})
+            : json(401, errorJson('unauthorized'));
+      });
+
+      await c.read(dioProvider).get<Object>('/me');
+
+      expect(alRenovar, isNotNull);
+      expect(await dueno('refresh'), isNull, reason: 'se libera al acabar');
+    });
+
+    test('syncEngineProvider sincroniza con "sync" tomado', () async {
+      String? alBajar;
+      final c = contenedor((o) async {
+        alBajar = await dueno('sync');
+        return json(200, {
+          'cursor': 0,
+          'hasMore': false,
+          'taskGroups': <Object?>[],
+          'tasks': <Object?>[],
+          'taskExceptions': <Object?>[],
+          'taskCompletions': <Object?>[],
+        });
+      });
+      await LocalSession(db).ensureOwner('u1');
+
+      await c.read(syncEngineProvider).sync();
+
+      expect(alBajar, isNotNull);
+      expect(await dueno('sync'), isNull, reason: 'se libera al acabar');
+    });
+
+    test('todayPublisherProvider publica con "today" tomado', () async {
+      final alPublicar = <String?>[];
+      final superficie = FakeTodaySurface()
+        ..alPublicar = (_) async => alPublicar.add(await dueno('today'));
+      final c = ProviderContainer(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          todaySurfaceProvider.overrideWithValue(superficie),
+          profileCacheProvider.overrideWithValue(MemoryProfileCache()),
+        ],
+      );
+      addTearDown(c.dispose);
+
+      await c.read(todayPublisherProvider).publish();
+      await c.read(todayPublisherProvider).publishSignedOut();
+
+      expect(alPublicar, [isNotNull, isNotNull]);
+      expect(await dueno('today'), isNull, reason: 'se libera al acabar');
+    });
+
+    // QA 006 bloque 5, hallazgo 1: sin el arrendamiento, la reconciliación de un
+    // motor se colaría entre el borrado del perfil y la cancelación de otro.
+    test('alarmServiceProvider reconcilia y cancela con "alarms" tomado', () async {
+      initTimeZones();
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final alLlamar = <String?>[];
+      final programador = _ProgramadorEspia(
+        () async => alLlamar.add(await dueno('alarms')),
+      );
+      final c = ProviderContainer(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          profileCacheProvider.overrideWithValue(
+            MemoryProfileCache(usuarioEjemplo()),
+          ),
+          alarmSchedulerProvider.overrideWithValue(programador),
+          clockProvider.overrideWithValue(() => DateTime.utc(2027, 1, 10, 8)),
+        ],
+      );
+      addTearDown(c.dispose);
+      await LocalSession(db).ensureOwner('u1');
+      await _tareaConAlarma(db);
+
+      await c.read(alarmServiceProvider).reconcile();
+      await c.read(alarmServiceProvider).cancelAll();
+
+      expect(programador.calls, [startsWith('schedule'), 'cancelAll']);
+      expect(alLlamar, [isNotNull, isNotNull]);
+      expect(await dueno('alarms'), isNull, reason: 'se libera al acabar');
+    });
+  });
+
+  group('el registro de avisos usa su arrendamiento', () {
+    test('en la app y en el segundo plano, con "push" tomado', () async {
+      initTimeZones();
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      Future<String?> dueno() async => (await (db.select(
+        db.crossIsolateLeases,
+      )..where((l) => l.name.equals('push'))).getSingleOrNull())?.holder;
+      await SharedPreferencesProfileCache(prefs).write(usuarioEjemplo());
+      await LocalSession(db).ensureOwner('u1');
+      final alEnviar = <String?>[];
+      final red = FakeAdapter((o) async {
+        if (o.path.endsWith('/me/push-token')) alEnviar.add(await dueno());
+        return ResponseBody.fromString('', 204);
+      });
+      final c = ProviderContainer(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          tokenStoreProvider.overrideWithValue(
+            TokenStore(MemoryRefreshStorage('R1'))..accessToken = 'A1',
+          ),
+          httpAdapterProvider.overrideWithValue(red),
+          sessionProvider.overrideWith(_SesionActiva.new),
+        ],
+      );
+      addTearDown(c.dispose);
+
+      await c.read(pushRegistrationProvider).register(() async => 'app');
+      await runBackgroundTask(
+        kPushTokenTask,
+        input: {'token': 'fondo'},
+        open: () => BackgroundServices.open(
+          openDb: () => db,
+          refreshStorage: MemoryRefreshStorage('R1'),
+          getPrefs: () async => prefs,
+          httpAdapter: red,
+          scheduler: FakeScheduler(),
+          surface: FakeTodaySurface(),
+        ),
+        closeDb: false,
+      );
+
+      expect(alEnviar, [isNotNull, isNotNull]);
+      expect(await dueno(), isNull, reason: 'se libera al acabar');
+    });
+  });
+
+  // `BackgroundServices` compone sin Riverpod: nada impediría pasarle
+  // `CrossIsolateLease.none` o un arrendamiento sobre otra base. Se comprueba en
+  // la base que abre que cada pieza toma el suyo.
+  test('el segundo plano renueva, sincroniza y publica con los arrendamientos '
+      'de su base', () async {
+    initTimeZones();
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    Future<String?> dueno(String name) async => (await (db.select(
+      db.crossIsolateLeases,
+    )..where((l) => l.name.equals(name))).getSingleOrNull())?.holder;
+    await SharedPreferencesProfileCache(prefs).write(usuarioEjemplo());
+    await LocalSession(db).ensureOwner('u1');
+
+    await _tareaConAlarma(db);
+
+    String? alRenovar;
+    String? alBajar;
+    final alPublicar = <String?>[];
+    final alProgramar = <String?>[];
+    final red = FakeAdapter((o) async {
+      if (o.path.endsWith('/auth/refresh')) {
+        alRenovar = await dueno('refresh');
+        return json(200, {'tokens': tokensJson('A1', 'R2')});
+      }
+      if (o.headers['Authorization'] != 'Bearer A1') {
+        return json(401, errorJson('unauthorized'));
+      }
+      alBajar = await dueno('sync');
+      return json(200, {
+        'cursor': 0,
+        'hasMore': false,
+        'taskGroups': <Object?>[],
+        'tasks': <Object?>[],
+        'taskExceptions': <Object?>[],
+        'taskCompletions': <Object?>[],
+      });
+    });
+    final superficie = FakeTodaySurface()
+      ..alPublicar = (_) async => alPublicar.add(await dueno('today'));
+
+    final ok = await runBackgroundTask(
+      kSyncTask,
+      open: () => BackgroundServices.open(
+        openDb: () => db,
+        refreshStorage: MemoryRefreshStorage('R1'),
+        getPrefs: () async => prefs,
+        httpAdapter: red,
+        scheduler: _ProgramadorEspia(
+          () async => alProgramar.add(await dueno('alarms')),
+        ),
+        surface: superficie,
+        now: () => DateTime.utc(2027, 1, 10, 8),
+      ),
+      closeDb: false,
+    );
+
+    expect(ok, isTrue);
+    expect(alRenovar, isNotNull);
+    expect(alBajar, isNotNull);
+    expect(alPublicar, [isNotNull]);
+    expect(alProgramar, [isNotNull]);
+    for (final nombre in ['refresh', 'sync', 'today', 'alarms']) {
+      expect(await dueno(nombre), isNull, reason: '$nombre se libera');
+    }
+  });
+
+  // Sin esto, lo completado desde el widget no subiría hasta abrir la app.
+  test('el segundo plano encola la subida con `workmanager` en Android y con '
+      'nada en el resto', () async {
+    SharedPreferences.setMockInitialValues({});
+    Future<SyncQueue> cola(TargetPlatform plataforma) async {
+      debugDefaultTargetPlatformOverride = plataforma;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      final s = await BackgroundServices.open(
+        openDb: () => AppDatabase(NativeDatabase.memory()),
+        refreshStorage: MemoryRefreshStorage(),
+        scheduler: FakeScheduler(),
+        surface: FakeTodaySurface(),
+      );
+      await s.close();
+      debugDefaultTargetPlatformOverride = null;
+      return s.syncQueue;
+    }
+
+    expect(await cola(TargetPlatform.android), isA<WorkmanagerSyncQueue>());
+    expect(await cola(TargetPlatform.windows), isA<NoopSyncQueue>());
+  });
+
+  // Si alguien quita `ref.watch(dbChangeSignalProvider)` de `TaskilloApp`, lo
+  // escrito desde el widget no refrescaría la app abierta.
+  testWidgets('la app registra el puerto de cambios de la base', (tester) async {
+    IsolateNameServer.removePortNameMapping(kDbChangedPortName);
+
+    await montarApp(tester);
+
+    expect(IsolateNameServer.lookupPortByName(kDbChangedPortName), isNotNull);
+  });
+}
+
+class _SesionActiva extends SessionController {
+  @override
+  SessionState build() => SessionActive(usuarioEjemplo());
+}
+
+/// Una tarea con alarma el 2027-01-11 a las 09:50 de Madrid.
+Future<void> _tareaConAlarma(AppDatabase db) => db
+    .into(db.tasks)
+    .insert(
+      TasksCompanion.insert(
+        id: 't1',
+        title: 'Dentista',
+        scheduledDate: const Value('2027-01-11'),
+        startTime: const Value(600),
+        alarmOffsetMinutes: const Value(10),
+      ),
+    );
+
+/// Programador que, al programar o cancelar todo, llama a [_alLlamar].
+class _ProgramadorEspia extends FakeScheduler {
+  _ProgramadorEspia(this._alLlamar);
+
+  final Future<void> Function() _alLlamar;
+
+  @override
+  Future<void> schedule(ScheduledAlarm a) async {
+    await _alLlamar();
+    await super.schedule(a);
+  }
+
+  @override
+  Future<void> cancelAll() async {
+    await _alLlamar();
+    await super.cancelAll();
+  }
+}

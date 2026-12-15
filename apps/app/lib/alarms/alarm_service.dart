@@ -7,6 +7,7 @@ import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/cross_isolate_lease.dart';
 import '../data/local/database.dart';
 import '../features/tasks/engine_rows.dart';
 import 'alarm_planner.dart';
@@ -18,6 +19,9 @@ const kAlarmPermissionsAskedKey = 'alarm_permissions_asked';
 /// Preferencia local: hay alarmas programadas sin el permiso de alarmas exactas
 /// (inexactas); al concederse, se reprograman todas en modo exacto.
 const kAlarmInexactPendingKey = 'alarm_inexact_pending';
+
+/// Nombre del arrendamiento entre motores de las alarmas.
+const kAlarmsLease = 'alarms';
 
 /// Agrupa los cambios de la base antes de reconciliar.
 const kAlarmReconcileDebounce = Duration(seconds: 1);
@@ -32,6 +36,8 @@ class AlarmService {
     required this._prefs,
     required this._now,
     required this._zone,
+    required this._sessionActive,
+    required this._lease,
     this.askPermissions = true,
     this.explainExactAlarms,
     this.debounce = kAlarmReconcileDebounce,
@@ -43,6 +49,18 @@ class AlarmService {
   final SharedPreferences Function() _prefs;
   final DateTime Function() _now;
   final String Function() _zone;
+
+  /// La sesión guardada sigue y la base es suya (`storedSessionUser`). Se mira
+  /// antes de programar nada, dentro del arrendamiento `alarms`: otro motor de
+  /// Flutter pudo perderla o cerrarla y cancelar las alarmas sin que este se
+  /// entere (QA 006, bloque 5, hallazgo 1).
+  final Future<bool> Function() _sessionActive;
+
+  /// Arrendamiento `alarms` entre motores (research R4): una reconciliación de
+  /// un motor no se cruza con la cancelación de otro. Quien cierra o pierde la
+  /// sesión borra el perfil **antes** de [cancelAll]; así, la reconciliación que
+  /// llegue después ya no ve sesión y no vuelve a programar nada.
+  final CrossIsolateLease _lease;
 
   /// Falso en segundo plano (T020): no hay pantalla donde pedir permisos.
   final bool askPermissions;
@@ -144,13 +162,32 @@ class AlarmService {
   /// entre este borrado y el cambio de dueño de la base no puede colarse una
   /// reconciliación que vuelva a programar las alarmas de la cuenta anterior.
   /// Quien abre la siguiente sesión lo arranca con [start].
+  ///
+  /// Va bajo el arrendamiento `alarms`, pero si no llega se cancela igual.
   Future<void> cancelAll() async {
     await stop();
     await _enCola(() async {
-      await _scheduler.cancelAll();
-      if (!_cerrado) await _db.delete(_db.scheduledAlarms).go();
+      Future<void> cancelar() async {
+        await _scheduler.cancelAll();
+        if (!_cerrado) await _db.delete(_db.scheduledAlarms).go();
+      }
+
+      try {
+        await _lease.run(kAlarmsLease, cancelar);
+      } on LeaseTimeoutException {
+        debugPrint('alarmas: cancelación sin arrendamiento');
+        await cancelar();
+      }
     });
   }
+
+  /// Ejecuta [tarea] bajo el arrendamiento `alarms` y solo si la sesión
+  /// guardada sigue. Lanza [LeaseTimeoutException] si el arrendamiento no llega.
+  Future<void> _conSesion(Future<void> Function() tarea) =>
+      _lease.run(kAlarmsLease, () async {
+        if (!await _sessionActive()) return;
+        await tarea();
+      });
 
   /// Deja `scheduled_alarms` y las notificaciones como pide el planificador.
   /// Las reconciliaciones se encadenan; un fallo se registra y no se propaga.
@@ -161,7 +198,7 @@ class AlarmService {
   Future<void> reconcile({bool reprogramar = false}) => _enCola(() async {
     if (_cerrado) return;
     try {
-      await _reconcile(reprogramar: reprogramar);
+      await _conSesion(() => _reconcile(reprogramar: reprogramar));
     } on Object catch (e) {
       debugPrint('alarmas: no se pudo reconciliar (${e.runtimeType})');
     }
@@ -268,7 +305,7 @@ class AlarmService {
   Future<void> recheckExactAlarms() => _enCola(() async {
     if (_cerrado || !_iniciado) return;
     try {
-      await _ajustarExactas(0);
+      await _conSesion(() => _ajustarExactas(0));
     } on Object catch (e) {
       debugPrint('alarmas: no se pudo comprobar el permiso exacto (${e.runtimeType})');
     }

@@ -5,7 +5,11 @@ import 'alarms/alarm_providers.dart';
 import 'core/router.dart';
 import 'core/theme.dart';
 import 'core/theme_mode.dart';
+import 'data/local/db_change_signal.dart';
 import 'features/auth/auth_providers.dart';
+import 'features/today_widget/today_providers.dart';
+import 'features/today_widget/widget_launch.dart';
+import 'push/push_providers.dart';
 import 'sync/sync_status.dart';
 
 class TaskilloApp extends ConsumerWidget {
@@ -14,6 +18,16 @@ class TaskilloApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(alarmZoneWatcherProvider);
+    // Escrituras de los motores de segundo plano (widget, avisos): research R5.
+    ref.watch(dbChangeSignalProvider);
+    // Widget y notificación de Android al día con lo que se ve (spec 006).
+    ref.watch(todayPublishingProvider);
+    // Una tarea de segundo plano pudo perder la sesión con la app viva.
+    ref.watch(storedSessionWatcherProvider);
+    // Abrir la app desde el widget o la notificación (spec 006).
+    ref.watch(widgetLaunchProvider);
+    // Avisos de cambios de otros dispositivos (solo Android).
+    ref.watch(pushProvider);
     // El estado de sincronización escucha al motor desde el arranque, no desde
     // el primer indicador que se monte (se leería "Sincronizado" tras un fallo
     // anterior). Solo se crea: no se observa, así no reconstruye la app.

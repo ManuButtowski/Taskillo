@@ -18,6 +18,7 @@ Map<String, Object?> _fila({
   'colorHex': colorHex,
   'icon': icon,
   'sortOrder': sortOrder,
+  'isVisibleInWidget': true,
   'createdAt': '2026-12-01T10:00:00.000Z',
   'updatedAt': '2026-12-01T10:00:00.000Z',
   'deletedAt': deletedAt,
@@ -26,6 +27,17 @@ Map<String, Object?> _fila({
 };
 
 void main() {
+  test('un TaskGroupInput sin isVisibleInWidget no envía el campo (ni como null): '
+      'un cambio encolado antes de la spec 006 sube igual', () {
+    const antiguo = {
+      'name': 'Casa',
+      'colorHex': '#3B82F6',
+      'icon': null,
+      'sortOrder': 0,
+    };
+    expect(TaskGroupInput.fromJson(antiguo).toJson(), antiguo);
+  });
+
   test('los modelos generados leen la respuesta de login del contrato', () {
     final r = AuthResponse.fromJson({
       'user': {

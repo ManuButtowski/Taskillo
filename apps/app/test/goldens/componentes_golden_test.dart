@@ -60,6 +60,7 @@ LocalTaskGroup _g(String nombre, String color, String? icono) => LocalTaskGroup(
   colorHex: color,
   icon: icono,
   sortOrder: 0,
+  isVisibleInWidget: true,
 );
 
 class _Muestrario extends StatelessWidget {

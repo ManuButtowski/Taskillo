@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:taskillo/data/generated/exports.dart';
 
 import 'config.dart';
+import 'cross_isolate_lease.dart';
 import 'token_store.dart';
 
 /// Marca una petición como pública (sin Bearer y sin renovación en 401).
@@ -15,12 +16,18 @@ const _extraReintentada = 'reintentada';
 const _extraSesion = 'sesion';
 
 /// Crea el cliente HTTP de la API con renovación transparente de sesión.
+///
+/// [lease] ordena las renovaciones entre motores de Flutter que comparten el
+/// almacén del refresh token (spec 006, research R4). Es obligatorio para que
+/// ninguna composición se quede sin él por olvido; los tests que no comparten
+/// base pasan [CrossIsolateLease.none].
 Dio crearApiClient({
   required String baseUrl,
   required TokenStore tokens,
   required void Function() onSesionCaducada,
   void Function(bool renovando)? onRenovando,
   HttpClientAdapter? adapter,
+  required CrossIsolateLease lease,
 }) {
   final opciones = BaseOptions(
     baseUrl: '$baseUrl$apiPrefix',
@@ -41,6 +48,7 @@ Dio crearApiClient({
     tokens: tokens,
     onSesionCaducada: onSesionCaducada,
     onRenovando: onRenovando,
+    lease: lease,
   ));
   return dio;
 }
@@ -54,6 +62,7 @@ class _AuthInterceptor extends Interceptor {
     required this.dioRenovar,
     required this.tokens,
     required this.onSesionCaducada,
+    required this.lease,
     this.onRenovando,
   });
 
@@ -62,8 +71,10 @@ class _AuthInterceptor extends Interceptor {
   final TokenStore tokens;
   final void Function() onSesionCaducada;
   final void Function(bool renovando)? onRenovando;
+  final CrossIsolateLease lease;
 
-  /// Cerrojo: una sola renovación a la vez; el resto de peticiones la esperan.
+  /// Cerrojo dentro del aislado: una sola renovación a la vez; el resto de
+  /// peticiones la esperan. Entre aislados ordena [lease].
   Future<_Renovacion>? _renovando;
   DioException? _ultimoFalloRed;
 
@@ -107,7 +118,7 @@ class _AuthInterceptor extends Interceptor {
       return _reintentar(o, err, handler);
     }
 
-    final resultado = await (_renovando ??= _renovar().whenComplete(() {
+    final resultado = await (_renovando ??= _renovar(o).whenComplete(() {
       _renovando = null;
       onRenovando?.call(false);
     }));
@@ -136,9 +147,22 @@ class _AuthInterceptor extends Interceptor {
     }
   }
 
-  Future<_Renovacion> _renovar() async {
+  Future<_Renovacion> _renovar(RequestOptions o) async {
     onRenovando?.call(true);
     _ultimoFalloRed = null;
+    try {
+      // Otro motor puede estar renovando con el mismo refresh token: presentar
+      // uno ya rotado revoca la familia en el servidor y cierra la sesión.
+      return await lease.run('refresh', _renovarConArrendamiento);
+    } on LeaseTimeoutException catch (e) {
+      // Como un fallo de red: la sesión sigue y se reintenta más tarde.
+      _ultimoFalloRed = DioException(requestOptions: o, error: e);
+      return _Renovacion.fallo;
+    }
+  }
+
+  Future<_Renovacion> _renovarConArrendamiento() async {
+    // Se lee dentro del arrendamiento: si otro motor ya rotó, este es el nuevo.
     final refresh = await tokens.refreshToken();
     if (refresh == null) {
       await tokens.clear();

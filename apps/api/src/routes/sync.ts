@@ -57,6 +57,20 @@ const pullRoute = createRoute({
   },
 });
 
+/**
+ * Avisa a los otros dispositivos sin esperar: un aviso que falla o tarda nunca cambia ni retrasa la
+ * respuesta (FR-011). El log no lleva datos de la cuenta, solo la clase del error.
+ */
+function notifyOthers(ctx: AppContext, userId: string, familyId: string): void {
+  const failed = (err: unknown) =>
+    ctx.logger.warn('push_notify_failed', { reason: err instanceof Error ? err.name : typeof err });
+  try {
+    ctx.syncNotifier.notify(userId, familyId).catch(failed);
+  } catch (err) {
+    failed(err);
+  }
+}
+
 export function syncRoutes(ctx: AppContext) {
   const r = new OpenAPIHono<{ Variables: AuthVariables }>({ defaultHook: validationHook });
   const auth = requireAuth(ctx.jwtSecret);
@@ -79,6 +93,10 @@ export function syncRoutes(ctx: AppContext) {
     }
     try {
       const results = await pushChanges(ctx.db, c.get('userId'), changes as PushChangeInput[], ctx.pushTimeouts);
+      // Ya confirmada la transacción: solo `applied` y `conflict` cambian datos (research R11).
+      if (results.some((r) => r.status === 'applied' || r.status === 'conflict')) {
+        notifyOthers(ctx, c.get('userId'), c.get('familyId'));
+      }
       return c.json({ results }, 200);
     } catch (err) {
       if (!isPushTimeout(err)) throw err;

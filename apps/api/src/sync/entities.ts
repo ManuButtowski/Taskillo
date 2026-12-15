@@ -100,15 +100,28 @@ const taskGroupDef: SyncEntityDef<TaskGroupRowValue, TaskGroupInputValue, TaskGr
     colorHex: r.colorHex,
     icon: r.icon,
     sortOrder: r.sortOrder,
+    isVisibleInWidget: r.isVisibleInWidget,
     createdAt: iso(r.createdAt),
     updatedAt: iso(r.updatedAt),
     deletedAt: isoOrNull(r.deletedAt),
     version: r.version,
     serverSeq: Number(r.serverSeq),
   }),
-  toValues: (i) => ({ name: i.name, colorHex: i.colorHex, icon: i.icon, sortOrder: i.sortOrder }),
+  // `isVisibleInWidget` ausente o null no se escribe ni se compara (spec 006, R14): en un alta
+  // vale el DEFAULT TRUE y en una edición se conserva el valor guardado.
+  toValues: (i) => ({
+    name: i.name,
+    colorHex: i.colorHex,
+    icon: i.icon,
+    sortOrder: i.sortOrder,
+    ...(i.isVisibleInWidget == null ? {} : { isVisibleInWidget: i.isVisibleInWidget }),
+  }),
   sameContent: (r, i) =>
-    r.name === i.name && r.colorHex === i.colorHex && r.icon === i.icon && r.sortOrder === i.sortOrder,
+    r.name === i.name &&
+    r.colorHex === i.colorHex &&
+    r.icon === i.icon &&
+    r.sortOrder === i.sortOrder &&
+    (i.isVisibleInWidget == null || r.isVisibleInWidget === i.isVisibleInWidget),
   // Las tareas vivas del grupo pasan a "sin grupo", también las que el dispositivo que borra no
   // conocía. Pasan por sync_touch() (nueva version y server_seq) y llegan por el pull.
   onDeleted: async (tx, userId, id) => {

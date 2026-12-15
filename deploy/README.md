@@ -66,6 +66,15 @@ publicado) -> PostgreSQL en Neon`. Todo con `deploy/docker-compose.prod.yml`. Lo
      Neon**: en producción déjala vacía. El push de sincronización lleva además sus propios
      `lock_timeout` y `statement_timeout` con `SET LOCAL`, que funcionan también con el pooler.
 
+   Variables opcionales de los avisos a Android (FCM): `FCM_PROJECT_ID`, `FCM_CLIENT_EMAIL` y
+   `FCM_PRIVATE_KEY`. Son **secretos del `.env` del VPS** (no de GitHub Actions) y van las tres o
+   ninguna: con solo una o dos la API no arranca; sin ninguna no envía avisos (registra
+   `push_disabled` al arrancar) y la sincronización funciona igual. Salen del JSON de la clave de la
+   cuenta de servicio de Firebase (consola > Configuración del proyecto > Cuentas de servicio):
+   `project_id`, `client_email` y `private_key`. La clave es un PEM `-----BEGIN PRIVATE KEY-----`
+   que se escribe **en una sola línea, entre comillas dobles y con los saltos como `\n`**, tal como
+   aparece en el JSON. No copies el JSON al VPS ni al repositorio.
+
    **Neon (comprobado el 2026-12-09, PostgreSQL 16.16, Frankfurt).**
 
    - `DATABASE_URL`: la cadena del **pooler** (host con `-pooler`) tal como la da Neon, con

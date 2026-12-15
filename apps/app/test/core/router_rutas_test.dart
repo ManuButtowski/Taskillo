@@ -1,13 +1,19 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/core/router.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/domain/occurrences/engine.dart';
+import 'package:taskillo/domain/occurrences/local_date.dart';
+import 'package:taskillo/features/schedule/schedule_providers.dart';
+import 'package:taskillo/features/tasks/task_detail.dart';
 import 'package:taskillo/features/tasks/tasks_providers.dart';
 import 'package:taskillo/features/tasks/tasks_repository.dart';
+import 'package:taskillo/shared/ui/app_icons.dart';
 
 import '../support/app_harness.dart';
 import '../support/fake_adapter.dart';
+import '../support/fake_launch_source.dart';
 import '../support/fakes.dart';
 
 /// Recorre cada ruta de `specs/005-diseno-interfaz/contracts/README.md` con el
@@ -128,6 +134,7 @@ void main() {
       name: 'Casa',
       colorHex: '#3B82F6',
       sortOrder: 0,
+      isVisibleInWidget: true,
     );
     await ir(app, tester, '/grupos/editar', extra: grupo);
     expect(titulo('Editar grupo'), findsOneWidget);
@@ -192,5 +199,314 @@ void main() {
     expect(find.byKey(const Key('login-correo')), findsNothing);
     await ir(app, tester, '/entrar');
     expect(find.byKey(const Key('login-correo')), findsOneWidget);
+  });
+
+  // Enlaces del widget y la notificación (spec 006, contracts/widget-snapshot.md
+  // §4). Hoy es el 2027-01-10 (domingo) en Madrid.
+  group('enlaces al abrir la app', () {
+    const id = '01930000-0000-7000-8000-000000000001';
+    const otro = '01930000-0000-7000-8000-000000000002';
+    final ahora = DateTime.utc(2027, 1, 10, 8);
+    final hoy = LocalDate(2027, 1, 10);
+
+    Future<AppDePrueba> montarConEnlaces(
+      WidgetTester tester,
+      FakeLaunchSource enlaces, {
+      bool conSesion = true,
+    }) => montarApp(
+      tester,
+      usuario: conSesion ? usuarioEjemplo() : null,
+      handler: rutas({
+        'GET /me/sessions': (o) async => json(200, {'sessions': []}),
+        'POST /auth/login': (o) async =>
+            json(200, {'user': userJson(), 'tokens': tokensJson('A1', 'R1')}),
+      }),
+      enlaces: enlaces,
+      overrides: [clockProvider.overrideWithValue(() => ahora)],
+    );
+
+    Future<void> tocarEnlace(
+      WidgetTester tester,
+      FakeLaunchSource enlaces,
+      String uri,
+    ) async {
+      enlaces.tocar(uri);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> diaria(AppDePrueba app) => app.db
+        .into(app.db.tasks)
+        .insert(
+          TasksCompanion.insert(
+            id: id,
+            title: 'Gimnasio',
+            recurrenceType: const Value('DAILY'),
+            recurrenceStartDate: const Value('2027-01-01'),
+          ),
+        );
+
+    LocalDate dia(AppDePrueba app) => app.container.read(calendarDayProvider);
+
+    OccurrenceKey? detalle(AppDePrueba app) => app.container.read(
+      selectedOccurrenceProvider(DetailDestination.calendar),
+    );
+
+    void enElCalendario(WidgetTester tester) {
+      expect(find.byKey(const Key('pantalla-calendario')), findsOneWidget);
+      expect(pestana(tester), 0);
+      expect(find.byKey(const Key('tarea-form-titulo')), findsNothing);
+    }
+
+    testWidgets('taskillo://today abre el Calendario en hoy y sin detalle', (
+      tester,
+    ) async {
+      final enlaces = FakeLaunchSource();
+      final app = await montarConEnlaces(tester, enlaces);
+      await diaria(app);
+      app.container
+          .read(calendarSelectedDayProvider.notifier)
+          .select(LocalDate(2027, 3, 5));
+      app.container
+          .read(calendarAnchorProvider.notifier)
+          .set(LocalDate(2027, 3, 5));
+      app.container
+          .read(selectedOccurrenceProvider(DetailDestination.calendar).notifier)
+          .select((taskId: id, occurrenceDate: hoy, date: hoy));
+      await ir(app, tester, '/perfil');
+
+      await tocarEnlace(tester, enlaces, 'taskillo://today');
+
+      enElCalendario(tester);
+      expect(dia(app), hoy);
+      expect(app.container.read(calendarAnchorDayProvider), hoy);
+      expect(detalle(app), isNull);
+    });
+
+    testWidgets('taskillo://occurrence abre su día con el detalle', (
+      tester,
+    ) async {
+      final enlaces = FakeLaunchSource();
+      final app = await montarConEnlaces(tester, enlaces);
+      await diaria(app);
+      await ir(app, tester, '/grupos');
+
+      await tocarEnlace(
+        tester,
+        enlaces,
+        'taskillo://occurrence?task=$id&date=2027-01-22',
+      );
+
+      enElCalendario(tester);
+      expect(dia(app), LocalDate(2027, 1, 22));
+      expect(app.container.read(calendarAnchorDayProvider), dia(app));
+      expect(detalle(app), (
+        taskId: id,
+        occurrenceDate: LocalDate(2027, 1, 22),
+        date: LocalDate(2027, 1, 22),
+      ));
+      expect(find.byKey(const Key('detalle-tarea')), findsOneWidget);
+    });
+
+    testWidgets('una ocurrencia movida abre el día al que se movió', (
+      tester,
+    ) async {
+      final enlaces = FakeLaunchSource();
+      final app = await montarConEnlaces(tester, enlaces);
+      await diaria(app);
+      await app.db
+          .into(app.db.taskExceptions)
+          .insert(
+            TaskExceptionsCompanion.insert(
+              id: 'e1',
+              taskId: id,
+              occurrenceDate: '2027-01-09',
+              kind: 'MOVE',
+              newDate: const Value('2027-01-10'),
+            ),
+          );
+
+      await tocarEnlace(
+        tester,
+        enlaces,
+        'taskillo://occurrence?task=$id&date=2027-01-09',
+      );
+
+      enElCalendario(tester);
+      expect(dia(app), hoy);
+      expect(detalle(app), (
+        taskId: id,
+        occurrenceDate: LocalDate(2027, 1, 9),
+        date: hoy,
+      ));
+      expect(find.byKey(const Key('detalle-tarea')), findsOneWidget);
+    });
+
+    testWidgets('si la ocurrencia ya no existe, solo abre el día', (
+      tester,
+    ) async {
+      final enlaces = FakeLaunchSource();
+      final app = await montarConEnlaces(tester, enlaces);
+      await diaria(app);
+
+      for (final (tarea, fecha) in [(otro, '2027-01-12'), (id, '2026-12-30')]) {
+        await ir(app, tester, '/perfil');
+        await tocarEnlace(
+          tester,
+          enlaces,
+          'taskillo://occurrence?task=$tarea&date=$fecha',
+        );
+
+        enElCalendario(tester);
+        expect(dia(app), LocalDate.parse(fecha));
+        expect(detalle(app), isNull);
+        expect(find.byKey(const Key('detalle-tarea')), findsNothing);
+      }
+    });
+
+    testWidgets('taskillo://new-task abre el formulario con la fecha y atrás '
+        'vuelve', (tester) async {
+      final enlaces = FakeLaunchSource();
+      final app = await montarConEnlaces(tester, enlaces);
+      await ir(app, tester, '/cuadrante');
+
+      await tocarEnlace(
+        tester,
+        enlaces,
+        'taskillo://new-task?date=2027-01-15',
+      );
+
+      expect(titulo('Nueva tarea'), findsOneWidget);
+      expect(find.text('Viernes, 15 de enero de 2027'), findsOneWidget);
+      await tester.tap(find.byIcon(AppIcons.close));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('pantalla-cuadrante')), findsOneWidget);
+    });
+
+    testWidgets('el enlace que arranca la app se aplica al cargar la sesión', (
+      tester,
+    ) async {
+      final enlaces = FakeLaunchSource(
+        'taskillo://new-task?date=2027-01-15',
+      );
+
+      await montarConEnlaces(tester, enlaces);
+
+      expect(titulo('Nueva tarea'), findsOneWidget);
+      expect(find.text('Viernes, 15 de enero de 2027'), findsOneWidget);
+      await tester.tap(find.byIcon(AppIcons.close));
+      await tester.pumpAndSettle();
+      enElCalendario(tester);
+    });
+
+    testWidgets('otras URI no hacen nada', (tester) async {
+      final enlaces = FakeLaunchSource('taskillo://grupos');
+      final app = await montarConEnlaces(tester, enlaces);
+      await ir(app, tester, '/perfil');
+
+      await tocarEnlace(tester, enlaces, 'taskillo://occurrence?task=x');
+      await tocarEnlace(tester, enlaces, 'https://today');
+
+      expect(titulo('Perfil'), findsOneWidget);
+      expect(pestana(tester), 4);
+    });
+
+    // QA 006 bloque 5, hallazgo 2 (repetido del QA del bloque 6 de la 005): un
+    // enlace no puede descartar sin preguntar lo escrito en un formulario.
+    group('con un formulario con cambios', () {
+      const descartar = '¿Descartar los cambios?';
+      const formularios = [
+        ('tarea', '/tareas/nueva', 'tarea-form-titulo'),
+        ('grupo', '/grupos/nuevo', 'grupo-form-nombre'),
+      ];
+      const enlacesDelContrato = [
+        'taskillo://today',
+        'taskillo://occurrence?task=$id&date=2027-01-10',
+        'taskillo://new-task?date=2027-01-15',
+      ];
+
+      Future<AppDePrueba> conBorrador(
+        WidgetTester tester,
+        FakeLaunchSource enlaces,
+        String ruta,
+        String campo,
+      ) async {
+        final app = await montarConEnlaces(tester, enlaces);
+        await diaria(app);
+        await ir(app, tester, ruta);
+        await escribir(tester, campo, 'Borrador a medias');
+        await tester.pumpAndSettle();
+        return app;
+      }
+
+      for (final (formulario, ruta, campo) in formularios) {
+        for (final uri in enlacesDelContrato) {
+          testWidgets('$uri sobre el formulario de $formulario pregunta o lo '
+              'conserva', (tester) async {
+            final enlaces = FakeLaunchSource();
+            await conBorrador(tester, enlaces, ruta, campo);
+
+            await tocarEnlace(tester, enlaces, uri);
+
+            if (find.text(descartar).evaluate().isNotEmpty) {
+              await tester.tap(find.text('Seguir editando'));
+              await tester.pumpAndSettle();
+              // El de grupo repite el nombre en la vista previa.
+              expect(find.text('Borrador a medias'), findsWidgets);
+            } else {
+              expect(
+                find.text('Borrador a medias', skipOffstage: false),
+                findsWidgets,
+              );
+            }
+          });
+        }
+
+        testWidgets('al descartar el formulario de $formulario, '
+            'taskillo://today abre el Calendario', (tester) async {
+          final enlaces = FakeLaunchSource();
+          await conBorrador(tester, enlaces, ruta, campo);
+
+          await tocarEnlace(tester, enlaces, 'taskillo://today');
+          expect(find.text(descartar), findsOneWidget);
+          await tester.tap(find.text('Descartar'));
+          await tester.pumpAndSettle();
+
+          enElCalendario(tester);
+          expect(
+            find.text('Borrador a medias', skipOffstage: false),
+            findsNothing,
+          );
+        });
+      }
+
+      testWidgets('sin cambios, el enlace no pregunta', (tester) async {
+        final enlaces = FakeLaunchSource();
+        final app = await montarConEnlaces(tester, enlaces);
+        await ir(app, tester, '/tareas/nueva');
+
+        await tocarEnlace(tester, enlaces, 'taskillo://today');
+
+        expect(find.text(descartar), findsNothing);
+        enElCalendario(tester);
+      });
+    });
+
+    testWidgets('sin sesión no hacen nada, tampoco al entrar después', (
+      tester,
+    ) async {
+      final enlaces = FakeLaunchSource(
+        'taskillo://new-task?date=2027-01-15',
+      );
+      await montarConEnlaces(tester, enlaces, conSesion: false);
+      await tocarEnlace(tester, enlaces, 'taskillo://today');
+      expect(find.byKey(const Key('login-correo')), findsOneWidget);
+      expect(find.byKey(const Key('tarea-form-titulo')), findsNothing);
+
+      await escribir(tester, 'login-correo', 'ana@ejemplo.com');
+      await escribir(tester, 'login-clave', 'una-clave-larga-1');
+      await tocar(tester, find.byKey(const Key('login-enviar')));
+
+      enElCalendario(tester);
+    });
   });
 }

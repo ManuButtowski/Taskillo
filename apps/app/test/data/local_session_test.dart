@@ -104,6 +104,31 @@ void main() {
     expect(s.ownerUserId, 'u1');
   });
 
+  test('desde la versión 2 de sincronización (spec 006) los grupos sin cambios '
+      'pendientes se borran para volver a descargarse', () async {
+    expect(kSyncSchemaVersion, 3);
+    await db
+        .into(db.syncState)
+        .insert(
+          SyncStateCompanion.insert(
+            id: const Value(1),
+            ownerUserId: const Value('u1'),
+            cursor: const Value(42),
+            schemaVersion: 2,
+          ),
+        );
+    await _grupo(db, 'con-cola');
+    await _grupo(db, 'sin-cola');
+    await _enCola(db, 'con-cola');
+
+    await LocalSession(db).ensureOwner('u1');
+
+    expect(await _ids(db), ['con-cola']);
+    final s = await _estado(db);
+    expect(s.cursor, 0);
+    expect(s.schemaVersion, 3);
+  });
+
   test(
     'un cambio de versión avisa a los watch() de las filas borradas',
     () async {

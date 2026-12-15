@@ -105,6 +105,7 @@ final _grupos = [
     colorHex: '#16A34A',
     icon: null,
     sortOrder: 0,
+    isVisibleInWidget: true,
   ),
 ];
 

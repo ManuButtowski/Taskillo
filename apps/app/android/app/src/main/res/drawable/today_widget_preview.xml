@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Vista previa del selector de widgets antes de Android 12: cabecera y tres
+     filas, sin texto. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="220dp"
+    android:height="160dp"
+    android:viewportWidth="220"
+    android:viewportHeight="160">
+    <path android:fillColor="@color/today_surface" android:pathData="M16,0h188a16,16 0,0 1,16 16v128a16,16 0,0 1,-16 16H16A16,16 0,0 1,0 144V16A16,16 0,0 1,16 0z" />
+    <path android:fillColor="@color/today_on_surface" android:pathData="M16,18h48v12H16z" />
+    <path android:fillColor="@color/today_primary" android:pathData="M193,16h3v7h7v3h-7v7h-3v-7h-7v-3h7z" />
+    <path android:strokeColor="@color/today_outline" android:strokeWidth="2" android:pathData="M25,57a8,8 0,1 1,0.1 0zM25,95a8,8 0,1 1,0.1 0zM25,133a8,8 0,1 1,0.1 0z" />
+    <path android:fillColor="#22C55E" android:pathData="M44,54h4v22h-4z" />
+    <path android:fillColor="#3B82F6" android:pathData="M44,92h4v22h-4z" />
+    <path android:fillColor="@color/today_no_group" android:pathData="M44,130h4v22h-4z" />
+    <path android:fillColor="@color/today_on_surface_variant" android:pathData="M58,60h120v9H58zM58,98h90v9H58zM58,136h105v9H58z" />
+</vector>

@@ -55,6 +55,13 @@ export const TaskGroupInputBody = z
     colorHex: z.string().openapi({ pattern: '^#[0-9A-Fa-f]{6}$', example: '#22C55E' }),
     icon: z.string().nullable().openapi({ pattern: '^[a-z0-9_]{1,50}$', example: 'fitness_center' }),
     sortOrder: z.number().int().openapi({ minimum: 0 }),
+    // `unknown` a propósito: se publica como booleano anulable, pero el tipo lo comprueba
+    // `TaskGroupInput`, para que otro valor dé `rejected` en ese cambio y no `422` del lote.
+    isVisibleInWidget: z.unknown().optional().openapi({
+      type: ['boolean', 'null'],
+      description:
+        'Visible en el widget y la notificación de Android. Si falta o es null, se conserva el valor guardado (TRUE en un alta).',
+    }),
   })
   .openapi('TaskGroupInput');
 
@@ -70,6 +77,7 @@ export const TaskGroupInput = z.object({
     .regex(/^[a-z0-9_]{1,50}$/)
     .nullable(),
   sortOrder: z.number().int().min(0),
+  isVisibleInWidget: z.boolean().nullable().optional(),
 });
 export type TaskGroupInputValue = z.infer<typeof TaskGroupInput>;
 
@@ -81,6 +89,7 @@ export const TaskGroupRow = z
     colorHex: z.string(),
     icon: z.string().nullable(),
     sortOrder: z.number().int(),
+    isVisibleInWidget: z.boolean(),
     createdAt: IsoDateTime,
     updatedAt: IsoDateTime,
     deletedAt: IsoDateTime.nullable(),

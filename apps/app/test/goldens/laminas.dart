@@ -24,6 +24,7 @@ const gruposLamina = [
     colorHex: '#168F3F',
     icon: 'home',
     sortOrder: 2,
+    isVisibleInWidget: true,
   ),
   LocalTaskGroup(
     id: 'estudios',
@@ -31,6 +32,7 @@ const gruposLamina = [
     colorHex: '#8B5CF6',
     icon: 'school',
     sortOrder: 3,
+    isVisibleInWidget: true,
   ),
   LocalTaskGroup(
     id: 'trabajo',
@@ -38,6 +40,7 @@ const gruposLamina = [
     colorHex: '#2F6FEB',
     icon: 'work',
     sortOrder: 0,
+    isVisibleInWidget: true,
   ),
   LocalTaskGroup(
     id: 'gimnasio',
@@ -45,6 +48,7 @@ const gruposLamina = [
     colorHex: '#EA580C',
     icon: 'fitness_center',
     sortOrder: 1,
+    isVisibleInWidget: true,
   ),
 ];
 

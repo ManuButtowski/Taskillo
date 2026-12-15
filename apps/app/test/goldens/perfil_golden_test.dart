@@ -6,9 +6,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/alarms/time_zones.dart';
 import 'package:taskillo/data/generated/exports.dart';
+import 'package:taskillo/features/today_widget/today_surface.dart';
 
 import '../support/app_harness.dart';
 import '../support/fake_adapter.dart';
+import '../support/fake_today_surface.dart';
 import 'laminas.dart';
 
 /// Perfil (láminas 5 y 15, T027) en compacto y en amplio. Referencias
@@ -28,7 +30,13 @@ Map<String, Object> _sesion(
   'current': actual,
 };
 
-Future<void> _foto(WidgetTester tester, Size tamano, String nombre) async {
+Future<void> _foto(
+  WidgetTester tester,
+  Size tamano,
+  String nombre, {
+  // Con widget y notificación, como en el móvil.
+  TodaySurface superficie = TodaySurface.noop,
+}) async {
   WidgetsApp.debugAllowBannerOverride = false;
   addTearDown(() => WidgetsApp.debugAllowBannerOverride = true);
   await montarApp(
@@ -66,6 +74,7 @@ Future<void> _foto(WidgetTester tester, Size tamano, String nombre) async {
       }),
       'POST /auth/logout': (o) async => ResponseBody.fromString('', 204),
     }),
+    superficie: superficie,
     overrides: [
       ...sincronizado,
       deviceTimeZoneProvider.overrideWith((ref) async => 'Europe/Madrid'),
@@ -82,7 +91,12 @@ Future<void> _foto(WidgetTester tester, Size tamano, String nombre) async {
 
 void main() {
   testWidgets('Perfil en compacto (lámina 5)', (tester) async {
-    await _foto(tester, const Size(400, 1400), 'perfil_compacto');
+    await _foto(
+      tester,
+      const Size(400, 1580),
+      'perfil_compacto',
+      superficie: FakeTodaySurface(),
+    );
   });
 
   testWidgets('Perfil en amplio, dos columnas (lámina 15)', (tester) async {

@@ -7,7 +7,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:taskillo/alarms/alarm_providers.dart';
-import 'package:taskillo/alarms/background.dart';
+import 'package:taskillo/background/background_tasks.dart';
 import 'package:taskillo/app.dart';
 import 'package:taskillo/core/fallo_de_red.dart';
 import 'package:taskillo/core/token_store.dart';
@@ -15,6 +15,12 @@ import 'package:taskillo/data/generated/exports.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/data/local/local_session.dart';
 import 'package:taskillo/features/auth/auth_providers.dart';
+import 'package:taskillo/features/auth/profile_cache.dart';
+import 'package:taskillo/features/today_widget/today_providers.dart';
+import 'package:taskillo/features/today_widget/today_surface.dart';
+import 'package:taskillo/features/today_widget/widget_launch.dart';
+import 'package:taskillo/push/push_channel.dart';
+import 'package:taskillo/push/push_providers.dart';
 import 'package:taskillo/sync/sync_scheduler.dart';
 
 import 'fake_adapter.dart';
@@ -59,8 +65,21 @@ Future<AppDePrueba> montarApp(
   bool hayRed = false,
   LocalSession Function(AppDatabase db)? localSession,
   List<Override> overrides = const [],
+  // Sin widget ni notificación salvo que el test los pida.
+  TodaySurface superficie = TodaySurface.noop,
+  // Sin enlaces del widget salvo que el test los pida.
+  WidgetLaunchSource enlaces = WidgetLaunchSource.noop,
+  // Sin canal de avisos salvo que el test lo pida.
+  PushChannel avisos = PushChannel.noop,
+  // El perfil en las preferencias reales (con su caché en memoria, como en
+  // producción) en vez de en `MemoryProfileCache`: para los tests en los que
+  // otro motor de Flutter lo borra del almacén compartido.
+  bool perfilEnPreferencias = false,
 }) async {
   SharedPreferences.setMockInitialValues({});
+  final prefs = await SharedPreferences.getInstance();
+  final perfil = SharedPreferencesProfileCache(prefs);
+  if (perfilEnPreferencias && usuario != null) await perfil.write(usuario);
   // Pantalla de escritorio: así no hace falta desplazar para tocar botones.
   tester.view.physicalSize = const Size(1000, 1600);
   tester.view.devicePixelRatio = 1;
@@ -84,10 +103,11 @@ Future<AppDePrueba> montarApp(
   );
   addTearDown(db.close);
   final container = ProviderContainer(overrides: [
-    sharedPreferencesProvider
-        .overrideWithValue(await SharedPreferences.getInstance()),
+    sharedPreferencesProvider.overrideWithValue(prefs),
     tokenStoreProvider.overrideWithValue(TokenStore(storage)),
-    profileCacheProvider.overrideWithValue(cache),
+    profileCacheProvider.overrideWithValue(
+      perfilEnPreferencias ? perfil : cache,
+    ),
     deviceInfoProvider.overrideWithValue(FakeDeviceInfo()),
     httpAdapterProvider.overrideWithValue(adapter),
     // Sin plugins nativos: base en memoria y conectividad simulada (por
@@ -99,6 +119,9 @@ Future<AppDePrueba> montarApp(
     // Sin notificaciones del sistema: el programador de alarmas es falso.
     alarmSchedulerProvider.overrideWithValue(FakeScheduler()),
     alarmRenewalProvider.overrideWithValue(const NoopAlarmRenewal()),
+    todaySurfaceProvider.overrideWithValue(superficie),
+    widgetLaunchSourceProvider.overrideWithValue(enlaces),
+    pushChannelProvider.overrideWithValue(avisos),
     ...overrides,
     hayRedProvider.overrideWithValue(() async => hayRed),
     connectivityChangesProvider

@@ -52,6 +52,7 @@ void main() {
       name: 'Casa',
       colorHex: '#16A34A',
       sortOrder: 0,
+      isVisibleInWidget: true,
     );
     expect(colorDeGrupo(g), const Color(0xFF16A34A));
   });
@@ -69,6 +70,7 @@ void main() {
       name: 'Casa',
       colorHex: 'verde',
       sortOrder: 0,
+      isVisibleInWidget: true,
     );
     expect(colorDeGrupo(g), colorSinGrupo);
   });
@@ -140,7 +142,7 @@ void _tonoPorTema() {
     Color de(String hex) =>
         Color(0xFF000000 | int.parse(hex.substring(1), radix: 16));
     LocalTaskGroup grupo(String hex) =>
-        LocalTaskGroup(id: 'g', name: 'G', colorHex: hex, sortOrder: 0);
+        LocalTaskGroup(id: 'g', name: 'G', colorHex: hex, sortOrder: 0, isVisibleInWidget: true,);
 
     test('en el tema claro es el color guardado, sin tocar', () {
       for (final hex in paletaGrupos) {

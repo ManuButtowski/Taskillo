@@ -6,6 +6,7 @@ import { installProcessGuards } from './lib/process-guards.js';
 import { createLogger } from './lib/logger.js';
 import { schedulePrune, SlidingWindowLimiter } from './lib/rate-limit.js';
 import { createMailer } from './mail/index.js';
+import { createPushSender } from './push/index.js';
 import { scheduleSyncMaintenance } from './sync/maintenance.js';
 
 const config = loadConfig();
@@ -14,6 +15,8 @@ const database = createDb(config.DATABASE_URL, dbOptions(config));
 const limiter = new SlidingWindowLimiter();
 // Purga periódica del limitador; el timer no impide cerrar el proceso.
 schedulePrune(limiter);
+// La única instancia del emisor. Sin FCM_* avisa aquí, una vez, de que no habrá avisos a los móviles.
+const pushSender = createPushSender(config, logger);
 
 const app = createApp({
   logger,
@@ -23,6 +26,7 @@ const app = createApp({
   trustProxy: config.TRUST_PROXY,
   publicBaseUrl: config.PUBLIC_BASE_URL,
   limiter,
+  pushSender,
 });
 
 const server = serve({ fetch: app.fetch, port: config.PORT }, (info) => {

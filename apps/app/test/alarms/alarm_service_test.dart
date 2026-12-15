@@ -6,6 +6,7 @@ import 'package:shared_preferences_platform_interface/shared_preferences_platfor
 import 'package:taskillo/alarms/alarm_scheduler.dart';
 import 'package:taskillo/alarms/alarm_service.dart';
 import 'package:taskillo/alarms/time_zones.dart';
+import 'package:taskillo/core/cross_isolate_lease.dart';
 import 'package:taskillo/data/local/database.dart';
 
 import '../support/fake_alarm_scheduler.dart';
@@ -17,6 +18,27 @@ class _Roto extends FakeScheduler {
   Future<void> schedule(ScheduledAlarm a) async {
     if (falla) throw StateError('sin permiso');
     await super.schedule(a);
+  }
+}
+
+/// Arrendamiento que apunta qué se hizo dentro de él.
+class _ArrendamientoAnotado implements CrossIsolateLease {
+  final tomados = <String>[];
+  var dentro = false;
+
+  /// Si es cierto, no llega a tomarse nunca.
+  bool ocupado = false;
+
+  @override
+  Future<T> run<T>(String name, Future<T> Function() body) async {
+    if (ocupado) throw LeaseTimeoutException(name);
+    tomados.add(name);
+    dentro = true;
+    try {
+      return await body();
+    } finally {
+      dentro = false;
+    }
   }
 }
 
@@ -51,6 +73,8 @@ void main() {
   late SharedPreferences prefs;
   late String zone;
   late DateTime now;
+  late bool sesionActiva;
+  late _ArrendamientoAnotado arrendamiento;
 
   AlarmService crear(FakeScheduler s) {
     scheduler = s;
@@ -60,6 +84,8 @@ void main() {
       prefs: () => prefs,
       now: () => now,
       zone: () => zone,
+      sessionActive: () async => sesionActiva,
+      lease: arrendamiento,
       debounce: const Duration(milliseconds: 10),
     );
   }
@@ -70,6 +96,8 @@ void main() {
     db = AppDatabase(NativeDatabase.memory());
     zone = 'Europe/Madrid';
     now = _ahora;
+    sesionActiva = true;
+    arrendamiento = _ArrendamientoAnotado();
     service = crear(FakeScheduler());
   });
 
@@ -266,6 +294,8 @@ void main() {
       prefs: () => prefs,
       now: () => now,
       zone: () => zone,
+      sessionActive: () async => sesionActiva,
+      lease: arrendamiento,
       debounce: const Duration(milliseconds: 10),
       explainExactAlarms: explicar,
     );
@@ -494,4 +524,79 @@ void main() {
       expect(f.scheduled, isEmpty);
     });
   });
+
+  // QA 006 bloque 5, hallazgo 1: otro motor de Flutter pudo perder o cerrar la
+  // sesión y cancelar las alarmas; este no debe volver a programarlas.
+  group('sesión guardada y arrendamiento `alarms`', () {
+    test('sin la sesión guardada no programa ni reprograma nada', () async {
+      await _tarea(db, 't1');
+      await service.start();
+      await service.reconcile();
+      expect(scheduler.scheduled, hasLength(1));
+      // Otro motor cancela todo y borra el perfil.
+      scheduler.scheduled.clear();
+      scheduler.calls.clear();
+      await db.delete(db.scheduledAlarms).go();
+      sesionActiva = false;
+
+      await _tarea(db, 't2', fecha: '2027-01-12');
+      await service.reconcile();
+      await service.reprogramarFuturas();
+      await service.recheckExactAlarms();
+
+      expect(scheduler.calls, isEmpty);
+      expect(await db.select(db.scheduledAlarms).get(), isEmpty);
+    });
+
+    test('mira la sesión y reconcilia dentro del arrendamiento', () async {
+      await _tarea(db, 't1');
+      var sesionDentro = false;
+      var programaDentro = false;
+      final s = _Anotador(() => programaDentro = arrendamiento.dentro);
+      service.dispose();
+      service = AlarmService(
+        db: db,
+        scheduler: s,
+        prefs: () => prefs,
+        now: () => now,
+        zone: () => zone,
+        sessionActive: () async {
+          sesionDentro = arrendamiento.dentro;
+          return true;
+        },
+        lease: arrendamiento,
+      );
+
+      await service.reconcile();
+
+      expect(arrendamiento.tomados, [kAlarmsLease]);
+      expect(sesionDentro, isTrue);
+      expect(programaDentro, isTrue);
+    });
+
+    test('cancelAll cancela dentro del arrendamiento y, si no llega, igual',
+        () async {
+      await service.cancelAll();
+      expect(arrendamiento.tomados, [kAlarmsLease]);
+      expect(scheduler.calls, ['cancelAll']);
+
+      arrendamiento.ocupado = true;
+      scheduler.calls.clear();
+      await service.cancelAll();
+      expect(scheduler.calls, ['cancelAll']);
+    });
+  });
+}
+
+/// Programador que avisa al programar.
+class _Anotador extends FakeScheduler {
+  _Anotador(this._alProgramar);
+
+  final void Function() _alProgramar;
+
+  @override
+  Future<void> schedule(ScheduledAlarm a) async {
+    _alProgramar();
+    await super.schedule(a);
+  }
 }

@@ -74,6 +74,7 @@ class GroupsRepository {
     required String name,
     required String colorHex,
     String? icon,
+    bool isVisibleInWidget = true,
   }) async {
     final v = _validar(name, colorHex, icon);
     final grupo = await _db.transaction(() async {
@@ -92,13 +93,20 @@ class GroupsRepository {
               colorHex: v.colorHex,
               icon: Value(v.icon),
               sortOrder: sortOrder,
+              isVisibleInWidget: Value(isVisibleInWidget),
             ),
           );
       await _outbox.enqueueUpsert(
         entity: _entity,
         rowId: id,
         localVersion: null,
-        payload: _payload(v.name, v.colorHex, v.icon, sortOrder),
+        payload: _payload(
+          v.name,
+          v.colorHex,
+          v.icon,
+          sortOrder,
+          isVisibleInWidget,
+        ),
       );
       return _porId(id).getSingle();
     });
@@ -106,28 +114,38 @@ class GroupsRepository {
     return grupo;
   }
 
+  /// Sin [isVisibleInWidget] se conserva el valor guardado.
   Future<void> update(
     String id, {
     required String name,
     required String colorHex,
     required String? icon,
+    bool? isVisibleInWidget,
   }) async {
     final v = _validar(name, colorHex, icon);
     await _db.transaction(() async {
       final actual = await _porId(id).getSingleOrNull();
       if (actual == null) throw StateError('El grupo $id no existe');
+      final visible = isVisibleInWidget ?? actual.isVisibleInWidget;
       await (_db.update(_db.taskGroups)..where((g) => g.id.equals(id))).write(
         TaskGroupsCompanion(
           name: Value(v.name),
           colorHex: Value(v.colorHex),
           icon: Value(v.icon),
+          isVisibleInWidget: Value(visible),
         ),
       );
       await _outbox.enqueueUpsert(
         entity: _entity,
         rowId: id,
         localVersion: actual.version,
-        payload: _payload(v.name, v.colorHex, v.icon, actual.sortOrder),
+        payload: _payload(
+          v.name,
+          v.colorHex,
+          v.icon,
+          actual.sortOrder,
+          visible,
+        ),
       );
     });
     onLocalChange();
@@ -165,7 +183,13 @@ class GroupsRepository {
           entity: _entity,
           rowId: g.id,
           localVersion: g.version,
-          payload: _payload(g.name, g.colorHex, g.icon, i),
+          payload: _payload(
+            g.name,
+            g.colorHex,
+            g.icon,
+            i,
+            g.isVisibleInWidget,
+          ),
         );
       }
       return alguno;
@@ -212,11 +236,13 @@ class GroupsRepository {
     String colorHex,
     String? icon,
     int sortOrder,
+    bool isVisibleInWidget,
   ) => TaskGroupInput(
     name: name,
     colorHex: colorHex,
     icon: icon,
     sortOrder: sortOrder,
+    isVisibleInWidget: isVisibleInWidget,
   ).toJson();
 
   ({String name, String colorHex, String? icon}) _validar(
