@@ -87,7 +87,7 @@ con su guardia.
   API (revocar la sesión de un dispositivo deja su `fcm_token` a `NULL` y no toca el de los demás de la
   cuenta). **Guardia**: ambos tests. **Si exige cambiar el contrato o el esquema, parar y avisar al
   Director.**
-- [ ] T007 Cierre de sesión: orden y borrado (revisión del bloque 5, leves 1 y 4 y primera revisión leve
+- [x] T007 Cierre de sesión: orden y borrado (revisión del bloque 5, leves 1 y 4 y primera revisión leve
   4 y 6). (a) `endLostSession` borra el token solo si sigue siendo el de la sesión que se perdió (no el de
   una sesión nueva iniciada en el hueco). (b) Si la sesión se perdió en segundo plano, la próxima apertura
   muestra el aviso de sesión caducada, no solo el arranque en frío. (c) Guardia del orden "borrar el perfil

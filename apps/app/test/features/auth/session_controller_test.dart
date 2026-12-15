@@ -20,9 +20,26 @@ import 'package:taskillo/sync/sync_engine.dart';
 import 'package:taskillo/sync/sync_rejections.dart';
 import 'package:taskillo/sync/sync_scheduler.dart';
 
+import 'package:taskillo/features/auth/session_lost_notice.dart';
+import 'package:taskillo/features/today_widget/today_providers.dart';
+import 'package:taskillo/features/today_widget/today_surface.dart';
+
 import '../../support/fake_adapter.dart';
+import '../../support/fake_today_surface.dart';
 import '../../support/fake_alarm_scheduler.dart';
 import '../../support/fakes.dart';
+
+/// Anota si el perfil seguía en el almacén al cancelar las alarmas.
+class _AlarmasVigilantes extends FakeScheduler {
+  _AlarmasVigilantes(this.alCancelar);
+  final void Function() alCancelar;
+
+  @override
+  Future<void> cancelAll() async {
+    alCancelar();
+    await super.cancelAll();
+  }
+}
 
 class _RenovacionFalsa implements AlarmRenewal {
   final llamadas = <String>[];
@@ -55,7 +72,7 @@ void main() {
   late _RenovacionFalsa renovacion;
   late SharedPreferences prefs;
 
-  void montar(Handler handler, {LocalSession? local}) {
+  void montar(Handler handler, {LocalSession? local, TodaySurface? superficie}) {
     adapter = FakeAdapter(handler);
     container = ProviderContainer(
       overrides: [
@@ -70,6 +87,7 @@ void main() {
         alarmSchedulerProvider.overrideWithValue(alarmas),
         alarmRenewalProvider.overrideWithValue(renovacion),
         sharedPreferencesProvider.overrideWithValue(prefs),
+        if (superficie != null) todaySurfaceProvider.overrideWithValue(superficie),
       ],
     );
     addTearDown(container.dispose);
@@ -543,6 +561,46 @@ void main() {
         expect(await dueno(), 'u1');
       },
     );
+
+    // Guardia del orden (pulido tras la 006, T007): el perfil se borra antes de
+    // cancelar y de publicar, para que un motor que lo relea no vuelva a programar.
+    test('sesionCaducada borra el perfil antes de cancelar alarmas y de publicar', () async {
+      final perfilAlCancelar = <bool>[];
+      final perfilAlPublicar = <bool>[];
+      alarmas = _AlarmasVigilantes(() => perfilAlCancelar.add(cache.user != null));
+      final superficie = FakeTodaySurface()
+        ..alPublicar = (_) async => perfilAlPublicar.add(cache.user != null);
+      storage.value = 'R1';
+      cache.user = usuarioEjemplo();
+      montar((o) async => ResponseBody.fromString('', 204), superficie: superficie);
+      await ctl().iniciar();
+      perfilAlPublicar.clear();
+      perfilAlCancelar.clear();
+
+      await ctl().sesionCaducada();
+
+      expect(perfilAlCancelar, [false], reason: 'cancelAll con el perfil ya borrado');
+      expect(perfilAlPublicar, isNotEmpty);
+      expect(perfilAlPublicar, everyElement(isFalse));
+      expect(superficie.ultima['state'], 'signedOut');
+    });
+
+    test('un aviso de sesión perdida en segundo plano se da al abrir, una sola vez', () async {
+      await markSessionLost(prefs);
+      montar((o) async => ResponseBody.fromString('', 204));
+      await ctl().iniciar();
+      expect((estado() as SessionAnonymous).caducada, isTrue);
+
+      montar((o) async => ResponseBody.fromString('', 204));
+      await ctl().iniciar();
+      expect((estado() as SessionAnonymous).caducada, isFalse);
+    });
+
+    test('sin marca de sesión perdida, abrir sin sesión no avisa', () async {
+      montar((o) async => ResponseBody.fromString('', 204));
+      await ctl().iniciar();
+      expect((estado() as SessionAnonymous).caducada, isFalse);
+    });
 
     test(
       'volver a entrar tras caducar con el mismo usuario conserva la cola',

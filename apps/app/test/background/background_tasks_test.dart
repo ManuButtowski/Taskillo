@@ -428,6 +428,57 @@ void main() {
     });
   });
 
+  // T007 del pulido tras la 006.
+  group('endLostSession', () {
+    Future<bool> hayPerfil() async {
+      await prefs.reload();
+      return prefs.getString('perfil_usuario') != null;
+    }
+
+    test('borra el perfil antes de cancelar las alarmas y de publicar', () async {
+      await sesion();
+      almacen.value = null; // el cliente ya borró el token de la sesión perdida
+      final alCancelar = <bool>[];
+      final alPublicar = <bool>[];
+      scheduler = _AlarmasVigilantes(() async => alCancelar.add(await hayPerfil()));
+      superficie.alPublicar = (_) async => alPublicar.add(await hayPerfil());
+      final s = await abrir();
+      addTearDown(() => s.close(closeDb: false));
+
+      await s.endLostSession();
+
+      expect(alCancelar, [false]);
+      expect(alPublicar, [false]);
+      expect(superficie.ultima['state'], 'signedOut');
+    });
+
+    test('si entró una sesión nueva en el hueco, no borra su token ni su perfil', () async {
+      await sesion();
+      final s = await abrir();
+      addTearDown(() => s.close(closeDb: false));
+      almacen.value = 'R2'; // la sesión perdida ya se había borrado; esta es nueva
+
+      await s.endLostSession();
+
+      expect(almacen.value, 'R2');
+      expect(await hayPerfil(), isTrue);
+      expect(prefs.getBool('session_lost_notice'), isNull);
+      expect(scheduler.calls, isNot(contains('cancelAll')));
+    });
+
+    test('deja la marca para avisar de la sesión caducada al abrir la app', () async {
+      await sesion();
+      almacen.value = null; // el cliente ya borró el token de la sesión perdida
+      final s = await abrir();
+      addTearDown(() => s.close(closeDb: false));
+
+      await s.endLostSession();
+
+      await prefs.reload();
+      expect(prefs.getBool('session_lost_notice'), isTrue);
+    });
+  });
+
   test('una tarea desconocida termina bien sin abrir la base', () async {
     await sesion();
     await tarea('t1');
@@ -438,4 +489,16 @@ void main() {
     expect(scheduler.calls, isEmpty);
     expect(superficie.publicadas, isEmpty);
   });
+}
+
+/// Programador que anota algo al cancelar.
+class _AlarmasVigilantes extends FakeScheduler {
+  _AlarmasVigilantes(this.alCancelar);
+  final Future<void> Function() alCancelar;
+
+  @override
+  Future<void> cancelAll() async {
+    await alCancelar();
+    await super.cancelAll();
+  }
 }

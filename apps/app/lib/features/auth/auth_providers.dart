@@ -22,6 +22,7 @@ import 'package:taskillo/sync/sync_rejections.dart';
 import 'package:taskillo/sync/sync_scheduler.dart';
 
 import 'auth_repository.dart';
+import 'session_lost_notice.dart';
 import 'device_info.dart';
 import 'profile_cache.dart';
 
@@ -142,14 +143,25 @@ class SessionController extends Notifier<SessionState> {
     // Un cierre de sesión anterior sin red se completa ahora, sin esperar.
     unawaited(_repo.revocarPendiente());
     final user = await _repo.restore();
+    // Una tarea de segundo plano pudo perder la sesión: se avisa una vez.
+    final perdida = await _consumirAvisoPerdida();
     if (user == null) {
-      state = const SessionAnonymous();
+      state = SessionAnonymous(caducada: perdida);
       return;
     }
     try {
       await _activar(user, restaurada: true);
     } on AuthException catch (e) {
       if (e.code != kErrorBaseLocal) rethrow;
+    }
+  }
+
+  Future<bool> _consumirAvisoPerdida() async {
+    try {
+      return await consumeSessionLost(ref.read(sharedPreferencesProvider));
+    } catch (e) {
+      debugPrint('sesión: no se pudo leer el aviso de sesión perdida (${e.runtimeType})');
+      return false;
     }
   }
 
@@ -297,6 +309,7 @@ class SessionController extends Notifier<SessionState> {
   /// al fijar el dueño. Si la sesión ya se cerró a propósito, no hace nada.
   Future<void> sesionCaducada() async {
     if (state is SessionAnonymous) return;
+    await _consumirAvisoPerdida();
     ref.read(syncSchedulerProvider).stop();
     // Tokens y perfil, lo primero: una tarea de segundo plano ya abierta relee
     // el perfil bajo los arrendamientos `alarms` y `today` y, sin él, no vuelve

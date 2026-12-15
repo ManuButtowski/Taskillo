@@ -17,6 +17,7 @@ import '../core/token_store.dart';
 import '../data/generated/exports.dart' show User;
 import '../data/local/database.dart';
 import '../features/auth/profile_cache.dart';
+import '../features/auth/session_lost_notice.dart';
 import '../features/auth/stored_session.dart';
 import '../features/tasks/tasks_repository.dart';
 import '../features/today_widget/today_publisher.dart';
@@ -43,6 +44,7 @@ class BackgroundServices {
   }) : lease = SqliteCrossIsolateLease(db),
        tokens = TokenStore(refreshStorage),
        pushStore = SharedPreferencesPushStore(prefs),
+       _prefs = prefs,
        outbox = Outbox(db) {
     final zona = user?.timezone ?? kZonaPorDefecto;
     dio = crearApiClient(
@@ -159,6 +161,7 @@ class BackgroundServices {
   final TokenStore tokens;
   final Outbox outbox;
   final PushStore pushStore;
+  final SharedPreferences _prefs;
   late final PushRegistration push;
   late final Dio dio;
   late final SyncEngine sync;
@@ -182,7 +185,13 @@ class BackgroundServices {
   /// y de publicar tareas (QA 006, bloque 5, hallazgo 1).
   Future<void> endLostSession() async {
     try {
-      await tokens.clear();
+      // El cliente ya borró el token de la sesión perdida (`clearIfRefresh`). Si
+      // hay uno ahora, es de una sesión nueva iniciada en el hueco: ni su token,
+      // ni su perfil, ni sus alarmas son de la sesión que se perdió.
+      if (await tokens.refreshToken() != null) return;
+      // La marca, antes de borrar nada: si el proceso muere a medias, el aviso
+      // de sesión caducada se da igualmente al abrir la app.
+      await markSessionLost(_prefs);
       await profile.clear();
       await pushStore.clear();
     } on Object catch (e) {

@@ -90,3 +90,9 @@ Preferencia de guardia: regla de lint → test → paso de CI → (último recur
 - **Error:** si `POST /auth/logout` no llegaba, la app borraba sus tokens y el servidor conservaba la sesión y el `fcm_token` del dispositivo (seguía recibiendo avisos).
 - **Guardia:** la app apunta el refresh token en una clave aparte (`pending_logout_refresh_token`) y `AuthRepository.revocarPendiente` (en `iniciar()`) renueva y cierra una sola vez, borrando el apunte; la API deja a `NULL` el `fcm_token` de los dispositivos cuya sesión se revoca (cerrar todas, contraseña, reutilización de refresh).
 - **Dónde vive:** `apps/app/test/features/auth/auth_repository_test.dart` y `apps/api/test/auth/sessions.test.ts`. Los tests que montan los providers reales sobrescriben `pendingRevocationStorageProvider`.
+
+## Orden de borrado al perder la sesión (pulido tras la 006, T007)
+
+- **Error:** el orden "borrar el perfil antes de cancelar las alarmas y de publicar `signedOut`" no tenía guardia (los tests borraban el perfil a mano); `endLostSession` borraba el token aunque hubiera entrado una sesión nueva en el hueco; tras perder la sesión en segundo plano, abrir la app no avisaba de la sesión caducada.
+- **Guardia:** tests con un programador y una superficie falsos que miran si el perfil sigue en el almacén en `cancelAll` y al publicar (uno para `sesionCaducada`, otro para `endLostSession`; fallan al mover el borrado al final); `endLostSession` no toca nada si ya hay refresh token; deja la marca `session_lost_notice` que `iniciar()` consume una sola vez.
+- **Dónde vive:** `apps/app/test/background/background_tasks_test.dart` y `apps/app/test/features/auth/session_controller_test.dart`.
