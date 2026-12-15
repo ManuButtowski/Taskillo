@@ -130,7 +130,9 @@ class SyncStatusNotifier extends Notifier<SyncStatus> {
     final hayRed = await ref.read(hayRedProvider)();
     if (_disposed) return;
     _online = hayRed;
-    _fallo = clasificarFallo(error, hayRed: hayRed);
+    // `null`: el ciclo no se ejecutó (arrendamiento ocupado); se conserva lo que
+    // hubiera, que no dice nada nuevo del servidor.
+    _fallo = clasificarFallo(error, hayRed: hayRed) ?? _fallo;
     _emit();
   }
 

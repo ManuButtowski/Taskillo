@@ -70,7 +70,7 @@ con su guardia.
   primer ciclo de sincronización no espera; un arrendamiento vivo de otro motor sigue sin pisarse (test
   existente). **Guardia**: tests en `apps/app/test/` junto a los de `cross_isolate_lease`; anotar el
   caso en `.claude/informes/reglas-de-errores.md`.
-- [ ] T005 `LeaseTimeoutException` no es "servidor" (cierre 4d). `clasificarFallo` en
+- [x] T005 `LeaseTimeoutException` no es "servidor" (cierre 4d). `clasificarFallo` en
   `apps/app/lib/sync/sync_engine.dart` trata el fallo de arrendamiento aparte: no marca error ni muestra
   "El servidor tiene un problema ahora mismo"; el ciclo se da por no ejecutado y se reintenta con el
   siguiente disparador. **Hecho**: test del motor de sincronización con un arrendamiento ocupado: el

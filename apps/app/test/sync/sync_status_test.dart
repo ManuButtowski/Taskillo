@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:taskillo/core/cross_isolate_lease.dart';
 import 'package:taskillo/core/fallo_de_red.dart';
 import 'package:taskillo/sync/sync_engine.dart';
 import 'package:taskillo/sync/sync_status.dart';
@@ -18,6 +19,12 @@ DioException _dio(DioExceptionType tipo, {int? status}) {
         ? null
         : Response<Object?>(requestOptions: o, statusCode: status),
   );
+}
+
+/// Se parece a [LeaseTimeoutException] pero no lo es.
+class LeaseTimeoutExceptionAjena implements Exception {
+  const LeaseTimeoutExceptionAjena(this.name);
+  final String name;
 }
 
 void main() {
@@ -69,6 +76,37 @@ void main() {
             reason: '$s red=$red',
           );
         }
+      }
+    });
+
+    test('un arrendamiento que no llega no es un fallo del servidor', () {
+      expect(
+        clasificarFallo(const LeaseTimeoutException('sync'), hayRed: true),
+        isNull,
+      );
+      expect(
+        clasificarFallo(const LeaseTimeoutException('sync'), hayRed: false),
+        isNull,
+      );
+    });
+
+    // Guardia: el caso aparte no puede esconder errores reales.
+    test('todo otro fallo que no es de dio sigue siendo servidor', () {
+      final errores = <Object>[
+        StateError('x'),
+        ArgumentError('x'),
+        const FormatException('x'),
+        TimeoutException('x'),
+        Exception('x'),
+        'texto',
+        const LeaseTimeoutExceptionAjena('sync'),
+      ];
+      for (final e in errores) {
+        expect(
+          clasificarFallo(e, hayRed: true),
+          FalloDeRed.servidor,
+          reason: '${e.runtimeType}',
+        );
       }
     });
 
@@ -258,6 +296,38 @@ void main() {
         );
         t.flushMicrotasks();
         expect(estado().kind, SyncKind.offline);
+        cerrar();
+      });
+    });
+
+    test('un arrendamiento ocupado no marca error ni habla del servidor', () {
+      fakeAsync((t) {
+        montar();
+        t.flushMicrotasks();
+        ciclos.add(const SyncCycleEvent.started());
+        ciclos.add(const SyncCycleEvent.failed(LeaseTimeoutException('sync')));
+        t.flushMicrotasks();
+        expect(estado().kind, isNot(SyncKind.error));
+        expect(estado().kind, SyncKind.synced);
+        expect(estado().fallo, isNull);
+        expect(textoDeEstado(estado()), isNot(contains('servidor')));
+        cerrar();
+      });
+    });
+
+    test('un arrendamiento ocupado no borra un error real anterior', () {
+      fakeAsync((t) {
+        montar();
+        ciclos.add(const SyncCycleEvent.started());
+        ciclos.add(
+          SyncCycleEvent.failed(_dio(DioExceptionType.receiveTimeout)),
+        );
+        t.flushMicrotasks();
+        expect(estado().fallo, FalloDeRed.sinRespuesta);
+        ciclos.add(const SyncCycleEvent.started());
+        ciclos.add(const SyncCycleEvent.failed(LeaseTimeoutException('sync')));
+        t.flushMicrotasks();
+        expect(estado().fallo, FalloDeRed.sinRespuesta);
         cerrar();
       });
     });
