@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:taskillo/alarms/time_zones.dart';
+import 'package:taskillo/data/generated/models/user.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
 import 'package:taskillo/features/auth/auth_providers.dart';
@@ -22,9 +23,15 @@ import 'package:taskillo/features/tasks/tasks_repository.dart';
 
 import '../../support/fakes.dart';
 
-class _SesionEnMadrid extends SessionController {
+class _Sesion extends SessionController {
+  _Sesion(this.zona);
+
+  final String zona;
+
   @override
-  SessionState build() => SessionActive(usuarioEjemplo());
+  SessionState build() => SessionActive(
+    User.fromJson({...usuarioEjemplo().toJson(), 'timezone': zona}),
+  );
 }
 
 /// Instante UTC de [hora]:[minuto] en Madrid (invierno, UTC+1) del día [d].
@@ -56,14 +63,14 @@ void main() {
     n = 0;
   });
 
-  ProviderContainer contenedor() {
+  ProviderContainer contenedor({String zona = 'Europe/Madrid'}) {
     final c = ProviderContainer(
       overrides: [
         appDatabaseProvider.overrideWithValue(db),
         sharedPreferencesProvider.overrideWithValue(prefs),
         onLocalChangeProvider.overrideWithValue(() {}),
         clockProvider.overrideWithValue(() => ahora),
-        sessionProvider.overrideWith(_SesionEnMadrid.new),
+        sessionProvider.overrideWith(() => _Sesion(zona)),
       ],
     );
     addTearDown(c.dispose);
@@ -195,6 +202,47 @@ void main() {
 
     final s = await valor(c, statsSummaryProvider);
     expect((s.cups, s.currentStreak, s.longestStreak), (1, 0, 0));
+  });
+
+  // QA del bloque 3 de la 007, hallazgo 1. cableado: statsQueriesProvider
+  group('statsQueriesProvider usa el tope y la zona vigentes', () {
+    Future<void> provisional(String id, DateTime instante, {String? dia}) => db
+        .into(db.taskCompletions)
+        .insert(
+          TaskCompletionsCompanion.insert(
+            id: id,
+            taskId: 't',
+            occurrenceDate: '2026-12-15',
+            completedAt: instante.millisecondsSinceEpoch,
+            cupDate: Value(dia),
+          ),
+        );
+
+    test('el tope de la copia de ajustes (2) limita la estimación', () async {
+      await prefs.setString(
+        kGamificationKey,
+        jsonEncode({'dailyCupCap': 2, 'streakGoals': <Object?>[]}),
+      );
+      final c = contenedor();
+      for (var i = 0; i < 3; i++) {
+        await provisional('p$i', _madrid(hoy, 9, i), dia: hoy.toString());
+      }
+
+      final s = await valor(c, statsSummaryProvider);
+      expect((s.cups, s.completed), (2, 3));
+      expect(s.streakProvisional, isTrue);
+      final mes = await valor(c, statsMonthProvider);
+      expect(mes.total.cups, 2);
+    });
+
+    test('una fila sin día de copas toma el de la zona del perfil', () async {
+      final c = contenedor(zona: 'Pacific/Pago_Pago');
+      // 01:00 UTC del 15 = 14:00 del 14 en Pago Pago (UTC-11).
+      await provisional('p', DateTime.utc(2026, 12, 15, 1));
+
+      final mes = await valor(c, statsMonthProvider);
+      expect(mes.days.keys, [LocalDate(2026, 12, 14)]);
+    });
   });
 
   group('mes, año, ranking y filtro', () {
