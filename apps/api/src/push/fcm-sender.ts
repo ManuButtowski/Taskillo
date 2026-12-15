@@ -54,7 +54,7 @@ export class FcmPushSender implements PushSender {
           message: {
             token,
             data: { type: 'sync' },
-            android: { priority: 'HIGH', ttl: '3600s', collapse_key: 'sync' },
+            android: { priority: 'HIGH', ttl: '86400s', collapse_key: 'sync' },
           },
         }),
       );

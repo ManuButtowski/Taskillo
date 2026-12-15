@@ -162,7 +162,7 @@ describe('FcmPushSender: envío', () => {
       message: {
         token: TOKEN,
         data: { type: 'sync' },
-        android: { priority: 'HIGH', ttl: '3600s', collapse_key: 'sync' },
+        android: { priority: 'HIGH', ttl: '86400s', collapse_key: 'sync' },
       },
     });
   });

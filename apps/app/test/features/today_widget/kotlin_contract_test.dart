@@ -43,12 +43,14 @@ void main() {
   // receptor la use.
   test('el receptor filtra el doble toque antes de ocultar la tarea', () {
     final fuente = _kotlin('TodayActionReceiver.kt');
-    final filtro = fuente.indexOf(
-      'if (!TodayStore.acceptsTap(context)) return',
-    );
+    // Anclado al inicio de línea: una llamada dejada en un comentario no cuenta.
+    final filtro = RegExp(
+      r'^\s*if \(!TodayStore\.acceptsTap\(context\)\) return',
+      multiLine: true,
+    ).firstMatch(fuente);
     final ocultar = fuente.indexOf('TodayStore.hide(');
-    expect(filtro, isNonNegative);
-    expect(ocultar, greaterThan(filtro));
+    expect(filtro, isNotNull);
+    expect(ocultar, greaterThan(filtro!.start));
     expect('TodayStore.markTap('.allMatches(fuente), hasLength(2));
   });
 

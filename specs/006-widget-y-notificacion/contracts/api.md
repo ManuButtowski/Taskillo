@@ -79,7 +79,7 @@ para que un móvil pueda dejar de recibir avisos sin cerrar sesión y para las p
   "message": {
     "token": "<fcm_token del dispositivo destino>",
     "data": { "type": "sync" },
-    "android": { "priority": "HIGH", "ttl": "3600s", "collapse_key": "sync" }
+    "android": { "priority": "HIGH", "ttl": "86400s", "collapse_key": "sync" }
   }
 }
 ```

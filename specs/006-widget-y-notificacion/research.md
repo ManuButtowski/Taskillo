@@ -263,7 +263,7 @@ encender la pantalla, así que antes de que se pueda mirar el widget.
   `https://oauth2.googleapis.com/token`, 1 h) → `POST https://oauth2.googleapis.com/token`; se
   guarda en memoria hasta 5 min antes de caducar.
 - Mensaje: `POST https://fcm.googleapis.com/v1/projects/{FCM_PROJECT_ID}/messages:send` con
-  exactamente `{ message: { token, data: { type: 'sync' }, android: { priority: 'HIGH', ttl: '3600s', collapse_key: 'sync' } } }`.
+  exactamente `{ message: { token, data: { type: 'sync' }, android: { priority: 'HIGH', ttl: '86400s', collapse_key: 'sync' } } }`.
   **Nada más** (FR-009; lo comprueba un test sobre el cuerpo enviado).
 - Respuesta 404 `UNREGISTERED` o 400 `INVALID_ARGUMENT`, leídos **solo de `details[].errorCode`** (el
   `error.status` gRPC no basta: un 400 del mensaje o de la configuración borraría todos los tokens) →
