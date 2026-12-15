@@ -21,6 +21,13 @@ object TodayStore {
             .mapNotNull { (key, value) -> (value as? Long)?.let { key to it } }
             .toMap()
 
+    /** Oculta ya una ocurrencia que se está completando. */
+    fun hide(context: Context, taskId: String, occurrenceDate: String) {
+        context.getSharedPreferences(STATE, Context.MODE_PRIVATE).edit()
+            .putLong(TodayModel.key(taskId, occurrenceDate), System.currentTimeMillis())
+            .apply()
+    }
+
     /** Olvida las ocultas que ya no lo están y devuelve lo que hay que pintar. */
     fun view(context: Context, now: Instant = Instant.now()): TodayView {
         val json = snapshot(context)

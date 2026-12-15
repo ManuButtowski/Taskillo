@@ -5,6 +5,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 
 class TodayModelTest {
@@ -140,6 +141,31 @@ class TodayModelTest {
         assertEquals(
             Instant.parse("2026-03-29T22:01:00Z").toEpochMilli(),
             TodayModel.nextMidnight(Instant.parse("2026-03-29T12:00:00Z"), madrid),
+        )
+    }
+
+    // Contrato Dart ↔ Kotlin (contracts/widget-snapshot.md §3-4, research R6).
+    @Test
+    fun linksOfTheContract() {
+        assertEquals(
+            "taskillo://occurrence?task=a&date=2026-12-12",
+            TodayModel.occurrenceUri("a", "2026-12-12"),
+        )
+        assertEquals("taskillo://new-task?date=2026-12-14", TodayModel.newTaskUri(LocalDate.parse("2026-12-14")))
+        assertEquals("taskillo://today", TodayModel.TODAY_URI)
+    }
+
+    @Test
+    fun completingEnqueuesOneWorkPerOccurrence() {
+        assertEquals("widget-complete:a:2026-12-12", TodayModel.completeWorkName("a", "2026-12-12"))
+        assertEquals(
+            mapOf(
+                "action" to "complete",
+                "taskId" to "a",
+                "occurrenceDate" to "2026-12-12",
+                "generation" to "g1",
+            ),
+            TodayModel.completeInput("a", "2026-12-12", "g1"),
         )
     }
 }

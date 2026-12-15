@@ -17,11 +17,14 @@ class TodayListService : RemoteViewsService() {
 private class TodayListFactory(private val context: Context) :
     RemoteViewsService.RemoteViewsFactory {
     private var items: List<TodayItem> = emptyList()
+    private var generation = ""
 
     override fun onCreate() = Unit
 
     override fun onDataSetChanged() {
-        items = (TodayStore.view(context) as? TodayView.Day)?.items.orEmpty()
+        val day = TodayStore.view(context) as? TodayView.Day
+        items = day?.items.orEmpty()
+        generation = day?.generation.orEmpty()
     }
 
     override fun onDestroy() {
@@ -42,6 +45,14 @@ private class TodayListFactory(private val context: Context) :
         )
         row.setInt(R.id.today_bar, "setColorFilter", colorOf(item.colorHex))
         row.setContentDescription(R.id.today_check, TodayTexts.complete(item.title))
+        row.setOnClickFillInIntent(
+            R.id.today_check,
+            TodayActionReceiver.completeExtras(Intent(), item, generation),
+        )
+        row.setOnClickFillInIntent(
+            R.id.today_open,
+            TodayActionReceiver.openExtras(Intent(), item),
+        )
         return row
     }
 

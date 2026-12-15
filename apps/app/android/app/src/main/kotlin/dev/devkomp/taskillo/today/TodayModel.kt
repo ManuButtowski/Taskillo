@@ -47,6 +47,26 @@ object TodayModel {
 
     fun key(taskId: String, occurrenceDate: String) = "$taskId|$occurrenceDate"
 
+    /** Los enlaces que abren la app (contracts/widget-snapshot.md §4). */
+    const val TODAY_URI = "taskillo://today"
+
+    fun occurrenceUri(taskId: String, occurrenceDate: String) =
+        "taskillo://occurrence?task=$taskId&date=$occurrenceDate"
+
+    fun newTaskUri(date: LocalDate) = "taskillo://new-task?date=$date"
+
+    /** Un trabajo por ocurrencia: repetir el toque no encola otro. */
+    fun completeWorkName(taskId: String, occurrenceDate: String) =
+        "widget-complete:$taskId:$occurrenceDate"
+
+    /** Datos de `taskillo.widget_action.task` (contracts/widget-snapshot.md §3). */
+    fun completeInput(taskId: String, occurrenceDate: String, generation: String) = mapOf(
+        "action" to "complete",
+        "taskId" to taskId,
+        "occurrenceDate" to occurrenceDate,
+        "generation" to generation,
+    )
+
     /**
      * El día de hoy en la zona de la instantánea, sin las ocurrencias [hidden].
      * Sin instantánea (nunca se publicó) es como no tener sesión.

@@ -47,12 +47,26 @@ object TodayRefresh {
                 HomeWidgetLaunchIntent.getActivity(
                     context,
                     MainActivity::class.java,
-                    Uri.parse("taskillo://today"),
+                    Uri.parse(TodayModel.TODAY_URI),
                 ),
             )
             views.setViewVisibility(
                 R.id.today_add,
                 if (view is TodayView.Day) View.VISIBLE else View.INVISIBLE,
+            )
+            if (view is TodayView.Day) {
+                views.setOnClickPendingIntent(
+                    R.id.today_add,
+                    HomeWidgetLaunchIntent.getActivity(
+                        context,
+                        MainActivity::class.java,
+                        Uri.parse(TodayModel.newTaskUri(view.date)),
+                    ),
+                )
+            }
+            views.setPendingIntentTemplate(
+                R.id.today_list,
+                TodayActionReceiver.listTemplate(context),
             )
 
             val adapter = Intent(context, TodayListService::class.java)
