@@ -121,7 +121,7 @@ la fase anterior esté cerrada y en uso, partiendo de su módulo en `docs/especi
 
 | Spec prevista | Fase | Módulos |
 | :--- | :--- | :--- |
-| [006-widget-y-notificacion](006-widget-y-notificacion/spec.md) (planificada 2026-12-14: `plan.md` y `tasks.md`, 32 tareas en 9 bloques; alcance elegido por Manuel: solo widget y notificación. Al escribirlas, 006-gamificacion, 007-social-y-privacidad y 008-asistente pasan a 007, 008 y 009) | 2 | M06 y el atributo de widget de M02. Google, foto de perfil (R2) y "Recomendar Taskillo" de M01 quedan para otra spec |
+| [006-widget-y-notificacion](006-widget-y-notificacion/spec.md) (implementada 2026-12-15, pendiente de cierre y de T029, T031 y T032 de Manuel: Firebase, móvil real y SC-002 desplegado; alcance elegido por Manuel: solo widget y notificación. Al escribirlas, 006-gamificacion, 007-social-y-privacidad y 008-asistente pasan a 007, 008 y 009) | 2 | M06 y el atributo de widget de M02. Google, foto de perfil (R2) y "Recomendar Taskillo" de M01 quedan para otra spec |
 | 006-gamificacion | 3 | M07 (copas, rachas, gráficos, ranking de mis grupos) |
 | 007-social-y-privacidad | 4 | M08 + rankings entre amigos de M07 |
 | 008-asistente | 5 | M09 |

@@ -247,6 +247,31 @@ Alarmas (spec 003): en Windows solo suenan con la app abierta o minimizada (temp
 cada 20 s; no hay bandeja del sistema). En Android, `workmanager` renueva las alarmas cada 24 h
 sin sincronizar: solo reprograma las de los próximos 14 días.
 
+Widget y notificación (spec 006, solo Android): el widget de pantalla de inicio y la notificación
+"Tareas de hoy" son Kotlin nativo (`apps/app/android/app/src/main/kotlin/dev/devkomp/taskillo/today/`)
+y no abren Flutter para pintarse. Dart (`apps/app/lib/features/today_widget/`) calcula la lista de hoy
+(`today_snapshot.dart`) y la publica como instantánea JSON por el canal de plataforma
+(`today_publisher.dart`); Kotlin la guarda (`TodayStore`) y es lo único que lee. Los grupos con
+`isVisibleInWidget = false` no entran en la instantánea. Completar desde el widget o la notificación
+lo hace Kotlin (`TodayActionReceiver`, con filtro de doble toque) ocultando la tarea al instante y
+encolando la tarea `taskillo.widget_action.task` de `workmanager`, que la aplica en un aislado de
+Flutter; el resto de tareas son `taskillo.sync.task`, `taskillo.alarm_renewal.task` y
+`taskillo.push_token.task` (nombres en `lib/background/background_tasks.dart`, repetidos en
+`BackgroundWork.kt`; los vigila `test/features/today_widget/kotlin_contract_test.dart`). Varios
+motores de Flutter pueden coincidir (app, `workmanager`, alarmas): se reparten la base local y las
+alarmas con arrendamientos entre aislados (`lib/core/cross_isolate_lease.dart`, p. ej. `alarms`). El
+cambio de día se programa con `setWindow` de 10 min (`TodayRefresh.kt`). Avisos (US4): el servidor
+manda un mensaje FCM sin contenido (`type = sync`, `ttl` 24 h; `apps/api/src/push/`) a los demás
+dispositivos de la cuenta tras un push de sincronización; `TaskilloMessagingService.kt` sincroniza y
+`lib/push/` registra el token (`PUT /me/push-token`). `apps/app/android/app/google-services.json` es
+**opcional y no se sube**: sin él, la app compila y todo funciona salvo los avisos (el plugin de
+Firebase y el servicio solo se activan si existe, `fcmEnabled` en `build.gradle.kts`). El servidor
+necesita `FCM_PROJECT_ID`, `FCM_CLIENT_EMAIL` y `FCM_PRIVATE_KEY` (las tres o ninguna). Probar FCM en
+local: con proyecto de Firebase, emulador con Google Play y esas variables en `.env`; sin proyecto,
+solo el cableado (el servicio se puede probar con `adb shell am broadcast`). Tests de Kotlin:
+`cd apps/app/android && ./gradlew :app:testDebugUnitTest`. Escenarios de comprobación:
+`specs/006-widget-y-notificacion/quickstart.md`.
+
 CI (`.github/workflows/ci.yml`): en cada PR y push a `main` corre la API (typecheck, tests con
 PostgreSQL 16, build, contrato al día) y la app (modelos generados al día, analyze, test, APK
 debug). Plan B local opcional: `scripts/pre-push.sample` (copiar a `.git/hooks/pre-push`; no está
