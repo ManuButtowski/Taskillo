@@ -79,8 +79,21 @@ void main() {
     LocalSession? local,
     TodaySurface? superficie,
     MemoryRefreshStorage? pendiente,
+    bool ajustesPorDefecto = true,
   }) {
-    adapter = FakeAdapter(handler);
+    // Tras iniciar sesión la app pide `GET /me/gamification` (spec 007): se
+    // responde con un cuerpo válido para que el refresco se ejerza de verdad
+    // y no deje errores en el registro (QA del bloque 3, hallazgo 4). Los
+    // tests de ajustes responden ellos mismos.
+    adapter = FakeAdapter(
+      ajustesPorDefecto
+          ? (o) => o.method == 'GET' && o.path.endsWith('/me/gamification')
+                ? Future.value(
+                    json(200, {'dailyCupCap': 20, 'streakGoals': <Object?>[]}),
+                  )
+                : handler(o)
+          : handler,
+    );
     container = ProviderContainer(
       overrides: [
         tokenStoreProvider.overrideWithValue(TokenStore(storage)),
@@ -1160,7 +1173,7 @@ void main() {
         };
 
     test('iniciar sesión refresca la copia y el tope de copas la usa', () async {
-      montar(servidor());
+      montar(servidor(), ajustesPorDefecto: false);
       expect(container.read(dailyCupCapProvider), 20);
 
       await ctl().iniciarSesion('ana@ejemplo.com', 'x');
@@ -1189,7 +1202,7 @@ void main() {
     });
 
     test('cerrar sesión borra la copia y vuelve el tope por defecto', () async {
-      montar(servidor());
+      montar(servidor(), ajustesPorDefecto: false);
       await ctl().iniciarSesion('ana@ejemplo.com', 'x');
       await pumpEventQueue();
       expect(container.read(dailyCupCapProvider), 15);
@@ -1202,7 +1215,7 @@ void main() {
     });
 
     test('la sesión caducada también borra la copia', () async {
-      montar(servidor());
+      montar(servidor(), ajustesPorDefecto: false);
       await ctl().iniciarSesion('ana@ejemplo.com', 'x');
       await pumpEventQueue();
 
@@ -1213,7 +1226,7 @@ void main() {
     });
 
     test('cambiar la meta actualiza el estado; sin red no cambia nada', () async {
-      montar(servidor());
+      montar(servidor(), ajustesPorDefecto: false);
       await ctl().iniciarSesion('ana@ejemplo.com', 'x');
       await pumpEventQueue();
 
