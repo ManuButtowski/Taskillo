@@ -55,6 +55,8 @@ final tasksRepositoryProvider = Provider<TasksRepository>((ref) {
     onLocalChange: ref.watch(onLocalChangeProvider),
     today: ref.watch(todayProvider),
     timeZone: () => zona,
+    // El mismo reloj que la fecha de hoy.
+    now: ref.watch(clockProvider),
   );
 });
 
