@@ -93,10 +93,13 @@ object TodayRefresh {
             alarms.cancel(intent)
             return
         }
-        // Inexacta: no necesita el permiso de alarmas exactas.
-        alarms.setAndAllowWhileIdle(
+        // Inexacta: no necesita el permiso de alarmas exactas. Con ventana, porque
+        // sin ella puede llegar una hora tarde; 10 min es lo mínimo que respeta
+        // Android 12.
+        alarms.setWindow(
             AlarmManager.RTC,
             TodayModel.nextMidnight(now, view.zone),
+            10 * 60 * 1000L,
             intent,
         )
     }

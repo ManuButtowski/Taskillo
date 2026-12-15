@@ -24,6 +24,16 @@ void main() {
     expect(fuente, contains('class ${partes.last} '));
   });
 
+  // QA del bloque 6 de la 006, hallazgo 2: `set` y `setAndAllowWhileIdle`,
+  // programadas con horas de antelación, pueden llegar una hora tarde.
+  test('el cambio de día se programa con una ventana de 10 minutos', () {
+    final fuente = _kotlin('TodayRefresh.kt');
+    expect(fuente, contains('alarms.setWindow('));
+    expect(fuente, contains('10 * 60 * 1000L'));
+    expect(fuente, isNot(contains('alarms.set(')));
+    expect(fuente, isNot(contains('alarms.setAndAllowWhileIdle(')));
+  });
+
   test('Kotlin encola la tarea que despacha el callbackDispatcher', () {
     expect(_kotlin('BackgroundWork.kt'), contains('"$kWidgetActionTask"'));
   });

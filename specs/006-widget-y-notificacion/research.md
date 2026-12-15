@@ -239,12 +239,19 @@ sin detalle. Sin sesión, la URI se descarta (el router ya lleva a login).
 
 ## R10. Cambio de día y de hora sin Dart
 
-**Decisión**: tras cada repintado, Kotlin programa con `AlarmManager.setAndAllowWhileIdle`
-(inexacta, sin permiso de alarmas exactas) un aviso a `TodayRefreshReceiver` para las 00:01 del día
-siguiente en la zona de la instantánea; además repinta con `ACTION_TIME_CHANGED`,
+**Decisión**: tras cada repintado, Kotlin programa con `AlarmManager.setWindow` y una ventana de
+10 minutos (inexacta, sin permiso de alarmas exactas) un aviso a `TodayRefreshReceiver` para las
+00:01 del día siguiente en la zona de la instantánea; además repinta con `ACTION_TIME_CHANGED`,
 `ACTION_TIMEZONE_CHANGED`, `BOOT_COMPLETED` y `MY_PACKAGE_REPLACED`. La renovación diaria de 24 h
 (R8) regenera la instantánea de 7 días. `updatePeriodMillis = 0` (no se usa el refresco periódico
 del sistema: gasta batería y no hace falta).
+
+**Corrección del 2026-12-15** (tras QA del bloque 6): antes se usaba `setAndAllowWhileIdle`, que
+programada con horas de antelación queda con una ventana de 1 h (`dumpsys alarm`, API 36): el widget
+podía enseñar el día anterior hasta las 01:01. Con `setWindow` el retraso es como mucho de 10 minutos
+(el mínimo que respeta Android 12) y se acepta. A cambio, `setWindow` no se entrega con el móvil en
+reposo profundo (Doze): llega en una ventana de mantenimiento o al salir del reposo, por ejemplo al
+encender la pantalla, así que antes de que se pueda mirar el widget.
 
 ## R11. Avisos del servidor (FCM HTTP v1)
 
