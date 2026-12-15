@@ -49,7 +49,7 @@ con su guardia.
   (b) Ante un `401` de FCM se vacía el token de acceso OAuth en caché y el siguiente envío pide uno
   nuevo. **Hecho**: ambos tests en verde y el (a) falla con la mutación indicada. **Guardia**: esos
   tests.
-- [ ] T003 Documento (cierre 4f y leve 4 del bloque 4). `specs/006-widget-y-notificacion/data-model.md`:
+- [x] T003 Documento (cierre 4f y leve 4 del bloque 4). `specs/006-widget-y-notificacion/data-model.md`:
   la línea 31 sigue citando `^[A-Za-z0-9_:-]{1,4096}$` como formato del CHECK; aclarar que ese patrón es
   el de Zod y que el CHECK real (`0005_widget_push.sql`) separa el patrón y `char_length <= 4096`.
   Añadir a `.claude/informes/006-widget-y-notificacion/decisiones.md` una fila de riesgo aceptado: la
