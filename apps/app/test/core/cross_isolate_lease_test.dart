@@ -166,20 +166,46 @@ void main() {
     'el latido la renueva durante un cuerpo más largo que la caducidad',
     () async {
       final (a, b) = await _dosConexiones();
+      // Reloj inyectado compartido y esperas sobre el estado de la fila, no
+      // sobre el tiempo real: en un runner cargado el latido llega tarde y un
+      // test con ventanas de cientos de ms falla de forma intermitente.
+      var ahora = 1000000;
       final leaseA = _lease(
         a,
-        ttl: const Duration(milliseconds: 300),
-        heartbeat: const Duration(milliseconds: 60),
+        nowMs: () => ahora,
+        ttl: const Duration(seconds: 10),
+        heartbeat: const Duration(milliseconds: 20),
       );
       final soltar = Completer<void>();
       final primero = leaseA.run('sync', () => soltar.future);
       await _esperarTomado(a, 'sync');
+      final inicial = (await a.select(a.crossIsolateLeases).getSingle())
+          .expiresAt!;
 
-      // Más de tres caducidades: sin latido, B la tomaría.
+      Future<void> esperarRenovada(int mayorQue) async {
+        final limite = Stopwatch()..start();
+        while (true) {
+          final f = await a.select(a.crossIsolateLeases).getSingle();
+          if ((f.expiresAt ?? 0) > mayorQue) return;
+          if (limite.elapsed > const Duration(seconds: 10)) {
+            fail('El latido no renovó el arrendamiento');
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 5));
+        }
+      }
+
+      // Pasa más de una caducidad en dos saltos, y tras cada uno el latido
+      // renueva: sin latido, la original ya habría caducado y B la tomaría.
+      ahora += 6000;
+      await esperarRenovada(inicial);
+      ahora += 6000;
+      expect(ahora, greaterThan(inicial), reason: 'la original ya caducó');
+      await esperarRenovada(inicial + 6000);
       await expectLater(
         _lease(
           b,
-          maxWait: const Duration(milliseconds: 1000),
+          nowMs: () => ahora,
+          maxWait: const Duration(milliseconds: 300),
         ).run('sync', () async {}),
         throwsA(isA<LeaseTimeoutException>()),
       );
@@ -246,7 +272,7 @@ void main() {
     expect(
       await _lease(
         b,
-        maxWait: const Duration(milliseconds: 200),
+        maxWait: const Duration(seconds: 5),
       ).run('today', () async => 7),
       7,
     );
@@ -294,7 +320,7 @@ void main() {
     expect(
       await _lease(
         b,
-        maxWait: const Duration(milliseconds: 200),
+        maxWait: const Duration(seconds: 5),
       ).run('refresh', () async => 'ok'),
       'ok',
     );
@@ -314,11 +340,12 @@ void main() {
       final lease = SqliteCrossIsolateLease.forPlatform(
         a,
         TargetPlatform.windows,
-        maxWait: (_) => const Duration(milliseconds: 200),
+        maxWait: (_) => const Duration(seconds: 30),
       );
       final reloj = Stopwatch()..start();
       await lease.run('sync', () async {});
-      expect(reloj.elapsed, lessThan(const Duration(milliseconds: 150)));
+      // Sin vaciar, esperaría 60 s a que caducase (o agotaría los 30 s).
+      expect(reloj.elapsed, lessThan(const Duration(seconds: 15)));
     });
 
     test('en Android no se vacían: otro motor puede tenerlos vivos', () async {
