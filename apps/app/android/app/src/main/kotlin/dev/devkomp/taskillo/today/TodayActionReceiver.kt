@@ -27,13 +27,24 @@ class TodayActionReceiver : BroadcastReceiver() {
 
     /** Desaparece al momento; Dart lo escribe después (SC-001). */
     private fun complete(context: Context, taskId: String, date: String, generation: String) {
+        if (!TodayStore.acceptsTap(context)) return
         TodayStore.hide(context, taskId, date)
         TodayRefresh.all(context)
+        // El margen cuenta desde que la lista se mueve.
+        TodayStore.markTap(context)
         // El proceso no se suelta hasta que WorkManager ha guardado el trabajo.
         val pending = goAsync()
         BackgroundWork.completeFromWidget(context, taskId, date, generation)
             .result
-            .addListener({ pending.finish() }, { it.run() })
+            .addListener(
+                {
+                    // Un segundo toque en cola llega justo ahora, por lento que
+                    // haya sido arrancar el proceso.
+                    TodayStore.markTap(context)
+                    pending.finish()
+                },
+                { it.run() },
+            )
     }
 
     private fun open(context: Context, taskId: String, date: String) {

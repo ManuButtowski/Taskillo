@@ -1,6 +1,7 @@
 package dev.devkomp.taskillo.today
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -142,6 +143,24 @@ class TodayModelTest {
             Instant.parse("2026-03-29T22:01:00Z").toEpochMilli(),
             TodayModel.nextMidnight(Instant.parse("2026-03-29T12:00:00Z"), madrid),
         )
+    }
+
+    // QA del bloque 6, hallazgo 1: la fila de abajo sube bajo el dedo.
+    @Test
+    fun aSecondTapOnACheckboxWithinHalfASecondIsRejected() {
+        val last = 1_000_000L
+        assertTrue(TodayModel.acceptsTap(null, last))
+        assertFalse(TodayModel.acceptsTap(last, last))
+        assertFalse(TodayModel.acceptsTap(last, last + 150))
+        assertFalse(TodayModel.acceptsTap(last, last + 499))
+        assertTrue(TodayModel.acceptsTap(last, last + 500))
+        assertTrue(TodayModel.acceptsTap(last, last + 600))
+    }
+
+    @Test
+    fun aClockThatWentBackDoesNotBlockTheCheckboxForever() {
+        // El contador vuelve a cero al reiniciar el móvil.
+        assertTrue(TodayModel.acceptsTap(1_000_000L, 5_000L))
     }
 
     // Contrato Dart ↔ Kotlin (contracts/widget-snapshot.md §3-4, research R6).

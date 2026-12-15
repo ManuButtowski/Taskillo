@@ -45,7 +45,18 @@ object TodayModel {
     /** Si el completado falla, la tarea reaparece pasado este tiempo. */
     private const val HIDDEN_MILLIS = 60 * 60 * 1000L
 
-    fun key(taskId: String, occurrenceDate: String) = "$taskId|$occurrenceDate"
+    private const val TAP_GUARD_MILLIS = 500L
+
+    /**
+     * Si un toque en la casilla vale: al completar, la fila de abajo sube bajo
+     * el dedo y un doble toque la completaría también. [lastAccepted] y [now]
+     * son milisegundos del mismo reloj; una marca posterior a [now] (móvil
+     * reiniciado, reloj atrasado) no bloquea.
+     */
+    fun acceptsTap(lastAccepted: Long?, now: Long): Boolean =
+        lastAccepted == null || abs(now - lastAccepted) >= TAP_GUARD_MILLIS
+
+    fun key(taskId: String, occurrenceDate: String) ="$taskId|$occurrenceDate"
 
     /** Los enlaces que abren la app (contracts/widget-snapshot.md §4). */
     const val TODAY_URI = "taskillo://today"

@@ -135,10 +135,18 @@ congelada, el mensaje espera en la cola. El paso 2 cubre lo que se escape.
    completado falló, la tarea reaparece), o cuando la instantánea pasa a `signedOut`.
 
 **Por qué**: SC-001 pide que desaparezca en menos de 2 s; arrancar un motor de Dart tarda 1-3 s, así
-que lo inmediato lo hace Kotlin. El doble toque no duplica: el segundo toque lleva la misma
-ocurrencia (nombre único `KEEP` y completado idempotente en local y en el servidor). El segundo
-toque de `Completar siguiente` antes de repintar lleva la misma ocurrencia, no la siguiente (caso
-límite de la spec).
+que lo inmediato lo hace Kotlin. Un doble toque completa una sola (caso límite de la spec):
+
+- **Ventana de 500 ms** (corrección del 2026-12-15, tras QA del bloque 6). No basta con que el
+  segundo toque lleve la misma ocurrencia: en la casilla el receptor repinta al momento, la fila de
+  abajo sube bajo el dedo y el segundo toque la completaría. El receptor ignora un `complete` que
+  llegue menos de 500 ms después del anterior aceptado (`TodayModel.acceptsTap`). La marca va en
+  preferencias aparte (`taskillo_today_taps`; las ocultas se podan en cuanto llega la instantánea),
+  con `elapsedRealtime` (no le afecta cambiar la hora), y se renueva al soltar el proceso: un
+  segundo toque en cola durante un arranque lento llega justo entonces. Vale también para
+  `Completar siguiente`.
+- El mismo toque repetido antes de repintar lleva la misma ocurrencia, y esa no se duplica (nombre
+  único `KEEP` y completado idempotente en local y en el servidor).
 
 **Por qué las colas de `workmanager` y no una cola propia**: la entrada del trabajo se guarda en la
 base de WorkManager, que sobrevive a reinicios y a la muerte del proceso; Kotlin la construye con
