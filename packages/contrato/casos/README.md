@@ -53,3 +53,25 @@ Las zonas horarias que el servidor puede guardar en el perfil: el nombre canóni
 Lo lee la app: `apps/app/test/alarms/zonas_del_servidor_test.dart` comprueba que su base de zonas
 (`timezone/data/latest_all.dart`, cargada por `initTimeZones` y por `localCupDate`) las conoce
 todas.
+
+## `rachas.json` (spec 007)
+
+Racha actual y máxima (`specs/007-gamificacion/research.md`, R3 y R4;
+`contracts/casos-compartidos.md`). Cada caso lleva su `categoria` (`seguidos`, `hueco`,
+`hoy-en-curso`, `meta`, `cambio-meta`, `desmarcado`, `futuro`, `calendario`), la fecha de `hoy` en
+la zona del perfil, los `totales` de copas por día ya repartidos (un día ausente vale 0), el
+historial de `metas` (`effectiveFrom` y `goal`, en orden ascendente; vacío = meta 1) y el
+`esperado` (`current` y `longest`), revisado a mano.
+
+La regla: la meta de un día es la de mayor `effectiveFrom` anterior o igual a ese día (sin ninguna,
+1); un día cumple si su total llega a su meta. La racha actual cuenta días seguidos que cumplen
+hacia atrás desde hoy si hoy cumple, o desde ayer si no (el día en curso no rompe). La máxima es la
+serie más larga hasta hoy incluido. Los días posteriores a hoy no cuentan. Cambiar la meta no
+reevalúa días cerrados: cada día usa la suya. Las fechas son de calendario, sin zona: los casos del
+cambio de hora y de medianoche comprueban que la aritmética de días no depende de la hora.
+
+Lo leen:
+
+- API: `apps/api/test/cups/casos.test.ts` (forma: fechas que existen, metas ascendentes,
+  `longest ≥ current`). La 008 lo usará contra su implementación TS.
+- App: `apps/app/test/domain/cups/streaks_test.dart`, contra `computeStreak`.

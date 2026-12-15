@@ -1,0 +1,296 @@
+{
+  "version": 1,
+  "casos": [
+    {
+      "nombre": "tres días seguidos con meta 1",
+      "categoria": "seguidos",
+      "hoy": "2026-12-15",
+      "totales": { "2026-12-13": 2, "2026-12-14": 1, "2026-12-15": 1 },
+      "metas": [],
+      "esperado": { "current": 3, "longest": 3 }
+    },
+    {
+      "nombre": "un solo día, hoy, con una copa",
+      "categoria": "seguidos",
+      "hoy": "2026-12-15",
+      "totales": { "2026-12-15": 1 },
+      "metas": [],
+      "esperado": { "current": 1, "longest": 1 }
+    },
+    {
+      "nombre": "copas de más no alargan la racha",
+      "categoria": "seguidos",
+      "hoy": "2026-12-15",
+      "totales": { "2026-12-14": 20, "2026-12-15": 20 },
+      "metas": [],
+      "esperado": { "current": 2, "longest": 2 }
+    },
+    {
+      "nombre": "hueco ayer: la actual cae a 0 y la máxima se conserva",
+      "categoria": "hueco",
+      "hoy": "2026-12-15",
+      "totales": { "2026-12-10": 1, "2026-12-11": 1, "2026-12-12": 1, "2026-12-13": 1 },
+      "metas": [],
+      "esperado": { "current": 0, "longest": 4 }
+    },
+    {
+      "nombre": "hueco ayer y hoy ya con copa: la actual vuelve a 1",
+      "categoria": "hueco",
+      "hoy": "2026-12-15",
+      "totales": { "2026-12-10": 1, "2026-12-11": 1, "2026-12-12": 1, "2026-12-13": 1, "2026-12-15": 1 },
+      "metas": [],
+      "esperado": { "current": 1, "longest": 4 }
+    },
+    {
+      "nombre": "un día sin copas en medio corta la serie",
+      "categoria": "hueco",
+      "hoy": "2026-12-06",
+      "totales": { "2026-12-01": 1, "2026-12-02": 1, "2026-12-04": 1, "2026-12-05": 1, "2026-12-06": 1 },
+      "metas": [],
+      "esperado": { "current": 3, "longest": 3 }
+    },
+    {
+      "nombre": "un día con total 0 explícito cuenta como día sin copas",
+      "categoria": "hueco",
+      "hoy": "2026-12-15",
+      "totales": { "2026-12-13": 1, "2026-12-14": 0 },
+      "metas": [],
+      "esperado": { "current": 0, "longest": 1 }
+    },
+    {
+      "nombre": "hoy sin copas con racha de 3: sigue 3",
+      "categoria": "hoy-en-curso",
+      "hoy": "2026-12-15",
+      "totales": { "2026-12-12": 1, "2026-12-13": 1, "2026-12-14": 1 },
+      "metas": [],
+      "esperado": { "current": 3, "longest": 3 }
+    },
+    {
+      "nombre": "hoy alcanza la meta: 4",
+      "categoria": "hoy-en-curso",
+      "hoy": "2026-12-15",
+      "totales": { "2026-12-12": 1, "2026-12-13": 1, "2026-12-14": 1, "2026-12-15": 1 },
+      "metas": [],
+      "esperado": { "current": 4, "longest": 4 }
+    },
+    {
+      "nombre": "hoy por debajo de la meta 3 no rompe",
+      "categoria": "hoy-en-curso",
+      "hoy": "2026-12-15",
+      "totales": { "2026-12-13": 3, "2026-12-14": 3, "2026-12-15": 2 },
+      "metas": [{ "effectiveFrom": "2026-12-01", "goal": 3 }],
+      "esperado": { "current": 2, "longest": 2 }
+    },
+    {
+      "nombre": "medianoche: a las 23:59 el día en curso sin copas no rompe",
+      "categoria": "hoy-en-curso",
+      "hoy": "2026-12-15",
+      "totales": { "2026-12-13": 1, "2026-12-14": 1 },
+      "metas": [],
+      "esperado": { "current": 2, "longest": 2 }
+    },
+    {
+      "nombre": "medianoche: a las 00:01 el día anterior sin copas queda cerrado y rompe",
+      "categoria": "hoy-en-curso",
+      "hoy": "2026-12-16",
+      "totales": { "2026-12-13": 1, "2026-12-14": 1 },
+      "metas": [],
+      "esperado": { "current": 0, "longest": 2 }
+    },
+    {
+      "nombre": "meta 3 con 2 un día rompe",
+      "categoria": "meta",
+      "hoy": "2026-12-15",
+      "totales": {
+        "2026-12-09": 3,
+        "2026-12-10": 3,
+        "2026-12-11": 3,
+        "2026-12-12": 2,
+        "2026-12-13": 3,
+        "2026-12-14": 5
+      },
+      "metas": [{ "effectiveFrom": "2026-01-01", "goal": 3 }],
+      "esperado": { "current": 2, "longest": 3 }
+    },
+    {
+      "nombre": "meta 3 justa hoy cuenta hoy",
+      "categoria": "meta",
+      "hoy": "2026-12-15",
+      "totales": { "2026-12-14": 3, "2026-12-15": 3 },
+      "metas": [{ "effectiveFrom": "2026-12-01", "goal": 3 }],
+      "esperado": { "current": 2, "longest": 2 }
+    },
+    {
+      "nombre": "días anteriores a la primera meta usan la meta 1",
+      "categoria": "meta",
+      "hoy": "2026-12-15",
+      "totales": { "2026-12-12": 1, "2026-12-13": 1, "2026-12-14": 2, "2026-12-15": 2 },
+      "metas": [{ "effectiveFrom": "2026-12-14", "goal": 2 }],
+      "esperado": { "current": 4, "longest": 4 }
+    },
+    {
+      "nombre": "subir la meta rige desde el día siguiente: los días anteriores con la vieja",
+      "categoria": "cambio-meta",
+      "hoy": "2026-12-15",
+      "totales": {
+        "2026-12-10": 1,
+        "2026-12-11": 1,
+        "2026-12-12": 1,
+        "2026-12-13": 3,
+        "2026-12-14": 3,
+        "2026-12-15": 2
+      },
+      "metas": [{ "effectiveFrom": "2026-12-13", "goal": 3 }],
+      "esperado": { "current": 5, "longest": 5 }
+    },
+    {
+      "nombre": "bajar la meta no repara días cerrados con la meta vieja",
+      "categoria": "cambio-meta",
+      "hoy": "2026-12-15",
+      "totales": {
+        "2026-12-10": 3,
+        "2026-12-11": 3,
+        "2026-12-12": 3,
+        "2026-12-13": 1,
+        "2026-12-14": 1,
+        "2026-12-15": 1
+      },
+      "metas": [
+        { "effectiveFrom": "2026-12-01", "goal": 3 },
+        { "effectiveFrom": "2026-12-14", "goal": 1 }
+      ],
+      "esperado": { "current": 2, "longest": 3 }
+    },
+    {
+      "nombre": "la meta guardada hoy para mañana no cambia hoy",
+      "categoria": "cambio-meta",
+      "hoy": "2026-12-14",
+      "totales": { "2026-12-12": 1, "2026-12-13": 1, "2026-12-14": 1 },
+      "metas": [{ "effectiveFrom": "2026-12-15", "goal": 5 }],
+      "esperado": { "current": 3, "longest": 3 }
+    },
+    {
+      "nombre": "tres metas seguidas: cada día con la de mayor fecha de efecto anterior o igual",
+      "categoria": "cambio-meta",
+      "hoy": "2026-12-06",
+      "totales": {
+        "2026-11-30": 2,
+        "2026-12-01": 2,
+        "2026-12-02": 1,
+        "2026-12-03": 1,
+        "2026-12-04": 4,
+        "2026-12-05": 3,
+        "2026-12-06": 4
+      },
+      "metas": [
+        { "effectiveFrom": "2026-11-01", "goal": 2 },
+        { "effectiveFrom": "2026-12-02", "goal": 1 },
+        { "effectiveFrom": "2026-12-04", "goal": 4 }
+      ],
+      "esperado": { "current": 1, "longest": 5 }
+    },
+    {
+      "nombre": "un desmarcado deja un día cerrado sin copas y la máxima baja",
+      "categoria": "desmarcado",
+      "hoy": "2026-12-12",
+      "totales": { "2026-12-08": 1, "2026-12-09": 1, "2026-12-10": 0, "2026-12-11": 1, "2026-12-12": 1 },
+      "metas": [],
+      "esperado": { "current": 2, "longest": 2 }
+    },
+    {
+      "nombre": "un desmarcado deja un día cerrado por debajo de la meta 2",
+      "categoria": "desmarcado",
+      "hoy": "2026-12-13",
+      "totales": {
+        "2026-12-08": 2,
+        "2026-12-09": 2,
+        "2026-12-10": 1,
+        "2026-12-11": 2,
+        "2026-12-12": 2,
+        "2026-12-13": 2
+      },
+      "metas": [{ "effectiveFrom": "2026-01-01", "goal": 2 }],
+      "esperado": { "current": 3, "longest": 3 }
+    },
+    {
+      "nombre": "un desmarcado de ayer rompe la actual",
+      "categoria": "desmarcado",
+      "hoy": "2026-12-15",
+      "totales": { "2026-12-12": 1, "2026-12-13": 1, "2026-12-14": 0, "2026-12-15": 1 },
+      "metas": [],
+      "esperado": { "current": 1, "longest": 2 }
+    },
+    {
+      "nombre": "días posteriores a hoy no cuentan",
+      "categoria": "futuro",
+      "hoy": "2026-12-15",
+      "totales": { "2026-12-13": 1, "2026-12-14": 1, "2026-12-16": 1, "2026-12-17": 1, "2026-12-18": 1 },
+      "metas": [],
+      "esperado": { "current": 2, "longest": 2 }
+    },
+    {
+      "nombre": "días posteriores a hoy pegados a la racha no la alargan",
+      "categoria": "futuro",
+      "hoy": "2026-12-15",
+      "totales": { "2026-12-14": 1, "2026-12-15": 1, "2026-12-16": 1, "2026-12-17": 1, "2026-12-18": 1 },
+      "metas": [],
+      "esperado": { "current": 2, "longest": 2 }
+    },
+    {
+      "nombre": "cruce de mes de 30 días",
+      "categoria": "calendario",
+      "hoy": "2026-12-02",
+      "totales": { "2026-11-29": 1, "2026-11-30": 1, "2026-12-01": 1, "2026-12-02": 1 },
+      "metas": [],
+      "esperado": { "current": 4, "longest": 4 }
+    },
+    {
+      "nombre": "cruce de año",
+      "categoria": "calendario",
+      "hoy": "2027-01-02",
+      "totales": { "2026-12-30": 1, "2026-12-31": 1, "2027-01-01": 1, "2027-01-02": 1 },
+      "metas": [],
+      "esperado": { "current": 4, "longest": 4 }
+    },
+    {
+      "nombre": "29 de febrero en año bisiesto",
+      "categoria": "calendario",
+      "hoy": "2028-03-01",
+      "totales": { "2028-02-27": 1, "2028-02-28": 1, "2028-02-29": 1, "2028-03-01": 1 },
+      "metas": [],
+      "esperado": { "current": 4, "longest": 4 }
+    },
+    {
+      "nombre": "sin copas el 29 de febrero se rompe",
+      "categoria": "calendario",
+      "hoy": "2028-03-01",
+      "totales": { "2028-02-27": 1, "2028-02-28": 1, "2028-03-01": 1 },
+      "metas": [],
+      "esperado": { "current": 1, "longest": 2 }
+    },
+    {
+      "nombre": "del 28 de febrero al 1 de marzo en año no bisiesto son seguidos",
+      "categoria": "calendario",
+      "hoy": "2027-03-01",
+      "totales": { "2027-02-27": 1, "2027-02-28": 1, "2027-03-01": 1 },
+      "metas": [],
+      "esperado": { "current": 3, "longest": 3 }
+    },
+    {
+      "nombre": "cambio de hora de marzo (día de 23 h en Europe/Madrid)",
+      "categoria": "calendario",
+      "hoy": "2026-03-30",
+      "totales": { "2026-03-28": 1, "2026-03-29": 1, "2026-03-30": 1 },
+      "metas": [],
+      "esperado": { "current": 3, "longest": 3 }
+    },
+    {
+      "nombre": "cambio de hora de octubre (día de 25 h en Europe/Madrid)",
+      "categoria": "calendario",
+      "hoy": "2026-10-26",
+      "totales": { "2026-10-24": 1, "2026-10-25": 1, "2026-10-26": 1 },
+      "metas": [],
+      "esperado": { "current": 3, "longest": 3 }
+    }
+  ]
+}

@@ -1,8 +1,10 @@
-// Forma y coherencia interna de la batería compartida de copas (T001; research R1, R2 y R11).
+// Forma y coherencia interna de las baterías compartidas de copas (T001; research R1, R2 y R11)
+// y de rachas (T010; research R3, R4 y R11).
 // No prueba el servidor (eso es la función SQL y el push): comprueba que el fichero es válido y
 // que cada `esperado` cumple la regla por sí mismo. No sustituye a la revisión a mano.
 import { describe, expect, it } from 'vitest';
 import { CATEGORIAS_COPAS, copas } from './copas.js';
+import { CATEGORIAS_RACHAS, rachas } from './rachas.js';
 
 /** Fecha de calendario de un instante en una zona IANA (Intl, independiente de PostgreSQL). */
 function fechaEnZona(instante: string, zona: string): string {
@@ -57,6 +59,31 @@ describe('batería compartida de copas', () => {
           expect(caso.esperado[c.id]!.pointsAwarded, `${dia} posición ${i + 1}`).toBe(i < caso.tope ? 1 : 0);
         });
       }
+    });
+  });
+});
+
+describe('batería compartida de rachas', () => {
+  it('cubre todas las categorías y los nombres son únicos', () => {
+    expect([...new Set(rachas.casos.map((c) => c.categoria))].sort()).toEqual([...CATEGORIAS_RACHAS].sort());
+    const nombres = rachas.casos.map((c) => c.nombre);
+    expect(new Set(nombres).size).toBe(nombres.length);
+  });
+
+  describe.each(rachas.casos.map((c) => [c.nombre, c] as const))('%s', (_nombre, caso) => {
+    it('las metas van en orden estrictamente ascendente de fecha de efecto', () => {
+      for (let i = 1; i < caso.metas.length; i++) {
+        expect(cmp(caso.metas[i - 1]!.effectiveFrom, caso.metas[i]!.effectiveFrom), `meta ${i}`).toBe(-1);
+      }
+    });
+
+    it('la máxima nunca es menor que la actual', () => {
+      expect(caso.esperado.longest).toBeGreaterThanOrEqual(caso.esperado.current);
+    });
+
+    it('ninguna racha pasa del número de días hasta hoy con copas', () => {
+      const dias = Object.entries(caso.totales).filter(([d, n]) => d <= caso.hoy && n > 0).length;
+      expect(caso.esperado.longest).toBeLessThanOrEqual(dias);
     });
   });
 });
