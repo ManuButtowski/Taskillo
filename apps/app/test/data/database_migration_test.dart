@@ -107,7 +107,7 @@ final _esquemaV4 = [
   'PRAGMA user_version = 4',
 ];
 
-AppDatabase _abrir(List<String> sql) =>AppDatabase(
+AppDatabase _abrir(List<String> sql) => AppDatabase(
   NativeDatabase.memory(
     setup: (raw) {
       for (final s in sql) {
