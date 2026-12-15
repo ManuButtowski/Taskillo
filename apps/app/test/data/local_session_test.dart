@@ -104,9 +104,10 @@ void main() {
     expect(s.ownerUserId, 'u1');
   });
 
-  test('desde la versión 2 de sincronización (spec 006) los grupos sin cambios '
-      'pendientes se borran para volver a descargarse', () async {
-    expect(kSyncSchemaVersion, 3);
+  test('desde la versión 3 de sincronización (spec 007) los completados sin '
+      'cambios pendientes se borran para volver a descargarse con su copa y '
+      'los que tienen cola se conservan', () async {
+    expect(kSyncSchemaVersion, 4);
     await db
         .into(db.syncState)
         .insert(
@@ -114,19 +115,44 @@ void main() {
             id: const Value(1),
             ownerUserId: const Value('u1'),
             cursor: const Value(42),
-            schemaVersion: 2,
+            schemaVersion: 3,
           ),
         );
-    await _grupo(db, 'con-cola');
-    await _grupo(db, 'sin-cola');
-    await _enCola(db, 'con-cola');
+    for (final id in ['c-con', 'c-sin']) {
+      await db
+          .into(db.taskCompletions)
+          .insert(
+            TaskCompletionsCompanion.insert(
+              id: id,
+              taskId: 't1',
+              occurrenceDate: '2026-12-15',
+              completedAt: 1,
+            ),
+          );
+    }
+    await db
+        .into(db.syncOutbox)
+        .insert(
+          SyncOutboxCompanion.insert(
+            changeId: 'cambio-c-con',
+            entity: 'taskCompletion',
+            rowId: 'c-con',
+            op: 'upsert',
+            createdAt: 1,
+          ),
+        );
+    await _grupo(db, 'g-sin');
 
     await LocalSession(db).ensureOwner('u1');
 
-    expect(await _ids(db), ['con-cola']);
+    expect((await db.select(db.taskCompletions).get()).map((c) => c.id), [
+      'c-con',
+    ]);
+    expect(await _ids(db), isEmpty);
+    expect(await db.select(db.syncOutbox).get(), hasLength(1));
     final s = await _estado(db);
     expect(s.cursor, 0);
-    expect(s.schemaVersion, 3);
+    expect(s.schemaVersion, 4);
   });
 
   test(

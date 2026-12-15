@@ -103,6 +103,7 @@ class TaskExceptions extends Table {
   name: 'idx_task_completions_occurrence',
   columns: {#taskId, #occurrenceDate},
 )
+@TableIndex(name: 'idx_task_completions_cup_date', columns: {#cupDate})
 class TaskCompletions extends Table {
   TextColumn get id => text()();
   TextColumn get taskId => text()();
@@ -110,6 +111,15 @@ class TaskCompletions extends Table {
 
   /// ms desde epoch UTC.
   IntColumn get completedAt => integer()();
+
+  /// Copa que decidió el servidor (0 o 1, spec 007). Null = provisional: el
+  /// servidor aún no ha visto el completado.
+  IntColumn get pointsAwarded => integer().nullable()();
+
+  /// Día de copas `YYYY-MM-DD`: el del servidor o, en un completado local, el
+  /// provisional con la zona del perfil. Null solo en filas anteriores a la
+  /// versión 5 hasta que llega el `pull`.
+  TextColumn get cupDate => text().nullable()();
 
   IntColumn get version => integer().nullable()();
   IntColumn get serverSeq => integer().nullable()();
@@ -247,9 +257,10 @@ class AppDatabase extends _$AppDatabase {
 
   /// 1: tablas iniciales. 2: `sync_state.generation`. 3: tareas, excepciones,
   /// completados y alarmas programadas. 4: `task_groups.is_visible_in_widget` y
-  /// `cross_isolate_leases` (spec 006).
+  /// `cross_isolate_leases` (spec 006). 5: `task_completions.points_awarded` y
+  /// `cup_date` con su índice (spec 007).
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   /// La app y el segundo plano de Android comparten la base y pueden abrirla a
   /// la vez (al crearla y tras actualizar). Por eso la creación y la migración
@@ -289,6 +300,14 @@ class AppDatabase extends _$AppDatabase {
       if (from < 4) {
         await m.addColumn(taskGroups, taskGroups.isVisibleInWidget);
         await m.createTable(crossIsolateLeases);
+      }
+      if (from < 5) {
+        // Si la tabla se acaba de crear (desde < 3), ya trae las columnas.
+        if (from >= 3) {
+          await m.addColumn(taskCompletions, taskCompletions.pointsAwarded);
+          await m.addColumn(taskCompletions, taskCompletions.cupDate);
+        }
+        await m.createIndex(idxTaskCompletionsCupDate);
       }
       // Drift la fija después, fuera de la transacción: tiene que confirmarse
       // junto con el esquema.

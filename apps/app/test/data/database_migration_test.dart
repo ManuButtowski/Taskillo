@@ -88,7 +88,26 @@ const _esquemaV3 = [
   'PRAGMA user_version = 3',
 ];
 
-AppDatabase _abrir(List<String> sql) => AppDatabase(
+/// Esquema 4 (el que creaba drift en la spec 006): el 3 más
+/// `task_groups.is_visible_in_widget` y `cross_isolate_leases`, con dos
+/// completados (uno con un cambio en la cola).
+final _esquemaV4 = [
+  ..._esquemaV3.where((s) => !s.startsWith('PRAGMA')),
+  'ALTER TABLE task_groups ADD COLUMN is_visible_in_widget INTEGER NOT NULL '
+      'DEFAULT 1 CHECK (is_visible_in_widget IN (0, 1))',
+  'CREATE TABLE cross_isolate_leases (name TEXT NOT NULL, holder TEXT NULL, '
+      'expires_at INTEGER NULL, PRIMARY KEY (name))',
+  "INSERT INTO task_completions (id, task_id, occurrence_date, completed_at, "
+      "version, server_seq, updated_at) "
+      "VALUES ('c1', 't', '2026-12-14', 1796000000000, 2, 40, 1796000000000)",
+  "INSERT INTO task_completions (id, task_id, occurrence_date, completed_at) "
+      "VALUES ('c2', 't', '2026-12-15', 1796100000000)",
+  "INSERT INTO sync_outbox (change_id, entity, row_id, op, payload, "
+      "created_at) VALUES ('cc2', 'taskCompletion', 'c2', 'upsert', '{}', 1)",
+  'PRAGMA user_version = 4',
+];
+
+AppDatabase _abrir(List<String> sql) =>AppDatabase(
   NativeDatabase.memory(
     setup: (raw) {
       for (final s in sql) {
@@ -143,6 +162,20 @@ Future<File> _ficheroV3() async {
   final fichero = File('${dir.path}/taskillo.sqlite');
   await _sinMigrar(fichero, preparar: _esquemaV3);
   return fichero;
+}
+
+/// Fichero nuevo con el esquema 4, ya cerrado, en un directorio temporal.
+Future<File> _ficheroV4() async {
+  final dir = await Directory.systemTemp.createTemp('taskillo_v4_');
+  addTearDown(() => dir.delete(recursive: true));
+  final fichero = File('${dir.path}/taskillo.sqlite');
+  await _sinMigrar(fichero, preparar: _esquemaV4, version: 4);
+  return fichero;
+}
+
+Future<int> _versionDe(AppDatabase db) async {
+  final fila = await db.customSelect('PRAGMA user_version').getSingle();
+  return fila.read<int>('user_version');
 }
 
 /// La misma espera ante bloqueos que la app. De nivel superior para poder
@@ -287,17 +320,18 @@ void main() {
       expect((await db.select(db.syncState).getSingle()).generation, isNull);
     });
 
-    test('una base nueva se crea ya en la versión 4', () async {
+    test('una base nueva se crea ya en la versión 5', () async {
       final db = AppDatabase(NativeDatabase.memory());
       addTearDown(db.close);
-      expect(db.schemaVersion, 4);
+      expect(db.schemaVersion, 5);
+      expect(await _versionDe(db), 5);
       expect(await db.select(db.tasks).get(), isEmpty);
       expect(await db.select(db.scheduledAlarms).get(), isEmpty);
       expect(await db.select(db.crossIsolateLeases).get(), isEmpty);
     });
   });
 
-  test('de la versión 3 a la 4 (fichero real): los grupos quedan visibles en el '
+  test('desde la versión 3 (fichero real): los grupos quedan visibles en el '
       'widget, se conservan las tareas y se crea cross_isolate_leases', () async {
     final fichero = await _ficheroV3();
     final db = AppDatabase(NativeDatabase(fichero));
@@ -315,8 +349,99 @@ void main() {
         .insert(CrossIsolateLeasesCompanion.insert(name: 'sync'));
     final arriendo = await db.select(db.crossIsolateLeases).getSingle();
     expect((arriendo.holder, arriendo.expiresAt), (null, null));
-    final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.read<int>('user_version'), 4);
+    expect(await _versionDe(db), 5);
+  });
+
+  test('de la versión 4 a la 5 (fichero real, spec 007): conserva los '
+      'completados con la copa y el día nulos y crea el índice por día', () async {
+    final fichero = await _ficheroV4();
+    final db = AppDatabase(NativeDatabase(fichero));
+    addTearDown(db.close);
+
+    final completados = await (db.select(
+      db.taskCompletions,
+    )..orderBy([(c) => OrderingTerm.asc(c.id)])).get();
+    expect(completados.map((c) => c.id), ['c1', 'c2']);
+    final c1 = completados.first;
+    expect(
+      (c1.taskId, c1.occurrenceDate, c1.completedAt, c1.version, c1.serverSeq),
+      ('t', '2026-12-14', 1796000000000, 2, 40),
+    );
+    for (final c in completados) {
+      expect((c.pointsAwarded, c.cupDate), (null, null));
+    }
+    expect((await db.select(db.syncOutbox).getSingle()).rowId, 'c2');
+    expect(
+      (await db.select(db.taskGroups).getSingle()).isVisibleInWidget,
+      isTrue,
+    );
+    expect((await db.select(db.syncState).getSingle()).cursor, 7);
+
+    final indice = await db
+        .customSelect(
+          "SELECT sql FROM sqlite_master WHERE type = 'index' "
+          "AND name = 'idx_task_completions_cup_date'",
+        )
+        .getSingle();
+    expect(indice.read<String>('sql'), contains('cup_date'));
+    expect(await _versionDe(db), 5);
+
+    // Las columnas nuevas aceptan los valores del servidor.
+    await (db.update(
+      db.taskCompletions,
+    )..where((c) => c.id.equals('c1'))).write(
+      const TaskCompletionsCompanion(
+        pointsAwarded: Value(1),
+        cupDate: Value('2026-12-14'),
+      ),
+    );
+    final leido = await (db.select(
+      db.taskCompletions,
+    )..where((c) => c.id.equals('c1'))).getSingle();
+    expect((leido.pointsAwarded, leido.cupDate), (1, '2026-12-14'));
+  });
+
+  // Guardia del principio IX (spec 007): la migración 4 → 5 también es
+  // atómica y repetible.
+  test('una migración 4 → 5 cortada deja el esquema v4 intacto y el segundo '
+      'intento abre', () async {
+    final fichero = await _ficheroV4();
+    // Una tabla con el nombre del índice nuevo hace fallar el último paso.
+    await _sinMigrar(
+      fichero,
+      version: 4,
+      preparar: ['CREATE TABLE idx_task_completions_cup_date (a INTEGER)'],
+    );
+
+    final cortada = AppDatabase(NativeDatabase(fichero));
+    await expectLater(
+      cortada.select(cortada.taskCompletions).get(),
+      throwsA(anything),
+    );
+    await cortada.close();
+
+    await _sinMigrar(
+      fichero,
+      version: 4,
+      accion: (executor) async {
+        final version = await executor.runSelect('PRAGMA user_version', []);
+        expect(version.single['user_version'], 4);
+        final columnas = await executor.runSelect(
+          'PRAGMA table_info(task_completions)',
+          [],
+        );
+        expect(
+          columnas.map((c) => c['name']),
+          isNot(anyOf(contains('points_awarded'), contains('cup_date'))),
+        );
+        await executor.runCustom('DROP TABLE idx_task_completions_cup_date');
+      },
+    );
+
+    final db = AppDatabase(NativeDatabase(fichero));
+    addTearDown(db.close);
+    expect(await db.select(db.taskCompletions).get(), hasLength(2));
+    expect(await _versionDe(db), 5);
   });
 
   // Guardia del principio IX: en Android la app y el aislado de `workmanager`
@@ -419,10 +544,7 @@ void main() {
           for (final db in bases) db.select(db.tasks).get(),
         ]);
         expect(tareas, [isEmpty, isEmpty]);
-        final version = await bases.first
-            .customSelect('PRAGMA user_version')
-            .getSingle();
-        expect(version.read<int>('user_version'), 4);
+        expect(await _versionDe(bases.first), 5);
       } finally {
         for (final db in bases) {
           await db.close();
@@ -477,8 +599,7 @@ void main() {
       addTearDown(db.close);
       expect(await db.select(db.tasks).get(), isEmpty);
       expect(await db.select(db.crossIsolateLeases).get(), isEmpty);
-      final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.read<int>('user_version'), 4);
+      expect(await _versionDe(db), 5);
     },
   );
 }

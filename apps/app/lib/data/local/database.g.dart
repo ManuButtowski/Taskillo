@@ -2226,6 +2226,28 @@ class $TaskCompletionsTable extends TaskCompletions
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _pointsAwardedMeta = const VerificationMeta(
+    'pointsAwarded',
+  );
+  @override
+  late final GeneratedColumn<int> pointsAwarded = GeneratedColumn<int>(
+    'points_awarded',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _cupDateMeta = const VerificationMeta(
+    'cupDate',
+  );
+  @override
+  late final GeneratedColumn<String> cupDate = GeneratedColumn<String>(
+    'cup_date',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _versionMeta = const VerificationMeta(
     'version',
   );
@@ -2265,6 +2287,8 @@ class $TaskCompletionsTable extends TaskCompletions
     taskId,
     occurrenceDate,
     completedAt,
+    pointsAwarded,
+    cupDate,
     version,
     serverSeq,
     updatedAt,
@@ -2316,6 +2340,21 @@ class $TaskCompletionsTable extends TaskCompletions
     } else if (isInserting) {
       context.missing(_completedAtMeta);
     }
+    if (data.containsKey('points_awarded')) {
+      context.handle(
+        _pointsAwardedMeta,
+        pointsAwarded.isAcceptableOrUnknown(
+          data['points_awarded']!,
+          _pointsAwardedMeta,
+        ),
+      );
+    }
+    if (data.containsKey('cup_date')) {
+      context.handle(
+        _cupDateMeta,
+        cupDate.isAcceptableOrUnknown(data['cup_date']!, _cupDateMeta),
+      );
+    }
     if (data.containsKey('version')) {
       context.handle(
         _versionMeta,
@@ -2359,6 +2398,14 @@ class $TaskCompletionsTable extends TaskCompletions
         DriftSqlType.int,
         data['${effectivePrefix}completed_at'],
       )!,
+      pointsAwarded: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}points_awarded'],
+      ),
+      cupDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cup_date'],
+      ),
       version: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}version'],
@@ -2388,6 +2435,15 @@ class LocalTaskCompletion extends DataClass
 
   /// ms desde epoch UTC.
   final int completedAt;
+
+  /// Copa que decidió el servidor (0 o 1, spec 007). Null = provisional: el
+  /// servidor aún no ha visto el completado.
+  final int? pointsAwarded;
+
+  /// Día de copas `YYYY-MM-DD`: el del servidor o, en un completado local, el
+  /// provisional con la zona del perfil. Null solo en filas anteriores a la
+  /// versión 5 hasta que llega el `pull`.
+  final String? cupDate;
   final int? version;
   final int? serverSeq;
   final int? updatedAt;
@@ -2396,6 +2452,8 @@ class LocalTaskCompletion extends DataClass
     required this.taskId,
     required this.occurrenceDate,
     required this.completedAt,
+    this.pointsAwarded,
+    this.cupDate,
     this.version,
     this.serverSeq,
     this.updatedAt,
@@ -2407,6 +2465,12 @@ class LocalTaskCompletion extends DataClass
     map['task_id'] = Variable<String>(taskId);
     map['occurrence_date'] = Variable<String>(occurrenceDate);
     map['completed_at'] = Variable<int>(completedAt);
+    if (!nullToAbsent || pointsAwarded != null) {
+      map['points_awarded'] = Variable<int>(pointsAwarded);
+    }
+    if (!nullToAbsent || cupDate != null) {
+      map['cup_date'] = Variable<String>(cupDate);
+    }
     if (!nullToAbsent || version != null) {
       map['version'] = Variable<int>(version);
     }
@@ -2425,6 +2489,12 @@ class LocalTaskCompletion extends DataClass
       taskId: Value(taskId),
       occurrenceDate: Value(occurrenceDate),
       completedAt: Value(completedAt),
+      pointsAwarded: pointsAwarded == null && nullToAbsent
+          ? const Value.absent()
+          : Value(pointsAwarded),
+      cupDate: cupDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(cupDate),
       version: version == null && nullToAbsent
           ? const Value.absent()
           : Value(version),
@@ -2447,6 +2517,8 @@ class LocalTaskCompletion extends DataClass
       taskId: serializer.fromJson<String>(json['taskId']),
       occurrenceDate: serializer.fromJson<String>(json['occurrenceDate']),
       completedAt: serializer.fromJson<int>(json['completedAt']),
+      pointsAwarded: serializer.fromJson<int?>(json['pointsAwarded']),
+      cupDate: serializer.fromJson<String?>(json['cupDate']),
       version: serializer.fromJson<int?>(json['version']),
       serverSeq: serializer.fromJson<int?>(json['serverSeq']),
       updatedAt: serializer.fromJson<int?>(json['updatedAt']),
@@ -2460,6 +2532,8 @@ class LocalTaskCompletion extends DataClass
       'taskId': serializer.toJson<String>(taskId),
       'occurrenceDate': serializer.toJson<String>(occurrenceDate),
       'completedAt': serializer.toJson<int>(completedAt),
+      'pointsAwarded': serializer.toJson<int?>(pointsAwarded),
+      'cupDate': serializer.toJson<String?>(cupDate),
       'version': serializer.toJson<int?>(version),
       'serverSeq': serializer.toJson<int?>(serverSeq),
       'updatedAt': serializer.toJson<int?>(updatedAt),
@@ -2471,6 +2545,8 @@ class LocalTaskCompletion extends DataClass
     String? taskId,
     String? occurrenceDate,
     int? completedAt,
+    Value<int?> pointsAwarded = const Value.absent(),
+    Value<String?> cupDate = const Value.absent(),
     Value<int?> version = const Value.absent(),
     Value<int?> serverSeq = const Value.absent(),
     Value<int?> updatedAt = const Value.absent(),
@@ -2479,6 +2555,10 @@ class LocalTaskCompletion extends DataClass
     taskId: taskId ?? this.taskId,
     occurrenceDate: occurrenceDate ?? this.occurrenceDate,
     completedAt: completedAt ?? this.completedAt,
+    pointsAwarded: pointsAwarded.present
+        ? pointsAwarded.value
+        : this.pointsAwarded,
+    cupDate: cupDate.present ? cupDate.value : this.cupDate,
     version: version.present ? version.value : this.version,
     serverSeq: serverSeq.present ? serverSeq.value : this.serverSeq,
     updatedAt: updatedAt.present ? updatedAt.value : this.updatedAt,
@@ -2493,6 +2573,10 @@ class LocalTaskCompletion extends DataClass
       completedAt: data.completedAt.present
           ? data.completedAt.value
           : this.completedAt,
+      pointsAwarded: data.pointsAwarded.present
+          ? data.pointsAwarded.value
+          : this.pointsAwarded,
+      cupDate: data.cupDate.present ? data.cupDate.value : this.cupDate,
       version: data.version.present ? data.version.value : this.version,
       serverSeq: data.serverSeq.present ? data.serverSeq.value : this.serverSeq,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
@@ -2506,6 +2590,8 @@ class LocalTaskCompletion extends DataClass
           ..write('taskId: $taskId, ')
           ..write('occurrenceDate: $occurrenceDate, ')
           ..write('completedAt: $completedAt, ')
+          ..write('pointsAwarded: $pointsAwarded, ')
+          ..write('cupDate: $cupDate, ')
           ..write('version: $version, ')
           ..write('serverSeq: $serverSeq, ')
           ..write('updatedAt: $updatedAt')
@@ -2519,6 +2605,8 @@ class LocalTaskCompletion extends DataClass
     taskId,
     occurrenceDate,
     completedAt,
+    pointsAwarded,
+    cupDate,
     version,
     serverSeq,
     updatedAt,
@@ -2531,6 +2619,8 @@ class LocalTaskCompletion extends DataClass
           other.taskId == this.taskId &&
           other.occurrenceDate == this.occurrenceDate &&
           other.completedAt == this.completedAt &&
+          other.pointsAwarded == this.pointsAwarded &&
+          other.cupDate == this.cupDate &&
           other.version == this.version &&
           other.serverSeq == this.serverSeq &&
           other.updatedAt == this.updatedAt);
@@ -2541,6 +2631,8 @@ class TaskCompletionsCompanion extends UpdateCompanion<LocalTaskCompletion> {
   final Value<String> taskId;
   final Value<String> occurrenceDate;
   final Value<int> completedAt;
+  final Value<int?> pointsAwarded;
+  final Value<String?> cupDate;
   final Value<int?> version;
   final Value<int?> serverSeq;
   final Value<int?> updatedAt;
@@ -2550,6 +2642,8 @@ class TaskCompletionsCompanion extends UpdateCompanion<LocalTaskCompletion> {
     this.taskId = const Value.absent(),
     this.occurrenceDate = const Value.absent(),
     this.completedAt = const Value.absent(),
+    this.pointsAwarded = const Value.absent(),
+    this.cupDate = const Value.absent(),
     this.version = const Value.absent(),
     this.serverSeq = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -2560,6 +2654,8 @@ class TaskCompletionsCompanion extends UpdateCompanion<LocalTaskCompletion> {
     required String taskId,
     required String occurrenceDate,
     required int completedAt,
+    this.pointsAwarded = const Value.absent(),
+    this.cupDate = const Value.absent(),
     this.version = const Value.absent(),
     this.serverSeq = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -2573,6 +2669,8 @@ class TaskCompletionsCompanion extends UpdateCompanion<LocalTaskCompletion> {
     Expression<String>? taskId,
     Expression<String>? occurrenceDate,
     Expression<int>? completedAt,
+    Expression<int>? pointsAwarded,
+    Expression<String>? cupDate,
     Expression<int>? version,
     Expression<int>? serverSeq,
     Expression<int>? updatedAt,
@@ -2583,6 +2681,8 @@ class TaskCompletionsCompanion extends UpdateCompanion<LocalTaskCompletion> {
       if (taskId != null) 'task_id': taskId,
       if (occurrenceDate != null) 'occurrence_date': occurrenceDate,
       if (completedAt != null) 'completed_at': completedAt,
+      if (pointsAwarded != null) 'points_awarded': pointsAwarded,
+      if (cupDate != null) 'cup_date': cupDate,
       if (version != null) 'version': version,
       if (serverSeq != null) 'server_seq': serverSeq,
       if (updatedAt != null) 'updated_at': updatedAt,
@@ -2595,6 +2695,8 @@ class TaskCompletionsCompanion extends UpdateCompanion<LocalTaskCompletion> {
     Value<String>? taskId,
     Value<String>? occurrenceDate,
     Value<int>? completedAt,
+    Value<int?>? pointsAwarded,
+    Value<String?>? cupDate,
     Value<int?>? version,
     Value<int?>? serverSeq,
     Value<int?>? updatedAt,
@@ -2605,6 +2707,8 @@ class TaskCompletionsCompanion extends UpdateCompanion<LocalTaskCompletion> {
       taskId: taskId ?? this.taskId,
       occurrenceDate: occurrenceDate ?? this.occurrenceDate,
       completedAt: completedAt ?? this.completedAt,
+      pointsAwarded: pointsAwarded ?? this.pointsAwarded,
+      cupDate: cupDate ?? this.cupDate,
       version: version ?? this.version,
       serverSeq: serverSeq ?? this.serverSeq,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -2626,6 +2730,12 @@ class TaskCompletionsCompanion extends UpdateCompanion<LocalTaskCompletion> {
     }
     if (completedAt.present) {
       map['completed_at'] = Variable<int>(completedAt.value);
+    }
+    if (pointsAwarded.present) {
+      map['points_awarded'] = Variable<int>(pointsAwarded.value);
+    }
+    if (cupDate.present) {
+      map['cup_date'] = Variable<String>(cupDate.value);
     }
     if (version.present) {
       map['version'] = Variable<int>(version.value);
@@ -2649,6 +2759,8 @@ class TaskCompletionsCompanion extends UpdateCompanion<LocalTaskCompletion> {
           ..write('taskId: $taskId, ')
           ..write('occurrenceDate: $occurrenceDate, ')
           ..write('completedAt: $completedAt, ')
+          ..write('pointsAwarded: $pointsAwarded, ')
+          ..write('cupDate: $cupDate, ')
           ..write('version: $version, ')
           ..write('serverSeq: $serverSeq, ')
           ..write('updatedAt: $updatedAt, ')
@@ -4473,6 +4585,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'idx_task_completions_occurrence',
     'CREATE INDEX idx_task_completions_occurrence ON task_completions (task_id, occurrence_date)',
   );
+  late final Index idxTaskCompletionsCupDate = Index(
+    'idx_task_completions_cup_date',
+    'CREATE INDEX idx_task_completions_cup_date ON task_completions (cup_date)',
+  );
   late final Index idxSyncOutboxRow = Index(
     'idx_sync_outbox_row',
     'CREATE INDEX idx_sync_outbox_row ON sync_outbox (entity, row_id)',
@@ -4496,6 +4612,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     idxTasksGroupId,
     idxTaskExceptionsTask,
     idxTaskCompletionsOccurrence,
+    idxTaskCompletionsCupDate,
     idxSyncOutboxRow,
   ];
 }
@@ -5530,6 +5647,8 @@ typedef $$TaskCompletionsTableCreateCompanionBuilder =
       required String taskId,
       required String occurrenceDate,
       required int completedAt,
+      Value<int?> pointsAwarded,
+      Value<String?> cupDate,
       Value<int?> version,
       Value<int?> serverSeq,
       Value<int?> updatedAt,
@@ -5541,6 +5660,8 @@ typedef $$TaskCompletionsTableUpdateCompanionBuilder =
       Value<String> taskId,
       Value<String> occurrenceDate,
       Value<int> completedAt,
+      Value<int?> pointsAwarded,
+      Value<String?> cupDate,
       Value<int?> version,
       Value<int?> serverSeq,
       Value<int?> updatedAt,
@@ -5573,6 +5694,16 @@ class $$TaskCompletionsTableFilterComposer
 
   ColumnFilters<int> get completedAt => $composableBuilder(
     column: $table.completedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get pointsAwarded => $composableBuilder(
+    column: $table.pointsAwarded,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get cupDate => $composableBuilder(
+    column: $table.cupDate,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -5621,6 +5752,16 @@ class $$TaskCompletionsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get pointsAwarded => $composableBuilder(
+    column: $table.pointsAwarded,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get cupDate => $composableBuilder(
+    column: $table.cupDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get version => $composableBuilder(
     column: $table.version,
     builder: (column) => ColumnOrderings(column),
@@ -5661,6 +5802,14 @@ class $$TaskCompletionsTableAnnotationComposer
     column: $table.completedAt,
     builder: (column) => column,
   );
+
+  GeneratedColumn<int> get pointsAwarded => $composableBuilder(
+    column: $table.pointsAwarded,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get cupDate =>
+      $composableBuilder(column: $table.cupDate, builder: (column) => column);
 
   GeneratedColumn<int> get version =>
       $composableBuilder(column: $table.version, builder: (column) => column);
@@ -5713,6 +5862,8 @@ class $$TaskCompletionsTableTableManager
                 Value<String> taskId = const Value.absent(),
                 Value<String> occurrenceDate = const Value.absent(),
                 Value<int> completedAt = const Value.absent(),
+                Value<int?> pointsAwarded = const Value.absent(),
+                Value<String?> cupDate = const Value.absent(),
                 Value<int?> version = const Value.absent(),
                 Value<int?> serverSeq = const Value.absent(),
                 Value<int?> updatedAt = const Value.absent(),
@@ -5722,6 +5873,8 @@ class $$TaskCompletionsTableTableManager
                 taskId: taskId,
                 occurrenceDate: occurrenceDate,
                 completedAt: completedAt,
+                pointsAwarded: pointsAwarded,
+                cupDate: cupDate,
                 version: version,
                 serverSeq: serverSeq,
                 updatedAt: updatedAt,
@@ -5733,6 +5886,8 @@ class $$TaskCompletionsTableTableManager
                 required String taskId,
                 required String occurrenceDate,
                 required int completedAt,
+                Value<int?> pointsAwarded = const Value.absent(),
+                Value<String?> cupDate = const Value.absent(),
                 Value<int?> version = const Value.absent(),
                 Value<int?> serverSeq = const Value.absent(),
                 Value<int?> updatedAt = const Value.absent(),
@@ -5742,6 +5897,8 @@ class $$TaskCompletionsTableTableManager
                 taskId: taskId,
                 occurrenceDate: occurrenceDate,
                 completedAt: completedAt,
+                pointsAwarded: pointsAwarded,
+                cupDate: cupDate,
                 version: version,
                 serverSeq: serverSeq,
                 updatedAt: updatedAt,
