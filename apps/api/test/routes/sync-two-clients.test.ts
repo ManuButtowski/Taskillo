@@ -669,3 +669,35 @@ describe('410 y resincronización desde 0 con las cuatro entidades', () => {
     expect(Number(n!.n)).toBe(b.view().length);
   });
 });
+
+describe('spec 007: desmarcar en el tope pasa la copa a la 21.ª y llega al otro dispositivo', () => {
+  it('B recibe en el pull la 21.ª con copa, con un serverSeq posterior a su cursor', async () => {
+    const { a, b } = await setupFull();
+    const taskId = uuidv7();
+    await a.push([a.up('task', taskId, TASK_WEEKLY)]);
+    const day = (n: number) => new Date(Date.UTC(2026, 0, 1) + n * 86_400_000).toISOString().slice(0, 10);
+    const ids = Array.from({ length: 21 }, (_, n) => completionId(taskId, day(n)));
+    const results = await a.push(
+      ids.map((id, n) =>
+        a.up('taskCompletion', id, doneIn(taskId, day(n), new Date(Date.UTC(2026, 11, 1, 9, n)).toISOString())),
+      ),
+    );
+    expect(results.map((r) => (r.taskCompletion as AnyRow).pointsAwarded)).toEqual([...Array(20).fill(1), 0]);
+    await b.pullAll();
+    expect(b.known('taskCompletion', ids[20]!)).toMatchObject({ pointsAwarded: 0, cupDate: '2026-12-01' });
+    const cursor = b.cursor;
+
+    const [r] = await a.push([a.del('taskCompletion', ids[5]!)]);
+    expect(r!.status).toBe('applied');
+    expect(r!.taskCompletion).toMatchObject({ pointsAwarded: 0 });
+    await b.pullAll();
+    const moved = b.known('taskCompletion', ids[20]!)!;
+    expect(moved).toMatchObject({ pointsAwarded: 1, cupDate: '2026-12-01', deletedAt: null });
+    expect(moved.serverSeq as number).toBeGreaterThan(cursor);
+    expect(b.known('taskCompletion', ids[5]!)).toMatchObject({ pointsAwarded: 0 });
+    expect(b.known('taskCompletion', ids[5]!)!.deletedAt).not.toBeNull();
+    // A también la recibe en su pull (no viene en su PushResult).
+    await a.pullAll();
+    expect(a.known('taskCompletion', ids[20]!)).toMatchObject({ pointsAwarded: 1 });
+  });
+});

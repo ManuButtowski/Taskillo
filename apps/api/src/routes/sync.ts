@@ -92,7 +92,9 @@ export function syncRoutes(ctx: AppContext) {
       return c.json(errorBody('rate_limited', 'Ya hay una sincronización en curso. Inténtalo de nuevo en unos segundos.'), 429);
     }
     try {
-      const results = await pushChanges(ctx.db, c.get('userId'), changes as PushChangeInput[], ctx.pushTimeouts);
+      const results = await pushChanges(ctx.db, c.get('userId'), changes as PushChangeInput[], ctx.pushTimeouts, {
+        dailyCupCap: ctx.dailyCupCap,
+      });
       // Ya confirmada la transacción: solo `applied` y `conflict` cambian datos (research R11).
       if (results.some((r) => r.status === 'applied' || r.status === 'conflict')) {
         notifyOthers(ctx, c.get('userId'), c.get('familyId'));

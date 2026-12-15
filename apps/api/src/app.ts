@@ -19,6 +19,7 @@ import { pushTokenRoutes } from './routes/push-token.js';
 import { recoveryRoutes } from './routes/recovery.js';
 import { sessionRoutes } from './routes/sessions.js';
 import { syncRoutes } from './routes/sync.js';
+import { DEFAULT_DAILY_CUP_CAP } from './cups/recompute.js';
 import { DEFAULT_PUSH_TIMEOUTS, PushGate, type PushTimeouts } from './sync/push-gate.js';
 
 export interface AppDeps {
@@ -42,6 +43,8 @@ export interface AppDeps {
   pushSender?: PushSender;
   /** Notificador tras el push; si no se da, uno real sobre `db` y `pushSender`. */
   syncNotifier?: PushNotifier;
+  /** Copas máximas por día (`DAILY_CUP_CAP`, spec 007); por defecto 20. */
+  dailyCupCap?: number;
 }
 
 /** Dependencias ya resueltas que reciben los módulos de rutas. */
@@ -58,6 +61,8 @@ export interface AppContext {
   pushTimeouts: PushTimeouts;
   /** Avisa a los otros móviles del usuario tras un push con cambios (spec 006). */
   syncNotifier: PushNotifier;
+  /** Copas máximas por día y usuario (spec 007). */
+  dailyCupCap: number;
 }
 
 function unavailable<T extends object>(name: string): T {
@@ -80,6 +85,7 @@ export function createApp(deps: AppDeps) {
     timing: deps.timing ?? defaultTiming,
     pushGate: new PushGate(),
     pushTimeouts: { ...DEFAULT_PUSH_TIMEOUTS, ...deps.syncPush },
+    dailyCupCap: deps.dailyCupCap ?? DEFAULT_DAILY_CUP_CAP,
     // Uno por app: la agrupación de avisos (10 s por dispositivo) vive en su memoria.
     syncNotifier:
       deps.syncNotifier ??

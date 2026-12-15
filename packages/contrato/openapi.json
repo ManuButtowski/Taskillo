@@ -761,6 +761,18 @@
             "type": "string",
             "format": "date-time"
           },
+          "pointsAwarded": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Copa del completado (0 o 1). La reparte el servidor: los primeros completados vivos del día por hora, hasta el tope diario."
+          },
+          "cupDate": {
+            "type": "string",
+            "pattern": "^(20\\d{2}|2100)-\\d{2}-\\d{2}$",
+            "description": "Día de copas: fecha de completedAt en la zona del perfil al completar.",
+            "example": "2026-12-15"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -790,6 +802,8 @@
           "taskId",
           "occurrenceDate",
           "completedAt",
+          "pointsAwarded",
+          "cupDate",
           "createdAt",
           "updatedAt",
           "deletedAt",

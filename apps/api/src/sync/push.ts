@@ -3,7 +3,8 @@
 // Una sola transacción por petición: primero el cerrojo del usuario (antes de leer nada) y
 // después cada cambio, en orden, dentro de su propio SAVEPOINT. Un cambio que falla deshace solo
 // su SAVEPOINT y da `rejected`; el resto del lote se aplica. Genérico sobre el registro de
-// entidades: la 003 solo añade la llamada a sus ganchos (normalize, validate con id, onDeleted).
+// entidades: la 003 solo añade la llamada a sus ganchos (normalize, validate con id, onDeleted) y la
+// 007, afterWrite (reparto de copas del día del completado, con el tope del contexto).
 //
 // Privacidad (principio II): el `user_id` sale siempre del token; toda lectura filtra por él y
 // un id ajeno se detecta con `INSERT ... ON CONFLICT (id) DO NOTHING RETURNING` vacío, sin leer
@@ -12,7 +13,8 @@ import { and, eq, sql } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import type { Database } from '../db/client.js';
 import { syncChanges } from '../db/schema.js';
-import { getSyncEntity, type SyncEntityDef } from './entities.js';
+import { DEFAULT_DAILY_CUP_CAP } from '../cups/recompute.js';
+import { getSyncEntity, type PushContext, type SyncEntityDef } from './entities.js';
 import { lockUserSync } from './lock.js';
 import { DEFAULT_PUSH_TIMEOUTS, type PushTimeouts } from './push-gate.js';
 import type { PushResultValue, PushStatusName, SyncOpName } from './schemas.js';
@@ -138,8 +140,11 @@ async function applyDelete(
   return { status: 'applied', row: row as DbRow };
 }
 
+/** Contexto por defecto: el tope de `DAILY_CUP_CAP` por defecto (los tests y openapi.ts). */
+export const DEFAULT_PUSH_CONTEXT: PushContext = { dailyCupCap: DEFAULT_DAILY_CUP_CAP };
+
 /** Aplica un cambio dentro de su SAVEPOINT. Lo que no sea `rejected` queda en `sync_changes`. */
-async function applyChange(tx: Tx, userId: string, change: PushChangeInput): Promise<Outcome> {
+async function applyChange(tx: Tx, userId: string, change: PushChangeInput, ctx: PushContext): Promise<Outcome> {
   const def = getSyncEntity(change.entity);
 
   // Idempotencia (R6): el changeId ya visto solo es `duplicate` si es del mismo usuario,
@@ -163,6 +168,13 @@ async function applyChange(tx: Tx, userId: string, change: PushChangeInput): Pro
         change.op === 'upsert'
           ? await applyUpsert(sp, def, userId, change, current)
           : await applyDelete(sp, def, userId, change, current);
+      // Solo `applied` y `conflict` escriben la fila: `unchanged`, `duplicate`, `gone` y
+      // `rejected` no llaman a afterWrite (spec 007: no recalculan las copas del día). La fila del
+      // resultado se relee, porque afterWrite puede haberla cambiado (su copa).
+      if ((result.status === 'applied' || result.status === 'conflict') && def.afterWrite) {
+        await def.afterWrite(sp, userId, change.id, ctx);
+        result.row = await ownRow(sp, def, userId, change.id);
+      }
       if (result.status !== 'rejected') {
         await sp.insert(syncChanges).values({ changeId: change.changeId, userId, entity: def.name, rowId: change.id });
       }
@@ -194,6 +206,7 @@ export async function pushChanges(
   userId: string,
   changes: readonly PushChangeInput[],
   timeouts: PushTimeouts = DEFAULT_PUSH_TIMEOUTS,
+  ctx: PushContext = DEFAULT_PUSH_CONTEXT,
 ): Promise<PushResultValue[]> {
   return db.transaction(async (tx) => {
     // Límites de espera solo de esta transacción: si otra conexión retiene el cerrojo o una consulta
@@ -202,7 +215,7 @@ export async function pushChanges(
       set_config('statement_timeout', ${String(timeouts.statementTimeoutMs)}, true)`);
     await lockUserSync(tx, userId);
     const results: PushResultValue[] = [];
-    for (const change of changes) results.push(toResult(change, await applyChange(tx, userId, change)));
+    for (const change of changes) results.push(toResult(change, await applyChange(tx, userId, change, ctx)));
     return results;
   });
 }
