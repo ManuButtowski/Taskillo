@@ -105,6 +105,7 @@ void main() {
         Outbox(db),
         onLocalChange: () {},
         today: () => hoy,
+        timeZone: () => 'Europe/Madrid',
         now: () => DateTime.utc(2027, 3, 10, 9, 30),
       );
       c = ProviderContainer(

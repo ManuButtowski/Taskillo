@@ -1,5 +1,6 @@
 // Completar desde el widget o la notificación, lado Dart (spec 006, research R6
 // punto 3): se ejecuta por `runBackgroundTask`, como lo hará `workmanager`.
+import 'dart:convert';
 import 'dart:isolate';
 import 'dart:ui' show IsolateNameServer;
 
@@ -11,6 +12,7 @@ import 'package:taskillo/alarms/time_zones.dart';
 import 'package:taskillo/background/background_services.dart';
 import 'package:taskillo/background/background_tasks.dart';
 import 'package:taskillo/background/sync_queue.dart';
+import 'package:taskillo/data/generated/models/user.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/data/local/db_change_signal.dart';
 import 'package:taskillo/data/local/local_session.dart';
@@ -206,6 +208,29 @@ void main() {
     expect(await completar(_diaria, '2027-01-09'), isTrue);
 
     expect(await completados(), ['$_diaria|2027-01-09']);
+  });
+
+  // Spec 007, research R10: el widget completa como la app.
+  test('deja el mismo completado provisional que la app: copa pendiente y día '
+      'de copas en la zona del perfil en caché', () async {
+    // 08:00 UTC del 10 de enero = 21:00 del 9 en Pago Pago (UTC−11).
+    await SharedPreferencesProfileCache(prefs).write(
+      User.fromJson({
+        ...usuarioEjemplo().toJson(),
+        'timezone': 'Pacific/Pago_Pago',
+      }),
+    );
+    await tareaSuelta();
+
+    expect(await completar(_suelta, '2027-01-10'), isTrue);
+
+    final c = await db.select(db.taskCompletions).getSingle();
+    expect((c.pointsAwarded, c.cupDate), (null, '2027-01-09'));
+    final entrada = await db.select(db.syncOutbox).getSingle();
+    expect(
+      (jsonDecode(entrada.payload!) as Map<String, Object?>).keys.toSet(),
+      {'taskId', 'occurrenceDate', 'completedAt'},
+    );
   });
 
   test('completa, publica, encola la subida y avisa a la app', () async {

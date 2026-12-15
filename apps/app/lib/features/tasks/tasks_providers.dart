@@ -46,14 +46,17 @@ final todayProvider = Provider<LocalDate Function()>((ref) {
   return () => localDateIn(zona, ahora());
 });
 
-final tasksRepositoryProvider = Provider<TasksRepository>(
-  (ref) => TasksRepository(
+final tasksRepositoryProvider = Provider<TasksRepository>((ref) {
+  // La del perfil en caché (o la del dispositivo sin sesión), como la de hoy.
+  final zona = ref.watch(userTimeZoneProvider);
+  return TasksRepository(
     ref.watch(appDatabaseProvider),
     ref.watch(outboxProvider),
     onLocalChange: ref.watch(onLocalChangeProvider),
     today: ref.watch(todayProvider),
-  ),
-);
+    timeZone: () => zona,
+  );
+});
 
 /// Bandeja "Sin fecha".
 final undatedProvider = StreamProvider.autoDispose<List<UndatedTaskEntry>>(

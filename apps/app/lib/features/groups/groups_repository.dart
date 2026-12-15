@@ -51,6 +51,7 @@ class GroupsRepository {
              _outbox,
              onLocalChange: onLocalChange,
              today: () => throw StateError('Sin reloj en GroupsRepository'),
+             timeZone: () => throw StateError('Sin zona en GroupsRepository'),
            );
 
   final AppDatabase _db;

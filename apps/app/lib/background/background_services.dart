@@ -61,6 +61,7 @@ class BackgroundServices {
       // Quien escribe en segundo plano encola él mismo la sincronización.
       onLocalChange: () {},
       today: () => localDateIn(zona, now()),
+      timeZone: () => zona,
       now: now,
     );
     alarms = AlarmService(

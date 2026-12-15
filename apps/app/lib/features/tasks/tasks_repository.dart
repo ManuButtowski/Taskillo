@@ -11,6 +11,7 @@ import '../../data/generated/models/task_exception_input.dart';
 import '../../data/generated/models/task_input.dart';
 import '../../data/local/database.dart';
 import '../../domain/clock_time.dart';
+import '../../domain/cups/cups.dart';
 import '../../domain/ids.dart';
 import '../../domain/occurrences/engine.dart';
 import '../../domain/occurrences/local_date.dart';
@@ -158,6 +159,7 @@ class TasksRepository {
     this._outbox, {
     required this.onLocalChange,
     required this._today,
+    required this._timeZone,
     DateTime Function()? now,
     String Function()? newId,
   }) : _now = now ?? DateTime.now,
@@ -169,6 +171,10 @@ class TasksRepository {
 
   /// Fecha de hoy en la zona del usuario (research R10).
   final LocalDate Function() _today;
+
+  /// Zona IANA del perfil en caché: fija el día de copas provisional de un
+  /// completado (spec 007, research R5).
+  final String Function() _timeZone;
   final DateTime Function() _now;
   final String Function() _newId;
 
@@ -725,12 +731,19 @@ class TasksRepository {
     );
   }
 
+  /// Completado provisional (spec 007, research R5): sin copa (`null` = la
+  /// decide el servidor) y con el día de copas de [completedAtMs] en la zona
+  /// del perfil. Ninguno de los dos viaja en el `push`.
   Future<void> _writeCompletion(
     String taskId,
     LocalDate occurrenceDate, {
     required int completedAtMs,
   }) async {
     final id = completionId(taskId, occurrenceDate);
+    final completedAt = DateTime.fromMillisecondsSinceEpoch(
+      completedAtMs,
+      isUtc: true,
+    );
     await _db
         .into(_db.taskCompletions)
         .insert(
@@ -739,6 +752,8 @@ class TasksRepository {
             taskId: taskId,
             occurrenceDate: occurrenceDate.toString(),
             completedAt: completedAtMs,
+            pointsAwarded: const Value(null),
+            cupDate: Value(localCupDate(completedAt, _timeZone()).toString()),
           ),
         );
     await _outbox.enqueueUpsert(
@@ -748,10 +763,7 @@ class TasksRepository {
       payload: TaskCompletionInput(
         taskId: taskId,
         occurrenceDate: occurrenceDate.toString(),
-        completedAt: DateTime.fromMillisecondsSinceEpoch(
-          completedAtMs,
-          isUtc: true,
-        ),
+        completedAt: completedAt,
       ).toJson(),
     );
   }
