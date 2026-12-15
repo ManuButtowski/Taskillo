@@ -301,7 +301,7 @@ void main() {
     expect(find.text('O'), findsOneWidget);
   });
 
-  _prueba('la inicial de cada color de la paleta llega a 4,5:1', (
+  _prueba('la inicial de cada color de la paleta es blanca y llega a 3:1', (
     tester,
   ) async {
     await _montar(
@@ -331,9 +331,10 @@ void main() {
           .widget<Text>(find.descendant(of: cuadro, matching: find.text('G')))
           .style!
           .color!;
+      expect(letra, const Color(0xFFFFFFFF), reason: 'inicial sobre $fondo');
       expect(
         contrasteWcag(letra, fondo),
-        greaterThanOrEqualTo(4.5),
+        greaterThanOrEqualTo(3),
         reason: 'inicial sobre $fondo',
       );
     }

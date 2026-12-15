@@ -537,10 +537,14 @@ class _CuadroDeGrupo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sobre = colorSobre(color);
-    // El icono, en blanco como en las láminas si llega a 3:1 (elementos
-    // gráficos); si no, el de más contraste. La inicial es texto: 4,5:1.
+    // Icono e inicial en blanco, como en las láminas, si llegan a 3:1 (la
+    // inicial es texto grande en negrita; el icono, un elemento gráfico). Solo
+    // un color fuera de la paleta (ya guardado) puede quedarse sin ese
+    // contraste: ahí se usa el de más contraste. `catalogo_test.dart` lo
+    // comprueba con toda la paleta.
     const blanco = Color(0xFFFFFFFF);
-    final colorIcono = contrasteWcag(blanco, color) >= 3 ? blanco : sobre;
+    final colorTexto = contrasteWcag(blanco, color) >= 3 ? blanco : sobre;
+    final colorIcono = colorTexto;
     final inicial = nombre.isEmpty ? '' : nombre.characters.first.toUpperCase();
     return ExcludeSemantics(
       child: Container(
@@ -556,7 +560,7 @@ class _CuadroDeGrupo extends StatelessWidget {
             : Text(
                 inicial,
                 style: Theme.of(context).textTheme.titleMedium
-                    ?.copyWith(color: sobre, fontWeight: FontWeight.w700),
+                    ?.copyWith(color: colorTexto, fontWeight: FontWeight.w700),
               ),
       ),
     );
@@ -778,7 +782,9 @@ class GroupSquare extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _CuadroDeGrupo(
-    color: colorDeGrupo(grupo, brillo: Theme.of(context).brightness),
+    // Siempre el color de la paleta, sin aclarar en el tema oscuro: el blanco
+    // de dentro necesita 3:1 y aclarado no lo daría en 6 de los 12 colores.
+    color: colorDeGrupo(grupo),
     icono: iconoDeGrupo(grupo.icon),
     nombre: grupo.name.trim().isEmpty ? '?' : grupo.name.trim(),
     lado: lado,
