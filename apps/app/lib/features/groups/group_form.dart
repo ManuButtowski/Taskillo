@@ -273,112 +273,131 @@ class _GroupFormScreenState extends ConsumerState<GroupFormScreen> {
             final enDosColumnas = c.maxWidth >= 720;
             final color = _seccionColor(context, columnas: 6);
             final icono = _seccionIcono(context, columnas: 7);
-            return SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      _CuadroDeGrupo(
-                        color: colorDeHex(_colorHex),
-                        icono: iconoDeGrupo(_icono),
-                        nombre: nombre,
-                        lado: 48,
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Semantics(
-                              header: true,
-                              child: Text(
-                                g == null ? 'Nuevo grupo' : 'Editar grupo',
-                                style: tema.textTheme.headlineSmall,
+            // Los botones quedan fuera del área que se desplaza: la barra de
+            // scroll solo recorre el contenido y nunca tapa «Cancelar» ni
+            // «Guardar».
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Flexible(
+                  child: Scrollbar(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.only(right: 16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              _CuadroDeGrupo(
+                                color: colorDeHex(_colorHex),
+                                icono: iconoDeGrupo(_icono),
+                                nombre: nombre,
+                                lado: 48,
                               ),
-                            ),
-                            if (subtitulo.isNotEmpty)
-                              Text(
-                                subtitulo,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: tema.textTheme.bodySmall?.copyWith(
-                                  color: e.onSurfaceVariant,
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Semantics(
+                                      header: true,
+                                      child: Text(
+                                        g == null
+                                            ? 'Nuevo grupo'
+                                            : 'Editar grupo',
+                                        style: tema.textTheme.headlineSmall,
+                                      ),
+                                    ),
+                                    if (subtitulo.isNotEmpty)
+                                      Text(
+                                        subtitulo,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: tema.textTheme.bodySmall
+                                            ?.copyWith(
+                                              color: e.onSurfaceVariant,
+                                            ),
+                                      ),
+                                  ],
                                 ),
                               ),
-                          ],
-                        ),
-                      ),
-                      if (g != null)
-                        OutlinedButton.icon(
-                          key: const Key('grupo-borrar'),
-                          onPressed: _guardando ? null : _borrar,
-                          icon: const Icon(AppIcons.delete, size: 18),
-                          label: const Text('Borrar grupo'),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: e.error,
-                            side: BorderSide(
-                              color: e.error.withValues(alpha: 0.4),
+                              if (g != null)
+                                OutlinedButton.icon(
+                                  key: const Key('grupo-borrar'),
+                                  onPressed: _guardando ? null : _borrar,
+                                  icon: const Icon(AppIcons.delete, size: 18),
+                                  label: const Text('Borrar grupo'),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: e.error,
+                                    side: BorderSide(
+                                      color: e.error.withValues(alpha: 0.4),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 24),
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 420),
+                              child: _campoNombre(context),
                             ),
                           ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 24),
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 420),
-                      child: _campoNombre(context),
+                          const SizedBox(height: 20),
+                          if (enDosColumnas)
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: color,
+                                  ),
+                                ),
+                                const SizedBox(width: 32),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: icono,
+                                  ),
+                                ),
+                              ],
+                            )
+                          else ...[
+                            ...color,
+                            const SizedBox(height: 20),
+                            ...icono,
+                          ],
+                          const SizedBox(height: 20),
+                          _interruptorWidget(context),
+                        ],
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 20),
-                  if (enDosColumnas)
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: color,
-                          ),
-                        ),
-                        const SizedBox(width: 32),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: icono,
-                          ),
-                        ),
-                      ],
-                    )
-                  else ...[
-                    ...color,
-                    const SizedBox(height: 20),
-                    ...icono,
+                ),
+                const SizedBox(height: 16),
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton(
+                      key: const Key('grupo-cancelar'),
+                      onPressed: _guardando ? null : _cancelar,
+                      child: const Text('Cancelar'),
+                    ),
+                    FilledButton(
+                      key: const Key('grupo-guardar'),
+                      onPressed: _valido && !_guardando ? _guardar : null,
+                      child: const Text('Guardar'),
+                    ),
                   ],
-                  const SizedBox(height: 20),
-                  _interruptorWidget(context),
-                  const SizedBox(height: 24),
-                  Wrap(
-                    alignment: WrapAlignment.end,
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      OutlinedButton(
-                        key: const Key('grupo-cancelar'),
-                        onPressed: _guardando ? null : _cancelar,
-                        child: const Text('Cancelar'),
-                      ),
-                      FilledButton(
-                        key: const Key('grupo-guardar'),
-                        onPressed: _valido && !_guardando ? _guardar : null,
-                        child: const Text('Guardar'),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+                ),
+              ],
             );
           },
         ),
@@ -518,10 +537,14 @@ class _CuadroDeGrupo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sobre = colorSobre(color);
-    // El icono, en blanco como en las láminas si llega a 3:1 (elementos
-    // gráficos); si no, el de más contraste. La inicial es texto: 4,5:1.
+    // Icono e inicial en blanco, como en las láminas, si llegan a 3:1 (la
+    // inicial es texto grande en negrita; el icono, un elemento gráfico). Solo
+    // un color fuera de la paleta (ya guardado) puede quedarse sin ese
+    // contraste: ahí se usa el de más contraste. `catalogo_test.dart` lo
+    // comprueba con toda la paleta.
     const blanco = Color(0xFFFFFFFF);
-    final colorIcono = contrasteWcag(blanco, color) >= 3 ? blanco : sobre;
+    final colorTexto = contrasteWcag(blanco, color) >= 3 ? blanco : sobre;
+    final colorIcono = colorTexto;
     final inicial = nombre.isEmpty ? '' : nombre.characters.first.toUpperCase();
     return ExcludeSemantics(
       child: Container(
@@ -537,7 +560,7 @@ class _CuadroDeGrupo extends StatelessWidget {
             : Text(
                 inicial,
                 style: Theme.of(context).textTheme.titleMedium
-                    ?.copyWith(color: sobre, fontWeight: FontWeight.w700),
+                    ?.copyWith(color: colorTexto, fontWeight: FontWeight.w700),
               ),
       ),
     );
@@ -759,7 +782,9 @@ class GroupSquare extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _CuadroDeGrupo(
-    color: colorDeGrupo(grupo, brillo: Theme.of(context).brightness),
+    // Siempre el color de la paleta, sin aclarar en el tema oscuro: el blanco
+    // de dentro necesita 3:1 y aclarado no lo daría en 6 de los 12 colores.
+    color: colorDeGrupo(grupo),
     icono: iconoDeGrupo(grupo.icon),
     nombre: grupo.name.trim().isEmpty ? '?' : grupo.name.trim(),
     lado: lado,

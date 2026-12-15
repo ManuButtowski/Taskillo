@@ -257,15 +257,18 @@ void main() {
       expect(InitialsAvatar.initialsOf(''), '?');
     });
 
-    testWidgets('texto con contraste sobre un color dado', (tester) async {
+    testWidgets('texto blanco sobre un color dado si llega a 3:1', (
+      tester,
+    ) async {
       await _montar(
         tester,
         const InitialsAvatar('Manuel García', color: Color(0xFF2F6FEB)),
       );
       final texto = tester.widget<Text>(find.text('MG'));
+      expect(texto.style!.color, const Color(0xFFFFFFFF));
       expect(
         contrasteWcag(texto.style!.color!, const Color(0xFF2F6FEB)),
-        greaterThanOrEqualTo(4.5),
+        greaterThanOrEqualTo(3),
       );
     });
   });
