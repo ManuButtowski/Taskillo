@@ -6,6 +6,7 @@ import 'dart:ui' show IsolateNameServer;
 
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:taskillo/alarms/time_zones.dart';
@@ -231,6 +232,30 @@ void main() {
       (jsonDecode(entrada.payload!) as Map<String, Object?>).keys.toSet(),
       {'taskId', 'occurrenceDate', 'completedAt'},
     );
+  });
+
+  // QA del bloque 2 de la 007, hallazgo 2: una zona del perfil que la app no
+  // conoce no hace fallar la acción (workmanager la reintentaría siempre).
+  test('con una zona del perfil desconocida completa, publica y no se '
+      'reintenta', () async {
+    final avisos = <String>[];
+    final anterior = debugPrint;
+    debugPrint = (m, {wrapWidth}) => avisos.add(m ?? '');
+    addTearDown(() => debugPrint = anterior);
+    await SharedPreferencesProfileCache(prefs).write(
+      User.fromJson({...usuarioEjemplo().toJson(), 'timezone': 'Marte/Olympus'}),
+    );
+    await tareaSuelta();
+
+    expect(await completar(_suelta, '2027-01-10'), isTrue);
+
+    // 08:00 UTC = 09:00 en Madrid, la zona por defecto.
+    final c = await db.select(db.taskCompletions).getSingle();
+    expect((c.pointsAwarded, c.cupDate), (null, '2027-01-10'));
+    expect(await db.select(db.syncOutbox).get(), hasLength(1));
+    expect(superficie.ultima['state'], 'signedIn');
+    expect(cola.encoladas, hasLength(1));
+    expect(avisos.where((a) => a.contains('zona')), isNotEmpty);
   });
 
   test('completa, publica, encola la subida y avisa a la app', () async {

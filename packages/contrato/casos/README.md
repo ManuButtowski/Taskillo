@@ -41,3 +41,15 @@ Lo leen:
 - API: `apps/api/test/cups/casos.test.ts` (forma y coherencia: el día con `Intl` y el total de
   cada día = min(vivos, tope)), la función `cups_recompute_day` de PostgreSQL y el `push`.
 - App: `apps/app/test/domain/cups/cups_test.dart`, contra `localCupDate` y `allocateCups`.
+
+## `zonas.json` (QA del bloque 2 de la 007)
+
+Las zonas horarias que el servidor puede guardar en el perfil: el nombre canónico de
+`canonicalTimezone` (`apps/api/src/auth/registration.ts`) de cada zona de
+`Intl.supportedValuesOf('timeZone')`, más `UTC` y los `Etc/GMT±N`. Lo genera
+`packages/contrato/scripts/zonas.ts`; se regenera desde la raíz con `pnpm zonas`, con el Node de
+`.nvmrc` (la lista sale de su ICU, que el fichero apunta). No se edita a mano.
+
+Lo lee la app: `apps/app/test/alarms/zonas_del_servidor_test.dart` comprueba que su base de zonas
+(`timezone/data/latest_all.dart`, cargada por `initTimeZones` y por `localCupDate`) las conoce
+todas.

@@ -40,13 +40,14 @@ class CupMarks {
     required int cap,
     required String timeZone,
   }) {
+    final zona = knownTimeZone(timeZone);
     final porDia = <String, List<LocalTaskCompletion>>{};
     for (final c in rows) {
       final dia =
           c.cupDate ??
           localCupDate(
             DateTime.fromMillisecondsSinceEpoch(c.completedAt, isUtc: true),
-            timeZone,
+            zona,
           ).toString();
       porDia.putIfAbsent(dia, () => []).add(c);
     }

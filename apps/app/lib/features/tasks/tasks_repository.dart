@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../alarms/time_zones.dart';
 import '../../data/generated/models/exception_kind.dart' as api;
 import '../../data/generated/models/recurrence_type.dart' as api;
 import '../../data/generated/models/sync_entity.dart';
@@ -753,7 +754,7 @@ class TasksRepository {
             occurrenceDate: occurrenceDate.toString(),
             completedAt: completedAtMs,
             pointsAwarded: const Value(null),
-            cupDate: Value(localCupDate(completedAt, _timeZone()).toString()),
+            cupDate: Value(localCupDate(completedAt, knownTimeZone(_timeZone())).toString()),
           ),
         );
     await _outbox.enqueueUpsert(

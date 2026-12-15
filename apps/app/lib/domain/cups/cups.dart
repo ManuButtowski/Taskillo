@@ -4,7 +4,7 @@
 // (copa provisional) con la misma regla que `cups_recompute_day`, y fija el día de copas
 // provisional. Nunca se sube: el `push` y el `pull` lo sustituyen por los valores del servidor.
 // Los casos compartidos `packages/contrato/casos/copas.json` lo vigilan (principio VIII).
-import 'package:timezone/data/latest.dart' as tzdata;
+import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../occurrences/local_date.dart';
@@ -44,7 +44,9 @@ Map<String, int> allocateCups(Iterable<CupRow> rows, int cap) {
 }
 
 /// Día de copas (R2): la fecha de [instant] en la zona IANA [timeZone]. Un día
-/// de 23 o 25 horas sigue siendo una sola fecha. Lanza si la zona no existe.
+/// de 23 o 25 horas sigue siendo una sola fecha. Lanza si la zona no existe
+/// (la app la filtra antes con `knownTimeZone`). Carga, si nadie lo ha hecho,
+/// la base completa de zonas, con los enlaces, como `initTimeZones`.
 LocalDate localCupDate(DateTime instant, String timeZone) {
   if (!tz.timeZoneDatabase.isInitialized) tzdata.initializeTimeZones();
   final t = tz.TZDateTime.from(instant, tz.getLocation(timeZone));

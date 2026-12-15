@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/domain/ids.dart';
@@ -485,6 +486,24 @@ void main() {
       final c = await unico();
       expect(c.id, completionId('t1', lunes));
       expect((c.pointsAwarded, c.cupDate), (null, '2027-03-10'));
+    });
+
+    // QA del bloque 2, hallazgo 2: una zona que la app no conoce no impide
+    // completar; se usa la zona por defecto y queda un aviso.
+    test('con una zona desconocida completa igual, con el día de la zona por '
+        'defecto', () async {
+      final avisos = <String>[];
+      final anterior = debugPrint;
+      debugPrint = (m, {wrapWidth}) => avisos.add(m ?? '');
+      addTearDown(() => debugPrint = anterior);
+      zona = 'Marte/Olympus';
+      reloj = DateTime.utc(2027, 3, 10, 23, 30); // 00:30 del 11 en Madrid
+      final t = await conZona.create(const TaskValues(title: 'Llamar'));
+      await conZona.complete(t.id);
+      final c = await unico();
+      expect((c.pointsAwarded, c.cupDate), (null, '2027-03-11'));
+      expect(await _cola(db), hasLength(2));
+      expect(avisos, isNotEmpty);
     });
 
     test('el payload del push no lleva la copa ni el día de copas', () async {
