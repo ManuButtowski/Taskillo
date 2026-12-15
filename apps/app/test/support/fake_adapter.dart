@@ -8,9 +8,14 @@ typedef Handler = Future<ResponseBody> Function(RequestOptions options);
 
 /// Adaptador de dio simulado: registra las peticiones y responde con [handler].
 class FakeAdapter implements HttpClientAdapter {
-  FakeAdapter(this.handler);
+  /// [ajustesPorDefecto]: tras iniciar sesión la app pide `GET /me/gamification`
+  /// (spec 007); si el test no lo ejerce, el adaptador contesta un cuerpo válido
+  /// (tope 20, sin metas) para no dejar errores en el registro. Los tests que
+  /// prueban esa ruta pasan `false` y la responden ellos.
+  FakeAdapter(this.handler, {this.ajustesPorDefecto = true});
 
   Handler handler;
+  final bool ajustesPorDefecto;
   final List<RequestOptions> requests = [];
 
   @override
@@ -20,6 +25,13 @@ class FakeAdapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) {
     requests.add(options);
+    if (ajustesPorDefecto &&
+        options.method == 'GET' &&
+        options.path.endsWith('/me/gamification')) {
+      return Future.value(
+        json(200, {'dailyCupCap': 20, 'streakGoals': <Object?>[]}),
+      );
+    }
     return handler(options);
   }
 

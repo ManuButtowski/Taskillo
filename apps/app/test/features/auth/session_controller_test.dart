@@ -81,19 +81,7 @@ void main() {
     MemoryRefreshStorage? pendiente,
     bool ajustesPorDefecto = true,
   }) {
-    // Tras iniciar sesión la app pide `GET /me/gamification` (spec 007): se
-    // responde con un cuerpo válido para que el refresco se ejerza de verdad
-    // y no deje errores en el registro (QA del bloque 3, hallazgo 4). Los
-    // tests de ajustes responden ellos mismos.
-    adapter = FakeAdapter(
-      ajustesPorDefecto
-          ? (o) => o.method == 'GET' && o.path.endsWith('/me/gamification')
-                ? Future.value(
-                    json(200, {'dailyCupCap': 20, 'streakGoals': <Object?>[]}),
-                  )
-                : handler(o)
-          : handler,
-    );
+    adapter = FakeAdapter(handler, ajustesPorDefecto: ajustesPorDefecto);
     container = ProviderContainer(
       overrides: [
         tokenStoreProvider.overrideWithValue(TokenStore(storage)),

@@ -75,6 +75,8 @@ Future<AppDePrueba> montarApp(
   // producción) en vez de en `MemoryProfileCache`: para los tests en los que
   // otro motor de Flutter lo borra del almacén compartido.
   bool perfilEnPreferencias = false,
+  // `GET /me/gamification` lo responde el adaptador salvo que el test lo ejerza.
+  bool ajustesPorDefecto = true,
 }) async {
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
@@ -88,7 +90,9 @@ Future<AppDePrueba> montarApp(
   final storage = MemoryRefreshStorage(refresh ?? (usuario != null ? 'R0' : null));
   final cache = MemoryProfileCache(usuario);
   final adapter = FakeAdapter(
-      handler ?? (o) async => throw StateError('Sin red simulada: ${o.path}'));
+    handler ?? (o) async => throw StateError('Sin red simulada: ${o.path}'),
+    ajustesPorDefecto: ajustesPorDefecto,
+  );
   final programador = SchedulerDePrueba();
   // Sin esto el sondeo de 25 s queda pendiente al acabar el test.
   addTearDown(programador.scheduler.stop);

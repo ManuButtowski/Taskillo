@@ -375,6 +375,7 @@ void main() {
         final app = await montarApp(
           tester,
           usuario: usuarioEjemplo(),
+          ajustesPorDefecto: false,
           handler: (o) async =>
               o.method == 'GET' && o.path == '/me/gamification'
               ? ajustes()
@@ -394,7 +395,11 @@ void main() {
       });
 
       testWidgets('sin sesión: no pide nada', (tester) async {
-        final app = await montarApp(tester, handler: (o) async => ajustes());
+        final app = await montarApp(
+          tester,
+          ajustesPorDefecto: false,
+          handler: (o) async => ajustes(),
+        );
 
         await volverAPrimerPlano(tester);
 

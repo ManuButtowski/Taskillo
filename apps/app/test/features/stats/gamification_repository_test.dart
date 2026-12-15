@@ -29,7 +29,7 @@ void main() {
   late GamificationRepository repo;
 
   void montar(Handler handler, {bool hayRed = true}) {
-    adapter = FakeAdapter(handler);
+    adapter = FakeAdapter(handler, ajustesPorDefecto: false);
     final dio = crearApiClient(
       baseUrl: 'http://api.test',
       tokens: TokenStore(MemoryRefreshStorage('R1')),
