@@ -6,8 +6,8 @@ Rama `pulido-tras-006`. T001 a T010 hechas. Sin cambio de contrato, esquema ni r
 - **Bloque 1 (API):** cerrojo de `PUT /me/push-token`, conexión del emisor y caché OAuth, documento (T001-T003).
 - **Bloque 2 (sesión, arrendamientos, token FCM), QA en PASS:** T004 a T007. Los dos hallazgos medios del
   QA de los bloques 1 y 2 están corregidos: el apunte de revocación pendiente es una lista (dos cierres sin
-  red seguidos no pierden la primera), se reintenta tras iniciar sesión o registrarse y al volver la red
-  (`SyncScheduler.onRedRecuperada`), y un test exige la llamada desde `iniciar()`. Sangrado de los dos tests
+  red seguidos no pierden la primera), se reintenta tras iniciar sesión o registrarse y, con la sesión activa, al volver la red
+  (`SyncScheduler.onRedRecuperada`; sin sesión activa, el reintento espera al siguiente inicio de sesión o arranque), y un test exige la llamada desde `iniciar()`. Sangrado de los dos tests
   corregido.
 - **Bloque 3 (widget):** T008 fila estrecha para 2×2 (`today_row_narrow.xml`, `TodayLayoutRules`), re-medido
   en el emulador (capturas en `capturas/`); T009 fichero común `packages/contrato/widget/widget.json` leído por

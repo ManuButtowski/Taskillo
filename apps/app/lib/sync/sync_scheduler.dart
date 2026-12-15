@@ -165,7 +165,7 @@ final syncSchedulerProvider = Provider<SyncScheduler>((ref) {
     requestSync: () => ref.read(syncEngineProvider).requestSync(),
     onRedRecuperada: () =>
         unawaited(ref.read(authRepositoryProvider).revocarPendiente()),
-    connectivity: () => Connectivity().onConnectivityChanged,
+    connectivity: ref.read(connectivityChangesProvider),
     hayRed: ref.read(hayRedProvider),
     lifecycle: () => bridge.stream,
   );
