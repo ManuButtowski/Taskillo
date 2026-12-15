@@ -13,6 +13,7 @@ import { noopPushNotifier, SyncNotifier, type PushNotifier } from './push/notifi
 import { NoopPushSender, type PushSender } from './push/sender.js';
 import { dbTargetStore } from './push/targets.js';
 import { authRoutes } from './routes/auth.js';
+import { gamificationRoutes } from './routes/gamification.js';
 import { health } from './routes/health.js';
 import { meRoutes } from './routes/me.js';
 import { pushTokenRoutes } from './routes/push-token.js';
@@ -113,6 +114,7 @@ export function createApp(deps: AppDeps) {
   app.route('/api/v1', meRoutes(ctx));
   app.route('/api/v1', sessionRoutes(ctx));
   app.route('/api/v1', pushTokenRoutes(ctx));
+  app.route('/api/v1', gamificationRoutes(ctx));
   app.route('/api/v1', syncRoutes(ctx));
   app.onError((err, c) => {
     // Errores del propio cliente (JSON mal formado, tipo de contenido): su estado, sin log de error.
