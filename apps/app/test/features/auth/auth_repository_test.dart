@@ -277,6 +277,7 @@ void main() {
       expect(storage.value, isNull);
       expect(cache.user, isNull);
     });
+  });
 
   // Pulido tras la 006, T006: el cierre de sesión que no llegó al servidor deja una
   // revocación pendiente y se reintenta una sola vez.
@@ -356,6 +357,50 @@ void main() {
       expect(pendiente.value, 'R2');
     });
 
+    test('dos cierres sin red seguidos: la primera revocación no se pierde', () async {
+      await cerrarSinRed();
+      // Otra sesión (otro dispositivo y familia) y otro cierre sin red.
+      storage.value = 'R9';
+      tokens.accessToken = 'A9';
+      cache.user = usuarioEjemplo();
+      await repo.logout();
+
+      final cerrados = <String>[];
+      montar((o) async {
+        if (o.path.endsWith('/auth/refresh')) {
+          final r = (o.data as Map)['refreshToken'] as String;
+          cerrados.add(r);
+          return json(200, {'tokens': tokensJson('A-$r', 'N-$r')});
+        }
+        return ResponseBody.fromString('', 204);
+      });
+      await repo.revocarPendiente();
+      expect(cerrados, unorderedEquals(['R1', 'R9']));
+      expect(adapter.to('/auth/logout'), hasLength(2));
+      expect(pendiente.value, isNull);
+    });
+
+    test('con una de las dos fallando, solo queda pendiente la que no se cerró', () async {
+      await cerrarSinRed();
+      storage.value = 'R9';
+      tokens.accessToken = 'A9';
+      cache.user = usuarioEjemplo();
+      await repo.logout();
+
+      montar((o) async {
+        if (o.path.endsWith('/auth/refresh')) {
+          final r = (o.data as Map)['refreshToken'] as String;
+          if (r == 'R9') {
+            throw DioException.connectionError(requestOptions: o, reason: 'sin red');
+          }
+          return json(200, {'tokens': tokensJson('A2', 'R2')});
+        }
+        return ResponseBody.fromString('', 204);
+      });
+      await repo.revocarPendiente();
+      expect(pendiente.value, 'R9');
+    });
+
     test('el servidor dice que la sesión ya no existe: se borra', () async {
       await cerrarSinRed();
       montar((o) async => json(401, errorJson('invalid_refresh_token')));
@@ -369,6 +414,5 @@ void main() {
       await repo.revocarPendiente();
       expect(pendiente.value, 'R1');
     });
-  });
   });
 }

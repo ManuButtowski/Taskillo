@@ -72,12 +72,18 @@ void main() {
   late _RenovacionFalsa renovacion;
   late SharedPreferences prefs;
 
-  void montar(Handler handler, {LocalSession? local, TodaySurface? superficie}) {
+  void montar(
+    Handler handler, {
+    LocalSession? local,
+    TodaySurface? superficie,
+    MemoryRefreshStorage? pendiente,
+  }) {
     adapter = FakeAdapter(handler);
     container = ProviderContainer(
       overrides: [
         tokenStoreProvider.overrideWithValue(TokenStore(storage)),
-    pendingRevocationStorageProvider.overrideWithValue(MemoryRefreshStorage()),
+        pendingRevocationStorageProvider
+            .overrideWithValue(pendiente ?? MemoryRefreshStorage()),
         profileCacheProvider.overrideWithValue(cache),
         deviceInfoProvider.overrideWithValue(FakeDeviceInfo()),
         httpAdapterProvider.overrideWithValue(adapter),
@@ -145,6 +151,41 @@ void main() {
     await ctl().iniciarSesion('ana@ejemplo.com', 'x');
     expect(estado(), isA<SessionActive>());
     expect(storage.value, 'R1');
+  });
+
+  // Pulido tras la 006, T006: la revocación pendiente se reintenta al abrir la
+  // app y tras entrar con una cuenta (no solo en el arranque en frío).
+  group('revocación pendiente de un cierre sin red', () {
+    Handler servidor(List<String> llamadas) => (o) async {
+          llamadas.add(o.path);
+          if (o.path.endsWith('/auth/refresh')) {
+            return json(200, {'tokens': tokensJson('A2', 'R2')});
+          }
+          if (o.path.endsWith('/auth/login')) {
+            return json(200, {'user': userJson(), 'tokens': tokensJson('A3', 'R3')});
+          }
+          return ResponseBody.fromString('', 204);
+        };
+
+    test('iniciar() cierra en el servidor la sesión pendiente y vacía el apunte', () async {
+      final pendiente = MemoryRefreshStorage('R1');
+      final llamadas = <String>[];
+      montar(servidor(llamadas), pendiente: pendiente);
+      await ctl().iniciar();
+      await pumpEventQueue();
+      expect(llamadas.where((p) => p.endsWith('/auth/logout')), hasLength(1));
+      expect(pendiente.value, isNull);
+    });
+
+    test('tras iniciar sesión también se reintenta', () async {
+      final pendiente = MemoryRefreshStorage('R1');
+      final llamadas = <String>[];
+      montar(servidor(llamadas), pendiente: pendiente);
+      await ctl().iniciarSesion('ana@ejemplo.com', 'x');
+      await pumpEventQueue();
+      expect(llamadas.where((p) => p.endsWith('/auth/logout')), hasLength(1));
+      expect(pendiente.value, isNull);
+    });
   });
 
   test('login fallido deja anónimo y propaga el error', () async {

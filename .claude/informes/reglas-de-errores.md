@@ -89,7 +89,8 @@ Preferencia de guardia: regla de lint → test → paso de CI → (último recur
 
 - **Error:** si `POST /auth/logout` no llegaba, la app borraba sus tokens y el servidor conservaba la sesión y el `fcm_token` del dispositivo (seguía recibiendo avisos).
 - **Guardia:** la app apunta el refresh token en una clave aparte (`pending_logout_refresh_token`) y `AuthRepository.revocarPendiente` (en `iniciar()`) renueva y cierra una sola vez, borrando el apunte; la API deja a `NULL` el `fcm_token` de los dispositivos cuya sesión se revoca (cerrar todas, contraseña, reutilización de refresh).
-- **Dónde vive:** `apps/app/test/features/auth/auth_repository_test.dart` y `apps/api/test/auth/sessions.test.ts`. Los tests que montan los providers reales sobrescriben `pendingRevocationStorageProvider`.
+- **Segunda revisión (QA, hallazgos 1 y 2):** dos cierres sin red seguidos sobrescribían el apunte y se perdía la primera revocación; y nada comprobaba que `iniciar()` llamara a `revocarPendiente()`. Ahora el apunte es una lista (no se sobrescribe), se reintenta también tras iniciar sesión o registrarse y al volver la red con la sesión activa (`SyncScheduler.onRedRecuperada`), y un test exige la llamada a `/auth/logout` desde `iniciar()` y desde `iniciarSesion`.
+- **Dónde vive:** `apps/app/test/features/auth/auth_repository_test.dart`, `apps/app/test/features/auth/session_controller_test.dart`, `apps/app/test/sync/sync_scheduler_test.dart` y `apps/api/test/auth/sessions.test.ts`. Los tests que montan los providers reales sobrescriben `pendingRevocationStorageProvider`.
 
 ## Orden de borrado al perder la sesión (pulido tras la 006, T007)
 

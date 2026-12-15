@@ -11,6 +11,7 @@ class _Entorno {
     scheduler = SyncScheduler(
       hayRed: hayRed,
       requestSync: () => ciclos++,
+      onRedRecuperada: () => recuperaciones++,
       connectivity: () => red.stream,
       lifecycle: () => ciclo.stream,
     );
@@ -19,6 +20,7 @@ class _Entorno {
   final red = StreamController<List<ConnectivityResult>>.broadcast();
   final ciclo = StreamController<AppLifecycleState>.broadcast();
   int ciclos = 0;
+  int recuperaciones = 0;
   late final SyncScheduler scheduler;
 }
 
@@ -262,6 +264,20 @@ void main() {
         expect(e.ciclos, 2);
         e.scheduler.stop();
       });
+    });
+  });
+
+  test('al recuperar la red avisa a quien quiera reintentar pendientes (T006)', () {
+    fakeAsync((t) {
+      final e = _Entorno();
+      e.scheduler.start();
+      t.flushMicrotasks();
+      expect(e.recuperaciones, 0);
+      e.red.add([ConnectivityResult.none]);
+      e.red.add([ConnectivityResult.wifi]);
+      t.flushMicrotasks();
+      expect(e.recuperaciones, 1);
+      e.scheduler.stop();
     });
   });
 }

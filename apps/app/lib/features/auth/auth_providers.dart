@@ -197,6 +197,9 @@ class SessionController extends Notifier<SessionState> {
       );
     }
     state = SessionActive(user);
+    // Tras entrar hay red: se cierra en el servidor lo que quedara de cierres
+    // anteriores sin red (no solo en el arranque en frío).
+    if (!restaurada) unawaited(_repo.revocarPendiente());
     ref.read(syncSchedulerProvider).start();
     // Alarmas: tras fijar el dueño, nunca antes (research R9, punto 6).
     await ref.read(alarmServiceProvider).start();
