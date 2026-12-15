@@ -1,4 +1,4 @@
-import 'dart:ui' show IsolateNameServer;
+import 'dart:ui' show AppLifecycleState, IsolateNameServer;
 
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
@@ -19,6 +19,7 @@ import 'package:taskillo/data/local/db_change_signal.dart';
 import 'package:taskillo/data/local/local_session.dart';
 import 'package:taskillo/features/auth/auth_providers.dart';
 import 'package:taskillo/features/auth/profile_cache.dart';
+import 'package:taskillo/features/tasks/cup_marks.dart';
 import 'package:taskillo/features/tasks/tasks_providers.dart';
 import 'package:taskillo/features/today_widget/today_providers.dart';
 import 'package:taskillo/push/push_providers.dart';
@@ -308,6 +309,64 @@ void main() {
 
     expect(IsolateNameServer.lookupPortByName(kDbChangedPortName), isNotNull);
   });
+
+  // QA del bloque 3 de la 007, hallazgo 2: si alguien quita
+  // `ref.watch(gamificationRefreshWatcherProvider)` de `TaskilloApp`, el tope y
+  // la meta cambiados en otro dispositivo no llegarían hasta la siguiente
+  // sesión. cableado: gamificationRefreshWatcherProvider
+  group(
+    'al volver a primer plano se refrescan los ajustes de gamificación',
+    () {
+      Future<void> volverAPrimerPlano(WidgetTester tester) async {
+        for (final estado in [
+          AppLifecycleState.inactive,
+          AppLifecycleState.hidden,
+          AppLifecycleState.paused,
+          AppLifecycleState.hidden,
+          AppLifecycleState.inactive,
+          AppLifecycleState.resumed,
+        ]) {
+          tester.binding.handleAppLifecycleStateChanged(estado);
+        }
+        await tester.pumpAndSettle();
+      }
+
+      ResponseBody ajustes() =>
+          json(200, {'dailyCupCap': 12, 'streakGoals': <Object?>[]});
+
+      testWidgets('con sesión: pide GET /me/gamification y aplica el tope', (
+        tester,
+      ) async {
+        final app = await montarApp(
+          tester,
+          usuario: usuarioEjemplo(),
+          handler: (o) async =>
+              o.method == 'GET' && o.path == '/me/gamification'
+              ? ajustes()
+              : ResponseBody.fromString('', 204),
+        );
+        expect(app.adapter.to('/me/gamification'), isEmpty);
+
+        await volverAPrimerPlano(tester);
+
+        expect(
+          app.adapter.requests.where(
+            (r) => r.method == 'GET' && r.path == '/me/gamification',
+          ),
+          hasLength(1),
+        );
+        expect(app.container.read(dailyCupCapProvider), 12);
+      });
+
+      testWidgets('sin sesión: no pide nada', (tester) async {
+        final app = await montarApp(tester, handler: (o) async => ajustes());
+
+        await volverAPrimerPlano(tester);
+
+        expect(app.adapter.to('/me/gamification'), isEmpty);
+      });
+    },
+  );
 }
 
 class _SesionActiva extends SessionController {
