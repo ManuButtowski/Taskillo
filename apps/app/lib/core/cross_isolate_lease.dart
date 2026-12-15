@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
@@ -66,6 +67,31 @@ class SqliteCrossIsolateLease implements CrossIsolateLease {
     this.pollInterval = const Duration(milliseconds: 100),
   }) : _nowMs = nowMs ?? (() => DateTime.now().millisecondsSinceEpoch),
        _maxWait = maxWait ?? _esperaPorDefecto;
+
+  /// Para la plataforma de la app. En Windows la instancia es única (mutex
+  /// `Local\` de `main.cpp`) y no hay motores de segundo plano: cualquier
+  /// arrendamiento que haya en la base es de un proceso que murió, así que se
+  /// vacían al arrancar y el primer ciclo no espera a que caduquen. En Android
+  /// puede haber otro motor vivo con el suyo, y no se tocan.
+  factory SqliteCrossIsolateLease.forPlatform(
+    AppDatabase db,
+    TargetPlatform platform, {
+    Duration Function(String name)? maxWait,
+  }) {
+    final lease = SqliteCrossIsolateLease(db, maxWait: maxWait);
+    // Las sentencias de una conexión van en orden: esta termina antes de
+    // cualquier `run` que se pida después.
+    if (platform == TargetPlatform.windows) unawaited(lease._releaseAll());
+    return lease;
+  }
+
+  Future<void> _releaseAll() async {
+    try {
+      await _db.customUpdate('UPDATE cross_isolate_leases SET holder = NULL');
+    } catch (_) {
+      // Si no se puede, caducan solas.
+    }
+  }
 
   static Duration _esperaPorDefecto(String name) =>
       kLeaseMaxWait[name] ?? kLeaseMaxWait['today']!;
@@ -156,5 +182,8 @@ class SqliteCrossIsolateLease implements CrossIsolateLease {
 
 /// El arrendamiento real sobre la base local de la app.
 final crossIsolateLeaseProvider = Provider<CrossIsolateLease>(
-  (ref) => SqliteCrossIsolateLease(ref.watch(appDatabaseProvider)),
+  (ref) => SqliteCrossIsolateLease.forPlatform(
+    ref.watch(appDatabaseProvider),
+    kIsWeb ? TargetPlatform.android : defaultTargetPlatform,
+  ),
 );

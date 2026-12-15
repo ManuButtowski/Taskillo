@@ -60,7 +60,7 @@ con su guardia.
 
 ## Bloque 2 — App: sesión, arrendamientos y token FCM `[QA]`
 
-- [ ] T004 Arrendamiento huérfano (cierre 4c; leve 3 del bloque 4). (a) En Windows (instancia única por
+- [x] T004 Arrendamiento huérfano (cierre 4c; leve 3 del bloque 4). (a) En Windows (instancia única por
   el mutex `Local\`), `cross_isolate_lease` vacía los arrendamientos al arrancar. (b) En Android, una
   reconciliación de alarmas que se abandona por `LeaseTimeoutException` se reintenta cuando caduca la
   fila (como mucho 70 s), en vez de esperar al siguiente cambio de la base o a las 6 h; `cancelAll` del

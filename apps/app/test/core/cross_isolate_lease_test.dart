@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taskillo/core/cross_isolate_lease.dart';
 import 'package:taskillo/data/local/database.dart';
@@ -234,6 +235,40 @@ void main() {
     );
     soltar.complete();
     await primero;
+  });
+
+  group('al arrancar en Windows (instancia única)', () {
+    Future<void> filaHuerfana(AppDatabase db) => db.customStatement(
+      'INSERT INTO cross_isolate_leases (name, holder, expires_at) VALUES (?, ?, ?)',
+      ['sync', 'motor-muerto', DateTime.now().millisecondsSinceEpoch + 60000],
+    );
+
+    test('vacía los arrendamientos: el primer ciclo no espera', () async {
+      final (a, _) = await _dosConexiones();
+      await filaHuerfana(a);
+      final lease = SqliteCrossIsolateLease.forPlatform(
+        a,
+        TargetPlatform.windows,
+        maxWait: (_) => const Duration(milliseconds: 200),
+      );
+      final reloj = Stopwatch()..start();
+      await lease.run('sync', () async {});
+      expect(reloj.elapsed, lessThan(const Duration(milliseconds: 150)));
+    });
+
+    test('en Android no se vacían: otro motor puede tenerlos vivos', () async {
+      final (a, _) = await _dosConexiones();
+      await filaHuerfana(a);
+      final lease = SqliteCrossIsolateLease.forPlatform(
+        a,
+        TargetPlatform.android,
+        maxWait: (_) => const Duration(milliseconds: 100),
+      );
+      await expectLater(
+        lease.run('sync', () async {}),
+        throwsA(isA<LeaseTimeoutException>()),
+      );
+    });
   });
 
   test('las esperas máximas son las de research R4', () {
