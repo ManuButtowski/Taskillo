@@ -48,4 +48,43 @@ void main() {
   test('Kotlin encola la tarea que despacha el callbackDispatcher', () {
     expect(_kotlin('BackgroundWork.kt'), contains('"$kWidgetActionTask"'));
   });
+
+  // T022 de la 006: la notificación solo se prueba en el emulador; esto vigila
+  // que siga conectada y con sus ajustes.
+  test('cada repintado pinta también la notificación', () {
+    expect(
+      _kotlin('TodayRefresh.kt'),
+      contains('TodayNotification.update(context, view)'),
+    );
+  });
+
+  test('tras reiniciar o actualizar se repinta', () {
+    final manifiesto = File(
+      'android/app/src/main/AndroidManifest.xml',
+    ).readAsStringSync();
+    final receptor = manifiesto.substring(
+      manifiesto.indexOf('.today.TodayRefreshReceiver'),
+    );
+    final filtro = receptor.substring(0, receptor.indexOf('</receiver>'));
+    expect(filtro, contains('android.intent.action.BOOT_COMPLETED'));
+    expect(filtro, contains('android.intent.action.MY_PACKAGE_REPLACED'));
+    final fuente = _kotlin('TodayRefreshReceiver.kt');
+    expect(fuente, contains('Intent.ACTION_BOOT_COMPLETED,'));
+    expect(fuente, contains('-> TodayRefresh.all(context)'));
+  });
+
+  test('la notificación es fija, silenciosa y no sale bloqueado (FR-006)', () {
+    final fuente = _kotlin('TodayNotification.kt');
+    expect(fuente, contains('.setVisibility(Notification.VISIBILITY_SECRET)'));
+    expect(
+      fuente,
+      contains('lockscreenVisibility = Notification.VISIBILITY_SECRET'),
+    );
+    expect(fuente, contains('NotificationManager.IMPORTANCE_LOW'));
+    expect(fuente, contains('.setOngoing(true)'));
+    expect(fuente, contains('.setOnlyAlertOnce(true)'));
+    expect(fuente, contains('"taskillo_today"'));
+    // Sin el ajuste o sin sesión se quita.
+    expect(fuente, contains('manager.cancel(TAG, ID)'));
+  });
 }

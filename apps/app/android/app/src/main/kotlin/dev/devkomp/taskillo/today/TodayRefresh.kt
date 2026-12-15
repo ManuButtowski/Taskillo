@@ -22,6 +22,7 @@ object TodayRefresh {
         val now = Instant.now()
         val view = TodayStore.view(context, now)
         paintWidgets(context, view)
+        TodayNotification.update(context, view)
         scheduleMidnight(context, view, now)
     }
 
