@@ -107,7 +107,7 @@ con su guardia.
   de título largo; la 4×3 sin diferencias visibles. **Guardia**: un test JUnit de Kotlin si el reparto
   de texto se pudiera probar sin render; si no, la captura queda como evidencia y el guion de la
   re-medida se anota en `verificacion-emulador.md`.
-- [ ] T009 Contrato Dart ↔ Kotlin del widget (leve 5 del bloque 6). Los nombres de campos del JSON de la
+- [x] T009 Contrato Dart ↔ Kotlin del widget (leve 5 del bloque 6). Los nombres de campos del JSON de la
   instantánea, las claves de `inputData` y las URI de las acciones salen hoy de literales propios en
   cada lado. Mover esa lista a un fichero común (patrón de `packages/contrato/casos/`) que lean
   `kotlin_contract_test.dart` y los JUnit. **Hecho**: renombrar un campo en el lado Dart (o en el Kotlin)
