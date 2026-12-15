@@ -187,4 +187,15 @@ class TodayModelTest {
             TodayModel.completeInput("a", "2026-12-12", "g1"),
         )
     }
+
+    // `PendingIntent` no compara los extras: con la misma identidad, el botón
+    // de una notificación ya pintada pasaría a completar la tarea siguiente.
+    @Test
+    fun eachOccurrenceAndSessionHasItsOwnCompleteNextIdentity() {
+        val uri = TodayModel.completeNextUri("a", "2026-12-12", "g1")
+        assertEquals("taskillo://complete?task=a&date=2026-12-12&generation=g1", uri)
+        assertTrue(uri != TodayModel.completeNextUri("b", "2026-12-12", "g1"))
+        assertTrue(uri != TodayModel.completeNextUri("a", "2026-12-13", "g1"))
+        assertTrue(uri != TodayModel.completeNextUri("a", "2026-12-12", "g2"))
+    }
 }

@@ -15,6 +15,9 @@ data class TodayNotificationContent(
 object TodayTexts {
     private const val NOTIFICATION_LINES = 6
 
+    const val COMPLETE_NEXT = "Completar siguiente"
+    const val ADD = "Añadir"
+
     private val weekdays = listOf("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
     private val months =
         listOf("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sept", "oct", "nov", "dic")

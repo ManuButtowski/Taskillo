@@ -5,10 +5,17 @@ package dev.devkomp.taskillo.today
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
+import android.graphics.drawable.Icon
+import android.net.Uri
 import android.os.Build
+import dev.devkomp.taskillo.MainActivity
 import dev.devkomp.taskillo.R
+import es.antonborri.home_widget.HomeWidgetLaunchIntent
 import es.antonborri.home_widget.HomeWidgetPlugin
+import java.time.LocalDate
 
 object TodayNotification {
     /** La clave de `kNotificationEnabledKey` (`today_surface.dart`). */
@@ -29,12 +36,13 @@ object TodayNotification {
             return
         }
         // Sin el permiso de notificaciones el sistema la descarta sin más.
-        manager.notify(TAG, ID, build(context, manager, content))
+        manager.notify(TAG, ID, build(context, manager, view, content))
     }
 
     private fun build(
         context: Context,
         manager: NotificationManager,
+        view: TodayView,
         content: TodayNotificationContent,
     ): Notification {
         val title = context.getString(R.string.today_widget_name)
@@ -63,6 +71,39 @@ object TodayNotification {
             content.summary?.let { style.setSummaryText(it) }
             builder.setStyle(style)
         }
+        addActions(context, builder, view)
         return builder.build()
+    }
+
+    private fun addActions(context: Context, builder: Notification.Builder, view: TodayView) {
+        builder.setContentIntent(open(context, TodayModel.TODAY_URI))
+        // La que es la primera ahora, al pintar, y no la que lo sea al tocar.
+        val next = TodayModel.next(view)
+        if (next != null && view is TodayView.Day) {
+            builder.addAction(
+                action(TodayTexts.COMPLETE_NEXT, completeNext(context, next, view.generation)),
+            )
+        }
+        val date = (view as? TodayView.Day)?.date ?: LocalDate.now()
+        builder.addAction(action(TodayTexts.ADD, open(context, TodayModel.newTaskUri(date))))
+    }
+
+    private fun action(title: String, intent: PendingIntent): Notification.Action =
+        Notification.Action.Builder(null as Icon?, title, intent).build()
+
+    private fun open(context: Context, uri: String): PendingIntent =
+        HomeWidgetLaunchIntent.getActivity(context, MainActivity::class.java, Uri.parse(uri))
+
+    /** Al mismo receptor que la casilla del widget: mismo margen de doble toque. */
+    private fun completeNext(context: Context, item: TodayItem, generation: String): PendingIntent {
+        val intent = Intent(context, TodayActionReceiver::class.java).setData(
+            Uri.parse(TodayModel.completeNextUri(item.taskId, item.occurrenceDate, generation)),
+        )
+        return PendingIntent.getBroadcast(
+            context,
+            0,
+            TodayActionReceiver.completeExtras(intent, item, generation),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
     }
 }

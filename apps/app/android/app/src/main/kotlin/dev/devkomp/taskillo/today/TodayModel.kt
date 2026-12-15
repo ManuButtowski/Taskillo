@@ -66,6 +66,14 @@ object TodayModel {
 
     fun newTaskUri(date: LocalDate) = "taskillo://new-task?date=$date"
 
+    /**
+     * Identidad del intent de `Completar siguiente`: `PendingIntent` no compara
+     * los extras, así que sin ella el botón de una notificación ya pintada
+     * pasaría a completar la tarea siguiente.
+     */
+    fun completeNextUri(taskId: String, occurrenceDate: String, generation: String) =
+        "taskillo://complete?task=$taskId&date=$occurrenceDate&generation=$generation"
+
     /** Un trabajo por ocurrencia: repetir el toque no encola otro. */
     fun completeWorkName(taskId: String, occurrenceDate: String) =
         "widget-complete:$taskId:$occurrenceDate"

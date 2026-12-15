@@ -7,9 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:taskillo/background/background_tasks.dart';
 import 'package:taskillo/features/today_widget/today_surface.dart';
 
-String _kotlin(String fichero) => File(
-  'android/app/src/main/kotlin/dev/devkomp/taskillo/today/$fichero',
-).readAsStringSync();
+String _kotlin(String fichero) =>
+    File('android/app/src/main/kotlin/dev/devkomp/taskillo/today/$fichero')
+        .readAsStringSync();
 
 void main() {
   test('Kotlin lee la instantánea con la clave con la que Dart la guarda', () {
@@ -38,7 +38,9 @@ void main() {
   // receptor la use.
   test('el receptor filtra el doble toque antes de ocultar la tarea', () {
     final fuente = _kotlin('TodayActionReceiver.kt');
-    final filtro = fuente.indexOf('if (!TodayStore.acceptsTap(context)) return');
+    final filtro = fuente.indexOf(
+      'if (!TodayStore.acceptsTap(context)) return',
+    );
     final ocultar = fuente.indexOf('TodayStore.hide(');
     expect(filtro, isNonNegative);
     expect(ocultar, greaterThan(filtro));
@@ -59,9 +61,8 @@ void main() {
   });
 
   test('tras reiniciar o actualizar se repinta', () {
-    final manifiesto = File(
-      'android/app/src/main/AndroidManifest.xml',
-    ).readAsStringSync();
+    final manifiesto = File('android/app/src/main/AndroidManifest.xml')
+        .readAsStringSync();
     final receptor = manifiesto.substring(
       manifiesto.indexOf('.today.TodayRefreshReceiver'),
     );
@@ -86,5 +87,30 @@ void main() {
     expect(fuente, contains('"taskillo_today"'));
     // Sin el ajuste o sin sesión se quita.
     expect(fuente, contains('manager.cancel(TAG, ID)'));
+  });
+
+  // T023 de la 006: las acciones de la notificación.
+  test('Completar siguiente envía al receptor la primera pintada', () {
+    final fuente = _kotlin('TodayNotification.kt');
+    expect(fuente, contains('TodayModel.next(view)'));
+    expect(
+      fuente,
+      contains('Intent(context, TodayActionReceiver::class.java)'),
+    );
+    expect(fuente, contains('TodayActionReceiver.completeExtras('));
+    expect(fuente, contains('TodayModel.completeNextUri('));
+    expect(fuente, contains('PendingIntent.FLAG_IMMUTABLE'));
+    expect(fuente, contains('TodayTexts.COMPLETE_NEXT'));
+  });
+
+  test('Añadir y el toque en la notificación abren la app', () {
+    final fuente = _kotlin('TodayNotification.kt');
+    expect(
+      fuente,
+      contains('.setContentIntent(open(context, TodayModel.TODAY_URI))'),
+    );
+    expect(fuente, contains('TodayTexts.ADD'));
+    expect(fuente, contains('open(context, TodayModel.newTaskUri(date))'));
+    expect(fuente, contains('HomeWidgetLaunchIntent.getActivity('));
   });
 }
