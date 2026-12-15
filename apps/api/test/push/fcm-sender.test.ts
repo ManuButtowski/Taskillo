@@ -136,6 +136,17 @@ describe('FcmPushSender: token OAuth', () => {
     expectNothingSensitive(logs);
   });
 
+  it('un 401 de FCM al enviar vacía el token de acceso en caché y el siguiente envío pide uno nuevo', async () => {
+    let sends = 0;
+    const { sender, oauthCalls, sendCalls } = build({
+      send: () => (++sends === 1 ? fcmError(401, 'UNAUTHENTICATED') : sendOk()),
+    });
+    expect(await sender.send(TOKEN)).toBe('error');
+    expect(await sender.send(TOKEN)).toBe('ok');
+    expect(oauthCalls()).toHaveLength(2);
+    expect(sendCalls()).toHaveLength(2);
+  });
+
   it('una clave que no es un PEM válido → error, sin imprimirla', async () => {
     const logs: string[] = [];
     const fetchFn = vi.fn();

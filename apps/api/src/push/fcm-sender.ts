@@ -69,6 +69,8 @@ export class FcmPushSender implements PushSender {
         this.logger.warn('push_token_invalid', { status: res.status, errorCode: fcmCode });
         return 'invalid_token';
       }
+      // 401: el token de acceso en caché ya no vale (revocado o caducado antes de tiempo).
+      if (res.status === 401) this.cached = undefined;
       this.logger.warn('push_send_failed', { stage, status: res.status, errorCode: fcmCode ?? grpcStatus });
     } catch (err) {
       this.logger.warn('push_send_failed', {

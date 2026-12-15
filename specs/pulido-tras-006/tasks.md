@@ -42,7 +42,7 @@ con su guardia.
   cada dispositivo de la misma cuenta conserva su token (leve 1 del bloque 1). **Guardia**: ambos tests
   en `apps/api/test/push/`; mutación documentada en el commit (quitar el cerrojo hace fallar el de
   intercambio).
-- [ ] T002 Conexión del emisor y caché OAuth (leves 2 y 3 del bloque 2). (a) Un test de
+- [x] T002 Conexión del emisor y caché OAuth (leves 2 y 3 del bloque 2). (a) Un test de
   `apps/api/test/routes/sync-notify.test.ts` con `buildTestApp({ db, pushSender: espía })`, un dispositivo
   Android con token y un push de sincronización desde otro: el espía recibe el envío (si ya existe, solo
   se comprueba que falla al sustituir `deps.pushSender ?? new NoopPushSender()` por `new NoopPushSender()`).
