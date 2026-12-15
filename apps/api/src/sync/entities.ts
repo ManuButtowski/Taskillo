@@ -75,6 +75,11 @@ export interface SyncEntityDef<Row = unknown, Input = unknown, Db = Record<strin
    * el resultado. Spec 007: el completado recalcula las copas de su día.
    */
   afterWrite?(tx: SqlExecutor, userId: string, id: string, ctx: PushContext): Promise<void>;
+  /**
+   * Condición extra para purgar una fila borrada hace más de 90 días (se añade al `WHERE` de la
+   * purga; la tabla va sin alias, con su nombre). Spec 007: una tarea con completados no se purga.
+   */
+  readonly purgeGuard?: SQL;
 }
 
 /** Código de `rejected`: la tarea no existe para el usuario o está borrada (contracts/api.md). */
@@ -215,8 +220,13 @@ const taskDef: SyncEntityDef<TaskRowValue, TaskInputValue, TaskDb> = {
     );
     return { ...input, groupId: group ? group.id : null };
   },
-  // Borrar una tarea borra sus excepciones vivas. Sus completados no se tocan: quedan ocultos
-  // porque su tarea no existe en ningún cliente (el historial servirá a la Fase 3).
+  // Spec 007 (research R8): una tarea solo se purga cuando no le queda ningún completado, vivo o
+  // desmarcado. Si no, la cascada de la FK se llevaría copas ya ganadas, y un desmarcado más
+  // reciente que la marca de purga desaparecería sin que un dispositivo atrasado se enterase. Los
+  // desmarcados se purgan solos a los 90 días (suben la marca) y la tarea cae en una pasada posterior.
+  purgeGuard: sql`NOT EXISTS (SELECT 1 FROM task_completions c WHERE c.task_id = tasks.id)`,
+  // Borrar una tarea borra sus excepciones vivas. Sus completados no se tocan: conservan sus copas
+  // (spec 007) aunque su tarea no exista en ningún cliente.
   onDeleted: async (tx, userId, id) => {
     await tx.execute(sql`
       UPDATE task_exceptions SET deleted_at = now()
@@ -365,8 +375,8 @@ const taskCompletionDef: SyncEntityDef<TaskCompletionRowValue, NormalizedComplet
 };
 
 /**
- * Registro de la 003. Orden de la purga (purgar una tarea arrastra por la FK sus excepciones y
- * completados); el `pull` ordena por `serverSeq` y no depende de él.
+ * Registro de la 003. Orden de la purga (purgar una tarea arrastra por la FK sus excepciones; desde
+ * la 007 nunca completados, por `purgeGuard`); el `pull` ordena por `serverSeq` y no depende de él.
  */
 export const SYNC_ENTITY_REGISTRY: readonly SyncEntityDef<any, any, any>[] = [
   taskGroupDef,
