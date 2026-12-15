@@ -6,9 +6,14 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taskillo/background/background_tasks.dart';
 import 'package:taskillo/features/today_widget/today_surface.dart';
+import 'package:taskillo/push/push_channel.dart';
 
 String _kotlin(String fichero) =>
     File('android/app/src/main/kotlin/dev/devkomp/taskillo/today/$fichero')
+        .readAsStringSync();
+
+String _push(String fichero) =>
+    File('android/app/src/main/kotlin/dev/devkomp/taskillo/push/$fichero')
         .readAsStringSync();
 
 void main() {
@@ -45,6 +50,59 @@ void main() {
     expect(filtro, isNonNegative);
     expect(ocultar, greaterThan(filtro));
     expect('TodayStore.markTap('.allMatches(fuente), hasLength(2));
+  });
+
+  // T026 de la 006: los avisos solo se prueban con un proyecto de Firebase o
+  // en el emulador; esto vigila los nombres y el cableado.
+  test('Kotlin encola la sincronización y el token con los nombres de Dart', () {
+    final fuente = _kotlin('BackgroundWork.kt');
+    expect(fuente, contains('SYNC_TASK = "$kSyncTask"'));
+    expect(fuente, contains('SYNC_NAME = "$kSyncUniqueName"'));
+    expect(fuente, contains('PUSH_TOKEN_TASK = "$kPushTokenTask"'));
+    expect(fuente, contains('PUSH_TOKEN_NAME = "$kPushTokenUniqueName"'));
+    expect(fuente, contains('ExistingWorkPolicy.APPEND_OR_REPLACE'));
+    expect(
+      'Build.VERSION.SDK_INT >= Build.VERSION_CODES.S'.allMatches(fuente),
+      hasLength(2),
+      reason: 'urgente solo desde Android 12 (R8)',
+    );
+    expect('setExpedited('.allMatches(fuente), hasLength(2));
+  });
+
+  test('el canal y sus métodos se llaman igual en Kotlin y en Dart', () {
+    final modelo = _push('PushModel.kt');
+    expect(modelo, contains('CHANNEL = "$kPushChannelName"'));
+    expect(modelo, contains('GET_TOKEN = "$kGetTokenMethod"'));
+    expect(modelo, contains('SYNC_REQUESTED = "$kSyncRequestedMethod"'));
+    final actividad = File(
+      'android/app/src/main/kotlin/dev/devkomp/taskillo/MainActivity.kt',
+    ).readAsStringSync();
+    expect(actividad, contains('PushModel.CHANNEL'));
+    expect(actividad, contains('PushModel.GET_TOKEN'));
+    expect(actividad, contains('PushModel.SYNC_REQUESTED'));
+    // Primer plano: lo que decide si atiende la app o el segundo plano.
+    expect(actividad, contains('isInForeground = true'));
+    expect(actividad, contains('isInForeground = false'));
+  });
+
+  test('el servicio de mensajería está declarado solo con Firebase y conectado',
+      () {
+    final manifiesto = File('android/app/src/main/AndroidManifest.xml')
+        .readAsStringSync();
+    final desde = manifiesto.indexOf('.push.TaskilloMessagingService');
+    expect(desde, isNonNegative);
+    final servicio = manifiesto.substring(
+      desde,
+      manifiesto.indexOf('</service>', desde),
+    );
+    expect(servicio, contains(r'android:enabled="${fcmEnabled}"'));
+    expect(servicio, contains('android:exported="false"'));
+    expect(servicio, contains('com.google.firebase.MESSAGING_EVENT'));
+    final fuente = _push('TaskilloMessagingService.kt');
+    expect(fuente, contains('PushModel.route('));
+    expect(fuente, contains('MainActivity.requestSync(context)'));
+    expect(fuente, contains('BackgroundWork.sync(context)'));
+    expect(fuente, contains('BackgroundWork.pushToken('));
   });
 
   test('Kotlin encola la tarea que despacha el callbackDispatcher', () {

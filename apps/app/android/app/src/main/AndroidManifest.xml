@@ -76,6 +76,16 @@
         </receiver>
         <!-- Toques en las filas del widget: completar o abrir. -->
         <receiver android:name=".today.TodayActionReceiver" android:exported="false"/>
+        <!-- Avisos de FCM (research R13). Sin `google-services.json` queda
+             deshabilitado. -->
+        <service
+            android:name=".push.TaskilloMessagingService"
+            android:enabled="${fcmEnabled}"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT"/>
+            </intent-filter>
+        </service>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

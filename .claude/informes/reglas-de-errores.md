@@ -50,3 +50,8 @@ Preferencia de guardia: regla de lint → test → paso de CI → (último recur
 
 - **Error que previene:** el mismo "cableado sin test" de los bloques anteriores. El interruptor podría guardar con una clave que Kotlin no lee, no repintar o no pedir el permiso de verdad, y los tests con falsos seguirían en verde.
 - **Guardia:** `test/features/today_widget/notification_setting_test.dart` (la superficie y el permiso reales contra los canales nativos simulados) y el test de la clave `notification_enabled` en `kotlin_contract_test.dart`.
+
+## Los avisos de FCM solo se ven con un proyecto de Firebase (spec 006, T026)
+
+- **Error que previene:** el mismo "cableado sin test". Sin proyecto de Firebase nadie nota que el servicio deje de declararse, que un nombre de tarea o del canal cambie en un solo lado, o que la app deje de atender `syncRequested`.
+- **Guardia:** `test/features/today_widget/kotlin_contract_test.dart` (nombres, manifiesto con `fcmEnabled`, llamadas del servicio), `test/push/push_channel_test.dart` (la app montada atiende el canal real), `fcm_gradle_test.dart` (Firebase opcional y sin subir) y JUnit de `PushModel`.

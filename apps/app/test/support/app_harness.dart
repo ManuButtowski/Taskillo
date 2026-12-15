@@ -19,6 +19,8 @@ import 'package:taskillo/features/auth/profile_cache.dart';
 import 'package:taskillo/features/today_widget/today_providers.dart';
 import 'package:taskillo/features/today_widget/today_surface.dart';
 import 'package:taskillo/features/today_widget/widget_launch.dart';
+import 'package:taskillo/push/push_channel.dart';
+import 'package:taskillo/push/push_providers.dart';
 import 'package:taskillo/sync/sync_scheduler.dart';
 
 import 'fake_adapter.dart';
@@ -67,6 +69,8 @@ Future<AppDePrueba> montarApp(
   TodaySurface superficie = TodaySurface.noop,
   // Sin enlaces del widget salvo que el test los pida.
   WidgetLaunchSource enlaces = WidgetLaunchSource.noop,
+  // Sin canal de avisos salvo que el test lo pida.
+  PushChannel avisos = PushChannel.noop,
   // El perfil en las preferencias reales (con su caché en memoria, como en
   // producción) en vez de en `MemoryProfileCache`: para los tests en los que
   // otro motor de Flutter lo borra del almacén compartido.
@@ -117,6 +121,7 @@ Future<AppDePrueba> montarApp(
     alarmRenewalProvider.overrideWithValue(const NoopAlarmRenewal()),
     todaySurfaceProvider.overrideWithValue(superficie),
     widgetLaunchSourceProvider.overrideWithValue(enlaces),
+    pushChannelProvider.overrideWithValue(avisos),
     ...overrides,
     hayRedProvider.overrideWithValue(() async => hayRed),
     connectivityChangesProvider
