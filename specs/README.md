@@ -97,6 +97,14 @@ release; APK firmado con la clave propia), T019 (regla de tags `v*` activa en Gi
 `deploy/README.md`). Antes del primer despliegue quedan: T020 (IP real y AAAA en el VPS), el correo de
 IONOS (`SMTP_*`) y T033 del pulido.
 
+**Pasada de pulido tras la 006** (rama `pulido-tras-006`; plan en
+[`pulido-tras-006/tasks.md`](pulido-tras-006/tasks.md), sin número de spec ni plan; corta). Recoge los
+hallazgos leves de `.claude/informes/006-widget-y-notificacion/cierre.md` (2×2, token FCM tras cerrar
+sesión sin red, arrendamiento `alarms` huérfano, mensaje ante `LeaseTimeoutException`, interbloqueo de
+`PUT /me/push-token`) y los leves de los QA de bloque sin resolver: 10 tareas en 4 bloques (bloque 2
+`[QA]`). Estado: **planificada, sin empezar (2026-12-15)**. No toca contrato ni esquema; deja fuera lo
+de Manuel (T029, T031, T032) y la deuda S2.
+
 **Cambio respecto a §6.1 de la especificación:** la sincronización sube del puesto 004 al
 002, junto a los grupos. En un diseño local-first todas las escrituras pasan por la cola
 de sincronización; montándola pronto, con la entidad más sencilla, las tareas y las vistas
