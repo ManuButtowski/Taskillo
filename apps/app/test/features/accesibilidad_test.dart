@@ -9,6 +9,7 @@
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/core/theme.dart';
@@ -22,12 +23,15 @@ import 'package:taskillo/features/schedule/day_screen.dart';
 import 'package:taskillo/features/schedule/schedule_providers.dart';
 import 'package:taskillo/features/tasks/task_form.dart';
 import 'package:taskillo/features/tasks/tasks_providers.dart';
+import 'package:taskillo/features/today_widget/notification_setting.dart';
+import 'package:taskillo/features/today_widget/today_surface.dart';
 import 'package:taskillo/features/templates/templates_screen.dart';
 
 import '../goldens/laminas.dart';
 import '../support/app_harness.dart';
 import '../support/fake_adapter.dart';
 import '../support/fake_tasks_repo.dart';
+import '../support/fake_today_surface.dart';
 import '../support/fakes.dart';
 
 const _tamano = Size(360, 740);
@@ -204,10 +208,14 @@ Future<AppDePrueba> _app(
   WidgetTester tester, {
   User? usuario,
   Map<String, Handler> rutasExtra = const {},
+  TodaySurface superficie = TodaySurface.noop,
+  List<Override> overrides = const [],
 }) async {
   final a = await montarApp(
     tester,
     usuario: usuario,
+    superficie: superficie,
+    overrides: overrides,
     handler: rutas({
       'GET /me/sessions': (o) async => json(200, {
         'sessions': [
@@ -414,6 +422,33 @@ void main() {
       await _comprobar(tester, 'Perfil, abajo');
       await irAPestana(tester, 'Social');
       await _comprobar(tester, 'Social');
+    });
+
+    // T024 de la 006: solo en Android, con el aviso de permiso denegado.
+    _enLosDosTemas('Perfil con la notificación', (tester, brillo) async {
+      await _app(
+        tester,
+        usuario: _usuarioLargo(),
+        superficie: FakeTodaySurface(),
+        overrides: [
+          notificationPermissionProvider.overrideWithValue(() async => false),
+        ],
+      );
+      await irAPestana(tester, 'Perfil');
+      final interruptor = find.byKey(const Key('perfil-notificacion'));
+      await tester.scrollUntilVisible(
+        interruptor,
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('perfil-una-columna')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tocar(tester, interruptor);
+      expect(find.textContaining('ajustes del sistema'), findsOneWidget);
+      await _comprobar(tester, 'Perfil, notificación denegada');
     });
 
     _enLosDosTemas('inicio de sesión y registro', (tester, brillo) async {

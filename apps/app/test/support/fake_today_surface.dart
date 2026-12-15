@@ -12,6 +12,19 @@ class FakeTodaySurface implements TodaySurface {
 
   Map<String, Object?> get ultima => publicadas.last;
 
+  /// El ajuste de la notificación y lo que se ha ido guardando.
+  bool notificacion = false;
+  final cambiosDeNotificacion = <bool>[];
+
+  @override
+  Future<bool> notificationEnabled() async => notificacion;
+
+  @override
+  Future<void> setNotificationEnabled(bool value) async {
+    notificacion = value;
+    cambiosDeNotificacion.add(value);
+  }
+
   @override
   Future<void> publish(String snapshotJson) async {
     final instantanea = jsonDecode(snapshotJson) as Map<String, Object?>;

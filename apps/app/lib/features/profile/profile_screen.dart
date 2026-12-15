@@ -7,6 +7,9 @@ import 'package:taskillo/core/errores.dart';
 import 'package:taskillo/data/generated/exports.dart';
 import 'package:taskillo/features/auth/auth_providers.dart';
 import 'package:taskillo/features/auth/auth_repository.dart';
+import 'package:taskillo/features/today_widget/notification_setting.dart';
+import 'package:taskillo/features/today_widget/today_providers.dart';
+import 'package:taskillo/features/today_widget/today_surface.dart';
 import 'package:taskillo/shared/validadores.dart';
 import 'package:taskillo/shared/widgets.dart';
 import 'package:taskillo/shared/ui/app_icons.dart';
@@ -337,6 +340,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             const SizedBox(height: 24),
             ..._seccionZona(user),
           ],
+          if (_conNotificacion) ...[_separador(), ..._seccionNotificacion()],
           _separador(),
           ..._seccionClave(amplio: false),
           if (user != null) ...[_separador(), ..._seccionCuenta(user)],
@@ -382,6 +386,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     ),
                   ),
                   const SizedBox(height: 16),
+                  if (_conNotificacion) ...[
+                    _tarjeta(
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: _seccionNotificacion(),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
                   _tarjeta(
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -411,6 +424,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       ),
     ),
   );
+
+  /// Solo donde hay widget y notificación (Android).
+  bool get _conNotificacion =>
+      !identical(ref.watch(todaySurfaceProvider), TodaySurface.noop);
+
+  List<Widget> _seccionNotificacion() => [
+    _titulo('Notificaciones'),
+    const NotificationSetting(),
+  ];
 
   Widget _tarjeta(Widget hijo) => Card(
     margin: EdgeInsets.zero,

@@ -53,6 +53,13 @@ void main() {
 
   // T022 de la 006: la notificación solo se prueba en el emulador; esto vigila
   // que siga conectada y con sus ajustes.
+  test('Kotlin lee el ajuste de la notificación con la clave de Dart', () {
+    expect(
+      _kotlin('TodayNotification.kt'),
+      contains('ENABLED = "$kNotificationEnabledKey"'),
+    );
+  });
+
   test('cada repintado pinta también la notificación', () {
     expect(
       _kotlin('TodayRefresh.kt'),

@@ -45,3 +45,8 @@ Preferencia de guardia: regla de lint → test → paso de CI → (último recur
 
 - **Error:** `accesibilidad_test.dart` pasaba en Windows y falló en la CI (Linux): la pauta de contraste de Flutter midió la pista «dd/mm/aaaa» del formulario a 2,9 y 4,0:1. La CI de la rama no se había ejecutado hasta abrir el PR.
 - **Guardia:** excepción acotada `_ruidoDeMedida` en `accesibilidad_test.dart` (solo ese texto, comentada). Y antes de subir una rama con tests de pauta (contraste, 48 dp, etiquetas), correrlos en el contenedor de los goldens (`taskillo-goldens:3.50.1`, con `apps/app/android` incluido), no solo en Windows.
+
+## El ajuste de Perfil tiene que llegar a la parte nativa (spec 006, T024)
+
+- **Error que previene:** el mismo "cableado sin test" de los bloques anteriores. El interruptor podría guardar con una clave que Kotlin no lee, no repintar o no pedir el permiso de verdad, y los tests con falsos seguirían en verde.
+- **Guardia:** `test/features/today_widget/notification_setting_test.dart` (la superficie y el permiso reales contra los canales nativos simulados) y el test de la clave `notification_enabled` en `kotlin_contract_test.dart`.
