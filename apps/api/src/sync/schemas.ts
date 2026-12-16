@@ -32,7 +32,7 @@ export const MIN_DATE = '2000-01-01';
 export const MAX_DATE = '2100-12-31';
 
 /** Fecha de calendario YYYY-MM-DD existente (rechaza 2026-02-30) entre MIN_DATE y MAX_DATE. */
-const DateOnly = z.string().refine(
+export const DateOnly = z.string().refine(
   (v) => {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
     if (!m) return false;

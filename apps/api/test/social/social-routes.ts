@@ -72,6 +72,12 @@ export const SOCIAL_ROUTES: SocialRoute[] = [
     send: (t, a, x) => del(t.app, `/friends/${x.userId}`, bearer(a)),
   },
   {
+    key: 'GET /api/v1/friends/:userId/schedule',
+    cover: M,
+    limit: 'read',
+    send: (t, a, x) => getJson(t.app, `/friends/${x.userId}/schedule?date=${x.date}`, bearer(a)),
+  },
+  {
     key: 'GET /api/v1/blocks',
     cover: exempt('sin destino: solo mis bloqueos'),
     limit: 'read',

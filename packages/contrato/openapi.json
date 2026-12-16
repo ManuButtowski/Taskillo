@@ -1518,6 +1518,143 @@
           "userId"
         ]
       },
+      "FriendScheduleResponse": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FriendScheduleItem"
+            }
+          }
+        },
+        "required": [
+          "date",
+          "items"
+        ],
+        "additionalProperties": false
+      },
+      "FriendScheduleItem": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/FriendScheduleVisible"
+          },
+          {
+            "$ref": "#/components/schemas/FriendScheduleBusy"
+          }
+        ]
+      },
+      "FriendScheduleVisible": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Aleatorio en cada petición; no es el id de nada"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "Día de inicio (hora de reloj del amigo)"
+          },
+          "startTime": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "example": "18:00"
+          },
+          "durationMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "masked": {
+            "type": "boolean",
+            "enum": [
+              false
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "groupName": {
+            "type": "string"
+          },
+          "colorHex": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$"
+          }
+        },
+        "required": [
+          "id",
+          "date",
+          "startTime",
+          "durationMinutes",
+          "masked",
+          "title",
+          "groupName",
+          "colorHex"
+        ],
+        "additionalProperties": false
+      },
+      "FriendScheduleBusy": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Aleatorio en cada petición; no es el id de nada"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "Día de inicio (hora de reloj del amigo)"
+          },
+          "startTime": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "example": "18:00"
+          },
+          "durationMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "masked": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "title": {
+            "type": "string",
+            "enum": [
+              "OCUPADO"
+            ]
+          },
+          "colorHex": {
+            "type": "string",
+            "enum": [
+              "#9CA3AF"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "date",
+          "startTime",
+          "durationMinutes",
+          "masked",
+          "title",
+          "colorHex"
+        ],
+        "additionalProperties": false
+      },
       "CreateInviteResponse": {
         "type": "object",
         "properties": {
@@ -3739,6 +3876,120 @@
                 }
               }
             },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited: límite social por usuario (research R10) (cabecera Retry-After)",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos que hay que esperar",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/friends/{userId}/schedule": {
+      "get": {
+        "tags": [
+          "Social"
+        ],
+        "summary": "Cuadrante de un amigo para un día",
+        "description": "Exige amistad aceptada, sin bloqueos, y el amigo con lo social encendido y el cuadrante compartido; si no, el 404 uniforme. Solo ocurrencias con hora que tocan el día (hora de reloj del amigo). Grupos visibles: título, grupo y color; no visibles en Ocupado, sin grupo o con grupo borrado: OCUPADO; no visibles en Ocultas: no aparecen. Los id son aleatorios en cada petición.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "userId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "description": "Día del amigo (YYYY-MM-DD)"
+            },
+            "required": true,
+            "description": "Día del amigo (YYYY-MM-DD)",
+            "name": "date",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cuadrante del día",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FriendScheduleResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token de acceso ausente o no válido",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Siempre \"Bearer\"",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "social_disabled: quien llama tiene lo social apagado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no existe, no es visible o sin permiso (siempre el mismo cuerpo: {\"error\":{\"code\":\"not_found\",\"message\":\"No encontrado.\"}})",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "validation_error: fecha que falta o no válida",
             "content": {
               "application/json": {
                 "schema": {

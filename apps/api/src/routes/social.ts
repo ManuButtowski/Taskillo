@@ -22,16 +22,19 @@ import {
   sendRequest,
   unblockUser,
 } from '../social/friendships.js';
+import { friendSchedule } from '../social/schedule.js';
 import { notFoundFloor, respondStrict, socialNotFound, type SocialVariables } from '../social/not-found.js';
 import {
   BlockRequest,
   BlocksResponse,
   FriendRequestResponse,
   FriendResponse,
+  FriendScheduleResponse,
   FriendsResponse,
   SocialUserResponse,
   UsernameRequest,
 } from '../social/schemas.js';
+import { DateOnly } from '../sync/schemas.js';
 import { errorResponse, rateLimitedResponse, unauthorizedResponse } from './schemas.js';
 
 const security = [{ bearerAuth: [] }];
@@ -265,6 +268,35 @@ export function socialRoutes(ctx: AppContext) {
     async (c) => {
       await unblockUser(ctx.db, c.get('userId'), c.req.valid('param').userId);
       return c.body(null, 204);
+    },
+  );
+
+  r.openapi(
+    createRoute({
+      method: 'get',
+      path: '/friends/{userId}/schedule',
+      tags,
+      summary: 'Cuadrante de un amigo para un día',
+      description:
+        'Exige amistad aceptada, sin bloqueos, y el amigo con lo social encendido y el cuadrante compartido; si no, el 404 uniforme. Solo ocurrencias con hora que tocan el día (hora de reloj del amigo). Grupos visibles: título, grupo y color; no visibles en Ocupado, sin grupo o con grupo borrado: OCUPADO; no visibles en Ocultas: no aparecen. Los id son aleatorios en cada petición.',
+      security,
+      middleware: guard(ctx, 'read'),
+      request: {
+        params: userIdParam,
+        query: z.object({ date: DateOnly.openapi({ format: 'date', description: 'Día del amigo (YYYY-MM-DD)' }) }),
+      },
+      responses: {
+        200: { description: 'Cuadrante del día', content: { 'application/json': { schema: FriendScheduleResponse } } },
+        ...common,
+        403: forbidden403,
+        404: notFound404,
+        422: errorResponse('validation_error: fecha que falta o no válida'),
+      },
+    }),
+    async (c) => {
+      const result = await friendSchedule(ctx.db, c.get('userId'), c.req.valid('param').userId, c.req.valid('query').date);
+      if ('denied' in result) return deny(c, result.denied);
+      return respondStrict(c, ctx.logger, FriendScheduleResponse, result.schedule) as never;
     },
   );
 

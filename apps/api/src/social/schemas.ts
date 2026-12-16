@@ -109,3 +109,48 @@ export const InvitePreviewResponse = z
     relation: z.enum(SOCIAL_RELATIONS),
   })
   .openapi('InvitePreviewResponse');
+
+// Cuadrante de un amigo (contracts/api.md §6, research R3). Lista blanca: un campo de más en
+// cualquier nivel hace fallar `respondStrict` (500), nunca sale. Sin taskId, groupId, notas, hecho ni zona.
+export const BUSY_TITLE = 'OCUPADO';
+export const BUSY_COLOR = '#9CA3AF';
+
+const scheduleCommon = {
+  id: z.string().openapi({ format: 'uuid', description: 'Aleatorio en cada petición; no es el id de nada' }),
+  date: z.string().openapi({ format: 'date', description: 'Día de inicio (hora de reloj del amigo)' }),
+  startTime: z.string().openapi({ pattern: '^([01]\\d|2[0-3]):[0-5]\\d$', example: '18:00' }),
+  durationMinutes: z.number().int().nullable(),
+};
+
+export const FriendScheduleVisible = z
+  .strictObject({
+    ...scheduleCommon,
+    masked: z.literal(false),
+    title: z.string(),
+    groupName: z.string(),
+    colorHex: z.string().openapi({ pattern: '^#[0-9A-Fa-f]{6}$' }),
+  })
+  .openapi('FriendScheduleVisible');
+
+export const FriendScheduleBusy = z
+  .strictObject({
+    ...scheduleCommon,
+    masked: z.literal(true),
+    title: z.literal(BUSY_TITLE),
+    colorHex: z.literal(BUSY_COLOR),
+  })
+  .openapi('FriendScheduleBusy');
+
+// `z.union` y no `discriminatedUnion`: un discriminador booleano no cabe en el `mapping` de OpenAPI y
+// el generador de Dart lo traduciría a nombres de esquema (siempre fallaría). Sin discriminador, el
+// cliente elige la variante por su forma (son excluyentes: `groupName` y `masked`).
+export const FriendScheduleItem = z
+  .union([FriendScheduleVisible, FriendScheduleBusy])
+  .openapi('FriendScheduleItem');
+
+export const FriendScheduleResponse = z
+  .strictObject({ date: z.string().openapi({ format: 'date' }), items: z.array(FriendScheduleItem) })
+  .openapi('FriendScheduleResponse');
+
+export type FriendScheduleItemOut = z.infer<typeof FriendScheduleItem>;
+export type FriendScheduleOut = z.infer<typeof FriendScheduleResponse>;

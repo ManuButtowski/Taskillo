@@ -8,8 +8,7 @@
 // usuario, el nombre visible ni el id del destino. Cada 404 espera además el suelo de tiempo (reloj
 // falso): un 404 escrito a mano con el mismo cuerpo no pasaría.
 //
-// Las rutas de cuadrante y desglose (`schedule`, `cups`, bloque 3) se añaden a ROUTES cuando existan:
-// sus casos de `privacidad.json` ya están en la batería.
+// Toda ruta social nueva entra aquí: `social-routes.ts` y `route-guards.test.ts` lo exigen.
 import { createHash, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDb, type Database } from '../../src/db/client.js';
@@ -19,7 +18,7 @@ import { registerAccount, type Account } from '../support/accounts.js';
 import { buildTestApp, type TestApp } from '../support/app.js';
 import { setupTestDb, testDatabaseUrl } from '../support/db.js';
 import { FakeClock } from '../support/fake-clock.js';
-import { bearer, del, patchJson, postJson } from '../support/http.js';
+import { bearer, del, getJson, patchJson, postJson } from '../support/http.js';
 import { privacidad, type CasoAcceso, type HechosAcceso } from './privacidad.js';
 import { SOCIAL_ROUTES } from './social-routes.js';
 
@@ -177,6 +176,12 @@ const ROUTES: RouteSpec[] = [
     name: 'POST /invites/accept',
     access: 'invite',
     send: (x) => postJson(t.app, '/invites/accept', { token: x.token }, auth()),
+    status: (d) => ({ ok: 200, not_found: 404, social_disabled: 403, self: 422, blocked_by_you: 409 })[d],
+  },
+  {
+    name: 'GET /friends/{userId}/schedule',
+    access: 'schedule',
+    send: (x) => getJson(t.app, `/friends/${x.id}/schedule?date=2026-12-16`, auth()),
     status: (d) => ({ ok: 200, not_found: 404, social_disabled: 403, self: 422, blocked_by_you: 409 })[d],
   },
 ];

@@ -58,6 +58,7 @@ const SOCIAL_ROUTES = [
   'DELETE /api/v1/invites/{inviteId}',
   'POST /api/v1/invites/preview',
   'POST /api/v1/invites/accept',
+  'GET /api/v1/friends/{userId}/schedule',
 ];
 
 /** Las que pueden dar el 404 uniforme y el 403 social_disabled (contracts/api.md §0). */
@@ -67,6 +68,7 @@ const SOCIAL_404 = [
   'POST /api/v1/friends/requests/{userId}/accept',
   'POST /api/v1/invites/preview',
   'POST /api/v1/invites/accept',
+  'GET /api/v1/friends/{userId}/schedule',
 ];
 
 const esErrorComun = (r: any) => r?.content?.['application/json']?.schema?.$ref === '#/components/schemas/Error';
@@ -76,7 +78,7 @@ describe('cobertura de contracts/api.md (T019)', () => {
     // Spec 002: rutas de specs/002-grupos-y-sincronizacion/contracts/api.md (van como encabezados).
     // Spec 006: rutas de specs/006-widget-y-notificacion/contracts/api.md.
     // Spec 007: rutas de specs/007-gamificacion/contracts/api.md (§2-3).
-    // Spec 008: rutas de specs/008-social-y-privacidad/contracts/api.md (§2 y §3; el resto, bloques 2 y 3).
+    // Spec 008: rutas de specs/008-social-y-privacidad/contracts/api.md (§2 a §6).
     const esperadas = [
       ...rutasDeApiMd(),
       'GET /api/v1/sync/pull',
@@ -135,6 +137,7 @@ describe('cobertura de contracts/api.md (T019)', () => {
       'POST /api/v1/blocks',
       'POST /api/v1/invites/preview',
       'POST /api/v1/invites/accept',
+      'GET /api/v1/friends/{userId}/schedule',
     ];
     for (const clave of con422) expect(esErrorComun(ops[clave].responses['422']), clave).toBe(true);
   });
