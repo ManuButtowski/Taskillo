@@ -3,9 +3,21 @@
 // de los completados, las tablas friendships, user_blocks y friend_invites con todas sus
 // restricciones e índices, el borrado en cascada de un usuario y el relleno de `received_on`.
 import { createHash, randomUUID } from 'node:crypto';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { drizzle } from 'drizzle-orm/postgres-js';
+import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { Database } from '../../src/db/client.js';
-import { applyPendingMigrations, setupTestDb, setupTestDbUpTo, truncateAll } from '../support/db.js';
+import { createSqlClient, type Database } from '../../src/db/client.js';
+import { MIGRATIONS_FOLDER } from '../../src/migrate.js';
+import {
+  applyPendingMigrations,
+  setupTestDb,
+  setupTestDbUpTo,
+  testDatabaseUrl,
+  truncateAll,
+} from '../support/db.js';
 
 const ARGON = '$argon2id$v=19$m=19456,t=2,p=1$c2FsdA$aGFzaA';
 
@@ -367,5 +379,57 @@ describe('migración 0007: relleno de received_on', () => {
     // El disparador queda encendido después de la migración.
     const [trigger] = await sql`SELECT tgenabled FROM pg_trigger WHERE tgname = 'trg_task_completions_sync'`;
     expect(trigger?.tgenabled).toBe('O');
+  });
+});
+
+describe('migración 0007: atómica ante un fallo a mitad (QA bloque 1, hallazgo 2)', () => {
+  let db: Database;
+  let sql: Sql;
+
+  beforeAll(async () => {
+    db = await setupTestDbUpTo('0006_gamification');
+    sql = db.client;
+  });
+
+  afterAll(async () => {
+    await sql?.end();
+  });
+
+  it('si la 0007 falla con el disparador apagado, la base queda como en la 0006 y trg_task_completions_sync encendido', async () => {
+    // Copia de las migraciones reales con un error justo después de DISABLE TRIGGER (antes del
+    // ENABLE), el riesgo real: el disparador apagado para siempre. Todo debe volver atrás en la
+    // misma transacción.
+    const dir = mkdtempSync(join(tmpdir(), 'taskillo-0007-rota-'));
+    try {
+      cpSync(MIGRATIONS_FOLDER, dir, { recursive: true });
+      const file = join(dir, '0007_social.sql');
+      const disable = 'ALTER TABLE "task_completions" DISABLE TRIGGER "trg_task_completions_sync";--> statement-breakpoint';
+      const original = readFileSync(file, 'utf8');
+      expect(original).toContain(disable);
+      writeFileSync(file, original.replace(disable, `${disable}\nSELECT 1/0;--> statement-breakpoint`));
+      const client = createSqlClient(testDatabaseUrl(), { max: 1, onnotice: () => {} });
+      try {
+        await expect(migrate(drizzle(client), { migrationsFolder: dir })).rejects.toThrow();
+      } finally {
+        await client.end();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+
+    const [trigger] = await sql`SELECT tgenabled FROM pg_trigger WHERE tgname = 'trg_task_completions_sync'`;
+    expect(trigger?.tgenabled).toBe('O');
+    expect(await columns(sql, 'users', ['social_enabled', 'share_schedule'])).toEqual([]);
+    expect(await columns(sql, 'task_completions', ['received_on'])).toEqual([]);
+    const [tables] = await sql<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM pg_tables
+      WHERE schemaname = 'public' AND tablename IN ('friendships', 'user_blocks', 'friend_invites')`;
+    expect(tables!.n).toBe(0);
+
+    // Con el fichero bueno se aplica entera y el disparador sigue encendido.
+    await applyPendingMigrations();
+    expect(await columns(sql, 'task_completions', ['received_on'])).toHaveLength(1);
+    const [after] = await sql`SELECT tgenabled FROM pg_trigger WHERE tgname = 'trg_task_completions_sync'`;
+    expect(after?.tgenabled).toBe('O');
   });
 });
