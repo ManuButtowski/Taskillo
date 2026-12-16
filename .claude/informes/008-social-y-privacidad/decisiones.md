@@ -58,3 +58,8 @@ alternativas en `specs/008-social-y-privacidad/research.md` (R0 a R15).
 - El registro revela `username_taken` a quien tiene un código de correo válido (spec 001):
   enumeración limitada por los topes del registro. Para la auditoría.
 - La deuda S2 sigue en `sync/*` (la 008 solo la cierra en las rutas sociales).
+- Bloquear solo actúa si hay una relación (contracts/api.md §4, T008). Si A bloquea a su amiga B, la
+  amistad se borra y B no puede bloquear a A (ya no hay fila: para B, A no existe). Si A desbloquea a B
+  más tarde, B puede volver a buscar a A y enviarle una solicitud. El bloqueo mutuo solo se consigue
+  con una solicitud pendiente de por medio. Es conforme a la spec y al contrato (QA del bloque 2,
+  hallazgo 4); se anota para la auditoría de privacidad de la Fase 4.

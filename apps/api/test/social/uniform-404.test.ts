@@ -21,6 +21,12 @@ import { setupTestDb, testDatabaseUrl } from '../support/db.js';
 import { FakeClock } from '../support/fake-clock.js';
 import { bearer, del, patchJson, postJson } from '../support/http.js';
 import { privacidad, type CasoAcceso, type HechosAcceso } from './privacidad.js';
+import { SOCIAL_ROUTES } from './social-routes.js';
+
+/** `POST /friends/{userId}` → `POST /api/v1/friends/:userId` (clave de social-routes.ts). */
+const keyOf = (name: string) => name.replace(/^(\w+) /, '$1 /api/v1').replace(/\{(\w+)\}/g, ':$1');
+/** Rutas de la matriz que se prueban en su propio caso (ids de otras cuentas). */
+const COVERED_ELSEWHERE = ['PATCH /api/v1/groups/:groupId/privacy'];
 
 const NOT_FOUND = '{"error":{"code":"not_found","message":"No encontrado."}}';
 const ARGON = '$argon2id$v=19$m=19456,t=2,p=1$c2FsdA$aGFzaA';
@@ -175,6 +181,14 @@ const ROUTES: RouteSpec[] = [
   },
 ];
 
+const IDEMPOTENT: { name: string; send: (x: Target) => Response | Promise<Response> }[] = [
+  { name: 'POST /friends/requests/{userId}/decline', send: (x) => postJson(t.app, `/friends/requests/${x.id}/decline`, undefined, auth()) },
+  { name: 'DELETE /friends/{userId}', send: (x) => del(t.app, `/friends/${x.id}`, auth()) },
+  { name: 'POST /blocks', send: (x) => postJson(t.app, '/blocks', { userId: x.id }, auth()) },
+  { name: 'DELETE /blocks/{userId}', send: (x) => del(t.app, `/blocks/${x.id}`, auth()) },
+  { name: 'DELETE /invites/{inviteId}', send: (x) => del(t.app, `/invites/${x.id}`, auth()) },
+];
+
 /** Monta el destino de un caso; con `isSelf`, el destino es quien mira (con su propio enlace). */
 async function targetFor(h: HechosAcceso): Promise<Target> {
   if (!h.targetExists) return ghost();
@@ -244,6 +258,16 @@ describe('matriz de acceso: cada caso de privacidad.json en cada ruta con destin
   });
 });
 
+describe('la matriz cubre el registro de rutas sociales (social-routes.ts)', () => {
+  it('toda ruta "matrix" está en ROUTES (o en su caso propio) y toda "idempotent" en IDEMPOTENT', () => {
+    const matrix = SOCIAL_ROUTES.filter((r) => r.cover.kind === 'matrix').map((r) => r.key);
+    const covered = new Set([...ROUTES.map((r) => keyOf(r.name)), ...COVERED_ELSEWHERE]);
+    expect(matrix.filter((k) => !covered.has(k))).toEqual([]);
+    const idempotent = SOCIAL_ROUTES.filter((r) => r.cover.kind === 'idempotent').map((r) => r.key).sort();
+    expect(IDEMPOTENT.map((r) => keyOf(r.name)).sort()).toEqual(idempotent);
+  });
+});
+
 describe('ids de otras cuentas', () => {
   it('aceptar una solicitud que no es para mí: el mismo 404 que un id inexistente', async () => {
     await resetViewer(true);
@@ -290,13 +314,6 @@ describe('ids de otras cuentas', () => {
 });
 
 describe('rutas idempotentes: 204 en todos los casos', () => {
-  const IDEMPOTENT: { name: string; send: (x: Target) => Response | Promise<Response> }[] = [
-    { name: 'POST /friends/requests/{userId}/decline', send: (x) => postJson(t.app, `/friends/requests/${x.id}/decline`, undefined, auth()) },
-    { name: 'DELETE /friends/{userId}', send: (x) => del(t.app, `/friends/${x.id}`, auth()) },
-    { name: 'POST /blocks', send: (x) => postJson(t.app, '/blocks', { userId: x.id }, auth()) },
-    { name: 'DELETE /blocks/{userId}', send: (x) => del(t.app, `/blocks/${x.id}`, auth()) },
-    { name: 'DELETE /invites/{inviteId}', send: (x) => del(t.app, `/invites/${x.id}`, auth()) },
-  ];
 
   for (const route of IDEMPOTENT) {
     it(route.name, async () => {
