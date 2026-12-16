@@ -98,8 +98,8 @@ publicado) -> PostgreSQL en Neon`. Todo con `deploy/docker-compose.prod.yml`. Lo
      código (se lee al arrancar).
    - `ANDROID_APP_LINK_SHA256` (opcional): huellas SHA-256 del certificado con el que se firma el APK
      de release (`AA:BB:…`, 32 pares; varias separadas por comas). Con ella, la API sirve
-     `/.well-known/assetlinks.json` y Android abre `https://<API_DOMAIN>/invitacion#…` en la app si el
-     APK se compiló con `-Ptaskillo.appLinkHost=<API_DOMAIN>`. Sin ella, esa ruta da 404 y los enlaces
+     `/.well-known/assetlinks.json`, que necesitarán los App Links de Android (T028 de la 008, abierta: la
+     app aún no declara el filtro). Sin ella, esa ruta da 404 y los enlaces
      de invitación se abren en el navegador (página genérica) y se pegan en la app. Se obtiene con
      `keytool -list -v -keystore <keystore>` (línea `SHA256`). No es un secreto, pero va en el
      `.env` del VPS.

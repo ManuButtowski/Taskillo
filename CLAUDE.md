@@ -310,8 +310,9 @@ rutas `/social`, `/social/anadir`, `/social/solicitudes`, `/social/amigos/:userI
 `shared_preferences`: amigos y el ranking actual, 7 días) se borra al cerrar o perder la sesión y al apagar lo
 social; el detalle, el cuadrante y las invitaciones nunca se guardan. Invitaciones: `<origen de la API>/invitacion#<token>`
 (el token va en el fragmento, solo se guarda su hash y nunca se escribe en logs); uso único, 7 días, 5 activas.
-App Links de Android solo si se compila con `-Ptaskillo.appLinkHost=<host>` y el servidor tiene
-`ANDROID_APP_LINK_SHA256` (`/.well-known/assetlinks.json`); sin eso, se pega el enlace en Añadir amigo.
+App Links de Android (T028): de momento solo el servidor (`/.well-known/assetlinks.json` con
+`ANDROID_APP_LINK_SHA256`); la app aún no los declara (abierta hasta que haya dominio de producción; ver
+`.claude/informes/008-social-y-privacidad/verificacion.md`), así que el enlace se pega en Añadir amigo.
 
 CI (`.github/workflows/ci.yml`): en cada PR y push a `main` corre la API (typecheck, tests con
 PostgreSQL 16, build, contrato al día) y la app (modelos generados al día, analyze, test, APK
