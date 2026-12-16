@@ -113,6 +113,26 @@ void main() {
     expect(find.byKey(const Key('nav-rail')).hitTestable(), findsNothing);
   });
 
+  testWidgets('/perfil/estadisticas cuelga de Perfil, con la barra y la flecha atrás',
+      (tester) async {
+    final app = await montar(tester);
+    await ir(app, tester, '/perfil/estadisticas');
+    expect(find.byKey(const Key('pantalla-estadisticas')), findsOneWidget);
+    expect(titulo('Estadísticas'), findsOneWidget);
+    expect(find.byKey(const Key('nav-rail')), findsOneWidget);
+    expect(pestana(tester), 4);
+    expect(find.byType(BackButton), findsOneWidget);
+    // Sin copas: el estado vacío, no otra pantalla (Hoy, Perfil...).
+    expect(find.byKey(const Key('estadisticas-vacio')), findsOneWidget);
+    expect(find.byKey(const Key('pantalla-calendario')), findsNothing);
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(titulo('Perfil'), findsOneWidget);
+    expect(find.byKey(const Key('pantalla-estadisticas')), findsNothing);
+    expect(pestana(tester), 4);
+  });
+
   testWidgets('/calendario redirige al Calendario de inicio', (tester) async {
     final app = await montar(tester);
     await ir(app, tester, '/perfil');
