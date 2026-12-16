@@ -72,3 +72,11 @@ export type FriendOut = z.infer<typeof Friend>;
 export type OutgoingOut = z.infer<typeof OutgoingRequest>;
 export type IncomingOut = z.infer<typeof IncomingRequest>;
 export type FriendsOut = z.infer<typeof FriendsResponse>;
+
+export const BlockRequest = z
+  .object({ userId: z.string().max(100).openapi({ format: 'uuid' }) })
+  .openapi('BlockRequest');
+
+export const BlockedUser = z.strictObject({ userId, username: z.string() }).openapi('BlockedUser');
+
+export const BlocksResponse = z.strictObject({ blocked: z.array(BlockedUser) }).openapi('BlocksResponse');

@@ -1472,6 +1472,51 @@
           "friend"
         ],
         "additionalProperties": false
+      },
+      "BlocksResponse": {
+        "type": "object",
+        "properties": {
+          "blocked": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlockedUser"
+            }
+          }
+        },
+        "required": [
+          "blocked"
+        ],
+        "additionalProperties": false
+      },
+      "BlockedUser": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "userId",
+          "username"
+        ],
+        "additionalProperties": false
+      },
+      "BlockRequest": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "maxLength": 100,
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "userId"
+        ]
       }
     },
     "parameters": {}
@@ -3339,6 +3384,205 @@
           "Social"
         ],
         "summary": "Elimina una amistad o cancela mi solicitud enviada (sin aviso)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "userId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Hecho (siempre, haya o no algo que cambiar: no sirve para sondear)"
+          },
+          "401": {
+            "description": "Token de acceso ausente o no válido",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Siempre \"Bearer\"",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited: límite social por usuario (research R10) (cabecera Retry-After)",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos que hay que esperar",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blocks": {
+      "get": {
+        "tags": [
+          "Social"
+        ],
+        "summary": "Personas que he bloqueado",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bloqueados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlocksResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token de acceso ausente o no válido",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Siempre \"Bearer\"",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited: límite social por usuario (research R10) (cabecera Retry-After)",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos que hay que esperar",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Social"
+        ],
+        "summary": "Bloquea a una persona con la que tengo una amistad o una solicitud",
+        "description": "Borra la amistad o mi solicitud; su solicitud hacia mí pasa a rechazada (no ve ningún cambio). Sin relación, no hace nada. Siempre 204.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BlockRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Hecho (siempre, haya o no algo que cambiar: no sirve para sondear)"
+          },
+          "401": {
+            "description": "Token de acceso ausente o no válido",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Siempre \"Bearer\"",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "validation_error: cuerpo no válido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited: límite social por usuario (research R10) (cabecera Retry-After)",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos que hay que esperar",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/blocks/{userId}": {
+      "delete": {
+        "tags": [
+          "Social"
+        ],
+        "summary": "Desbloquea a una persona (no restaura la amistad)",
         "security": [
           {
             "bearerAuth": []

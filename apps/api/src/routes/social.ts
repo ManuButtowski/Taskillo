@@ -13,14 +13,19 @@ import { socialRateLimit, type SocialLimitKind } from '../lib/rate-limit.js';
 import type { AccessResult } from '../social/access.js';
 import {
   acceptRequest,
+  blockUser,
   declineRequest,
+  listBlocks,
   listFriends,
   lookupUser,
   removeFriend,
   sendRequest,
+  unblockUser,
 } from '../social/friendships.js';
 import { notFoundFloor, respondStrict, socialNotFound, type SocialVariables } from '../social/not-found.js';
 import {
+  BlockRequest,
+  BlocksResponse,
   FriendRequestResponse,
   FriendResponse,
   FriendsResponse,
@@ -207,6 +212,58 @@ export function socialRoutes(ctx: AppContext) {
     }),
     async (c) => {
       await removeFriend(ctx.db, c.get('userId'), c.req.valid('param').userId);
+      return c.body(null, 204);
+    },
+  );
+
+  r.openapi(
+    createRoute({
+      method: 'get',
+      path: '/blocks',
+      tags,
+      summary: 'Personas que he bloqueado',
+      security,
+      middleware: guard(ctx, 'read'),
+      responses: {
+        200: { description: 'Bloqueados', content: { 'application/json': { schema: BlocksResponse } } },
+        ...common,
+      },
+    }),
+    async (c) => respondStrict(c, ctx.logger, BlocksResponse, await listBlocks(ctx.db, c.get('userId'))) as never,
+  );
+
+  r.openapi(
+    createRoute({
+      method: 'post',
+      path: '/blocks',
+      tags,
+      summary: 'Bloquea a una persona con la que tengo una amistad o una solicitud',
+      description:
+        'Borra la amistad o mi solicitud; su solicitud hacia mí pasa a rechazada (no ve ningún cambio). Sin relación, no hace nada. Siempre 204.',
+      security,
+      middleware: guard(ctx, 'write'),
+      request: { body: { content: { 'application/json': { schema: BlockRequest } }, required: true } },
+      responses: { 204: noContent, ...common, 422: errorResponse('validation_error: cuerpo no válido') },
+    }),
+    async (c) => {
+      await blockUser(ctx.db, c.get('userId'), c.req.valid('json').userId);
+      return c.body(null, 204);
+    },
+  );
+
+  r.openapi(
+    createRoute({
+      method: 'delete',
+      path: '/blocks/{userId}',
+      tags,
+      summary: 'Desbloquea a una persona (no restaura la amistad)',
+      security,
+      middleware: guard(ctx, 'write'),
+      request: { params: userIdParam },
+      responses: { 204: noContent, ...common },
+    }),
+    async (c) => {
+      await unblockUser(ctx.db, c.get('userId'), c.req.valid('param').userId);
       return c.body(null, 204);
     },
   );

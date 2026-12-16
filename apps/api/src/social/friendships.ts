@@ -236,3 +236,56 @@ export async function listFriends(db: Db, viewerId: string): Promise<FriendsOut>
   }
   return out;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Bloqueos (contracts/api.md §4; research R1, filas "Bloquear"). Unilaterales y silenciosos: para el
+// bloqueado, el bloqueador deja de existir (búsqueda, solicitud, invitación, cuadrante, desglose y
+// ranking, vía `decideAccess`). Solo se puede bloquear a quien tiene una fila de `friendships` con
+// quien llama (amigo o solicitud en cualquier sentido): con otro id no se hace nada (204), así no
+// sirve para sondear ni para leer el nombre de cualquiera en GET /blocks.
+
+interface PairRow {
+  id: string;
+  requester_id: string;
+  status: FriendshipStatus;
+}
+
+/** POST /blocks: 204 siempre. */
+export async function blockUser(db: Db, viewerId: string, userId: string): Promise<void> {
+  if (!isUuid(userId) || userId.toLowerCase() === viewerId.toLowerCase()) return;
+  await db.transaction(async (tx) => {
+    await lockPair(tx, viewerId, userId);
+    const rows = (await tx.execute(sql`
+      SELECT id, requester_id, status FROM friendships
+      WHERE LEAST(requester_id, addressee_id) = LEAST(${viewerId}::uuid, ${userId}::uuid)
+        AND GREATEST(requester_id, addressee_id) = GREATEST(${viewerId}::uuid, ${userId}::uuid)`)) as unknown as PairRow[];
+    const row = rows[0];
+    if (!row) return;
+    if (row.status === 'accepted' || row.requester_id === viewerId) {
+      // Amistad o mi solicitud: desaparece (para el otro es como si le eliminara).
+      await tx.execute(sql`DELETE FROM friendships WHERE id = ${row.id}::uuid`);
+    } else if (row.status === 'pending') {
+      // Su solicitud hacia mí: pasa a rechazada; el bloqueado sigue viendo "sin respuesta".
+      await tx.execute(sql`UPDATE friendships SET status = 'declined', updated_at = now() WHERE id = ${row.id}::uuid`);
+    }
+    await tx.execute(sql`
+      INSERT INTO user_blocks (blocker_id, blocked_id) VALUES (${viewerId}::uuid, ${userId}::uuid)
+      ON CONFLICT DO NOTHING`);
+  });
+}
+
+/** DELETE /blocks/{userId}: 204 siempre. No restaura ninguna amistad ni solicitud. */
+export async function unblockUser(db: Db, viewerId: string, userId: string): Promise<void> {
+  if (!isUuid(userId)) return;
+  await db.execute(sql`DELETE FROM user_blocks WHERE blocker_id = ${viewerId}::uuid AND blocked_id = ${userId}::uuid`);
+}
+
+/** GET /blocks: solo id y nombre de usuario de los que he bloqueado. */
+export async function listBlocks(db: Db, viewerId: string): Promise<{ blocked: { userId: string; username: string }[] }> {
+  const rows = (await db.execute(sql`
+    SELECT u.id, u.username::text AS username
+    FROM user_blocks b JOIN users u ON u.id = b.blocked_id
+    WHERE b.blocker_id = ${viewerId}::uuid
+    ORDER BY u.username, u.id`)) as unknown as { id: string; username: string }[];
+  return { blocked: rows.map((r) => ({ userId: r.id, username: r.username })) };
+}

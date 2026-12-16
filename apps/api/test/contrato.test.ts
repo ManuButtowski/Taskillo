@@ -50,6 +50,9 @@ const SOCIAL_ROUTES = [
   'POST /api/v1/friends/requests/{userId}/accept',
   'POST /api/v1/friends/requests/{userId}/decline',
   'DELETE /api/v1/friends/{userId}',
+  'GET /api/v1/blocks',
+  'POST /api/v1/blocks',
+  'DELETE /api/v1/blocks/{userId}',
 ];
 
 /** Las que pueden dar el 404 uniforme y el 403 social_disabled (contracts/api.md §0). */
@@ -122,6 +125,7 @@ describe('cobertura de contracts/api.md (T019)', () => {
       'PATCH /api/v1/groups/{groupId}/privacy',
       'POST /api/v1/social/lookup',
       'POST /api/v1/friends/requests',
+      'POST /api/v1/blocks',
     ];
     for (const clave of con422) expect(esErrorComun(ops[clave].responses['422']), clave).toBe(true);
   });
@@ -152,7 +156,8 @@ describe('cobertura de contracts/api.md (T019)', () => {
       expect(esErrorComun(ops[clave].responses['404']), clave).toBe(true);
     }
     for (const clave of SOCIAL_404) expect(esErrorComun(ops[clave].responses['403']), clave).toBe(true);
-    for (const clave of ['POST /api/v1/friends/requests/{userId}/decline', 'DELETE /api/v1/friends/{userId}']) {
+    expect(Object.keys(ops['POST /api/v1/blocks'].responses).sort()).toEqual(['204', '401', '422', '429']);
+    for (const clave of ['POST /api/v1/friends/requests/{userId}/decline', 'DELETE /api/v1/friends/{userId}', 'DELETE /api/v1/blocks/{userId}']) {
       expect(Object.keys(ops[clave].responses).sort(), clave).toEqual(['204', '401', '429']);
     }
   });
