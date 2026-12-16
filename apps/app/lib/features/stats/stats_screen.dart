@@ -240,6 +240,7 @@ class _OpcionDeFiltro extends StatelessWidget {
     return Semantics(
       button: true,
       selected: seleccionado,
+      onTap: onTap,
       label: 'Filtrar por $nombre',
       excludeSemantics: true,
       child: InkWell(

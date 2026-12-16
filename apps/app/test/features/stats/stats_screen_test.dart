@@ -4,6 +4,7 @@
 // memoria; hoy es el miércoles 9 de diciembre de 2026.
 import 'package:dio/dio.dart';
 import 'package:drift/drift.dart' show Value;
+import 'package:flutter/semantics.dart' show SemanticsAction;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/alarms/time_zones.dart';
@@ -236,10 +237,7 @@ void main() {
     expect(app.container.read(statsGroupFilterProvider), const AllGroups());
     expect(app.container.read(statsChartModeProvider), StatsChartMode.month);
     expect(find.byKey(const Key('grafico-mensual')), findsOneWidget);
-    expect(
-      app.container.read(statsRankingPeriodProvider),
-      StatsPeriod.allTime,
-    );
+    expect(app.container.read(statsRankingPeriodProvider), StatsPeriod.allTime);
     expect(find.text('Diciembre de 2026'), findsOneWidget);
   });
 
@@ -271,6 +269,43 @@ void main() {
     expect(find.byKey(const Key('leyenda-pendientes')), findsOneWidget);
   });
 
+  testWidgets('SC-005: desde el Perfil se ve el mes de un grupo en 2 toques', (
+    tester,
+  ) async {
+    // Móvil (400 dp) con las láminas: seis grupos y filtro visibles sin desplazar la fila.
+    final app = await montarApp(
+      tester,
+      usuario: usuarioEjemplo(),
+      handler: _red,
+      overrides: [clockProvider.overrideWithValue(relojLamina)],
+    );
+    await sembrarCopasLamina(app.db);
+    tester.view.physicalSize = const Size(400, 900);
+    await tester.pumpAndSettle();
+    await irAPestana(tester, 'Perfil');
+
+    var toques = 0;
+    Future<void> tocarVisible(String clave) async {
+      final f = find.byKey(Key(clave));
+      expect(f.hitTestable(), findsOneWidget, reason: '$clave a la vista');
+      await tester.tap(f);
+      toques++;
+      await tester.pumpAndSettle();
+    }
+
+    await tocarVisible('ver-estadisticas');
+    await tocarVisible('filtro-grupo-casa');
+
+    expect(toques, 2);
+    expect(
+      app.container.read(statsGroupFilterProvider),
+      const OneGroup('casa'),
+    );
+    expect(find.byKey(const Key('grafico-mensual')), findsOneWidget);
+    expect(find.text('Diciembre de 2026'), findsOneWidget);
+    expect(find.byKey(const Key('barra-confirmada')), findsWidgets);
+  });
+
   group('anchos', () {
     testWidgets('compacto (400 dp): una columna con todo', (tester) async {
       await _abrir(tester, datos: _pocosDatos, tamano: const Size(400, 2400));
@@ -297,6 +332,34 @@ void main() {
       expect(y, [...y]..sort());
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets(
+      'las opciones del filtro miden 48 dp como mínimo y se pueden activar con el lector de pantalla',
+      (tester) async {
+        // La guía de 48 dp de Flutter se salta lo que toca el borde de un desplazable (la fila
+        // del filtro lo es): se comprueba aquí.
+        final semantica = tester.ensureSemantics();
+        await _abrir(tester, datos: _pocosDatos, tamano: const Size(360, 2400));
+
+        for (final k in [
+          'filtro-todos',
+          'filtro-grupo-casa',
+          'filtro-grupo-trabajo',
+          'filtro-sin-grupo',
+        ]) {
+          final tam = tester.getSize(find.byKey(Key(k)));
+          expect(tam.height, greaterThanOrEqualTo(48), reason: k);
+          expect(tam.width, greaterThanOrEqualTo(48), reason: k);
+        }
+        final nodo = tester.getSemantics(
+          find.byKey(const Key('filtro-grupo-casa')),
+        );
+        expect(nodo.flagsCollection.isButton, isTrue);
+        expect(nodo.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+        expect(nodo.label, 'Filtrar por Casa');
+        semantica.dispose();
+      },
+    );
 
     testWidgets('medio (900 dp): una columna de 720 dp como mucho', (
       tester,
