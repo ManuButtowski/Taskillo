@@ -221,6 +221,15 @@ void main() {
     expect(find.byKey(const Key('login-correo')), findsOneWidget);
   });
 
+  testWidgets('sin sesión, /perfil/estadisticas redirige al login (privacidad)',
+      (tester) async {
+    final app = await montarApp(tester);
+    await ir(app, tester, '/perfil/estadisticas');
+    expect(find.byKey(const Key('login-correo')), findsOneWidget);
+    expect(find.byKey(const Key('pantalla-estadisticas')), findsNothing);
+    expect(find.byKey(const Key('nav-rail')), findsNothing);
+  });
+
   // Enlaces del widget y la notificación (spec 006, contracts/widget-snapshot.md
   // §4). Hoy es el 2027-01-10 (domingo) en Madrid.
   group('enlaces al abrir la app', () {
