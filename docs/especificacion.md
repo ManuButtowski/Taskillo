@@ -315,11 +315,9 @@ CREATE TABLE users (
     display_name        VARCHAR(100) NOT NULL,
     avatar_key          TEXT,                      -- clave en R2, Fase 2
     timezone            VARCHAR(64) NOT NULL DEFAULT 'Europe/Madrid',
-    -- Fase 3
-    daily_streak_goal   INT NOT NULL DEFAULT 1 CHECK (daily_streak_goal >= 1),
-    current_streak      INT NOT NULL DEFAULT 0,
-    longest_streak      INT NOT NULL DEFAULT 0,
-    last_streak_date    DATE,
+    -- Fase 3: la meta y la racha no son columnas de users. La meta vive en
+    -- streak_goals (desde qué día rige cada meta) y la racha se deriva al leer
+    -- de los completados y esas metas (spec 007).
     -- Fase 4
     social_enabled      BOOLEAN NOT NULL DEFAULT FALSE,
     share_schedule      BOOLEAN NOT NULL DEFAULT FALSE,
@@ -490,7 +488,7 @@ CREATE INDEX idx_completions_published ON task_completions(user_id, published_at
 **Notas sobre el esquema:**
 
 - **Grupo del completado.** La v1.0 copiaba `group_id` en cada completado. Lo quito: el grupo se obtiene de la tarea. ✅ **DECIDIDO (2026-11-24):** si una tarea cambia de grupo, sus copas pasadas pasan al grupo nuevo.
-- **Racha.** (Spec 007) La racha no se guarda: se deriva al leer de los totales de copas por día y del historial de la meta diaria (tabla `streak_goals`), sin proceso diario. Los campos de racha y `daily_streak_goal` del bloque de `users` de la Fase 3 quedan sustituidos por ese historial.
+- **Racha.** (Spec 007) La racha no se guarda: se deriva al leer de los totales de copas por día y del historial de la meta diaria (tabla `streak_goals`), sin proceso diario. Los campos de racha y `daily_streak_goal` que aparecían en el bloque de `users` de la Fase 3 se han retirado de ese bloque: los sustituye ese historial.
 - **Movimientos.** Una ocurrencia movida conserva su `occurrence_date` original en el completado, así el vínculo con la plantilla no se rompe.
 
 ### 5.3. Cálculo de ocurrencias
