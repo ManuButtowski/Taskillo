@@ -4,6 +4,8 @@ class UpdateMeRequest {
   const UpdateMeRequest({
     this.displayName,
     this.timezone,
+    this.socialEnabled,
+    this.shareSchedule,
     this.additionalProperties = const {},
   });
 
@@ -15,6 +17,12 @@ class UpdateMeRequest {
         timezone: json.containsKey("timezone")
             ? json["timezone"] as String
             : null,
+        socialEnabled: json.containsKey("socialEnabled")
+            ? json["socialEnabled"] as bool
+            : null,
+        shareSchedule: json.containsKey("shareSchedule")
+            ? json["shareSchedule"] as bool
+            : null,
         additionalProperties: {
           for (final entry in json.entries)
             if (!_knownKeys.contains(entry.key)) entry.key: entry.value,
@@ -25,7 +33,16 @@ class UpdateMeRequest {
 
   final String? timezone;
 
-  static const _knownKeys = <String>{"displayName", "timezone"};
+  final bool? socialEnabled;
+
+  final bool? shareSchedule;
+
+  static const _knownKeys = <String>{
+    "displayName",
+    "timezone",
+    "socialEnabled",
+    "shareSchedule",
+  };
 
   final Map<String, Object?> additionalProperties;
 
@@ -34,5 +51,7 @@ class UpdateMeRequest {
       if (!_knownKeys.contains(entry.key)) entry.key: entry.value,
     if (this.displayName != null) "displayName": this.displayName,
     if (this.timezone != null) "timezone": this.timezone,
+    if (this.socialEnabled != null) "socialEnabled": this.socialEnabled,
+    if (this.shareSchedule != null) "shareSchedule": this.shareSchedule,
   };
 }

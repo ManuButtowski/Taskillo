@@ -46,10 +46,14 @@ void main() {
         'username': 'ana',
         'displayName': 'Ana',
         'timezone': 'Europe/Madrid',
+        'socialEnabled': false,
+        'shareSchedule': true,
       },
       'tokens': {'accessToken': 'a', 'refreshToken': 'r', 'expiresIn': 900},
     });
     expect(r.user.username, 'ana');
+    expect(r.user.socialEnabled, isFalse);
+    expect(r.user.shareSchedule, isTrue);
     expect(r.tokens.expiresIn, 900);
   });
 

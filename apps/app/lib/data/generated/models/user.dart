@@ -7,6 +7,12 @@ class User {
     required this.username,
     required this.displayName,
     required this.timezone,
+
+    /// Lo social encendido: los amigos pueden encontrarte y verte. Por defecto false.
+    required this.socialEnabled,
+
+    /// Compartir el cuadrante con los amigos. Solo actúa con socialEnabled. Por defecto false.
+    required this.shareSchedule,
     this.additionalProperties = const {},
   });
 
@@ -16,6 +22,8 @@ class User {
     username: json["username"] as String,
     displayName: json["displayName"] as String,
     timezone: json["timezone"] as String,
+    socialEnabled: json["socialEnabled"] as bool,
+    shareSchedule: json["shareSchedule"] as bool,
     additionalProperties: {
       for (final entry in json.entries)
         if (!_knownKeys.contains(entry.key)) entry.key: entry.value,
@@ -32,12 +40,20 @@ class User {
 
   final String timezone;
 
+  /// Lo social encendido: los amigos pueden encontrarte y verte. Por defecto false.
+  final bool socialEnabled;
+
+  /// Compartir el cuadrante con los amigos. Solo actúa con socialEnabled. Por defecto false.
+  final bool shareSchedule;
+
   static const _knownKeys = <String>{
     "id",
     "email",
     "username",
     "displayName",
     "timezone",
+    "socialEnabled",
+    "shareSchedule",
   };
 
   final Map<String, Object?> additionalProperties;
@@ -50,5 +66,7 @@ class User {
     "username": this.username,
     "displayName": this.displayName,
     "timezone": this.timezone,
+    "socialEnabled": this.socialEnabled,
+    "shareSchedule": this.shareSchedule,
   };
 }

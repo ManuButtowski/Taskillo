@@ -48,6 +48,8 @@ Future<void> _foto(
       'username': 'ana_solar',
       'displayName': 'Ana Solar Bueno',
       'timezone': 'Europe/Madrid',
+      'socialEnabled': false,
+      'shareSchedule': false,
     }),
     handler: rutas({
       'GET /me/sessions': (o) async => json(200, {

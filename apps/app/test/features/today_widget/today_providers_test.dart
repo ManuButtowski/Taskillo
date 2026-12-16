@@ -30,6 +30,8 @@ const _ana = User(
   username: 'ana',
   displayName: 'Ana',
   timezone: 'Europe/Madrid',
+  socialEnabled: false,
+  shareSchedule: false,
 );
 
 /// Reloj que el test puede adelantar.

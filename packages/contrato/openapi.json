@@ -101,6 +101,14 @@
           },
           "timezone": {
             "type": "string"
+          },
+          "socialEnabled": {
+            "type": "boolean",
+            "description": "Lo social encendido: los amigos pueden encontrarte y verte. Por defecto false."
+          },
+          "shareSchedule": {
+            "type": "boolean",
+            "description": "Compartir el cuadrante con los amigos. Solo actúa con socialEnabled. Por defecto false."
           }
         },
         "required": [
@@ -108,7 +116,9 @@
           "email",
           "username",
           "displayName",
-          "timezone"
+          "timezone",
+          "socialEnabled",
+          "shareSchedule"
         ]
       },
       "Tokens": {
@@ -298,6 +308,12 @@
           "timezone": {
             "type": "string",
             "maxLength": 1000
+          },
+          "socialEnabled": {
+            "type": "boolean"
+          },
+          "shareSchedule": {
+            "type": "boolean"
           }
         }
       },
@@ -1739,7 +1755,7 @@
         "tags": [
           "Perfil"
         ],
-        "summary": "Cambia el nombre visible y/o la zona horaria",
+        "summary": "Cambia el nombre visible, la zona horaria o los ajustes sociales",
         "security": [
           {
             "bearerAuth": []
@@ -1784,7 +1800,7 @@
             }
           },
           "422": {
-            "description": "validation_error: cuerpo vacío, nombre no válido (de 1 a 100 caracteres) o zona que no es un identificador IANA",
+            "description": "validation_error: cuerpo vacío, nombre no válido (de 1 a 100 caracteres), zona que no es un identificador IANA o ajuste social que no es booleano",
             "content": {
               "application/json": {
                 "schema": {

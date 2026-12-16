@@ -257,6 +257,8 @@ User _usuarioLargo() => User.fromJson({
   'username': 'maria_fernandez_fuente',
   'displayName': 'María Fernández de la Fuente Rodríguez',
   'timezone': 'Europe/Madrid',
+  'socialEnabled': false,
+  'shareSchedule': false,
 });
 
 const _pestanas = ['Calendario', 'Cuadrante', 'Grupos', 'Social', 'Perfil'];
