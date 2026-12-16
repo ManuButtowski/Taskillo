@@ -6,6 +6,7 @@ import 'package:taskillo/features/groups/catalogo.dart';
 
 void main() {
   _tonoPorTema();
+  contrasteDelBlancoConLaPaleta();
   test('la paleta tiene 12 colores #RRGGBB en mayúsculas y sin repetir', () {
     expect(paletaGrupos, hasLength(12));
     expect(paletaGrupos.toSet(), hasLength(12));
@@ -20,18 +21,21 @@ void main() {
     }
   });
 
-  test('los 20 iconos conservan su clave y son de Material Symbols Rounded', () {
-    expect(catalogoIconos.keys, [
-      'work', 'home', 'school', 'fitness_center', 'shopping_cart', //
-      'favorite', 'flight', 'restaurant', 'savings', 'pets',
-      'directions_car', 'build', 'code', 'book', 'music_note',
-      'palette', 'celebration', 'medical_services', 'group', 'star',
-    ]);
-    for (final icono in catalogoIconos.values) {
-      expect(icono.fontFamily, 'MaterialSymbolsRounded');
-      expect(icono.fontPackage, 'material_symbols_icons');
-    }
-  });
+  test(
+    'los 20 iconos conservan su clave y son de Material Symbols Rounded',
+    () {
+      expect(catalogoIconos.keys, [
+        'work', 'home', 'school', 'fitness_center', 'shopping_cart', //
+        'favorite', 'flight', 'restaurant', 'savings', 'pets',
+        'directions_car', 'build', 'code', 'book', 'music_note',
+        'palette', 'celebration', 'medical_services', 'group', 'star',
+      ]);
+      for (final icono in catalogoIconos.values) {
+        expect(icono.fontFamily, 'MaterialSymbolsRounded');
+        expect(icono.fontPackage, 'material_symbols_icons');
+      }
+    },
+  );
 
   test('una clave desconocida o nula no da icono', () {
     expect(iconoDeGrupo('work'), isNotNull);
@@ -141,8 +145,13 @@ void _tonoPorTema() {
   group('colorDeGrupo por tema (PU-24)', () {
     Color de(String hex) =>
         Color(0xFF000000 | int.parse(hex.substring(1), radix: 16));
-    LocalTaskGroup grupo(String hex) =>
-        LocalTaskGroup(id: 'g', name: 'G', colorHex: hex, sortOrder: 0, isVisibleInWidget: true,);
+    LocalTaskGroup grupo(String hex) => LocalTaskGroup(
+      id: 'g',
+      name: 'G',
+      colorHex: hex,
+      sortOrder: 0,
+      isVisibleInWidget: true,
+    );
 
     test('en el tema claro es el color guardado, sin tocar', () {
       for (final hex in paletaGrupos) {
@@ -151,18 +160,30 @@ void _tonoPorTema() {
       }
     });
 
-    test('en el oscuro es más claro, con 3:1 sobre la superficie y texto a 4,5:1',
-        () {
-      final fondo = temaOscuro().colorScheme.surface;
-      for (final hex in paletaGrupos) {
-        final c = colorDeGrupo(grupo(hex), brillo: Brightness.dark);
-        expect(c.computeLuminance(), greaterThan(de(hex).computeLuminance()),
-            reason: hex);
-        expect(contrasteWcag(c, fondo), greaterThanOrEqualTo(3.0), reason: hex);
-        expect(contrasteWcag(colorSobre(c), c), greaterThanOrEqualTo(4.5),
-            reason: hex);
-      }
-    });
+    test(
+      'en el oscuro es más claro, con 3:1 sobre la superficie y texto a 4,5:1',
+      () {
+        final fondo = temaOscuro().colorScheme.surface;
+        for (final hex in paletaGrupos) {
+          final c = colorDeGrupo(grupo(hex), brillo: Brightness.dark);
+          expect(
+            c.computeLuminance(),
+            greaterThan(de(hex).computeLuminance()),
+            reason: hex,
+          );
+          expect(
+            contrasteWcag(c, fondo),
+            greaterThanOrEqualTo(3.0),
+            reason: hex,
+          );
+          expect(
+            contrasteWcag(colorSobre(c), c),
+            greaterThanOrEqualTo(4.5),
+            reason: hex,
+          );
+        }
+      },
+    );
 
     test('el neutro de "sin grupo" también cumple en el oscuro', () {
       final fondo = temaOscuro().colorScheme.surface;
@@ -170,5 +191,20 @@ void _tonoPorTema() {
       expect(contrasteWcag(c, fondo), greaterThanOrEqualTo(3.0));
       expect(contrasteWcag(colorSobre(c), c), greaterThanOrEqualTo(4.5));
     });
+  });
+}
+
+/// Guardia (principio IX): el blanco de la inicial y del icono de un grupo
+/// llega a 3:1 (texto grande en negrita / elemento gráfico) con los 12 colores
+/// de la paleta. Se pinta sobre el color tal cual, también en el tema oscuro
+/// (`GroupSquare` no lo aclara).
+void contrasteDelBlancoConLaPaleta() {
+  test('el blanco llega a 3:1 sobre los 12 colores de la paleta', () {
+    const blanco = Color(0xFFFFFFFF);
+    final fallos = [
+      for (final hex in paletaGrupos)
+        if (contrasteWcag(blanco, colorDeHex(hex)) < 3) hex,
+    ];
+    expect(fallos, isEmpty, reason: 'sin 3:1 con blanco: $fallos');
   });
 }

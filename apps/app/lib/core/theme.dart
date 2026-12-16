@@ -226,6 +226,29 @@ extension AppTokensContext on BuildContext {
   }
 }
 
+/// Barra de desplazamiento de toda la app: fina (6 dp, 10 al pasar el ratón),
+/// separada 4 dp del borde para no pisar el borde ni las esquinas de tarjetas y
+/// paneles, y con 8 dp de margen arriba y abajo para no rozar los botones que
+/// quedan al pie. Las áreas que se desplazan dejan además un relleno a la
+/// derecha donde el contenido llega hasta el borde.
+ScrollbarThemeData temaBarraDeScroll(ColorScheme esquema) => ScrollbarThemeData(
+  thickness: WidgetStateProperty.resolveWith(
+    (e) => e.contains(WidgetState.hovered) || e.contains(WidgetState.dragged)
+        ? 10
+        : 6,
+  ),
+  radius: const Radius.circular(5),
+  crossAxisMargin: 4,
+  mainAxisMargin: 8,
+  thumbColor: WidgetStateProperty.resolveWith(
+    (e) => esquema.onSurfaceVariant.withValues(
+      alpha: e.contains(WidgetState.hovered) || e.contains(WidgetState.dragged)
+          ? 0.7
+          : 0.45,
+    ),
+  ),
+);
+
 /// Tema Material 3. Todo botón mide al menos 48 dp de alto.
 ThemeData _tema(ColorScheme esquema, AppTokens tokens) {
   const minimo = Size(64, 48);
@@ -309,6 +332,7 @@ ThemeData _tema(ColorScheme esquema, AppTokens tokens) {
       scrolledUnderElevation: 0,
       elevation: 0,
     ),
+    scrollbarTheme: temaBarraDeScroll(esquema),
     dividerTheme: DividerThemeData(color: tokens.border, space: 1),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,

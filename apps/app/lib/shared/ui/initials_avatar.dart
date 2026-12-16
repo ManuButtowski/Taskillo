@@ -11,8 +11,8 @@ class InitialsAvatar extends StatelessWidget {
   final String name;
   final double size;
 
-  /// Fondo; nulo, el contenedor primario del tema. El texto se elige por
-  /// contraste con [colorSobre].
+  /// Fondo; nulo, el contenedor primario del tema. Con color, el texto es
+  /// blanco salvo que no llegue a 3:1 (entonces, [colorSobre]).
   final Color? color;
 
   static String initialsOf(String name) {
@@ -30,7 +30,14 @@ class InitialsAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     final e = Theme.of(context).colorScheme;
     final fondo = color ?? e.primaryContainer;
-    final texto = color == null ? e.onPrimaryContainer : colorSobre(fondo);
+    // Con color propio (grupos, personas): blanco si llega a 3:1 (texto grande
+    // en negrita); si no, el de más contraste.
+    const blanco = Color(0xFFFFFFFF);
+    final texto = color == null
+        ? e.onPrimaryContainer
+        : contrasteWcag(blanco, fondo) >= 3
+        ? blanco
+        : colorSobre(fondo);
     return ExcludeSemantics(
       child: Container(
         width: size,

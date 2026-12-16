@@ -301,7 +301,7 @@ void main() {
     expect(find.text('O'), findsOneWidget);
   });
 
-  _prueba('la inicial de cada color de la paleta llega a 4,5:1', (
+  _prueba('la inicial de cada color de la paleta es blanca y llega a 3:1', (
     tester,
   ) async {
     await _montar(
@@ -331,9 +331,10 @@ void main() {
           .widget<Text>(find.descendant(of: cuadro, matching: find.text('G')))
           .style!
           .color!;
+      expect(letra, const Color(0xFFFFFFFF), reason: 'inicial sobre $fondo');
       expect(
         contrasteWcag(letra, fondo),
-        greaterThanOrEqualTo(4.5),
+        greaterThanOrEqualTo(3),
         reason: 'inicial sobre $fondo',
       );
     }
@@ -661,6 +662,36 @@ void main() {
         ),
         findsOneWidget,
       );
+    });
+
+    _prueba('Cancelar y Guardar quedan fuera del área que se desplaza, también '
+        'con la ventana baja', (tester) async {
+      await _montar(
+        tester,
+        tamano: const Size(1280, 500),
+        grupos: [_g('a', 'Trabajo', 0)],
+      );
+      final desplazable = find.descendant(
+        of: find.byKey(const Key('grupo-editor-panel')),
+        matching: find.byType(SingleChildScrollView),
+      );
+      expect(desplazable, findsOneWidget);
+      for (final k in ['grupo-cancelar', 'grupo-guardar']) {
+        final boton = find.byKey(Key(k));
+        expect(boton, findsOneWidget);
+        expect(
+          find.descendant(of: desplazable, matching: boton),
+          findsNothing,
+          reason: '$k no debe estar dentro del scroll',
+        );
+        expect(
+          tester.getBottomRight(boton).dy,
+          lessThanOrEqualTo(
+            tester.view.physicalSize.height / tester.view.devicePixelRatio,
+          ),
+          reason: '$k visible sin desplazarse',
+        );
+      }
     });
 
     _prueba('Cancelar descarta los cambios del panel', (tester) async {

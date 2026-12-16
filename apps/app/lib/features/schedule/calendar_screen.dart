@@ -221,6 +221,8 @@ class CalendarScreen extends ConsumerWidget {
                     key: const Key('calendario-col-periodo'),
                     width: 300,
                     child: SingleChildScrollView(
+                      // Deja sitio a la barra de scroll junto a la tarjeta.
+                      padding: const EdgeInsets.only(right: 12),
                       child: Column(
                         children: [
                           Card(

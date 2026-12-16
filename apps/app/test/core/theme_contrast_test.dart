@@ -6,6 +6,7 @@ import 'package:taskillo/core/theme.dart';
 /// contraste por debajo de WCAG AA rompe este test, en claro y en oscuro.
 /// Texto >= 4,5:1; bordes de campo e indicadores >= 3:1.
 void main() {
+  barraDeScrollGlobal();
   for (final (nombre, tema) in [
     ('claro', temaClaro()),
     ('oscuro', temaOscuro()),
@@ -141,5 +142,25 @@ void main() {
         expect(tema.materialTapTargetSize, MaterialTapTargetSize.padded);
       });
     });
+  }
+}
+
+/// Guardia de la barra de scroll global (no se configura pantalla a pantalla).
+void barraDeScrollGlobal() {
+  for (final (nombre, tema) in [
+    ('claro', temaClaro()),
+    ('oscuro', temaOscuro()),
+  ]) {
+    test(
+      'la barra de scroll del tema $nombre es fina y está separada del borde',
+      () {
+        final b = tema.scrollbarTheme;
+        expect(b.thickness!.resolve({}), 6);
+        expect(b.thickness!.resolve({WidgetState.hovered}), 10);
+        expect(b.crossAxisMargin, greaterThanOrEqualTo(4));
+        expect(b.mainAxisMargin, greaterThanOrEqualTo(8));
+        expect(b.radius, isNotNull);
+      },
+    );
   }
 }
