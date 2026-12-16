@@ -2,6 +2,8 @@
 // data-model.md, "Estado de una copa"). Lo confirmado es lo que dijo el servidor; en un día con
 // algún completado provisional (`pointsAwarded` nulo) se estima con `allocateCups`, la misma
 // regla que el servidor, y el día y esas filas se marcan como pendientes de confirmar.
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../alarms/time_zones.dart';
@@ -55,7 +57,13 @@ class CupMarks {
     final byTask = <String, List<LocalTaskCompletion>>{};
     final byDay = <String, DayCups>{};
     for (final MapEntry(key: dia, value: filas) in porDia.entries) {
-      final conProvisional = filas.any((c) => c.pointsAwarded == null);
+      // Un día es provisional si alguna fila no tiene copa del servidor o si, sin
+      // conexión, se desmarcó algo y lo confirmado queda por debajo de lo que da
+      // la regla (min(completados, tope)); con el servidor al día no ocurre.
+      final confirmadas = filas.where((c) => c.pointsAwarded == 1).length;
+      final conProvisional =
+          filas.any((c) => c.pointsAwarded == null) ||
+          confirmadas < math.min(filas.length, cap);
       if (!conProvisional) {
         var total = 0;
         for (final c in filas) {
@@ -73,7 +81,10 @@ class CupMarks {
       for (final c in filas) {
         final estimada = estimacion[c.id] == 1;
         if (estimada) total++;
-        byId[c.id] = c.pointsAwarded == null
+        // Una fila con 0 que la regla hoy premia (se liberó un hueco) es
+        // provisional como las nuevas.
+        byId[c.id] =
+            c.pointsAwarded == null || (c.pointsAwarded == 0 && estimada)
             ? (cup: estimada, provisional: true)
             : (cup: c.pointsAwarded == 1, provisional: false);
       }

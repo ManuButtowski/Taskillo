@@ -90,6 +90,25 @@ void main() {
       expect(m.dayTotal(hoy), (cups: 1, provisional: true));
     });
 
+    test('desmarcar con copa en el tope: el día queda pendiente y estimado', () {
+      // Tope 3: tras desmarcar dos con copa quedan una con copa y dos sin ella.
+      final m = CupMarks.from([
+        _completado('c3', 'c', completedAt: _utc(10), points: 1),
+        _completado('c4', 'd', completedAt: _utc(11), points: 0),
+        _completado('c5', 'e', completedAt: _utc(12), points: 0),
+      ], cap: 3, timeZone: 'Europe/Madrid');
+      // La regla da min(3, 3) = 3 copas; lo confirmado solo suma 1.
+      expect(m.dayTotal(hoy), (cups: 3, provisional: true));
+      expect(m.forOccurrence(const LocalTask(id: 'd', title: 'D'), null), (
+        cup: true,
+        provisional: true,
+      ));
+      expect(m.forOccurrence(const LocalTask(id: 'c', title: 'C'), null), (
+        cup: true,
+        provisional: false,
+      ));
+    });
+
     test('un día sin provisionales suma lo que dijo el servidor', () {
       final m = CupMarks.from([
         _completado('c1', 'a', completedAt: _utc(8), points: 1),

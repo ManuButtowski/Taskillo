@@ -284,6 +284,27 @@ void main() {
       },
     );
 
+    test('desmarcar completados con copa en un día en el tope: estimación y '
+        'pendiente (FR-003, FR-015)', () async {
+      await tarea('t');
+      // 23 completados confirmados: 20 con copa y 3 sin ella.
+      for (var i = 0; i < 23; i++) {
+        await completado('t', '2026-12-10', points: i < 20 ? 1 : 0, minuto: i);
+      }
+      var d = (await q.dailyTotals())[_d('2026-12-10')]!;
+      expect((d.cups, d.completed, d.provisional), (20, 23, false));
+      // Sin conexión se desmarcan 4 de las que tienen copa.
+      await (db.delete(db.taskCompletions)
+            ..where((c) => c.id.isIn(['c00001', 'c00002', 'c00003', 'c00004'])))
+          .go();
+      d = (await q.dailyTotals())[_d('2026-12-10')]!;
+      expect((d.cups, d.confirmedCups, d.completed), (19, 16, 19));
+      expect(d.provisional, isTrue);
+      expect((await q.total()).provisional, isTrue);
+      expect((await q.total()).cups, 19);
+      expect((await q.monthlyTotals(2026))[11].provisional, isTrue);
+    });
+
     test('el rango deja fuera lo de otros días', () async {
       await escenario();
       final dias = await q.dailyTotals(

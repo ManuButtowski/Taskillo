@@ -287,6 +287,22 @@ class StatsQueries {
         )
         .get();
     final diasP = <String>{};
+    // Y los días cuyas copas confirmadas quedan por debajo de la regla,
+    // min(completados, tope): se desmarcó sin conexión algo con copa y el
+    // servidor aún no ha repartido el hueco (con el servidor al día no ocurre).
+    final incompletos = await _db
+        .customSelect(
+          'SELECT cup_date FROM task_completions WHERE cup_date IS NOT NULL '
+          'GROUP BY cup_date '
+          'HAVING SUM(COALESCE(points_awarded, 0)) < MIN(COUNT(*), ?)',
+          variables: [Variable<int>(_cap)],
+          readsFrom: {_db.taskCompletions},
+        )
+        .get();
+    for (final r in incompletos) {
+      final dia = r.read<String>('cup_date');
+      if (enRango(dia)) diasP.add(dia);
+    }
     for (final r in provisionales) {
       final dia = _dia(
         r.read<String?>('cup_date'),
