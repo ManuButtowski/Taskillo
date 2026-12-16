@@ -31,6 +31,8 @@ class TaskilloApp extends ConsumerWidget {
     // Lo social: la copia se borra al salir o al apagarlo y se refresca al
     // volver a primer plano (spec 008).
     ref.watch(socialCacheGuardProvider);
+    // Ajustes de privacidad cambiados en otro dispositivo (spec 008).
+    ref.watch(profileRefreshWatcherProvider);
     ref.watch(socialRefreshWatcherProvider);
     // Abrir la app desde el widget o la notificación (spec 006).
     ref.watch(widgetLaunchProvider);

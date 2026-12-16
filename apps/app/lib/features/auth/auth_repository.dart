@@ -145,6 +145,33 @@ class AuthRepository {
         return user;
       });
 
+  /// Cambia lo social y compartir el cuadrante (spec 008, research R12). La
+  /// copia del perfil solo cambia con la respuesta del servidor; si lo social
+  /// queda apagado, se borra también la copia social.
+  Future<User> updateSocialSettings({
+    bool? socialEnabled,
+    bool? shareSchedule,
+  }) => _llamar(() async {
+    final r = await dio.patch<Map<String, Object?>>(
+      '/me',
+      data: UpdateMeRequest(
+        socialEnabled: socialEnabled,
+        shareSchedule: shareSchedule,
+      ).toJson(),
+    );
+    final user = UserResponse.fromJson(r.data!).user;
+    await cache.write(user);
+    if (!user.socialEnabled) await clearSocial?.call();
+    return user;
+  });
+
+  /// `GET /me`: el perfil del servidor (un cambio hecho en otro dispositivo).
+  /// No escribe nada: quien llama comprueba que sigue siendo la misma sesión.
+  Future<User> fetchMe() => _llamar(() async {
+    final r = await dio.get<Map<String, Object?>>('/me');
+    return UserResponse.fromJson(r.data!).user;
+  });
+
   /// Cambia la contraseña. El servidor cierra las demás sesiones; la de este
   /// dispositivo sigue abierta.
   Future<void> changePassword({

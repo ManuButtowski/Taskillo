@@ -470,6 +470,45 @@ void main() {
       });
     }
 
+    // Spec 008, T019: lo social encendido o apagado en otro dispositivo se ve
+    // al volver a primer plano. cableado: profileRefreshWatcherProvider
+    testWidgets('al volver a primer plano se relee el perfil (GET /me)', (
+      tester,
+    ) async {
+      final app = await montarApp(
+        tester,
+        usuario: usuarioEjemplo(),
+        handler: (o) async => o.method == 'GET' && o.path == '/me'
+            ? json(200, {'user': conSocial.toJson()})
+            : ResponseBody.fromString('', 204),
+      );
+      // ignore: deprecated_member_use
+      expect(app.container.exists(profileRefreshWatcherProvider), isTrue);
+      expect(app.adapter.requests.where((r) => r.path == '/me'), isEmpty);
+
+      await volverAPrimerPlano(tester);
+
+      expect(
+        app.adapter.requests.where((r) => r.method == 'GET' && r.path == '/me'),
+        hasLength(1),
+      );
+      final s = app.container.read(sessionProvider) as SessionActive;
+      expect(s.user.socialEnabled, isTrue);
+    });
+
+    testWidgets('sin sesión, volver a primer plano no pide el perfil', (
+      tester,
+    ) async {
+      final app = await montarApp(
+        tester,
+        handler: (o) async => ResponseBody.fromString('', 204),
+      );
+
+      await volverAPrimerPlano(tester);
+
+      expect(app.adapter.requests.where((r) => r.path == '/me'), isEmpty);
+    });
+
     testWidgets('apagar lo social (el perfil vuelve sin él) borra la copia', (
       tester,
     ) async {

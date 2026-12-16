@@ -308,6 +308,43 @@ class SessionController extends Notifier<SessionState> {
     state = SessionActive(user);
   }
 
+  /// Cambia lo social y compartir el cuadrante (spec 008). Si falla (sin red,
+  /// 422...) lanza [AuthException] y nada cambia en local; si va bien, la
+  /// sesión y la copia del perfil llevan la respuesta del servidor.
+  Future<void> cambiarAjustesSociales({
+    bool? socialEnabled,
+    bool? shareSchedule,
+  }) async {
+    final antes = state;
+    final user = await _repo.updateSocialSettings(
+      socialEnabled: socialEnabled,
+      shareSchedule: shareSchedule,
+    );
+    if (_mismaSesion(antes, user)) state = SessionActive(user);
+  }
+
+  /// Relee el perfil del servidor (al volver a primer plano): un cambio de
+  /// los ajustes hecho en otro dispositivo se ve aquí. Nunca lanza; sin
+  /// sesión no pide nada y un perfil de otra cuenta no se aplica.
+  Future<void> refrescarPerfil() async {
+    final antes = state;
+    if (antes is! SessionActive) return;
+    try {
+      final user = await _repo.fetchMe();
+      if (!_mismaSesion(antes, user) || !identical(state, antes)) return;
+      await ref.read(profileCacheProvider).write(user);
+      if (identical(state, antes)) state = SessionActive(user);
+    } catch (e) {
+      debugPrint('sesión: no se pudo refrescar el perfil (${e.runtimeType})');
+    }
+  }
+
+  bool _mismaSesion(SessionState antes, User user) =>
+      antes is SessionActive &&
+      antes.user.id == user.id &&
+      state is SessionActive &&
+      (state as SessionActive).user.id == user.id;
+
   /// Cierra la sesión en todos los dispositivos. Si no hay red, falla y la
   /// sesión local sigue abierta.
   Future<void> cerrarSesionEnTodos() async {
@@ -375,6 +412,17 @@ class SessionController extends Notifier<SessionState> {
     if (guardado == null && state is SessionActive) await sesionCaducada();
   }
 }
+
+/// Al volver a primer plano relee el perfil del servidor
+/// ([SessionController.refrescarPerfil]; spec 008: los ajustes de privacidad
+/// cambiados en otro dispositivo). Lo vigila `TaskilloApp`.
+final profileRefreshWatcherProvider = Provider<void>((ref) {
+  final observador = _AlVolver(
+    () => unawaited(ref.read(sessionProvider.notifier).refrescarPerfil()),
+  );
+  WidgetsBinding.instance.addObserver(observador);
+  ref.onDispose(() => WidgetsBinding.instance.removeObserver(observador));
+});
 
 /// Al volver a primer plano comprueba que la sesión guardada sigue
 /// ([SessionController.comprobarSesionGuardada]). Lo vigila `TaskilloApp`.

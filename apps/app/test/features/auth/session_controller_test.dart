@@ -19,6 +19,7 @@ import 'package:taskillo/features/stats/gamification_repository.dart';
 import 'package:taskillo/features/tasks/cup_marks.dart';
 import 'package:taskillo/features/tasks/pending_deletions.dart';
 import 'package:taskillo/data/generated/models/sync_entity.dart';
+import 'package:taskillo/data/generated/models/user.dart';
 import 'package:taskillo/sync/sync_engine.dart';
 import 'package:taskillo/sync/sync_rejections.dart';
 import 'package:taskillo/sync/sync_scheduler.dart';
@@ -1190,6 +1191,143 @@ void main() {
       await ctl().sesionCaducada();
 
       expect(prefs.containsKey(kSocialCacheKey), isFalse);
+    });
+  });
+
+  // Spec 008, T019 (research R5, R12): lo social y compartir el cuadrante.
+  group('ajustes sociales del perfil', () {
+    const copia = '{"version": 1, "ownerUserId": "u1"}';
+
+    Handler servidor(ResponseBody Function(RequestOptions o) alPatch) =>
+        (o) async {
+          if (o.path.endsWith('/auth/login')) {
+            return json(200, {
+              'user': {...userJson(), 'socialEnabled': true},
+              'tokens': tokensJson('A1', 'R1'),
+            });
+          }
+          if (o.method == 'PATCH' && o.path.endsWith('/me')) return alPatch(o);
+          return ResponseBody.fromString('', 204);
+        };
+
+    User usuario() => (estado() as SessionActive).user;
+
+    test('confirmado: la sesión y la copia del perfil cambian; al apagar lo '
+        'social se borra la copia social', () async {
+      montar(servidor((o) => json(200, {
+        'user': {...userJson(), 'socialEnabled': false, 'shareSchedule': true},
+      })));
+      await ctl().iniciarSesion('ana@ejemplo.com', 'x');
+      await prefs.setString(kSocialCacheKey, copia);
+
+      await ctl().cambiarAjustesSociales(
+        socialEnabled: false,
+        shareSchedule: true,
+      );
+
+      final patch = adapter.requests.lastWhere((r) => r.method == 'PATCH');
+      expect(patch.data, {'socialEnabled': false, 'shareSchedule': true});
+      expect((usuario().socialEnabled, usuario().shareSchedule), (false, true));
+      expect((cache.user!.socialEnabled, cache.user!.shareSchedule), (false, true));
+      expect(prefs.containsKey(kSocialCacheKey), isFalse);
+    });
+
+    test('encender compartir el cuadrante no borra la copia social', () async {
+      montar(servidor((o) => json(200, {
+        'user': {...userJson(), 'socialEnabled': true, 'shareSchedule': true},
+      })));
+      await ctl().iniciarSesion('ana@ejemplo.com', 'x');
+      await prefs.setString(kSocialCacheKey, copia);
+
+      await ctl().cambiarAjustesSociales(shareSchedule: true);
+
+      final patch = adapter.requests.lastWhere((r) => r.method == 'PATCH');
+      expect(patch.data, {'shareSchedule': true});
+      expect(usuario().shareSchedule, isTrue);
+      expect(prefs.getString(kSocialCacheKey), copia);
+    });
+
+    for (final (nombre, respuesta) in [
+      ('422', (RequestOptions o) => json(422, errorJson('validation_error'))),
+      (
+        'sin red',
+        (RequestOptions o) => throw DioException.connectionError(
+          requestOptions: o,
+          reason: 'sin red',
+        ),
+      ),
+    ]) {
+      test('$nombre: lanza y nada cambia en local', () async {
+        montar(servidor(respuesta));
+        await ctl().iniciarSesion('ana@ejemplo.com', 'x');
+        await prefs.setString(kSocialCacheKey, copia);
+        final antes = cache.user;
+
+        await expectLater(
+          ctl().cambiarAjustesSociales(socialEnabled: false),
+          throwsA(isA<AuthException>()),
+        );
+
+        expect(usuario().socialEnabled, isTrue);
+        expect(cache.user, antes);
+        expect(prefs.getString(kSocialCacheKey), copia);
+      });
+    }
+
+    test('refrescar el perfil trae el cambio hecho en otro dispositivo', () async {
+      montar((o) async {
+        if (o.path.endsWith('/auth/login')) {
+          return json(200, {'user': userJson(), 'tokens': tokensJson('A1', 'R1')});
+        }
+        if (o.method == 'GET' && o.path.endsWith('/me')) {
+          return json(200, {
+            'user': {...userJson(), 'socialEnabled': true, 'displayName': 'Ana B'},
+          });
+        }
+        return ResponseBody.fromString('', 204);
+      });
+      await ctl().iniciarSesion('ana@ejemplo.com', 'x');
+      expect(usuario().socialEnabled, isFalse);
+
+      await ctl().refrescarPerfil();
+
+      expect((usuario().socialEnabled, usuario().displayName), (true, 'Ana B'));
+      expect(cache.user!.socialEnabled, isTrue);
+    });
+
+    test('refrescar el perfil sin red o sin sesión no cambia nada ni lanza', () async {
+      montar((o) async {
+        if (o.path.endsWith('/auth/login')) {
+          return json(200, {'user': userJson(), 'tokens': tokensJson('A1', 'R1')});
+        }
+        throw DioException.connectionError(requestOptions: o, reason: 'sin red');
+      });
+      await ctl().refrescarPerfil(); // sin sesión
+      expect(adapter.requests.where((r) => r.path.endsWith('/me')), isEmpty);
+
+      await ctl().iniciarSesion('ana@ejemplo.com', 'x');
+      await ctl().refrescarPerfil();
+      expect(usuario().displayName, 'Ana');
+    });
+
+    test('un perfil de otra cuenta (la sesión cambió mientras tanto) no se aplica', () async {
+      montar((o) async {
+        if (o.path.endsWith('/auth/login')) {
+          return json(200, {'user': userJson(), 'tokens': tokensJson('A1', 'R1')});
+        }
+        if (o.method == 'GET' && o.path.endsWith('/me')) {
+          return json(200, {
+            'user': {...userJson(), 'id': 'u9', 'username': 'otro'},
+          });
+        }
+        return ResponseBody.fromString('', 204);
+      });
+      await ctl().iniciarSesion('ana@ejemplo.com', 'x');
+
+      await ctl().refrescarPerfil();
+
+      expect(usuario().id, 'u1');
+      expect(cache.user!.id, 'u1');
     });
   });
 
