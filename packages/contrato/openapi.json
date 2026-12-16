@@ -1655,6 +1655,90 @@
         ],
         "additionalProperties": false
       },
+      "FriendRanking": {
+        "type": "object",
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/RankingPeriod"
+          },
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "lateDays": {
+            "type": "integer",
+            "description": "RANKING_LATE_DAYS: las copas registradas con más retraso no cuentan aquí"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RankingEntry"
+            }
+          }
+        },
+        "required": [
+          "period",
+          "from",
+          "to",
+          "lateDays",
+          "entries"
+        ],
+        "additionalProperties": false
+      },
+      "RankingPeriod": {
+        "type": "string",
+        "enum": [
+          "week",
+          "month",
+          "year"
+        ]
+      },
+      "RankingEntry": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "username": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "isMe": {
+            "type": "boolean"
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "De competición: los empatados comparten posición (1, 1, 3)"
+          },
+          "cups": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "currentStreak": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Racha actual con el \"hoy\" de su zona"
+          }
+        },
+        "required": [
+          "userId",
+          "username",
+          "displayName",
+          "isMe",
+          "position",
+          "cups",
+          "currentStreak"
+        ],
+        "additionalProperties": false
+      },
       "CreateInviteResponse": {
         "type": "object",
         "properties": {
@@ -3990,6 +4074,109 @@
           },
           "422": {
             "description": "validation_error: fecha que falta o no válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited: límite social por usuario (research R10) (cabecera Retry-After)",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos que hay que esperar",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/friends/ranking": {
+      "get": {
+        "tags": [
+          "Social"
+        ],
+        "summary": "Ranking de copas entre mis amigos y yo",
+        "description": "Semana (lunes a domingo), mes o año que contienen date (por defecto, hoy en mi zona). Miembros: yo y mis amigos aceptados con lo social encendido. Copas de todos los grupos; no cuentan las registradas con más de lateDays días de retraso (también en mi fila). Orden cups DESC, username ASC; posición de competición. Racha actual de cada uno con su día.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/RankingPeriod"
+            },
+            "required": true,
+            "name": "period",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "description": "Ancla del periodo (por defecto, hoy en mi zona)"
+            },
+            "required": false,
+            "description": "Ancla del periodo (por defecto, hoy en mi zona)",
+            "name": "date",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ranking",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FriendRanking"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token de acceso ausente o no válido",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Siempre \"Bearer\"",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "social_disabled: quien llama tiene lo social apagado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "validation_error: periodo o fecha no válidos",
             "content": {
               "application/json": {
                 "schema": {

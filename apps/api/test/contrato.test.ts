@@ -59,6 +59,7 @@ const SOCIAL_ROUTES = [
   'POST /api/v1/invites/preview',
   'POST /api/v1/invites/accept',
   'GET /api/v1/friends/{userId}/schedule',
+  'GET /api/v1/friends/ranking',
 ];
 
 /** Las que pueden dar el 404 uniforme y el 403 social_disabled (contracts/api.md §0). */
@@ -138,6 +139,7 @@ describe('cobertura de contracts/api.md (T019)', () => {
       'POST /api/v1/invites/preview',
       'POST /api/v1/invites/accept',
       'GET /api/v1/friends/{userId}/schedule',
+      'GET /api/v1/friends/ranking',
     ];
     for (const clave of con422) expect(esErrorComun(ops[clave].responses['422']), clave).toBe(true);
   });

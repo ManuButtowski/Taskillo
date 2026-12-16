@@ -78,3 +78,72 @@ export async function makeFriends(sql: Sql, a: string, b: string) {
   await sql`INSERT INTO friendships (id, requester_id, addressee_id, status, accepted_at)
             VALUES (${randomUUID()}, ${a}, ${b}, 'accepted', now())`;
 }
+
+const ARGON = '$argon2id$v=19$m=19456,t=2,p=1$c2FsdA$aGFzaA';
+
+/** Usuario creado por SQL (sin sesión), con lo social y la zona a elección. */
+export async function insertUser(
+  sql: Sql,
+  username: string,
+  opts: { social?: boolean; share?: boolean; timezone?: string; displayName?: string } = {},
+): Promise<string> {
+  const id = randomUUID();
+  await sql`INSERT INTO users (id, email, password_hash, username, display_name, timezone, social_enabled, share_schedule)
+            VALUES (${id}, ${`${username}@example.com`}, ${ARGON}, ${username}, ${opts.displayName ?? `Nombre ${username}`},
+                    ${opts.timezone ?? 'Europe/Madrid'}, ${opts.social ?? true}, ${opts.share ?? false})`;
+  return id;
+}
+
+/** Tarea diaria viva del usuario (opcionalmente en un grupo), para colgarle completados. */
+export async function insertTask(sql: Sql, userId: string, groupId: string | null = null, title = 'Tarea'): Promise<string> {
+  const id = randomUUID();
+  await sql`INSERT INTO tasks (id, user_id, group_id, title, recurrence_type, recurrence_start_date)
+            VALUES (${id}, ${userId}, ${groupId}, ${title}, 'DAILY', '2000-01-01')`;
+  return id;
+}
+
+/** Grupo del usuario por SQL. */
+export async function insertGroup(
+  sql: Sql,
+  userId: string,
+  name: string,
+  opts: { color?: string; visible?: boolean; mode?: 'BUSY' | 'HIDDEN'; deleted?: boolean } = {},
+): Promise<string> {
+  const id = randomUUID();
+  await sql`INSERT INTO task_groups (id, user_id, name, color_hex, is_visible_to_friends, private_schedule_mode, deleted_at)
+            VALUES (${id}, ${userId}, ${name}, ${opts.color ?? '#3B82F6'}, ${opts.visible ?? false}, ${opts.mode ?? 'BUSY'},
+                    ${opts.deleted ? sql`now()` : null})`;
+  return id;
+}
+
+let occurrence = 0;
+/**
+ * Completado con su copa por SQL. `received_on` por defecto = `cup_date` (registrado a tiempo). El
+ * `occurrence_date` es único por fila (no importa para las copas).
+ */
+export async function insertCup(
+  sql: Sql,
+  userId: string,
+  taskId: string,
+  cupDate: string,
+  opts: { receivedOn?: string; points?: 0 | 1; deleted?: boolean; completedAt?: string } = {},
+): Promise<string> {
+  const id = randomUUID();
+  const occ = new Date(Date.UTC(2000, 0, 1) + ++occurrence * 86_400_000).toISOString().slice(0, 10);
+  await sql`INSERT INTO task_completions (id, task_id, user_id, occurrence_date, completed_at, points_awarded, cup_date, received_on, deleted_at)
+            VALUES (${id}, ${taskId}, ${userId}, ${occ}, ${opts.completedAt ?? `${cupDate}T12:00:00Z`}, ${opts.points ?? 1},
+                    ${cupDate}, ${opts.receivedOn ?? cupDate}, ${opts.deleted ? sql`now()` : null})`;
+  return id;
+}
+
+/** `YYYY-MM-DD` desplazada `days` días. */
+export function addDays(date: string, days: number): string {
+  const d = new Date(`${date}T00:00:00.000Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Hoy en una zona IANA (como `(now() AT TIME ZONE tz)::date`). */
+export function todayIn(timezone: string): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+}

@@ -154,3 +154,33 @@ export const FriendScheduleResponse = z
 
 export type FriendScheduleItemOut = z.infer<typeof FriendScheduleItem>;
 export type FriendScheduleOut = z.infer<typeof FriendScheduleResponse>;
+
+// Ranking entre amigos (contracts/api.md §6, research R4).
+export const RANKING_PERIODS = ['week', 'month', 'year'] as const;
+export const RankingPeriod = z.enum(RANKING_PERIODS).openapi('RankingPeriod');
+
+export const RankingEntry = z
+  .strictObject({
+    userId,
+    username: z.string(),
+    displayName: z.string(),
+    isMe: z.boolean(),
+    position: z.number().int().openapi({ minimum: 1, description: 'De competición: los empatados comparten posición (1, 1, 3)' }),
+    cups: z.number().int().openapi({ minimum: 0 }),
+    currentStreak: z.number().int().openapi({ minimum: 0, description: 'Racha actual con el "hoy" de su zona' }),
+  })
+  .openapi('RankingEntry');
+
+export const FriendRanking = z
+  .strictObject({
+    period: RankingPeriod,
+    from: z.string().openapi({ format: 'date' }),
+    to: z.string().openapi({ format: 'date' }),
+    lateDays: z.number().int().openapi({ description: 'RANKING_LATE_DAYS: las copas registradas con más retraso no cuentan aquí' }),
+    entries: z.array(RankingEntry),
+  })
+  .openapi('FriendRanking');
+
+export type RankingPeriodName = z.infer<typeof RankingPeriod>;
+export type RankingEntryOut = z.infer<typeof RankingEntry>;
+export type FriendRankingOut = z.infer<typeof FriendRanking>;
