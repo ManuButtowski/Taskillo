@@ -1739,6 +1739,69 @@
         ],
         "additionalProperties": false
       },
+      "FriendCups": {
+        "type": "object",
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/RankingPeriod"
+          },
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Suma de groups y others: las cups del ranking en ese periodo"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FriendCupsGroup"
+            }
+          },
+          "others": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Grupos no visibles, sin grupo, grupos o tareas borrados"
+          }
+        },
+        "required": [
+          "period",
+          "from",
+          "to",
+          "total",
+          "groups",
+          "others"
+        ],
+        "additionalProperties": false
+      },
+      "FriendCupsGroup": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "colorHex": {
+            "type": "string",
+            "pattern": "^#[0-9A-Fa-f]{6}$"
+          },
+          "cups": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "name",
+          "colorHex",
+          "cups"
+        ],
+        "additionalProperties": false
+      },
       "CreateInviteResponse": {
         "type": "object",
         "properties": {
@@ -4167,6 +4230,128 @@
           },
           "403": {
             "description": "social_disabled: quien llama tiene lo social apagado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "validation_error: periodo o fecha no válidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited: límite social por usuario (research R10) (cabecera Retry-After)",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos que hay que esperar",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/friends/{userId}/cups": {
+      "get": {
+        "tags": [
+          "Social"
+        ],
+        "summary": "Desglose de copas de un amigo por grupo",
+        "description": "Exige amistad aceptada, sin bloqueos, y el amigo con lo social encendido (no hace falta compartir el cuadrante); si no, o si soy yo, el 404 uniforme. groups: solo sus grupos vivos y visibles para amigos, por el grupo actual de la tarea, con copas, ordenados por cups DESC y name ASC. others: todo lo demás. total = cups de su fila del ranking en ese periodo.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "userId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "$ref": "#/components/schemas/RankingPeriod"
+            },
+            "required": true,
+            "name": "period",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "description": "Ancla del periodo (por defecto, hoy en mi zona)"
+            },
+            "required": false,
+            "description": "Ancla del periodo (por defecto, hoy en mi zona)",
+            "name": "date",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Desglose",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FriendCups"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token de acceso ausente o no válido",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Siempre \"Bearer\"",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "social_disabled: quien llama tiene lo social apagado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no existe, no es visible o sin permiso (siempre el mismo cuerpo: {\"error\":{\"code\":\"not_found\",\"message\":\"No encontrado.\"}})",
             "content": {
               "application/json": {
                 "schema": {

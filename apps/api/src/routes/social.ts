@@ -22,13 +22,14 @@ import {
   sendRequest,
   unblockUser,
 } from '../social/friendships.js';
-import { friendRanking } from '../social/ranking.js';
+import { friendCups, friendRanking } from '../social/ranking.js';
 import { friendSchedule } from '../social/schedule.js';
 import { notFoundFloor, respondStrict, socialNotFound, type SocialVariables } from '../social/not-found.js';
 import {
   BlockRequest,
   BlocksResponse,
   FriendRequestResponse,
+  FriendCups,
   FriendRanking,
   FriendResponse,
   FriendScheduleResponse,
@@ -331,6 +332,39 @@ export function socialRoutes(ctx: AppContext) {
       const result = await friendRanking(ctx.db, c.get('userId'), period, date, ctx.rankingLateDays);
       if ('denied' in result) return deny(c, result.denied);
       return respondStrict(c, ctx.logger, FriendRanking, result.ranking) as never;
+    },
+  );
+
+  r.openapi(
+    createRoute({
+      method: 'get',
+      path: '/friends/{userId}/cups',
+      tags,
+      summary: 'Desglose de copas de un amigo por grupo',
+      description:
+        'Exige amistad aceptada, sin bloqueos, y el amigo con lo social encendido (no hace falta compartir el cuadrante); si no, o si soy yo, el 404 uniforme. groups: solo sus grupos vivos y visibles para amigos, por el grupo actual de la tarea, con copas, ordenados por cups DESC y name ASC. others: todo lo demás. total = cups de su fila del ranking en ese periodo.',
+      security,
+      middleware: guard(ctx, 'read'),
+      request: {
+        params: userIdParam,
+        query: z.object({
+          period: RankingPeriod,
+          date: DateOnly.optional().openapi({ format: 'date', description: 'Ancla del periodo (por defecto, hoy en mi zona)' }),
+        }),
+      },
+      responses: {
+        200: { description: 'Desglose', content: { 'application/json': { schema: FriendCups } } },
+        ...common,
+        403: forbidden403,
+        404: notFound404,
+        422: errorResponse('validation_error: periodo o fecha no válidos'),
+      },
+    }),
+    async (c) => {
+      const { period, date } = c.req.valid('query');
+      const result = await friendCups(ctx.db, c.get('userId'), c.req.valid('param').userId, period, date, ctx.rankingLateDays);
+      if ('denied' in result) return deny(c, result.denied);
+      return respondStrict(c, ctx.logger, FriendCups, result.cups) as never;
     },
   );
 

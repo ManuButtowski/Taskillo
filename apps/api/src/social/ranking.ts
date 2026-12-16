@@ -8,13 +8,17 @@
 // - Orden `cups DESC, username ASC` (único y en minúsculas); posición de competición (1, 1, 3).
 // - Racha actual de cada miembro con su "hoy" y todas sus copas (`cups/streaks.ts`), con una ventana
 //   de días que se amplía solo para quien llega a su borde.
+// - Desglose de un amigo (`friendCups`): mismas copas que su fila del ranking, por el grupo efectivo
+//   actual de la tarea viva; solo los grupos vivos y visibles salen con nombre y color (el SQL ni
+//   siquiera lee los demás), el resto suma en `others`.
 // Sin agregados ni caché: consulta directa con `idx_task_completions_cup_day`. Todo se lee en una
 // transacción REPEATABLE READ READ ONLY (un único instante).
 import { sql } from 'drizzle-orm';
 import type { DbExecutor } from '../auth/sessions.js';
 import { computeStreak, type StreakGoal } from '../cups/streaks.js';
 import type { Database } from '../db/client.js';
-import type { FriendRankingOut, RankingEntryOut, RankingPeriodName } from './schemas.js';
+import { decideAccess, resolveAccess, type AccessResult } from './access.js';
+import type { FriendCupsOut, FriendRankingOut, RankingEntryOut, RankingPeriodName } from './schemas.js';
 
 type Db = Database['db'];
 
@@ -190,6 +194,67 @@ export async function friendRanking(
         });
       });
       return { ranking: { period, from, to, lateDays, entries } };
+    },
+    { isolationLevel: 'repeatable read', accessMode: 'read only' },
+  );
+}
+
+/**
+ * Desglose de copas del amigo `targetUserId` en el periodo (FR-016). Acceso de `cups` (R2): amistad
+ * aceptada, sin bloqueos y el amigo con lo social encendido (no hace falta compartir el cuadrante).
+ * El ancla por defecto es hoy en la zona de quien consulta, como en el ranking.
+ */
+export async function friendCups(
+  db: Db,
+  viewerId: string,
+  targetUserId: string,
+  period: RankingPeriodName,
+  date: string | undefined,
+  lateDays: number,
+): Promise<{ denied: Exclude<AccessResult, 'ok'> } | { cups: FriendCupsOut }> {
+  return db.transaction(
+    async (tx) => {
+      const access = await resolveAccess(tx, viewerId, { userId: targetUserId });
+      const decision = decideAccess('cups', access.facts);
+      if (decision !== 'ok') return { denied: decision };
+      const ownerId = access.target!.id;
+      let anchor = date;
+      if (anchor === undefined) {
+        const [row] = (await tx.execute(sql`
+          SELECT (now() AT TIME ZONE timezone)::date::text AS today FROM users WHERE id = ${viewerId}::uuid`)) as unknown as {
+          today: string;
+        }[];
+        anchor = row!.today;
+      }
+      const { from, to } = periodRange(period, anchor);
+      // Grupo efectivo actual: el de la tarea viva, si está vivo y es visible. El id del grupo solo
+      // agrupa (dos grupos con el mismo nombre no se mezclan); no sale del módulo.
+      const rows = (await tx.execute(sql`
+        SELECT g.id IS NOT NULL AS shown, g.name, g.color_hex, sum(c.points_awarded)::int AS cups
+        FROM task_completions c
+        LEFT JOIN tasks t ON t.id = c.task_id AND t.user_id = c.user_id AND t.deleted_at IS NULL
+        LEFT JOIN task_groups g
+          ON g.id = t.group_id AND g.user_id = c.user_id AND g.deleted_at IS NULL AND g.is_visible_to_friends
+        WHERE c.user_id = ${ownerId}::uuid AND c.deleted_at IS NULL
+          AND c.cup_date BETWEEN ${from}::date AND ${to}::date
+          AND c.received_on - c.cup_date <= ${lateDays}
+        GROUP BY g.id, g.name, g.color_hex`)) as unknown as {
+        shown: boolean;
+        name: string | null;
+        color_hex: string | null;
+        cups: number;
+      }[];
+      const groups: FriendCupsOut['groups'] = [];
+      let others = 0;
+      for (const r of rows) {
+        if (r.cups <= 0) continue;
+        if (r.shown) groups.push({ name: r.name!, colorHex: r.color_hex!, cups: r.cups });
+        else others += r.cups;
+      }
+      const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+      groups.sort((a, b) => b.cups - a.cups || cmp(a.name, b.name) || cmp(a.colorHex, b.colorHex));
+      const total = groups.reduce((sum, g) => sum + g.cups, others);
+      return { cups: { period, from, to, total, groups, others } };
     },
     { isolationLevel: 'repeatable read', accessMode: 'read only' },
   );

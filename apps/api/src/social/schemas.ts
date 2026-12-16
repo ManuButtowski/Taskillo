@@ -184,3 +184,26 @@ export const FriendRanking = z
 export type RankingPeriodName = z.infer<typeof RankingPeriod>;
 export type RankingEntryOut = z.infer<typeof RankingEntry>;
 export type FriendRankingOut = z.infer<typeof FriendRanking>;
+
+// Desglose de copas de un amigo (contracts/api.md §6, research R4; FR-016, FR-017). Sin id de grupo
+// ni nada de los grupos no visibles: todo eso suma en `others`.
+export const FriendCupsGroup = z
+  .strictObject({
+    name: z.string(),
+    colorHex: z.string().openapi({ pattern: '^#[0-9A-Fa-f]{6}$' }),
+    cups: z.number().int().openapi({ minimum: 1 }),
+  })
+  .openapi('FriendCupsGroup');
+
+export const FriendCups = z
+  .strictObject({
+    period: RankingPeriod,
+    from: z.string().openapi({ format: 'date' }),
+    to: z.string().openapi({ format: 'date' }),
+    total: z.number().int().openapi({ minimum: 0, description: 'Suma de groups y others: las cups del ranking en ese periodo' }),
+    groups: z.array(FriendCupsGroup),
+    others: z.number().int().openapi({ minimum: 0, description: 'Grupos no visibles, sin grupo, grupos o tareas borrados' }),
+  })
+  .openapi('FriendCups');
+
+export type FriendCupsOut = z.infer<typeof FriendCups>;

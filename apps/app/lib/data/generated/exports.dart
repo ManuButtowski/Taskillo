@@ -16,6 +16,8 @@ export 'models/error2_error.dart';
 export 'models/exception_kind.dart';
 export 'models/forgot_password_request.dart';
 export 'models/friend.dart';
+export 'models/friend_cups.dart';
+export 'models/friend_cups_group.dart';
 export 'models/friend_ranking.dart';
 export 'models/friend_request_response.dart';
 export 'models/friend_request_response_object2_result.dart';

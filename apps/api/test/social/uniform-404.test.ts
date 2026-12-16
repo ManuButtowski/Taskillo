@@ -184,6 +184,12 @@ const ROUTES: RouteSpec[] = [
     send: (x) => getJson(t.app, `/friends/${x.id}/schedule?date=2026-12-16`, auth()),
     status: (d) => ({ ok: 200, not_found: 404, social_disabled: 403, self: 422, blocked_by_you: 409 })[d],
   },
+  {
+    name: 'GET /friends/{userId}/cups',
+    access: 'cups',
+    send: (x) => getJson(t.app, `/friends/${x.id}/cups?period=month&date=2026-12-16`, auth()),
+    status: (d) => ({ ok: 200, not_found: 404, social_disabled: 403, self: 422, blocked_by_you: 409 })[d],
+  },
 ];
 
 const IDEMPOTENT: { name: string; send: (x: Target) => Response | Promise<Response> }[] = [

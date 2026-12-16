@@ -84,6 +84,12 @@ export const SOCIAL_ROUTES: SocialRoute[] = [
     send: (t, a, x) => getJson(t.app, `/friends/ranking?period=week&date=${x.date}`, bearer(a)),
   },
   {
+    key: 'GET /api/v1/friends/:userId/cups',
+    cover: M,
+    limit: 'read',
+    send: (t, a, x) => getJson(t.app, `/friends/${x.userId}/cups?period=month&date=${x.date}`, bearer(a)),
+  },
+  {
     key: 'GET /api/v1/blocks',
     cover: exempt('sin destino: solo mis bloqueos'),
     limit: 'read',
