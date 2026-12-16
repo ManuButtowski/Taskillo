@@ -2669,6 +2669,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "rate_limited: más de 30 cambios sociales por minuto (socialWrite), con Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }

@@ -10,6 +10,7 @@ import type { PushNotifier } from '../../src/push/notifier.js';
 import { freshIp, loginBody, registerAccount, type Account } from '../support/accounts.js';
 import { buildTestApp, type TestApp } from '../support/app.js';
 import { setupTestDb, truncateAll } from '../support/db.js';
+import { FakeClock } from '../support/fake-clock.js';
 import { bearer, getJson, patchJson, postJson } from '../support/http.js';
 
 let db: Database;
@@ -171,15 +172,52 @@ describe('PATCH /groups/{groupId}/privacy', () => {
     const antesBorrado = await dbGroup(borrado.id);
 
     const bodies: string[] = [];
+    const headers: string[] = [];
     for (const id of [ajeno.id, borrado.id, uuidv7(), 'no-es-un-uuid']) {
       const res = await patchPrivacy(t, ana, id, { isVisibleToFriends: true });
       expect(res.status, id).toBe(404);
+      headers.push(JSON.stringify([...res.headers.entries()].filter(([k]) => k !== 'date').sort()));
       expect(res.headers.get('content-type')).toMatch(/^application\/json/);
       bodies.push(await res.text());
     }
     expect(new Set(bodies)).toEqual(new Set([NOT_FOUND]));
+    expect(new Set(headers)).toHaveProperty('size', 1);
     expect(await dbGroup(ajeno.id)).toEqual(antes);
     expect(await dbGroup(borrado.id)).toEqual(antesBorrado);
+  });
+
+  it('el 404 pasa por socialNotFound: no sale antes del suelo de tiempo (reloj falso)', async () => {
+    const clock = new FakeClock();
+    const t = buildTestApp({ db, timing: { clock, floorMs: 50 } });
+    const ana = await registerAccount(t, 'ana@example.com');
+    const g = await createGroup(t, ana);
+    clock.sleeps = [];
+    expect((await patchPrivacy(t, ana, uuidv7(), { isVisibleToFriends: true })).status).toBe(404);
+    expect(clock.sleeps).toEqual([50]);
+    clock.sleeps = [];
+    expect((await patchPrivacy(t, ana, g.id, { isVisibleToFriends: true })).status).toBe(200);
+    expect(clock.sleeps).toEqual([]);
+  });
+
+  it('sesión viva (R11): tras cerrar sesión en todos, el token de acceso aún válido recibe 401 y no cambia nada', async () => {
+    const { t, ana } = await setup();
+    const g = await createGroup(t, ana);
+    expect((await postJson(t.app, '/auth/logout-all', undefined, bearer(ana.accessToken))).status).toBe(204);
+    expect((await patchPrivacy(t, ana, g.id, { isVisibleToFriends: true })).status).toBe(401);
+    expect(await dbGroup(g.id)).toMatchObject({ is_visible_to_friends: false, version: g.version });
+  });
+
+  it('límite socialWrite (R10): el cambio 31 en un minuto da 429 con Retry-After, antes de consultar nada', async () => {
+    const { t, ana } = await setup();
+    const g = await createGroup(t, ana);
+    for (let i = 0; i < 30; i++) {
+      expect((await patchPrivacy(t, ana, g.id, { isVisibleToFriends: i % 2 === 0 })).status).toBe(200);
+    }
+    for (const id of [g.id, uuidv7()]) {
+      const res = await patchPrivacy(t, ana, id, { isVisibleToFriends: true });
+      expect(res.status).toBe(429);
+      expect(res.headers.get('retry-after')).toMatch(/^\d+$/);
+    }
   });
 
   it('cuerpo vacío, modo no válido o tipo no booleano: 422', async () => {

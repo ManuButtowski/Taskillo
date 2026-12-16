@@ -34,6 +34,18 @@ export const LIMITS = {
   syncPull: { max: 120, windowMs: MINUTE },
   /** PUT y DELETE /me/push-token juntos, por user_id (spec 006). */
   pushToken: { max: 10, windowMs: MINUTE },
+  /**
+   * Spec 008 (research R10), por user_id. Búsqueda, solicitud por nombre y vista previa y aceptación
+   * de invitaciones comparten socialLookup (por minuto y por hora): son las vías que revelan si un
+   * nombre o un token existe. Cuentan todos los intentos, no solo los 404 (si no, el propio límite
+   * delataría qué nombres existen).
+   */
+  socialLookup: { max: 10, windowMs: MINUTE },
+  socialLookupHour: { max: 60, windowMs: HOUR },
+  /** Aceptar, rechazar, eliminar, bloquear, desbloquear, privacidad de grupo, crear y revocar invitaciones. */
+  socialWrite: { max: 30, windowMs: MINUTE },
+  /** Lista, cuadrante, ranking, desglose, bloqueados e invitaciones. */
+  socialRead: { max: 60, windowMs: MINUTE },
 } as const satisfies Record<string, Limit>;
 
 export type Clock = () => number;
@@ -195,6 +207,33 @@ export function rateLimitFailures(
       if (!failed) reservation.release();
     }
   };
+}
+
+export type SocialLimitKind = 'lookup' | 'write' | 'read';
+
+const SOCIAL_LIMITS: Record<SocialLimitKind, { name: string; limit: Limit }[]> = {
+  lookup: [
+    { name: 'socialLookup', limit: LIMITS.socialLookup },
+    { name: 'socialLookupHour', limit: LIMITS.socialLookupHour },
+  ],
+  write: [{ name: 'socialWrite', limit: LIMITS.socialWrite }],
+  read: [{ name: 'socialRead', limit: LIMITS.socialRead }],
+};
+
+/**
+ * Límite de las rutas sociales por user_id (research R10). Va justo después de requireAuth y antes de
+ * cualquier consulta: el 429 llega igual exista o no el destino. Las rutas del mismo tipo comparten
+ * contador (la clave no lleva la ruta).
+ */
+export function socialRateLimit(limiter: SlidingWindowLimiter, kind: SocialLimitKind): MiddlewareHandler {
+  return rateLimit(
+    limiter,
+    SOCIAL_LIMITS[kind].map(({ name, limit }) => ({
+      name,
+      limit,
+      key: (c) => (c.get('userId') as string | undefined) ?? null,
+    })),
+  );
 }
 
 /** Correo del cuerpo JSON normalizado con `emailLimitKey` para limitar por correo; `null` si no hay. */

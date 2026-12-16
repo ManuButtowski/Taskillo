@@ -9,6 +9,7 @@ import {
   rateLimit,
   schedulePrune,
   SlidingWindowLimiter,
+  socialRateLimit,
 } from '../../src/lib/rate-limit.js';
 
 describe('normalizeIp (IPv6 por /64)', () => {
@@ -197,5 +198,74 @@ describe('SlidingWindowLimiter.peek y límites de T019a', () => {
 
   it('MAX_WINDOW_MS cubre todas las ventanas', () => {
     for (const l of Object.values(LIMITS)) expect(MAX_WINDOW_MS).toBeGreaterThanOrEqual(l.windowMs);
+  });
+});
+
+describe('límites sociales por user_id (spec 008, research R10)', () => {
+  it('LIMITS: socialLookup 10/min y 60/h, socialWrite 30/min, socialRead 60/min', () => {
+    expect(LIMITS.socialLookup).toEqual({ max: 10, windowMs: 60_000 });
+    expect(LIMITS.socialLookupHour).toEqual({ max: 60, windowMs: 60 * 60_000 });
+    expect(LIMITS.socialWrite).toEqual({ max: 30, windowMs: 60_000 });
+    expect(LIMITS.socialRead).toEqual({ max: 60, windowMs: 60_000 });
+  });
+
+  /** Dos rutas que comparten el mismo tipo de límite y una tercera de otro tipo. */
+  function socialApp(now: () => number) {
+    const limiter = new SlidingWindowLimiter(now);
+    const app = new Hono<{ Variables: { userId: string } }>();
+    app.use('*', async (c, next) => {
+      c.set('userId', c.req.header('x-user') ?? 'u1');
+      await next();
+    });
+    let reached = 0;
+    const ok = (c: { text: (s: string) => Response }) => {
+      reached++;
+      return c.text('ok');
+    };
+    app.post('/lookup', socialRateLimit(limiter, 'lookup'), ok);
+    app.post('/request', socialRateLimit(limiter, 'lookup'), ok);
+    app.post('/write', socialRateLimit(limiter, 'write'), ok);
+    app.get('/read', socialRateLimit(limiter, 'read'), ok);
+    return { app, reached: () => reached };
+  }
+
+  it('búsqueda y solicitud comparten el límite: la undécima en un minuto da 429 con Retry-After sin llegar a la ruta', async () => {
+    let t = 0;
+    const { app, reached } = socialApp(() => t);
+    for (let i = 0; i < 10; i++) {
+      expect((await app.request(i % 2 ? '/lookup' : '/request', { method: 'POST' })).status).toBe(200);
+    }
+    const res = await app.request('/lookup', { method: 'POST' });
+    expect(res.status).toBe(429);
+    expect(res.headers.get('retry-after')).toBe('60');
+    expect(await res.json()).toEqual({
+      error: { code: 'rate_limited', message: 'Demasiados intentos. Inténtalo de nuevo más tarde.' },
+    });
+    expect(reached()).toBe(10);
+    // Otro usuario y otro tipo de límite no se ven afectados.
+    expect((await app.request('/lookup', { method: 'POST', headers: { 'x-user': 'u2' } })).status).toBe(200);
+    expect((await app.request('/write', { method: 'POST' })).status).toBe(200);
+    // Tras el minuto vuelve a dejar.
+    t += 60_001;
+    expect((await app.request('/lookup', { method: 'POST' })).status).toBe(200);
+  });
+
+  it('búsqueda: como mucho 60 por hora aunque se repartan en minutos', async () => {
+    let t = 0;
+    const { app } = socialApp(() => t);
+    for (let i = 0; i < 60; i++) {
+      if (i % 10 === 0) t += 61_000;
+      expect((await app.request('/lookup', { method: 'POST' })).status, `intento ${i}`).toBe(200);
+    }
+    t += 61_000;
+    expect((await app.request('/lookup', { method: 'POST' })).status).toBe(429);
+  });
+
+  it('escritura 30/min y lectura 60/min', async () => {
+    const { app } = socialApp(() => 0);
+    for (let i = 0; i < 30; i++) expect((await app.request('/write', { method: 'POST' })).status).toBe(200);
+    expect((await app.request('/write', { method: 'POST' })).status).toBe(429);
+    for (let i = 0; i < 60; i++) expect((await app.request('/read')).status).toBe(200);
+    expect((await app.request('/read')).status).toBe(429);
   });
 });

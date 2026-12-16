@@ -3,13 +3,17 @@
 // atrasado volvería a hacer visible un grupo ocultado desde otro (excepción al principio III,
 // plan.md "Complexity Tracking"). Escribe con el cerrojo de sincronización del usuario y pasa por
 // sync_touch() (nueva version y server_seq): los demás dispositivos lo reciben en el pull de
-// siempre, y se les avisa como tras un push. No exige lo social encendido.
+// siempre, y se les avisa como tras un push. No exige lo social encendido. Como las rutas sociales
+// (T006): 404 uniforme con suelo de tiempo (socialNotFound), límite socialWrite y sesión viva (R11).
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { AppContext } from '../app.js';
+import { requireLiveSession } from '../auth/live-session.js';
 import { requireAuth, type AuthVariables } from '../auth/middleware.js';
 import { PRIVATE_SCHEDULE_MODES, taskGroups } from '../db/schema.js';
-import { errorBody, validationHook } from '../lib/errors.js';
+import { validationHook } from '../lib/errors.js';
+import { socialRateLimit } from '../lib/rate-limit.js';
+import { notFoundFloor, socialNotFound, type SocialVariables } from '../social/not-found.js';
 import { getSyncEntity } from '../sync/entities.js';
 import { lockUserSync } from '../sync/lock.js';
 import { TaskGroupRow } from '../sync/schemas.js';
@@ -48,20 +52,22 @@ const privacyRoute = createRoute({
     401: unauthorizedResponse(),
     404: errorResponse('not_found: el grupo no existe, está borrado o es de otra cuenta (siempre el mismo cuerpo)'),
     422: errorResponse('validation_error: cuerpo vacío, modo que no es BUSY ni HIDDEN o valor que no es booleano'),
+    429: errorResponse('rate_limited: más de 30 cambios sociales por minuto (socialWrite), con Retry-After'),
   },
 });
 
 export function groupPrivacyRoutes(ctx: AppContext) {
-  const r = new OpenAPIHono<{ Variables: AuthVariables }>({ defaultHook: validationHook });
+  const r = new OpenAPIHono<{ Variables: AuthVariables & SocialVariables }>({ defaultHook: validationHook });
   const groupDef = getSyncEntity('taskGroup')!;
-  r.use('/groups/*', requireAuth(ctx.jwtSecret));
+  r.use('/groups/*', notFoundFloor(ctx.timing), requireAuth(ctx.jwtSecret));
+  r.use('/groups/*', socialRateLimit(ctx.limiter, 'write'), requireLiveSession(ctx.db));
 
   r.openapi(privacyRoute, async (c) => {
     const userId = c.get('userId');
     const { groupId } = c.req.valid('param');
     const { isVisibleToFriends, privateScheduleMode } = c.req.valid('json');
     // El mismo cuerpo para "no existe", "borrado", "de otra cuenta" e id mal formado (R2).
-    const notFound = () => c.json(errorBody('not_found', 'No encontrado.'), 404);
+    const notFound = () => socialNotFound(c);
     if (!UUID.test(groupId)) return notFound();
 
     const result = await ctx.db.transaction(async (tx) => {
