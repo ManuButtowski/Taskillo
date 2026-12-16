@@ -29,15 +29,15 @@ class TaskCompletionRow {
       taskId: json["taskId"] as String,
       occurrenceDate: json["occurrenceDate"] as String,
       completedAt: DateTime.parse(json["completedAt"] as String).toUtc(),
-      pointsAwarded: json["pointsAwarded"] as int,
+      pointsAwarded: _readJsonInteger(json["pointsAwarded"]),
       cupDate: json["cupDate"] as String,
       createdAt: DateTime.parse(json["createdAt"] as String).toUtc(),
       updatedAt: DateTime.parse(json["updatedAt"] as String).toUtc(),
       deletedAt: json["deletedAt"] == null
           ? null
           : DateTime.parse(json["deletedAt"] as String).toUtc(),
-      version: json["version"] as int,
-      serverSeq: json["serverSeq"] as int,
+      version: _readJsonInteger(json["version"]),
+      serverSeq: _readJsonInteger(json["serverSeq"]),
       additionalProperties: {
         for (final entry in json.entries)
           if (!_knownKeys.contains(entry.key)) entry.key: entry.value,
@@ -100,4 +100,14 @@ class TaskCompletionRow {
     "version": this.version,
     "serverSeq": this.serverSeq,
   };
+}
+
+int _readJsonInteger(Object? value) {
+  if (value is int) {
+    return value;
+  }
+  if (value is double && value.isFinite && value == value.toInt()) {
+    return value.toInt();
+  }
+  throw FormatException('Expected a JSON integer.', value);
 }

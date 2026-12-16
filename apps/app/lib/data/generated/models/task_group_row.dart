@@ -36,7 +36,7 @@ class TaskGroupRow {
       name: json["name"] as String,
       colorHex: json["colorHex"] as String,
       icon: json["icon"] as String?,
-      sortOrder: json["sortOrder"] as int,
+      sortOrder: _readJsonInteger(json["sortOrder"]),
       isVisibleInWidget: json["isVisibleInWidget"] as bool,
       isVisibleToFriends: json["isVisibleToFriends"] as bool,
       privateScheduleMode: TaskGroupRowPrivateScheduleMode.fromJson(
@@ -47,8 +47,8 @@ class TaskGroupRow {
       deletedAt: json["deletedAt"] == null
           ? null
           : DateTime.parse(json["deletedAt"] as String).toUtc(),
-      version: json["version"] as int,
-      serverSeq: json["serverSeq"] as int,
+      version: _readJsonInteger(json["version"]),
+      serverSeq: _readJsonInteger(json["serverSeq"]),
       additionalProperties: {
         for (final entry in json.entries)
           if (!_knownKeys.contains(entry.key)) entry.key: entry.value,
@@ -119,4 +119,14 @@ class TaskGroupRow {
     "version": this.version,
     "serverSeq": this.serverSeq,
   };
+}
+
+int _readJsonInteger(Object? value) {
+  if (value is int) {
+    return value;
+  }
+  if (value is double && value.isFinite && value == value.toInt()) {
+    return value.toInt();
+  }
+  throw FormatException('Expected a JSON integer.', value);
 }

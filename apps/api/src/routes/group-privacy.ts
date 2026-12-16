@@ -17,7 +17,7 @@ import { notFoundFloor, socialNotFound, type SocialVariables } from '../social/n
 import { getSyncEntity } from '../sync/entities.js';
 import { lockUserSync } from '../sync/lock.js';
 import { TaskGroupRow } from '../sync/schemas.js';
-import { errorResponse, unauthorizedResponse } from './schemas.js';
+import { errorResponse, rateLimitedResponse, unauthorizedResponse } from './schemas.js';
 import { notifyOthers } from './sync.js';
 
 const security = [{ bearerAuth: [] }];
@@ -52,7 +52,7 @@ const privacyRoute = createRoute({
     401: unauthorizedResponse(),
     404: errorResponse('not_found: el grupo no existe, está borrado o es de otra cuenta (siempre el mismo cuerpo)'),
     422: errorResponse('validation_error: cuerpo vacío, modo que no es BUSY ni HIDDEN o valor que no es booleano'),
-    429: errorResponse('rate_limited: más de 30 cambios sociales por minuto (socialWrite), con Retry-After'),
+    429: rateLimitedResponse('rate_limited: más de 30 cambios sociales por minuto (socialWrite)'),
   },
 });
 

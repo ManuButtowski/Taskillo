@@ -13,7 +13,7 @@ class Gamification {
   });
 
   factory Gamification.fromJson(Map<String, Object?> json) => Gamification(
-    dailyCupCap: json["dailyCupCap"] as int,
+    dailyCupCap: _readJsonInteger(json["dailyCupCap"]),
     streakGoals: (json["streakGoals"] as List<Object?>)
         .map((item) => StreakGoalPeriod.fromJson(item as Map<String, Object?>))
         .toList(),
@@ -39,4 +39,14 @@ class Gamification {
     "dailyCupCap": this.dailyCupCap,
     "streakGoals": this.streakGoals.map((item) => item.toJson()).toList(),
   };
+}
+
+int _readJsonInteger(Object? value) {
+  if (value is int) {
+    return value;
+  }
+  if (value is double && value.isFinite && value == value.toInt()) {
+    return value.toInt();
+  }
+  throw FormatException('Expected a JSON integer.', value);
 }

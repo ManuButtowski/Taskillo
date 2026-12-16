@@ -69,8 +69,12 @@ class TaskRow {
       notes: json["notes"] as String?,
       scheduledDate: json["scheduledDate"] as String?,
       startTime: json["startTime"] as String?,
-      durationMinutes: json["durationMinutes"] as int?,
-      alarmOffsetMinutes: json["alarmOffsetMinutes"] as int?,
+      durationMinutes: json["durationMinutes"] == null
+          ? null
+          : _readJsonInteger(json["durationMinutes"]),
+      alarmOffsetMinutes: json["alarmOffsetMinutes"] == null
+          ? null
+          : _readJsonInteger(json["alarmOffsetMinutes"]),
       alarmTime: json["alarmTime"] as String?,
       recurrenceType: json["recurrenceType"] == null
           ? null
@@ -78,7 +82,7 @@ class TaskRow {
       recurrenceDays: json["recurrenceDays"] == null
           ? null
           : (json["recurrenceDays"] as List<Object?>)
-                .map((item) => item as int)
+                .map((item) => _readJsonInteger(item))
                 .toList(),
       recurrenceStartDate: json["recurrenceStartDate"] as String?,
       recurrenceEndDate: json["recurrenceEndDate"] as String?,
@@ -87,8 +91,8 @@ class TaskRow {
       deletedAt: json["deletedAt"] == null
           ? null
           : DateTime.parse(json["deletedAt"] as String).toUtc(),
-      version: json["version"] as int,
-      serverSeq: json["serverSeq"] as int,
+      version: _readJsonInteger(json["version"]),
+      serverSeq: _readJsonInteger(json["serverSeq"]),
       additionalProperties: {
         for (final entry in json.entries)
           if (!_knownKeys.contains(entry.key)) entry.key: entry.value,
@@ -177,4 +181,14 @@ class TaskRow {
     "version": this.version,
     "serverSeq": this.serverSeq,
   };
+}
+
+int _readJsonInteger(Object? value) {
+  if (value is int) {
+    return value;
+  }
+  if (value is double && value.isFinite && value == value.toInt()) {
+    return value.toInt();
+  }
+  throw FormatException('Expected a JSON integer.', value);
 }

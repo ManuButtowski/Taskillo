@@ -17,7 +17,7 @@ class PullResponse {
   });
 
   factory PullResponse.fromJson(Map<String, Object?> json) => PullResponse(
-    cursor: json["cursor"] as int,
+    cursor: _readJsonInteger(json["cursor"]),
     hasMore: json["hasMore"] as bool,
     taskGroups: (json["taskGroups"] as List<Object?>)
         .map(
@@ -90,4 +90,14 @@ class PullResponse {
         .map((item) => item?.toJson())
         .toList(),
   };
+}
+
+int _readJsonInteger(Object? value) {
+  if (value is int) {
+    return value;
+  }
+  if (value is double && value.isFinite && value == value.toInt()) {
+    return value.toInt();
+  }
+  throw FormatException('Expected a JSON integer.', value);
 }

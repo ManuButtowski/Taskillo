@@ -30,7 +30,9 @@ class PushChange {
       entity: SyncEntity.fromJson(json["entity"]),
       op: SyncOp.fromJson(json["op"]),
       id: json["id"] as String,
-      baseVersion: json["baseVersion"] as int?,
+      baseVersion: json["baseVersion"] == null
+          ? null
+          : _readJsonInteger(json["baseVersion"]),
       taskGroup: json.containsKey("taskGroup")
           ? TaskGroupInput.fromJson(json["taskGroup"] as Map<String, Object?>)
           : null,
@@ -101,4 +103,14 @@ class PushChange {
     if (this.taskCompletion != null)
       "taskCompletion": this.taskCompletion?.toJson(),
   };
+}
+
+int _readJsonInteger(Object? value) {
+  if (value is int) {
+    return value;
+  }
+  if (value is double && value.isFinite && value == value.toInt()) {
+    return value.toInt();
+  }
+  throw FormatException('Expected a JSON integer.', value);
 }

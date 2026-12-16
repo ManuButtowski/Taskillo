@@ -21,7 +21,7 @@ class TaskGroupInput {
       name: json["name"] as String,
       colorHex: json["colorHex"] as String,
       icon: json["icon"] as String?,
-      sortOrder: json["sortOrder"] as int,
+      sortOrder: _readJsonInteger(json["sortOrder"]),
       isVisibleInWidget: json.containsKey("isVisibleInWidget")
           ? json["isVisibleInWidget"] as bool?
           : null,
@@ -64,4 +64,14 @@ class TaskGroupInput {
     if (this.isVisibleInWidget != null)
       "isVisibleInWidget": this.isVisibleInWidget,
   };
+}
+
+int _readJsonInteger(Object? value) {
+  if (value is int) {
+    return value;
+  }
+  if (value is double && value.isFinite && value == value.toInt()) {
+    return value.toInt();
+  }
+  throw FormatException('Expected a JSON integer.', value);
 }

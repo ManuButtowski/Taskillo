@@ -1,0 +1,215 @@
+// Rutas sociales (spec 008, contracts/api.md §3 a §6; research R2, R10 y R11). Todo bajo `/api/v1`.
+// Cadena de cada ruta (en este orden): suelo del 404 (`notFoundFloor`, empieza a contar al entrar),
+// `requireAuth`, límite por user_id (`socialRateLimit`, antes de consultar nada) y sesión viva
+// (`requireLiveSession`). Ninguna ruta escribe su propio 404: siempre `socialNotFound`. Toda
+// respuesta 200 con datos de otra persona sale por `respondStrict` con su esquema `.strict()`.
+import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
+import type { Context, MiddlewareHandler } from 'hono';
+import type { AppContext } from '../app.js';
+import { requireLiveSession } from '../auth/live-session.js';
+import { requireAuth, type AuthVariables } from '../auth/middleware.js';
+import { errorBody, validationHook } from '../lib/errors.js';
+import { socialRateLimit, type SocialLimitKind } from '../lib/rate-limit.js';
+import type { AccessResult } from '../social/access.js';
+import {
+  acceptRequest,
+  declineRequest,
+  listFriends,
+  lookupUser,
+  removeFriend,
+  sendRequest,
+} from '../social/friendships.js';
+import { notFoundFloor, respondStrict, socialNotFound, type SocialVariables } from '../social/not-found.js';
+import {
+  FriendRequestResponse,
+  FriendResponse,
+  FriendsResponse,
+  SocialUserResponse,
+  UsernameRequest,
+} from '../social/schemas.js';
+import { errorResponse, rateLimitedResponse, unauthorizedResponse } from './schemas.js';
+
+const security = [{ bearerAuth: [] }];
+const tags = ['Social'];
+const userIdParam = z.object({ userId: z.string().openapi({ format: 'uuid' }) });
+
+export const SOCIAL_DISABLED_MESSAGE = 'Activa lo social para usar esta función.';
+
+const common = {
+  401: unauthorizedResponse(),
+  429: rateLimitedResponse('rate_limited: límite social por usuario (research R10)'),
+};
+const notFound404 = errorResponse(
+  'not_found: no existe, no es visible o sin permiso (siempre el mismo cuerpo: {"error":{"code":"not_found","message":"No encontrado."}})',
+);
+const forbidden403 = errorResponse('social_disabled: quien llama tiene lo social apagado');
+const self422 = errorResponse('self: el destino es quien llama; validation_error: datos no válidos');
+const noContent = { description: 'Hecho (siempre, haya o no algo que cambiar: no sirve para sondear)' };
+
+type Env = { Variables: AuthVariables & SocialVariables };
+
+function guard(ctx: AppContext, kind: SocialLimitKind): MiddlewareHandler[] {
+  return [
+    notFoundFloor(ctx.timing),
+    requireAuth(ctx.jwtSecret),
+    socialRateLimit(ctx.limiter, kind),
+    requireLiveSession(ctx.db),
+  ] as MiddlewareHandler[];
+}
+
+/** Traduce una decisión de acceso denegada a su respuesta (orden de R2). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function deny(c: Context, d: Exclude<AccessResult, 'ok'>): Promise<any> {
+  switch (d) {
+    case 'social_disabled':
+      return c.json(errorBody('social_disabled', SOCIAL_DISABLED_MESSAGE), 403);
+    case 'not_found':
+      return socialNotFound(c);
+    case 'self':
+      return c.json(errorBody('self', 'Ese nombre es el tuyo.'), 422);
+    case 'blocked_by_you':
+      return c.json(
+        errorBody('blocked_by_you', 'Has bloqueado a esta persona. Desbloquéala para enviarle una solicitud.'),
+        409,
+      );
+  }
+}
+
+export function socialRoutes(ctx: AppContext) {
+  const r = new OpenAPIHono<Env>({ defaultHook: validationHook });
+
+  r.openapi(
+    createRoute({
+      method: 'post',
+      path: '/social/lookup',
+      tags,
+      summary: 'Busca a una persona por su nombre de usuario exacto',
+      description:
+        'Sin coincidencias parciales ni listas. El nombre va en el cuerpo (no acaba en los logs). Límite socialLookup compartido con la solicitud y las invitaciones.',
+      security,
+      middleware: guard(ctx, 'lookup'),
+      request: { body: { content: { 'application/json': { schema: UsernameRequest } }, required: true } },
+      responses: {
+        200: { description: 'Persona encontrada', content: { 'application/json': { schema: SocialUserResponse } } },
+        ...common,
+        403: forbidden403,
+        404: notFound404,
+        422: self422,
+      },
+    }),
+    async (c) => {
+      const result = await lookupUser(ctx.db, c.get('userId'), c.req.valid('json').username);
+      if ('denied' in result) return deny(c, result.denied);
+      return respondStrict(c, ctx.logger, SocialUserResponse, { user: result.user }) as never;
+    },
+  );
+
+  r.openapi(
+    createRoute({
+      method: 'get',
+      path: '/friends',
+      tags,
+      summary: 'Mis amigos y mis solicitudes recibidas y enviadas',
+      description:
+        'friends: amistades con el otro con lo social encendido. incoming: solicitudes pendientes de alguien con lo social encendido. outgoing: mis solicitudes pendientes o rechazadas (indistinguibles). Responde también con lo social apagado.',
+      security,
+      middleware: guard(ctx, 'read'),
+      responses: {
+        200: { description: 'Listas', content: { 'application/json': { schema: FriendsResponse } } },
+        ...common,
+      },
+    }),
+    async (c) => respondStrict(c, ctx.logger, FriendsResponse, await listFriends(ctx.db, c.get('userId'))) as never,
+  );
+
+  r.openapi(
+    createRoute({
+      method: 'post',
+      path: '/friends/requests',
+      tags,
+      summary: 'Envía una solicitud de amistad por nombre de usuario',
+      description:
+        'sent: nueva o ya enviada (también si la rechazaron: el emisor no lo sabe). accepted: había una solicitud suya hacia mí (cruzadas). Límite socialLookup.',
+      security,
+      middleware: guard(ctx, 'lookup'),
+      request: { body: { content: { 'application/json': { schema: UsernameRequest } }, required: true } },
+      responses: {
+        200: { description: 'Solicitud', content: { 'application/json': { schema: FriendRequestResponse } } },
+        ...common,
+        403: forbidden403,
+        404: notFound404,
+        409: errorResponse('already_friends: ya sois amigos; blocked_by_you: has bloqueado a esta persona'),
+        422: self422,
+      },
+    }),
+    async (c) => {
+      const result = await sendRequest(ctx.db, c.get('userId'), c.req.valid('json').username);
+      if ('denied' in result) return deny(c, result.denied);
+      if ('alreadyFriends' in result) return c.json(errorBody('already_friends', 'Ya sois amigos.'), 409);
+      const body =
+        result.result === 'sent'
+          ? { result: 'sent' as const, outgoing: result.outgoing }
+          : { result: 'accepted' as const, friend: result.friend };
+      return respondStrict(c, ctx.logger, FriendRequestResponse, body) as never;
+    },
+  );
+
+  r.openapi(
+    createRoute({
+      method: 'post',
+      path: '/friends/requests/{userId}/accept',
+      tags,
+      summary: 'Acepta la solicitud de amistad de una persona',
+      security,
+      middleware: guard(ctx, 'write'),
+      request: { params: userIdParam },
+      responses: {
+        200: { description: 'Amistad', content: { 'application/json': { schema: FriendResponse } } },
+        ...common,
+        403: forbidden403,
+        404: notFound404,
+      },
+    }),
+    async (c) => {
+      const result = await acceptRequest(ctx.db, c.get('userId'), c.req.valid('param').userId);
+      if ('denied' in result) return deny(c, result.denied);
+      return respondStrict(c, ctx.logger, FriendResponse, { friend: result.friend }) as never;
+    },
+  );
+
+  r.openapi(
+    createRoute({
+      method: 'post',
+      path: '/friends/requests/{userId}/decline',
+      tags,
+      summary: 'Rechaza la solicitud de amistad de una persona (el emisor no ve ningún cambio)',
+      security,
+      middleware: guard(ctx, 'write'),
+      request: { params: userIdParam },
+      responses: { 204: noContent, ...common },
+    }),
+    async (c) => {
+      await declineRequest(ctx.db, c.get('userId'), c.req.valid('param').userId);
+      return c.body(null, 204);
+    },
+  );
+
+  r.openapi(
+    createRoute({
+      method: 'delete',
+      path: '/friends/{userId}',
+      tags,
+      summary: 'Elimina una amistad o cancela mi solicitud enviada (sin aviso)',
+      security,
+      middleware: guard(ctx, 'write'),
+      request: { params: userIdParam },
+      responses: { 204: noContent, ...common },
+    }),
+    async (c) => {
+      await removeFriend(ctx.db, c.get('userId'), c.req.valid('param').userId);
+      return c.body(null, 204);
+    },
+  );
+
+  return r;
+}
