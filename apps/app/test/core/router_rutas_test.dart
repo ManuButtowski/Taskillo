@@ -539,4 +539,78 @@ void main() {
       enElCalendario(tester);
     });
   });
+
+  // Spec 008, T020 (research R7): `/invitacion#<token>` guarda el token en
+  // memoria y abre la vista previa; sin sesión pasa por el inicio de sesión y
+  // la retoma una sola vez.
+  group('/invitacion', () {
+    const token = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJ012-_xy';
+    Map<String, Handler> servidor() => {
+      'GET /me/sessions': (o) async => json(200, {'sessions': []}),
+      'POST /auth/login': (o) async =>
+          json(200, {'user': userJson(), 'tokens': tokensJson('A1', 'R1')}),
+      'POST /invites/preview': (o) async => json(200, {
+        'inviter': {'username': 'bea', 'displayName': 'Bea Ruiz'},
+        'relation': 'none',
+      }),
+    };
+
+    Iterable<Object?> vistas(AppDePrueba app) => app.adapter
+        .to('/invites/preview')
+        .map((r) => (r.data as Map)['token']);
+
+    testWidgets('con sesión: abre Social y la vista previa con el token', (
+      tester,
+    ) async {
+      final app = await montarApp(
+        tester,
+        usuario: usuarioEjemplo(),
+        handler: rutas(servidor()),
+      );
+      await ir(app, tester, '/invitacion#$token');
+
+      expect(find.byKey(const Key('pantalla-social')), findsOneWidget);
+      expect(pestana(tester), 3);
+      expect(find.byKey(const Key('pantalla-calendario')), findsNothing);
+      expect(find.text('Bea Ruiz te invita a ser su amigo.'), findsOneWidget);
+      expect(vistas(app), [token]);
+    });
+
+    testWidgets('un enlace sin token válido no abre nada', (tester) async {
+      final app = await montarApp(
+        tester,
+        usuario: usuarioEjemplo(),
+        handler: rutas(servidor()),
+      );
+      await ir(app, tester, '/invitacion#corto');
+
+      expect(find.byKey(const Key('pantalla-social')), findsOneWidget);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(vistas(app), isEmpty);
+    });
+
+    testWidgets('sin sesión: pasa por el inicio de sesión y la retoma una vez', (
+      tester,
+    ) async {
+      final app = await montarApp(tester, handler: rutas(servidor()));
+      await ir(app, tester, '/invitacion#$token');
+
+      expect(find.byKey(const Key('login-correo')), findsOneWidget);
+      expect(vistas(app), isEmpty);
+
+      await escribir(tester, 'login-correo', 'ana@ejemplo.com');
+      await escribir(tester, 'login-clave', 'una-clave-larga-1');
+      await tocar(tester, find.byKey(const Key('login-enviar')));
+
+      expect(find.text('Bea Ruiz te invita a ser su amigo.'), findsOneWidget);
+      expect(vistas(app), [token]);
+
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      await ir(app, tester, '/perfil');
+      await ir(app, tester, '/social');
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(vistas(app), [token]);
+    });
+  });
 }

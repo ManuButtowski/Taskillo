@@ -12,6 +12,7 @@ import 'package:taskillo/features/groups/groups_screen.dart';
 import 'package:taskillo/features/profile/profile_screen.dart';
 import 'package:taskillo/features/schedule/calendar_screen.dart';
 import 'package:taskillo/features/schedule/day_screen.dart';
+import 'package:taskillo/features/social/invite_link.dart';
 import 'package:taskillo/features/social/social_screen.dart';
 import 'package:taskillo/features/stats/stats_screen.dart';
 import 'package:taskillo/features/templates/templates_screen.dart';
@@ -37,6 +38,21 @@ final routerProvider = Provider<GoRouter>((ref) {
     refreshListenable: cambios,
     redirect: (context, state) {
       final sesion = ref.read(sessionProvider);
+      // Enlace de invitación (spec 008, research R7): el token del fragmento
+      // se guarda solo en memoria y la vista previa la abre el armazón con
+      // sesión (`PendingInviteListener`); sin sesión, tras iniciarla.
+      if (state.uri.path == '/invitacion') {
+        final token = parseInviteToken(
+          state.uri.fragment,
+          origin: inviteOrigin,
+        );
+        if (token != null) ref.read(pendingInviteProvider).hold(token);
+        return switch (sesion) {
+          SessionLoading() => '/cargando',
+          SessionAnonymous() => '/entrar',
+          SessionActive() => '/social',
+        };
+      }
       final ruta = state.matchedLocation;
       return switch (sesion) {
         SessionLoading() => ruta == '/cargando' ? null : '/cargando',
@@ -123,6 +139,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       // Enlaces antiguos: el calendario es ahora la pantalla de inicio.
       GoRoute(path: '/calendario', redirect: (_, _) => '/'),
+      // La resuelve el redirect global; esta entrada solo evita la página de error.
+      GoRoute(path: '/invitacion', redirect: (_, _) => '/social'),
       GoRoute(path: '/cargando', builder: (_, _) => const LoadingScreen()),
       GoRoute(path: '/entrar', builder: (_, _) => const LoginScreen()),
       GoRoute(path: '/registro', builder: (_, _) => const RegisterScreen()),
