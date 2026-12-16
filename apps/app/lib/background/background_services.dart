@@ -19,6 +19,7 @@ import '../data/local/database.dart';
 import '../features/auth/profile_cache.dart';
 import '../features/auth/session_lost_notice.dart';
 import '../features/auth/stored_session.dart';
+import '../features/social/social_cache.dart' show kSocialCacheKey;
 import '../features/stats/gamification_repository.dart' show kGamificationKey;
 import '../features/tasks/tasks_repository.dart';
 import '../features/today_widget/today_publisher.dart';
@@ -195,8 +196,10 @@ class BackgroundServices {
       // de sesión caducada se da igualmente al abrir la app.
       await markSessionLost(_prefs);
       await profile.clear();
-      // La copia de gamificación va con el perfil (spec 007).
+      // Las copias de gamificación (spec 007) y social (spec 008) van con el
+      // perfil.
       await _prefs.remove(kGamificationKey);
+      await _prefs.remove(kSocialCacheKey);
       await pushStore.clear();
     } on Object catch (e) {
       debugPrint('segundo plano: no se pudo borrar la sesión (${e.runtimeType})');

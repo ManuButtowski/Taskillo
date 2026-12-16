@@ -35,6 +35,9 @@ const _criticos = [
   'currentDayProvider',
   'todayProvider',
   'statsTodayProvider',
+  // Spec 008: la sesión vista desde lo social (dueño de la copia social y si
+  // lo social está encendido).
+  'socialSessionProvider',
 ];
 
 final _usoCritico = RegExp(
@@ -176,6 +179,8 @@ void main() {
         'tasksRepositoryProvider',
         'currentDayProvider', // en la clase de su Notifier
         'statsMonthAnchorProvider',
+        'rankingAnchorProvider', // spec 008: hoy en la zona del perfil
+        'friendsListProvider', // spec 008: la sesión de la copia social
       ]),
     );
   });

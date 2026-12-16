@@ -13,6 +13,7 @@ import 'package:taskillo/core/token_store.dart';
 import 'package:taskillo/alarms/alarm_providers.dart';
 import 'package:taskillo/data/generated/exports.dart';
 import 'package:taskillo/data/local/local_session.dart';
+import 'package:taskillo/features/social/social_providers.dart';
 import 'package:taskillo/features/stats/gamification_repository.dart';
 import 'package:taskillo/features/tasks/pending_deletions.dart';
 import 'package:taskillo/features/today_widget/today_providers.dart';
@@ -129,6 +130,7 @@ final authRepositoryProvider = Provider<AuthRepository>(
     // Perezoso: el repositorio de cuenta no necesita las preferencias hasta
     // borrar lo local.
     clearGamification: () => ref.read(gamificationRepositoryProvider).clear(),
+    clearSocial: () => ref.read(socialCacheProvider).clear(),
   ),
 );
 

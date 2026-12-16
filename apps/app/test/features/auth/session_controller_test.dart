@@ -14,6 +14,7 @@ import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/data/local/local_session.dart';
 import 'package:taskillo/features/auth/auth_providers.dart';
 import 'package:taskillo/features/auth/auth_repository.dart';
+import 'package:taskillo/features/social/social_cache.dart';
 import 'package:taskillo/features/stats/gamification_repository.dart';
 import 'package:taskillo/features/tasks/cup_marks.dart';
 import 'package:taskillo/features/tasks/pending_deletions.dart';
@@ -1147,6 +1148,51 @@ void main() {
   // Spec 007, T012 (research R4): copia local de `GET /me/gamification` ligada
   // a la sesión, con los providers reales (guardia del cableado).
   // cableado: sessionProvider (refresca los ajustes al entrar)
+  // Spec 008, T018 (research R6): la copia social sigue a la sesión.
+  group('copia social', () {
+    const copia =
+        '{"version": 1, "ownerUserId": "u1", "friends": {"savedAt": '
+        '"2026-12-16T09:00:00.000Z", "data": {"friends": [], "incoming": [], '
+        '"outgoing": []}}}';
+
+    Handler servidor() => (o) async {
+          if (o.path.endsWith('/auth/login')) {
+            return json(200, {'user': userJson(), 'tokens': tokensJson('A1', 'R1')});
+          }
+          return ResponseBody.fromString('', 204);
+        };
+
+    test('cerrar sesión la borra', () async {
+      montar(servidor());
+      await ctl().iniciarSesion('ana@ejemplo.com', 'x');
+      await prefs.setString(kSocialCacheKey, copia);
+
+      await ctl().cerrarSesion();
+
+      expect(prefs.containsKey(kSocialCacheKey), isFalse);
+    });
+
+    test('cerrar sesión en todos los dispositivos la borra', () async {
+      montar(servidor());
+      await ctl().iniciarSesion('ana@ejemplo.com', 'x');
+      await prefs.setString(kSocialCacheKey, copia);
+
+      await ctl().cerrarSesionEnTodos();
+
+      expect(prefs.containsKey(kSocialCacheKey), isFalse);
+    });
+
+    test('la sesión caducada la borra (la base local se conserva)', () async {
+      montar(servidor());
+      await ctl().iniciarSesion('ana@ejemplo.com', 'x');
+      await prefs.setString(kSocialCacheKey, copia);
+
+      await ctl().sesionCaducada();
+
+      expect(prefs.containsKey(kSocialCacheKey), isFalse);
+    });
+  });
+
   group('ajustes de gamificación', () {
     Handler servidor({int tope = 15}) => (o) async {
           if (o.path.endsWith('/auth/login')) {

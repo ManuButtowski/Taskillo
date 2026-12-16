@@ -36,6 +36,7 @@ class AuthRepository {
     this._hayRed,
     this.pendingRevocation,
     this.clearGamification,
+    this.clearSocial,
   }) : _newDeviceId = newDeviceId ?? (() => const Uuid().v7());
 
   final Dio dio;
@@ -60,6 +61,10 @@ class AuthRepository {
   /// Borra la copia local de los ajustes de gamificación (spec 007), con el
   /// perfil al terminar la sesión. Sin ella (tests, otros motores), no se toca.
   final Future<void> Function()? clearGamification;
+
+  /// Borra la copia social (spec 008, research R6), con el perfil al terminar
+  /// la sesión. Sin ella (tests, otros motores), no se toca.
+  final Future<void> Function()? clearSocial;
 
   Future<void>? _revocando;
 
@@ -330,13 +335,14 @@ class AuthRepository {
     }
   }
 
-  /// Borra tokens, perfil cacheado, registro de avisos y copia de gamificación
-  /// (sin avisar al servidor).
+  /// Borra tokens, perfil cacheado, registro de avisos y copias de
+  /// gamificación y social (sin avisar al servidor).
   Future<void> clearLocal() async {
     await tokens.clear();
     await cache.clear();
     await push.clear();
     await clearGamification?.call();
+    await clearSocial?.call();
   }
 
   /// Envía la petición con un UUIDv7 de dispositivo nuevo; ante

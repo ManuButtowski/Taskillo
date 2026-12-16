@@ -18,6 +18,8 @@ import 'package:taskillo/data/generated/models/user.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/data/local/db_change_signal.dart';
 import 'package:taskillo/data/local/local_session.dart';
+import 'package:taskillo/features/social/social_cache.dart';
+import 'package:taskillo/features/social/social_providers.dart';
 import 'package:taskillo/features/stats/gamification_repository.dart';
 import 'package:taskillo/features/auth/auth_providers.dart';
 import 'package:taskillo/features/auth/profile_cache.dart';
@@ -412,6 +414,87 @@ void main() {
       });
     },
   );
+
+  // Spec 008, T018 (research R6): si alguien quita los vigilantes sociales de
+  // `TaskilloApp`, lo social no se refrescaría al volver a primer plano o la
+  // copia seguiría en disco tras apagar lo social desde otra pantalla.
+  // cableado: socialRefreshWatcherProvider socialCacheGuardProvider
+  group('lo social en la app montada', () {
+    final conSocial = User.fromJson({
+      ...usuarioEjemplo().toJson(),
+      'socialEnabled': true,
+    });
+
+    ResponseBody amigos() => json(200, {
+      'friends': <Object?>[],
+      'incoming': <Object?>[],
+      'outgoing': <Object?>[],
+    });
+
+    Future<void> volverAPrimerPlano(WidgetTester tester) async {
+      for (final estado in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(estado);
+      }
+      await tester.pumpAndSettle();
+    }
+
+    for (final (social, pedidas) in [(true, 2), (false, 1)]) {
+      testWidgets('al volver a primer plano vuelve a pedir la lista solo con '
+          'lo social encendido ($social)', (tester) async {
+        final app = await montarApp(
+          tester,
+          usuario: social ? conSocial : usuarioEjemplo(),
+          handler: (o) async => o.path == '/friends'
+              ? amigos()
+              : ResponseBody.fromString('', 204),
+        );
+        app.container.listen(friendsListProvider, (_, _) {});
+        // La app mantiene vivos los vigilantes (si deja de vigilarlos, falla).
+        // ignore: deprecated_member_use
+        expect(app.container.exists(socialRefreshWatcherProvider), isTrue);
+        // ignore: deprecated_member_use
+        expect(app.container.exists(socialCacheGuardProvider), isTrue);
+        await tester.pumpAndSettle();
+        expect(app.adapter.to('/friends'), hasLength(1));
+
+        await volverAPrimerPlano(tester);
+
+        expect(app.adapter.to('/friends'), hasLength(pedidas));
+      });
+    }
+
+    testWidgets('apagar lo social (el perfil vuelve sin él) borra la copia', (
+      tester,
+    ) async {
+      final app = await montarApp(
+        tester,
+        usuario: conSocial,
+        handler: (o) async => o.method == 'PATCH' && o.path == '/me'
+            ? json(200, {
+                'user': {...usuarioEjemplo().toJson(), 'displayName': 'Ana B'},
+              })
+            : ResponseBody.fromString('', 204),
+      );
+      final prefs = app.container.read(sharedPreferencesProvider);
+      await prefs.setString(kSocialCacheKey, '{"version": 1, "ownerUserId": "u1"}');
+
+      // Sin await: la petición avanza con el reloj simulado del test.
+      final cambio = app.container
+          .read(sessionProvider.notifier)
+          .cambiarNombre('Ana B');
+      await tester.pumpAndSettle();
+      await cambio;
+
+      expect(prefs.containsKey(kSocialCacheKey), isFalse);
+    });
+  });
 }
 
 class _SesionActiva extends SessionController {
