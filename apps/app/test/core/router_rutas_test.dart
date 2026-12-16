@@ -2,6 +2,7 @@ import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/core/router.dart';
+import 'package:taskillo/data/generated/exports.dart' show User;
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/domain/occurrences/engine.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
@@ -641,5 +642,38 @@ void main() {
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('pantalla-privacidad')), findsOneWidget);
+  });
+
+  // Spec 008, T023.
+  testWidgets('/social/anadir y /social/solicitudes cuelgan de Social, con la '
+      'barra y la flecha atrás', (tester) async {
+    final app = await montarApp(
+      tester,
+      usuario: User.fromJson({
+        ...usuarioEjemplo().toJson(),
+        'socialEnabled': true,
+      }),
+      handler: rutas({
+        'GET /friends': (o) async => json(200, {
+          'friends': <Object?>[],
+          'incoming': <Object?>[],
+          'outgoing': <Object?>[],
+        }),
+        'GET /invites': (o) async => json(200, {'invites': <Object?>[]}),
+      }),
+    );
+    await ir(app, tester, '/social/anadir');
+    expect(find.byKey(const Key('pantalla-anadir-amigo')), findsOneWidget);
+    expect(pestana(tester), 3);
+    expect(find.byKey(const Key('pantalla-calendario')), findsNothing);
+
+    await ir(app, tester, '/social/solicitudes');
+    expect(find.byKey(const Key('pantalla-solicitudes')), findsOneWidget);
+    expect(find.byKey(const Key('solicitudes-vacio')), findsOneWidget);
+    expect(pestana(tester), 3);
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('pantalla-social')), findsOneWidget);
   });
 }

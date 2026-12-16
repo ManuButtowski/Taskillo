@@ -14,6 +14,8 @@ import 'package:taskillo/features/profile/profile_screen.dart';
 import 'package:taskillo/features/schedule/calendar_screen.dart';
 import 'package:taskillo/features/schedule/day_screen.dart';
 import 'package:taskillo/features/social/invite_link.dart';
+import 'package:taskillo/features/social/add_friend_screen.dart';
+import 'package:taskillo/features/social/requests_screen.dart';
 import 'package:taskillo/features/social/social_screen.dart';
 import 'package:taskillo/features/stats/stats_screen.dart';
 import 'package:taskillo/features/templates/templates_screen.dart';
@@ -119,7 +121,20 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           StatefulShellBranch(
             routes: [
-              GoRoute(path: '/social', builder: (_, _) => const SocialScreen()),
+              GoRoute(
+                path: '/social',
+                builder: (_, _) => const SocialScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'anadir',
+                    builder: (_, _) => const AddFriendScreen(),
+                  ),
+                  GoRoute(
+                    path: 'solicitudes',
+                    builder: (_, _) => const RequestsScreen(),
+                  ),
+                ],
+              ),
             ],
           ),
           StatefulShellBranch(

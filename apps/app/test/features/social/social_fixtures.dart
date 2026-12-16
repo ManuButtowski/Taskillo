@@ -32,12 +32,12 @@ IncomingRequest recibida(String id, String nombre) => IncomingRequest.fromJson({
   'sentAt': '2026-12-15T09:00:00.000Z',
 });
 
-OutgoingRequest enviada(String id, String nombre) => OutgoingRequest.fromJson({
-  'userId': id,
-  'username': nombre.toLowerCase(),
-  'displayName': nombre,
-  'sentAt': '2026-12-15T09:00:00.000Z',
-});
+/// Las enviadas solo traen el nombre de usuario (no su nombre visible).
+OutgoingRequest enviada(String id, String nombre) => OutgoingRequest(
+  userId: id,
+  username: nombre.toLowerCase(),
+  sentAt: DateTime.utc(2026, 12, 15, 9),
+);
 
 FriendsResponse amigos({
   List<Friend> friends = const [],
