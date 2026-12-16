@@ -6,6 +6,7 @@
 // control de menos de 48 dp, un control sin etiqueta o texto por debajo de
 // WCAG AA. Las dos excepciones de 48 dp aceptadas están en `_excepcionTactil`
 // y en `diferencias.md` (61 y 62).
+import 'package:dio/dio.dart' show DioException;
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -21,6 +22,7 @@ import 'package:taskillo/features/groups/groups_providers.dart';
 import 'package:taskillo/features/schedule/calendar_screen.dart';
 import 'package:taskillo/features/schedule/day_screen.dart';
 import 'package:taskillo/features/schedule/schedule_providers.dart';
+import 'package:taskillo/features/tasks/cup_marks.dart';
 import 'package:taskillo/features/tasks/task_form.dart';
 import 'package:taskillo/features/tasks/tasks_providers.dart';
 import 'package:taskillo/features/today_widget/notification_setting.dart';
@@ -192,6 +194,7 @@ Future<void> _vista(
   Brightness brillo,
   Widget pantalla, {
   void Function(FakeTasksRepo)? preparar,
+  List<Override> overrides = const [],
 }) async {
   await montarVista(
     tester,
@@ -201,7 +204,7 @@ Future<void> _vista(
     reloj: _reloj,
     tamano: _tamano,
     tema: _tema(brillo),
-    overrides: sincronizado,
+    overrides: [...sincronizado, ...overrides],
   );
 }
 
@@ -365,6 +368,67 @@ void main() {
       await _comprobar(tester, 'Calendario mes');
     });
 
+    // Spec 007, T009: copa confirmada, pendiente y sin copa por el tope en la
+    // lista del día, "N copas" en la cabecera y la línea de la copa en la ficha.
+    _enLosDosTemas('copas en la lista del día y en la ficha', (
+      tester,
+      brillo,
+    ) async {
+      int a(int hora) => DateTime.utc(2026, 12, 9, hora).millisecondsSinceEpoch;
+      LocalTaskCompletion c(String taskId, int hora, int? copa) =>
+          LocalTaskCompletion(
+            id: 'c-$taskId',
+            taskId: taskId,
+            occurrenceDate: '2026-12-09',
+            completedAt: a(hora),
+            pointsAwarded: copa,
+            cupDate: '2026-12-09',
+          );
+      await _vista(
+        tester,
+        brillo,
+        const CalendarScreen(),
+        preparar: (r) {
+          _datos(r);
+          for (final id in ['l1', 'l3']) {
+            r.completados.add(
+              EngineCompletion(taskId: id, occurrenceDate: hoyLamina),
+            );
+          }
+        },
+        overrides: [
+          cupMarksProvider.overrideWith(
+            (_) => Stream.value(
+              CupMarks.from(
+                [c('a', 7, 1), c('l1', 8, null), c('l3', 9, 0)],
+                cap: 2,
+                timeZone: 'Europe/Madrid',
+              ),
+            ),
+          ),
+        ],
+      );
+      expect(find.byKey(const Key('copas-del-dia')), findsOneWidget);
+      expect(find.byKey(const Key('copa-conseguida')), findsOneWidget);
+      expect(find.byKey(const Key('copa-pendiente')), findsOneWidget);
+      await _comprobar(tester, 'Calendario con copas');
+
+      for (final (id, texto) in [
+        ('l1', 'Copa pendiente de confirmar'),
+        ('l3', 'Sin copa: tope diario alcanzado'),
+      ]) {
+        final fila = find.byKey(ValueKey('fila-$id-2026-12-09'));
+        await tester.ensureVisible(fila);
+        await tester.pumpAndSettle();
+        await tester.tap(fila);
+        await tester.pumpAndSettle();
+        expect(find.text(texto), findsOneWidget);
+        await _comprobar(tester, 'detalle: $texto');
+        await tester.tap(find.byKey(const Key('detalle-cerrar')));
+        await tester.pumpAndSettle();
+      }
+    });
+
     _enLosDosTemas('Cuadrante en día y en semana', (tester, brillo) async {
       await _vista(tester, brillo, const DayScreen());
       await _comprobar(tester, 'Cuadrante día');
@@ -505,6 +569,112 @@ void main() {
       await _comprobar(tester, 'editor de grupo');
       await _alFinal(tester, find.byType(Scaffold).last);
       await _comprobar(tester, 'editor de grupo, abajo');
+    });
+
+    // Spec 007, T015: la tarjeta "Tus copas" con copas, racha y pendiente.
+    _enLosDosTemas('Perfil con la tarjeta Tus copas', (tester, brillo) async {
+      final a = await _app(
+        tester,
+        usuario: _usuarioLargo(),
+        overrides: [clockProvider.overrideWithValue(_reloj)],
+      );
+      await sembrarCopasLamina(a.db);
+      await irAPestana(tester, 'Perfil');
+      expect(find.byKey(const Key('tarjeta-tus-copas')), findsOneWidget);
+      await _comprobar(tester, 'Perfil con copas');
+    });
+
+    // Spec 007, T019: la pantalla de estadísticas con tres años de copas (la provisional de hoy
+    // y 20 copas en un día): mes, año, ranking, estado vacío y el diálogo de la meta, con su
+    // aviso de falta de red.
+    Future<void> abrirEstadisticas(
+      WidgetTester tester, {
+      bool conDatos = true,
+      Map<String, Handler> rutasExtra = const {},
+    }) async {
+      final a = await _app(
+        tester,
+        usuario: usuarioEjemplo(),
+        rutasExtra: rutasExtra,
+        overrides: [clockProvider.overrideWithValue(_reloj)],
+      );
+      if (conDatos) await sembrarCopasLamina(a.db);
+      await irAPestana(tester, 'Perfil');
+      await tocar(tester, find.byKey(const Key('ver-estadisticas')));
+      expect(find.byKey(const Key('pantalla-estadisticas')), findsOneWidget);
+    }
+
+    _enLosDosTemas('Estadísticas: mes, año y ranking', (tester, brillo) async {
+      await abrirEstadisticas(tester);
+      await _comprobar(tester, 'Estadísticas, mes');
+      final pantalla = find.byKey(const Key('pantalla-estadisticas'));
+      // La lista es perezosa: se baja hasta el ranking en vez de saltar al final.
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('ranking-casa')),
+        300,
+        scrollable: find
+            .descendant(of: pantalla, matching: find.byType(Scrollable))
+            .first,
+      );
+      await tester.pumpAndSettle();
+      await _comprobar(tester, 'Estadísticas, mes, abajo');
+      await tocar(tester, find.byKey(const Key('ranking-periodo-week')));
+      await _comprobar(tester, 'Estadísticas, ranking de la semana');
+
+      final estado = tester.state<ScrollableState>(
+        find.descendant(of: pantalla, matching: find.byType(Scrollable)).first,
+      );
+      estado.position.jumpTo(0);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('selector-mes-anio')),
+          matching: find.text('Año'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('grafico-anual')), findsOneWidget);
+      await _comprobar(tester, 'Estadísticas, año');
+      // Un grupo filtra el gráfico (el chip está fuera de la pantalla: se desplaza la fila).
+      await tocar(tester, find.byKey(const Key('filtro-grupo-casa')));
+      await _comprobar(tester, 'Estadísticas, año de un grupo');
+    });
+
+    _enLosDosTemas('Estadísticas sin copas', (tester, brillo) async {
+      await abrirEstadisticas(tester, conDatos: false);
+      expect(find.byKey(const Key('estadisticas-vacio')), findsOneWidget);
+      await _comprobar(tester, 'Estadísticas vacías');
+    });
+
+    _enLosDosTemas('Estadísticas: meta diaria y su error sin red', (
+      tester,
+      brillo,
+    ) async {
+      await abrirEstadisticas(
+        tester,
+        rutasExtra: {
+          'PUT /me/gamification/streak-goal': (o) async =>
+              throw DioException.connectionError(
+                requestOptions: o,
+                reason: 'sin red',
+              ),
+        },
+      );
+      final pantalla = find.byKey(const Key('pantalla-estadisticas'));
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('cambiar-meta')),
+        300,
+        scrollable: find
+            .descendant(of: pantalla, matching: find.byType(Scrollable))
+            .first,
+      );
+      await tester.tap(find.byKey(const Key('cambiar-meta')));
+      await tester.pumpAndSettle();
+      await _comprobar(tester, 'diálogo de la meta');
+      await tester.tap(find.byKey(const Key('meta-guardar')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('meta-error')), findsOneWidget);
+      await _comprobar(tester, 'diálogo de la meta, sin conexión');
     });
 
     _enLosDosTemas('Perfil y Social', (tester, brillo) async {

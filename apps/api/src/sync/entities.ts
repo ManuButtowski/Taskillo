@@ -6,6 +6,7 @@
 // existe" de "es de otra cuenta" (grupo → sin grupo; tarea → `task_gone`).
 import { sql, type SQL } from 'drizzle-orm';
 import type { AnyPgTable } from 'drizzle-orm/pg-core';
+import { recomputeCupDay } from '../cups/recompute.js';
 import { taskCompletions, taskExceptions, taskGroups, tasks } from '../db/schema.js';
 import { completionId, exceptionId } from './ids.js';
 import type { SqlExecutor } from './lock.js';
@@ -37,6 +38,11 @@ export interface RowProblem {
   message: string;
 }
 
+/** Contexto del push que reciben los ganchos (spec 007: el tope diario de copas). */
+export interface PushContext {
+  dailyCupCap: number;
+}
+
 export interface SyncEntityDef<Row = unknown, Input = unknown, Db = Record<string, unknown>> {
   /** Nombre de la entidad en `SyncEntity` y en `PushChange.entity`. */
   readonly name: SyncEntityName;
@@ -63,6 +69,17 @@ export interface SyncEntityDef<Row = unknown, Input = unknown, Db = Record<strin
   validate?(tx: SqlExecutor, userId: string, id: string, input: Input): Promise<RowProblem | null>;
   /** Efectos de un `delete` aplicado, en su mismo SAVEPOINT (cascadas lógicas, research R2). */
   onDeleted?(tx: SqlExecutor, userId: string, id: string): Promise<void>;
+  /**
+   * Efectos de cualquier escritura aplicada (alta, edición, revivir o borrado; `applied` o
+   * `conflict`), en su mismo SAVEPOINT y tras `onDeleted`. Después el servicio relee la fila para
+   * el resultado. Spec 007: el completado recalcula las copas de su día.
+   */
+  afterWrite?(tx: SqlExecutor, userId: string, id: string, ctx: PushContext): Promise<void>;
+  /**
+   * Condición extra para purgar una fila borrada hace más de 90 días (se añade al `WHERE` de la
+   * purga; la tabla va sin alias, con su nombre). Spec 007: una tarea con completados no se purga.
+   */
+  readonly purgeGuard?: SQL;
 }
 
 /** Código de `rejected`: la tarea no existe para el usuario o está borrada (contracts/api.md). */
@@ -203,8 +220,13 @@ const taskDef: SyncEntityDef<TaskRowValue, TaskInputValue, TaskDb> = {
     );
     return { ...input, groupId: group ? group.id : null };
   },
-  // Borrar una tarea borra sus excepciones vivas. Sus completados no se tocan: quedan ocultos
-  // porque su tarea no existe en ningún cliente (el historial servirá a la Fase 3).
+  // Spec 007 (research R8): una tarea solo se purga cuando no le queda ningún completado, vivo o
+  // desmarcado. Si no, la cascada de la FK se llevaría copas ya ganadas, y un desmarcado más
+  // reciente que la marca de purga desaparecería sin que un dispositivo atrasado se enterase. Los
+  // desmarcados se purgan solos a los 90 días (suben la marca) y la tarea cae en una pasada posterior.
+  purgeGuard: sql`NOT EXISTS (SELECT 1 FROM task_completions c WHERE c.task_id = tasks.id)`,
+  // Borrar una tarea borra sus excepciones vivas. Sus completados no se tocan: conservan sus copas
+  // (spec 007) aunque su tarea no exista en ningún cliente.
   onDeleted: async (tx, userId, id) => {
     await tx.execute(sql`
       UPDATE task_exceptions SET deleted_at = now()
@@ -287,8 +309,10 @@ const taskExceptionDef: SyncEntityDef<TaskExceptionRowValue, TaskExceptionInputV
 };
 
 type TaskCompletionDb = typeof taskCompletions.$inferSelect;
+/** Entrada del completado tras `normalize`: lleva el día de copas que calcula el servidor. */
+type NormalizedCompletion = TaskCompletionInputValue & { cupDate?: string };
 
-const taskCompletionDef: SyncEntityDef<TaskCompletionRowValue, TaskCompletionInputValue, TaskCompletionDb> = {
+const taskCompletionDef: SyncEntityDef<TaskCompletionRowValue, NormalizedCompletion, TaskCompletionDb> = {
   name: 'taskCompletion',
   pullKey: 'taskCompletions',
   pushField: 'taskCompletion',
@@ -300,39 +324,59 @@ const taskCompletionDef: SyncEntityDef<TaskCompletionRowValue, TaskCompletionInp
     taskId: r.taskId,
     occurrenceDate: r.occurrenceDate,
     completedAt: iso(r.completedAt),
+    pointsAwarded: r.pointsAwarded,
+    cupDate: r.cupDate,
     createdAt: iso(r.createdAt),
     updatedAt: iso(r.updatedAt),
     deletedAt: isoOrNull(r.deletedAt),
     version: r.version,
     serverSeq: Number(r.serverSeq),
   }),
+  // `cupDate` sale de `normalize` (nunca del cliente: no está en TaskCompletionInput). La copa no
+  // se escribe aquí: la reparte cups_recompute_day.
   toValues: (i) => ({
     taskId: i.taskId,
     occurrenceDate: i.occurrenceDate,
     completedAt: new Date(i.completedAt),
+    cupDate: i.cupDate,
   }),
   // Sin completedAt: completar dos veces la misma ocurrencia es `unchanged` y conserva la
   // primera hora (SC-005).
   sameContent: (r, i) => r.taskId === i.taskId.toLowerCase() && r.occurrenceDate === i.occurrenceDate,
   // completedAt = min(completedAt, now()) con el reloj del servidor, en milisegundos como la API.
-  normalize: async (tx, _userId, _id, input) => {
-    const [row] = await selectRows<{ at: string }>(
+  // Spec 007 (research R2): en la misma consulta, el día de copas con la zona del perfil vigente al
+  // aplicar el cambio. Solo se escribe en un alta o al revivir: un completado vivo es `unchanged`.
+  normalize: async (tx, userId, _id, input) => {
+    const [row] = await selectRows<{ at: string; cup_date: string }>(
       tx,
-      sql`SELECT to_char(LEAST(${input.completedAt}::timestamptz, now()) AT TIME ZONE 'UTC',
-                         'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at`,
+      sql`SELECT to_char(c.at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at,
+                 to_char((c.at AT TIME ZONE u.timezone)::date, 'YYYY-MM-DD') AS cup_date
+          FROM (SELECT date_trunc('milliseconds', LEAST(${input.completedAt}::timestamptz, now())) AS at) c
+          JOIN users u ON u.id = ${userId}`,
     );
-    return { ...input, completedAt: row!.at };
+    return { ...input, completedAt: row!.at, cupDate: row!.cup_date };
   },
   validate: async (tx, userId, id, i) => {
     if (id.toLowerCase() !== completionId(i.taskId, i.occurrenceDate)) return NOT_DERIVED;
     if (!(await liveOwnTask(tx, userId, i.taskId))) return GONE;
     return null;
   },
+  // Spec 007 (research R1): tras dar de alta, revivir o desmarcar, se reparte de nuevo su día. Al
+  // revivir, el día viejo no cambia: la fila borrada ya valía 0. Las copas de otros completados que
+  // cambien llegan por el pull (su UPDATE pasa por sync_touch).
+  afterWrite: async (tx, userId, id, ctx) => {
+    const [row] = await selectRows<{ cup_date: string }>(
+      tx,
+      sql`SELECT to_char(cup_date, 'YYYY-MM-DD') AS cup_date FROM task_completions
+          WHERE id = ${id} AND user_id = ${userId}`,
+    );
+    if (row) await recomputeCupDay(tx, userId, row.cup_date, ctx.dailyCupCap);
+  },
 };
 
 /**
- * Registro de la 003. Orden de la purga (purgar una tarea arrastra por la FK sus excepciones y
- * completados); el `pull` ordena por `serverSeq` y no depende de él.
+ * Registro de la 003. Orden de la purga (purgar una tarea arrastra por la FK sus excepciones; desde
+ * la 007 nunca completados, por `purgeGuard`); el `pull` ordena por `serverSeq` y no depende de él.
  */
 export const SYNC_ENTITY_REGISTRY: readonly SyncEntityDef<any, any, any>[] = [
   taskGroupDef,

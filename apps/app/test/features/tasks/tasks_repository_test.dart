@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/domain/ids.dart';
@@ -97,6 +98,7 @@ void main() {
       Outbox(db),
       onLocalChange: () => cambios++,
       today: () => hoy,
+      timeZone: () => 'Europe/Madrid',
       now: () => ahora,
       newId: () => 'nueva-${n++}',
     );
@@ -410,6 +412,150 @@ void main() {
     });
   });
 
+  group('completado provisional (spec 007, T008)', () {
+    late DateTime reloj;
+    late String zona;
+    late TasksRepository conZona;
+
+    setUp(() {
+      reloj = ahora;
+      zona = 'Europe/Madrid';
+      conZona = TasksRepository(
+        db,
+        Outbox(db),
+        onLocalChange: () {},
+        today: () => hoy,
+        timeZone: () => zona,
+        now: () => reloj,
+        newId: () => 'z-${n++}',
+      );
+    });
+
+    Future<LocalTaskCompletion> unico() =>
+        db.select(db.taskCompletions).getSingle();
+
+    test('completar deja la copa pendiente y el día de copas en la zona del '
+        'perfil, no en UTC', () async {
+      // 09:30 UTC del 10 de marzo = 22:30 del 9 en Pago Pago (UTC−11).
+      zona = 'Pacific/Pago_Pago';
+      final t = await conZona.create(const TaskValues(title: 'Llamar'));
+      await conZona.complete(t.id);
+      final c = await unico();
+      expect((c.pointsAwarded, c.cupDate), (null, '2027-03-09'));
+    });
+
+    test(
+      '23:59 y 00:01 en Europe/Madrid caen en días de copas distintos',
+      () async {
+        final a = await conZona.create(const TaskValues(title: 'A'));
+        final b = await conZona.create(const TaskValues(title: 'B'));
+        reloj = DateTime.utc(2027, 3, 10, 22, 59); // 23:59 en Madrid (CET)
+        await conZona.complete(a.id);
+        reloj = DateTime.utc(2027, 3, 10, 23, 1); // 00:01 del 11
+        await conZona.complete(b.id);
+
+        final dias = {
+          for (final c in await db.select(db.taskCompletions).get())
+            c.taskId: c.cupDate,
+        };
+        expect(dias, {a.id: '2027-03-10', b.id: '2027-03-11'});
+      },
+    );
+
+    test('desmarcar una copa confirmada y volver a marcar deja una sola fila, '
+        'provisional', () async {
+      await _sembrarLunesYJueves(db, 't1');
+      final lunes = LocalDate(2027, 3, 8);
+      await db
+          .into(db.taskCompletions)
+          .insert(
+            TaskCompletionsCompanion.insert(
+              id: completionId('t1', lunes),
+              taskId: 't1',
+              occurrenceDate: lunes.toString(),
+              completedAt: DateTime.utc(2027, 3, 8, 19).millisecondsSinceEpoch,
+              pointsAwarded: const Value(1),
+              cupDate: const Value('2027-03-08'),
+              version: const Value(2),
+            ),
+          );
+
+      await conZona.uncomplete('t1', occurrenceDate: lunes);
+      await conZona.complete('t1', occurrenceDate: lunes);
+
+      final c = await unico();
+      expect(c.id, completionId('t1', lunes));
+      expect((c.pointsAwarded, c.cupDate), (null, '2027-03-10'));
+    });
+
+    // QA del bloque 2, hallazgo 2: una zona que la app no conoce no impide
+    // completar; se usa la zona por defecto y queda un aviso.
+    test('con una zona desconocida completa igual, con el día de la zona por '
+        'defecto', () async {
+      final avisos = <String>[];
+      final anterior = debugPrint;
+      debugPrint = (m, {wrapWidth}) => avisos.add(m ?? '');
+      addTearDown(() => debugPrint = anterior);
+      zona = 'Marte/Olympus';
+      reloj = DateTime.utc(2027, 3, 10, 23, 30); // 00:30 del 11 en Madrid
+      final t = await conZona.create(const TaskValues(title: 'Llamar'));
+      await conZona.complete(t.id);
+      final c = await unico();
+      expect((c.pointsAwarded, c.cupDate), (null, '2027-03-11'));
+      expect(await _cola(db), hasLength(2));
+      expect(avisos, isNotEmpty);
+    });
+
+    test('el payload del push no lleva la copa ni el día de copas', () async {
+      final t = await conZona.create(const TaskValues(title: 'Llamar'));
+      await conZona.complete(t.id);
+      final entrada = (await _cola(db)).last;
+      expect(entrada.entity, 'taskCompletion');
+      expect(_json(entrada).keys.toSet(), {
+        'taskId',
+        'occurrenceDate',
+        'completedAt',
+      });
+    });
+
+    test('splitFrom pasa el completado a la tarea nueva con el día de copas '
+        'recalculado de su completedAt y la copa pendiente', () async {
+      await _sembrarLunesYJueves(db, 't1');
+      final d = LocalDate(2027, 3, 15);
+      await db
+          .into(db.taskCompletions)
+          .insert(
+            TaskCompletionsCompanion.insert(
+              id: completionId('t1', d),
+              taskId: 't1',
+              occurrenceDate: d.toString(),
+              // 00:30 del 11 en Madrid (adelantado).
+              completedAt: DateTime.utc(
+                2027,
+                3,
+                10,
+                23,
+                30,
+              ).millisecondsSinceEpoch,
+              pointsAwarded: const Value(1),
+              cupDate: const Value('2000-01-01'),
+              version: const Value(1),
+            ),
+          );
+
+      final original = (await conZona.byId('t1'))!;
+      final nuevaId = await conZona.splitFrom(
+        original,
+        d,
+        TaskValues.fromLocal(original),
+      );
+
+      final c = await unico();
+      expect(c.taskId, nuevaId);
+      expect((c.pointsAwarded, c.cupDate), (null, '2027-03-11'));
+    });
+  });
+
   group('skip / moveOnly / restoreOccurrence', () {
     test('saltar crea la excepción SKIP con el id derivado', () async {
       await _sembrarLunesYJueves(db, 't1');
@@ -720,6 +866,7 @@ void main() {
         Outbox(db),
         onLocalChange: () {},
         today: () => jueves,
+        timeZone: () => 'Europe/Madrid',
         newId: () => 'otra',
       );
       final t = (await repo.byId('t1'))!;
@@ -974,6 +1121,7 @@ void main() {
         Outbox(db),
         onLocalChange: () {},
         today: () => hoy,
+        timeZone: () => 'Europe/Madrid',
         now: () => ahora,
       );
       const titulos = ['Zapatos', 'Bolsa', 'Mesa', 'Ajo'];

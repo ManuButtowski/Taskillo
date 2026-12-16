@@ -8,7 +8,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createDb, type Database } from '../../src/db/client.js';
 import { lockUserSync } from '../../src/sync/lock.js';
 import { runSyncMaintenance } from '../../src/sync/maintenance.js';
+import { completionId } from '../../src/sync/ids.js';
 import { pullChanges, ResyncRequiredError } from '../../src/sync/pull.js';
+import { pushChanges, type PushChangeInput } from '../../src/sync/push.js';
 import { setupTestDb, testDatabaseUrl, truncateAll } from '../support/db.js';
 
 const ARGON = '$argon2id$v=19$m=19456,t=2,p=1$c2FsdA$aGFzaA';
@@ -292,5 +294,51 @@ describe('pull concurrente con la purga (runSyncMaintenance)', () => {
     // Desde ese cursor (>= marca) se sigue normalmente; desde el anterior (< marca), 410.
     await expect(pullChanges(connB.db, auth, { since: page.cursor })).resolves.toMatchObject({ taskGroups: [] });
     await expect(pullChanges(connB.db, auth, { since: Number(s1) })).rejects.toBeInstanceOf(ResyncRequiredError);
+  });
+});
+
+describe('spec 007: dos push simultáneos del mismo día no pasan del tope (guardia)', () => {
+  it('15 + 15 completados del mismo día desde dos conexiones → exactamente 20 copas', async () => {
+    const u = await insertUser();
+    const taskId = randomUUID();
+    const [t] = await pushChanges(main.db, u, [
+      {
+        changeId: randomUUID(),
+        entity: 'task',
+        op: 'upsert',
+        id: taskId,
+        baseVersion: null,
+        task: {
+          groupId: null, title: 'Diaria', notes: null, scheduledDate: null, startTime: null, durationMinutes: null,
+          alarmOffsetMinutes: null, alarmTime: null, recurrenceType: 'DAILY', recurrenceDays: null,
+          recurrenceStartDate: '2020-01-01', recurrenceEndDate: null,
+        },
+      },
+    ]);
+    expect(t!.status).toBe('applied');
+    const day = (n: number) => new Date(Date.UTC(2026, 0, 1) + n * 86_400_000).toISOString().slice(0, 10);
+    const batch = (from: number): PushChangeInput[] =>
+      Array.from({ length: 15 }, (_, i) => {
+        const n = from + i;
+        return {
+          changeId: randomUUID(),
+          entity: 'taskCompletion',
+          op: 'upsert',
+          id: completionId(taskId, day(n)),
+          baseVersion: null,
+          taskCompletion: { taskId, occurrenceDate: day(n), completedAt: new Date(Date.UTC(2026, 11, 1, 9, n)).toISOString() },
+        };
+      });
+    const [ra, rb] = await Promise.all([pushChanges(connA.db, u, batch(0)), pushChanges(connB.db, u, batch(15))]);
+    expect([...ra!, ...rb!].every((r) => r.status === 'applied')).toBe(true);
+    const [row] = await main.client<{ live: number; cups: number }[]>`
+      SELECT count(*)::int AS live, sum(points_awarded)::int AS cups FROM task_completions
+      WHERE user_id = ${u} AND cup_date = '2026-12-01' AND deleted_at IS NULL`;
+    expect(row).toEqual({ live: 30, cups: 20 });
+    // Y son las 20 primeras por hora.
+    const firsts = await main.client<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM task_completions
+      WHERE user_id = ${u} AND points_awarded = 1 AND completed_at < '2026-12-01T09:20:00Z'`;
+    expect(firsts[0]!.n).toBe(20);
   });
 });

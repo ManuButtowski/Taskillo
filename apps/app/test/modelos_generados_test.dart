@@ -263,6 +263,8 @@ void main() {
             'taskId': 't1',
             'occurrenceDate': '2026-12-31',
             'completedAt': '2026-12-31T09:00:00.000Z',
+            'pointsAwarded': 1,
+            'cupDate': '2026-12-31',
             ...meta,
           },
         ],
@@ -272,6 +274,8 @@ void main() {
       expect(r.tasks.single!.serverSeq, 200);
       expect(r.taskExceptions.single!.kind, ExceptionKind.skip);
       expect(r.taskCompletions.single!.occurrenceDate, '2026-12-31');
+      expect(r.taskCompletions.single!.pointsAwarded, 1);
+      expect(r.taskCompletions.single!.cupDate, '2026-12-31');
     });
 
     test('UpdateMeRequest admite la zona horaria', () {

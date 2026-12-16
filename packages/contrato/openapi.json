@@ -385,6 +385,66 @@
         ],
         "additionalProperties": false
       },
+      "Gamification": {
+        "type": "object",
+        "properties": {
+          "dailyCupCap": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "example": 20,
+            "description": "Copas máximas por día."
+          },
+          "streakGoals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StreakGoalPeriod"
+            },
+            "description": "Historial de la meta diaria, en orden ascendente de `effectiveFrom`. La meta de un día es la del periodo con mayor `effectiveFrom` <= ese día; vacío o antes del primero, 1."
+          }
+        },
+        "required": [
+          "dailyCupCap",
+          "streakGoals"
+        ]
+      },
+      "StreakGoalPeriod": {
+        "type": "object",
+        "properties": {
+          "effectiveFrom": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "example": "2026-12-16"
+          },
+          "goal": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "example": 3
+          }
+        },
+        "required": [
+          "effectiveFrom",
+          "goal"
+        ],
+        "description": "Meta diaria desde `effectiveFrom` (día en la zona del perfil) hasta el siguiente cambio."
+      },
+      "UpdateStreakGoalRequest": {
+        "type": "object",
+        "properties": {
+          "goal": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "description": "Entre 1 y `dailyCupCap`.",
+            "example": 3
+          }
+        },
+        "required": [
+          "goal"
+        ],
+        "additionalProperties": false
+      },
       "PushResponse": {
         "type": "object",
         "properties": {
@@ -761,6 +821,18 @@
             "type": "string",
             "format": "date-time"
           },
+          "pointsAwarded": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Copa del completado (0 o 1). La reparte el servidor: los primeros completados vivos del día por hora, hasta el tope diario."
+          },
+          "cupDate": {
+            "type": "string",
+            "pattern": "^(20\\d{2}|2100)-\\d{2}-\\d{2}$",
+            "description": "Día de copas: fecha de completedAt en la zona del perfil al completar.",
+            "example": "2026-12-15"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -790,6 +862,8 @@
           "taskId",
           "occurrenceDate",
           "completedAt",
+          "pointsAwarded",
+          "cupDate",
           "createdAt",
           "updatedAt",
           "deletedAt",
@@ -2118,6 +2192,113 @@
                 }
               }
             },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/gamification": {
+      "get": {
+        "tags": [
+          "Gamificación"
+        ],
+        "summary": "Tope diario de copas e historial de la meta de racha",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ajustes de gamificación",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Gamification"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token de acceso ausente o no válido",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Siempre \"Bearer\"",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/gamification/streak-goal": {
+      "put": {
+        "tags": [
+          "Gamificación"
+        ],
+        "summary": "Cambia la meta diaria de racha desde mañana",
+        "description": "Guarda la meta con `effectiveFrom` = mañana en la zona del perfil (reloj del servidor). Varios cambios el mismo día dejan solo el último. No cambia la meta de hoy ni de días pasados.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateStreakGoalRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Ajustes tras el cambio (historial completo)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Gamification"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token de acceso ausente o no válido",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Siempre \"Bearer\"",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "validation_error: goal no es un entero entre 1 y dailyCupCap, o hay campos de más",
             "content": {
               "application/json": {
                 "schema": {

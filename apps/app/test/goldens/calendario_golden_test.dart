@@ -30,7 +30,7 @@ void main() {
         reloj: () => DateTime.utc(2026, 12, 9, 9, 15),
         grupos: gruposLamina,
         preparar: laminaSeis,
-        overrides: sincronizado,
+        overrides: [...sincronizado, ...copasLamina],
       );
       await expectLater(
         find.byType(CalendarScreen),
@@ -90,6 +90,30 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 1));
     });
+
+    // Spec 007: la ficha de una tarea hecha con su copa confirmada.
+    testWidgets('hoja de detalle con copa, $nombre', (tester) async {
+      debugDisableShadows = false;
+      await montarVista(
+        tester,
+        pantalla: const CalendarScreen(),
+        tamano: const Size(400, 860),
+        tema: tema,
+        reloj: () => DateTime.utc(2026, 12, 9, 9, 15),
+        grupos: gruposLamina,
+        preparar: laminaSeis,
+        overrides: [...sincronizado, ...copasLamina],
+      );
+      await tester.tap(find.text('Reunión de equipo'));
+      await tester.pumpAndSettle();
+      await expectLater(
+        find.byType(CalendarScreen),
+        matchesGoldenFile('referencias/detalle_copa_$nombre.png'),
+      );
+      debugDisableShadows = true;
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+    });
   }
 
   testWidgets('amplio con el detalle al lado (lámina 12), claro', (
@@ -109,7 +133,7 @@ void main() {
       reloj: () => DateTime.utc(2026, 12, 9, 9, 15),
       grupos: gruposLamina,
       preparar: laminaSeis,
-      overrides: sincronizado,
+      overrides: [...sincronizado, ...copasLamina],
     );
     await tester.tap(find.text('Mes'));
     await tester.pumpAndSettle();

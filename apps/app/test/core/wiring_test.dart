@@ -1,4 +1,4 @@
-import 'dart:ui' show IsolateNameServer;
+import 'dart:ui' show AppLifecycleState, IsolateNameServer;
 
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
@@ -14,11 +14,14 @@ import 'package:taskillo/background/background_services.dart';
 import 'package:taskillo/background/background_tasks.dart';
 import 'package:taskillo/background/sync_queue.dart';
 import 'package:taskillo/core/token_store.dart';
+import 'package:taskillo/data/generated/models/user.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/data/local/db_change_signal.dart';
 import 'package:taskillo/data/local/local_session.dart';
+import 'package:taskillo/features/stats/gamification_repository.dart';
 import 'package:taskillo/features/auth/auth_providers.dart';
 import 'package:taskillo/features/auth/profile_cache.dart';
+import 'package:taskillo/features/tasks/cup_marks.dart';
 import 'package:taskillo/features/tasks/tasks_providers.dart';
 import 'package:taskillo/features/today_widget/today_providers.dart';
 import 'package:taskillo/push/push_providers.dart';
@@ -154,6 +157,40 @@ void main() {
       expect(programador.calls, [startsWith('schedule'), 'cancelAll']);
       expect(alLlamar, [isNotNull, isNotNull]);
       expect(await dueno('alarms'), isNull, reason: 'se libera al acabar');
+    });
+
+    // Guardia del cableado (QA del bloque 3 de la 007): las alarmas suenan a
+    // la hora de reloj de la zona del perfil, no de una fija.
+    // cableado: alarmServiceProvider
+    test('alarmServiceProvider programa con la zona del perfil y el reloj de '
+        'la app', () async {
+      initTimeZones();
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final programador = FakeScheduler();
+      final c = ProviderContainer(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          profileCacheProvider.overrideWithValue(
+            MemoryProfileCache(usuarioEjemplo()),
+          ),
+          sessionProvider.overrideWith(() => _SesionEnZona('Pacific/Pago_Pago')),
+          alarmSchedulerProvider.overrideWithValue(programador),
+          clockProvider.overrideWithValue(() => DateTime.utc(2027, 1, 10, 8)),
+        ],
+      );
+      addTearDown(c.dispose);
+      await LocalSession(db).ensureOwner('u1');
+      await _tareaConAlarma(db);
+
+      await c.read(alarmServiceProvider).reconcile();
+
+      // 09:50 del 11-1 en Pago Pago (UTC-11) = 20:50 UTC.
+      expect(
+        programador.scheduled.values.single.fireAt,
+        DateTime.utc(2027, 1, 11, 20, 50),
+      );
     });
   });
 
@@ -308,6 +345,73 @@ void main() {
 
     expect(IsolateNameServer.lookupPortByName(kDbChangedPortName), isNotNull);
   });
+
+  // QA del bloque 3 de la 007, hallazgo 2: si alguien quita
+  // `ref.watch(gamificationRefreshWatcherProvider)` de `TaskilloApp`, el tope y
+  // la meta cambiados en otro dispositivo no llegarían hasta la siguiente
+  // sesión. cableado: gamificationRefreshWatcherProvider
+  group(
+    'al volver a primer plano se refrescan los ajustes de gamificación',
+    () {
+      Future<void> volverAPrimerPlano(WidgetTester tester) async {
+        for (final estado in [
+          AppLifecycleState.inactive,
+          AppLifecycleState.hidden,
+          AppLifecycleState.paused,
+          AppLifecycleState.hidden,
+          AppLifecycleState.inactive,
+          AppLifecycleState.resumed,
+        ]) {
+          tester.binding.handleAppLifecycleStateChanged(estado);
+        }
+        await tester.pumpAndSettle();
+      }
+
+      ResponseBody ajustes() =>
+          json(200, {'dailyCupCap': 12, 'streakGoals': <Object?>[]});
+
+      testWidgets('con sesión: pide GET /me/gamification y aplica el tope', (
+        tester,
+      ) async {
+        final app = await montarApp(
+          tester,
+          usuario: usuarioEjemplo(),
+          ajustesPorDefecto: false,
+          handler: (o) async =>
+              o.method == 'GET' && o.path == '/me/gamification'
+              ? ajustes()
+              : ResponseBody.fromString('', 204),
+        );
+        expect(app.adapter.to('/me/gamification'), isEmpty);
+
+        // La app mantiene vivo el observador (si deja de vigilarlo, falla).
+        // ignore: deprecated_member_use
+        final vivo = app.container.exists(gamificationRefreshWatcherProvider);
+        expect(vivo, isTrue);
+        await volverAPrimerPlano(tester);
+
+        expect(
+          app.adapter.requests.where(
+            (r) => r.method == 'GET' && r.path == '/me/gamification',
+          ),
+          hasLength(1),
+        );
+        expect(app.container.read(dailyCupCapProvider), 12);
+      });
+
+      testWidgets('sin sesión: no pide nada', (tester) async {
+        final app = await montarApp(
+          tester,
+          ajustesPorDefecto: false,
+          handler: (o) async => ajustes(),
+        );
+
+        await volverAPrimerPlano(tester);
+
+        expect(app.adapter.to('/me/gamification'), isEmpty);
+      });
+    },
+  );
 }
 
 class _SesionActiva extends SessionController {
@@ -345,4 +449,15 @@ class _ProgramadorEspia extends FakeScheduler {
     await _alLlamar();
     await super.cancelAll();
   }
+}
+
+class _SesionEnZona extends SessionController {
+  _SesionEnZona(this.zona);
+
+  final String zona;
+
+  @override
+  SessionState build() => SessionActive(
+    User.fromJson({...usuarioEjemplo().toJson(), 'timezone': zona}),
+  );
 }

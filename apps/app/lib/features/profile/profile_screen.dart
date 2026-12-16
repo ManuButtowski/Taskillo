@@ -8,6 +8,7 @@ import 'package:taskillo/core/errores.dart';
 import 'package:taskillo/data/generated/exports.dart';
 import 'package:taskillo/features/auth/auth_providers.dart';
 import 'package:taskillo/features/auth/auth_repository.dart';
+import 'package:taskillo/features/stats/cups_card.dart';
 import 'package:taskillo/features/today_widget/notification_setting.dart';
 import 'package:taskillo/features/today_widget/today_providers.dart';
 import 'package:taskillo/features/today_widget/today_surface.dart';
@@ -336,6 +337,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
           if (user != null) ...[_cabecera(user), _separador()],
+          const CupsCard(),
+          _separador(),
           ..._seccionNombre(),
           if (user != null) ...[
             const SizedBox(height: 24),
@@ -376,6 +379,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     _tarjeta(_cabecera(user, grande: true)),
                     const SizedBox(height: 16),
                   ],
+                  _tarjeta(const CupsCard()),
+                  const SizedBox(height: 16),
                   _tarjeta(
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -1,8 +1,8 @@
 // Mantenimiento diario de la sincronización (research R8, data-model.md "Mantenimiento diario").
 // Purga los borrados de más de 90 días (con marca por usuario), caduca la idempotencia de
 // `sync_changes` y elimina dispositivos sin token vivo (deuda 6 de la 001). Recorre el registro
-// de entidades: la 003 no tiene que tocar este fichero. Solo se registran recuentos.
-import { getTableName, sql } from 'drizzle-orm';
+// de entidades (con el `purgeGuard` de cada una, spec 007). Solo se registran recuentos.
+import { getTableName, sql, type SQL } from 'drizzle-orm';
 import type { Database } from '../db/client.js';
 import type { Logger } from '../lib/logger.js';
 import { SYNC_ENTITY_REGISTRY } from './entities.js';
@@ -39,15 +39,19 @@ async function purgeRotatedSessionsBatch(db: Database['db'], batchSize: number):
   });
 }
 
-/** Purga un lote de la tabla de la entidad; devuelve cuántas filas ha borrado. */
-async function purgeBatch(db: Database['db'], table: string, batchSize: number): Promise<number> {
+/**
+ * Purga un lote de la tabla de la entidad; devuelve cuántas filas ha borrado. `guard` es el
+ * `purgeGuard` de la entidad, si lo tiene (spec 007: una tarea con completados no se purga).
+ */
+async function purgeBatch(db: Database['db'], table: string, batchSize: number, guard?: SQL): Promise<number> {
   return db.transaction(async (tx) => {
     const t = sql.identifier(table);
+    const extra = guard ? sql` AND (${guard})` : sql``;
     const rows = await tx.execute(sql`
       WITH purged AS (
         DELETE FROM ${t}
         WHERE id IN (SELECT id FROM ${t}
-                     WHERE deleted_at < now() - interval '90 days'
+                     WHERE deleted_at < now() - interval '90 days'${extra}
                      ORDER BY deleted_at LIMIT ${batchSize})
         RETURNING user_id, server_seq
       ), marks AS (
@@ -77,7 +81,7 @@ export async function runSyncMaintenance(
     const table = getTableName(entity.table);
     let total = 0;
     for (;;) {
-      const n = await purgeBatch(db, table, batchSize);
+      const n = await purgeBatch(db, table, batchSize, entity.purgeGuard);
       total += n;
       if (n < batchSize) break;
     }

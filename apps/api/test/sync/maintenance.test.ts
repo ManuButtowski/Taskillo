@@ -182,6 +182,90 @@ describe('T020: varios usuarios en un lote', () => {
   });
 });
 
+// Spec 007 (research R8): la cascada de la FK al purgar una tarea se llevaba sus completados, con
+// sus copas, y podía borrar un desmarcado más reciente que la marca de purga. Ahora una tarea solo
+// se purga cuando ya no le queda ningún completado.
+describe('spec 007: la purga no borra copas', () => {
+  /** Tarea borrada hace `daysAgo` días (por SQL, como haría el push hace tiempo). */
+  async function deletedTask(userId: string, daysAgo: number) {
+    const id = randomUUID();
+    await main.client`INSERT INTO tasks (id, user_id, title) VALUES (${id}, ${userId}, 'Tarea')`;
+    await main.client`UPDATE tasks SET deleted_at = now() - make_interval(days => ${daysAgo}) WHERE id = ${id}`;
+    return id;
+  }
+  let occ = 0;
+  /** Completado con copa; si `deletedDaysAgo` viene, desmarcado hace esos días (copa 0). */
+  async function completion(userId: string, taskId: string, deletedDaysAgo?: number) {
+    const id = randomUUID();
+    const day = new Date(Date.UTC(2026, 0, 1) + ++occ * 86_400_000).toISOString().slice(0, 10);
+    await main.client`
+      INSERT INTO task_completions (id, task_id, user_id, occurrence_date, completed_at, cup_date, points_awarded)
+      VALUES (${id}, ${taskId}, ${userId}, ${day}, now() - interval '200 days', ${day}, ${deletedDaysAgo === undefined ? 1 : 0})`;
+    if (deletedDaysAgo !== undefined) {
+      await main.client`UPDATE task_completions SET deleted_at = now() - make_interval(days => ${deletedDaysAgo})
+                        WHERE id = ${id}`;
+    }
+    const [row] = await main.client<{ server_seq: string }[]>`SELECT server_seq FROM task_completions WHERE id = ${id}`;
+    return { id, seq: Number(row!.server_seq) };
+  }
+  const exists = async (table: 'tasks' | 'task_completions', id: string) =>
+    (await main.client`SELECT 1 FROM ${main.client(table)} WHERE id = ${id}`).length === 1;
+
+  it('una tarea borrada hace 100 días con un completado vivo no se purga y el completado conserva su copa', async () => {
+    const u = await insertUser();
+    const t = await deletedTask(u, 100);
+    const c = await completion(u, t);
+    for (let i = 0; i < 2; i++) {
+      const res = await runSyncMaintenance(main.db);
+      expect(res.purged.task).toBe(0);
+      expect(res.purged.taskCompletion).toBe(0);
+    }
+    expect(await exists('tasks', t)).toBe(true);
+    const [row] = await main.client<{ points_awarded: number; deleted_at: Date | null }[]>`
+      SELECT points_awarded, deleted_at FROM task_completions WHERE id = ${c.id}`;
+    expect(row).toEqual({ points_awarded: 1, deleted_at: null });
+    expect(await mark(u)).toBeNull();
+  });
+
+  it('con solo desmarcados de hace 100 días: primero caen ellos (sube la marca) y la tarea después, nunca antes', async () => {
+    const u = await insertUser();
+    const t = await deletedTask(u, 100);
+    const c1 = await completion(u, t, 100);
+    const c2 = await completion(u, t, 95);
+    const res = await runSyncMaintenance(main.db);
+    expect(res.purged.taskCompletion).toBe(2);
+    expect(await exists('task_completions', c1.id)).toBe(false);
+    expect(await exists('task_completions', c2.id)).toBe(false);
+    // La marca cubre los desmarcados purgados (el dispositivo atrasado recibirá 410).
+    expect(await mark(u)).toBeGreaterThanOrEqual(Math.max(c1.seq, c2.seq));
+    // La tarea cae en esta pasada o en la siguiente.
+    if (await exists('tasks', t)) {
+      expect(res.purged.task).toBe(0);
+      const again = await runSyncMaintenance(main.db);
+      expect(again.purged.task).toBe(1);
+    }
+    expect(await exists('tasks', t)).toBe(false);
+  });
+
+  it('un desmarcado reciente de una tarea borrada hace 100 días impide purgarla', async () => {
+    const u = await insertUser();
+    const t = await deletedTask(u, 100);
+    await completion(u, t, 100);
+    const recent = await completion(u, t, 10);
+    for (let i = 0; i < 2; i++) await runSyncMaintenance(main.db);
+    expect(await exists('tasks', t)).toBe(true);
+    expect(await exists('task_completions', recent.id)).toBe(true);
+  });
+
+  it('una tarea borrada hace 100 días sin completados se purga como antes', async () => {
+    const u = await insertUser();
+    const t = await deletedTask(u, 100);
+    const res = await runSyncMaintenance(main.db);
+    expect(res.purged.task).toBe(1);
+    expect(await exists('tasks', t)).toBe(false);
+  });
+});
+
 describe('purga de sesiones rotadas (P6)', () => {
   /** Familia con una sesión rotada hace `rotatedHoursAgo` y, si se pide, la vigente. */
   async function insertFamily(userId: string, rotatedHoursAgo: number[], live = true) {

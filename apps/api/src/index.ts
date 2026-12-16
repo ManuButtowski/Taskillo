@@ -27,6 +27,7 @@ const app = createApp({
   publicBaseUrl: config.PUBLIC_BASE_URL,
   limiter,
   pushSender,
+  dailyCupCap: config.DAILY_CUP_CAP,
 });
 
 const server = serve({ fetch: app.fetch, port: config.PORT }, (info) => {

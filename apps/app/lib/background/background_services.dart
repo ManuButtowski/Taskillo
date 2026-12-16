@@ -19,6 +19,7 @@ import '../data/local/database.dart';
 import '../features/auth/profile_cache.dart';
 import '../features/auth/session_lost_notice.dart';
 import '../features/auth/stored_session.dart';
+import '../features/stats/gamification_repository.dart' show kGamificationKey;
 import '../features/tasks/tasks_repository.dart';
 import '../features/today_widget/today_publisher.dart';
 import '../features/today_widget/today_surface.dart';
@@ -61,6 +62,7 @@ class BackgroundServices {
       // Quien escribe en segundo plano encola él mismo la sincronización.
       onLocalChange: () {},
       today: () => localDateIn(zona, now()),
+      timeZone: () => zona,
       now: now,
     );
     alarms = AlarmService(
@@ -193,6 +195,8 @@ class BackgroundServices {
       // de sesión caducada se da igualmente al abrir la app.
       await markSessionLost(_prefs);
       await profile.clear();
+      // La copia de gamificación va con el perfil (spec 007).
+      await _prefs.remove(kGamificationKey);
       await pushStore.clear();
     } on Object catch (e) {
       debugPrint('segundo plano: no se pudo borrar la sesión (${e.runtimeType})');

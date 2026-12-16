@@ -113,6 +113,26 @@ void main() {
     expect(find.byKey(const Key('nav-rail')).hitTestable(), findsNothing);
   });
 
+  testWidgets('/perfil/estadisticas cuelga de Perfil, con la barra y la flecha atrás',
+      (tester) async {
+    final app = await montar(tester);
+    await ir(app, tester, '/perfil/estadisticas');
+    expect(find.byKey(const Key('pantalla-estadisticas')), findsOneWidget);
+    expect(titulo('Estadísticas'), findsOneWidget);
+    expect(find.byKey(const Key('nav-rail')), findsOneWidget);
+    expect(pestana(tester), 4);
+    expect(find.byType(BackButton), findsOneWidget);
+    // Sin copas: el estado vacío, no otra pantalla (Hoy, Perfil...).
+    expect(find.byKey(const Key('estadisticas-vacio')), findsOneWidget);
+    expect(find.byKey(const Key('pantalla-calendario')), findsNothing);
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(titulo('Perfil'), findsOneWidget);
+    expect(find.byKey(const Key('pantalla-estadisticas')), findsNothing);
+    expect(pestana(tester), 4);
+  });
+
   testWidgets('/calendario redirige al Calendario de inicio', (tester) async {
     final app = await montar(tester);
     await ir(app, tester, '/perfil');
@@ -199,6 +219,15 @@ void main() {
     expect(find.byKey(const Key('login-correo')), findsNothing);
     await ir(app, tester, '/entrar');
     expect(find.byKey(const Key('login-correo')), findsOneWidget);
+  });
+
+  testWidgets('sin sesión, /perfil/estadisticas redirige al login (privacidad)',
+      (tester) async {
+    final app = await montarApp(tester);
+    await ir(app, tester, '/perfil/estadisticas');
+    expect(find.byKey(const Key('login-correo')), findsOneWidget);
+    expect(find.byKey(const Key('pantalla-estadisticas')), findsNothing);
+    expect(find.byKey(const Key('nav-rail')), findsNothing);
   });
 
   // Enlaces del widget y la notificación (spec 006, contracts/widget-snapshot.md
@@ -307,6 +336,7 @@ void main() {
       expect(find.byKey(const Key('detalle-tarea')), findsOneWidget);
     });
 
+    // cableado: calendarDayProvider (falla si el día sin elegir no sigue a hoy)
     testWidgets('una ocurrencia movida abre el día al que se movió', (
       tester,
     ) async {

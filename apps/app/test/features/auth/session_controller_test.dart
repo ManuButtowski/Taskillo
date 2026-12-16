@@ -14,6 +14,8 @@ import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/data/local/local_session.dart';
 import 'package:taskillo/features/auth/auth_providers.dart';
 import 'package:taskillo/features/auth/auth_repository.dart';
+import 'package:taskillo/features/stats/gamification_repository.dart';
+import 'package:taskillo/features/tasks/cup_marks.dart';
 import 'package:taskillo/features/tasks/pending_deletions.dart';
 import 'package:taskillo/data/generated/models/sync_entity.dart';
 import 'package:taskillo/sync/sync_engine.dart';
@@ -77,8 +79,9 @@ void main() {
     LocalSession? local,
     TodaySurface? superficie,
     MemoryRefreshStorage? pendiente,
+    bool ajustesPorDefecto = true,
   }) {
-    adapter = FakeAdapter(handler);
+    adapter = FakeAdapter(handler, ajustesPorDefecto: ajustesPorDefecto);
     container = ProviderContainer(
       overrides: [
         tokenStoreProvider.overrideWithValue(TokenStore(storage)),
@@ -1136,6 +1139,113 @@ void main() {
       montar((o) => como('ua', o));
       await ctl().iniciarSesion('ua@ejemplo.com', 'x');
       expect(alarmas.started, isTrue);
+    });
+  });
+
+  // Spec 007, T012 (research R4): copia local de `GET /me/gamification` ligada
+  // a la sesión, con los providers reales (guardia del cableado).
+  // cableado: sessionProvider (refresca los ajustes al entrar)
+  group('ajustes de gamificación', () {
+    Handler servidor({int tope = 15}) => (o) async {
+          if (o.path.endsWith('/auth/login')) {
+            return json(200, {'user': userJson(), 'tokens': tokensJson('A1', 'R1')});
+          }
+          if (o.path.endsWith('/me/gamification')) {
+            return json(200, {
+              'dailyCupCap': tope,
+              'streakGoals': [
+                {'effectiveFrom': '2026-12-16', 'goal': 3},
+              ],
+            });
+          }
+          return ResponseBody.fromString('', 204);
+        };
+
+    test('iniciar sesión refresca la copia y el tope de copas la usa', () async {
+      montar(servidor(), ajustesPorDefecto: false);
+      expect(container.read(dailyCupCapProvider), 20);
+
+      await ctl().iniciarSesion('ana@ejemplo.com', 'x');
+      await pumpEventQueue();
+
+      expect(adapter.to('/me/gamification'), hasLength(1));
+      expect(prefs.getString(kGamificationKey), isNotNull);
+      expect(container.read(gamificationSettingsProvider).streakGoals.single.goal, 3);
+      expect(container.read(dailyCupCapProvider), 15);
+    });
+
+    test('restaurar la sesión sin red usa la copia sin pedir nada', () async {
+      await prefs.setString(
+        kGamificationKey,
+        '{"dailyCupCap": 12, "streakGoals": []}',
+      );
+      storage.value = 'R1';
+      cache.user = usuarioEjemplo();
+      montar((o) async => throw StateError('no debe haber red'));
+
+      await ctl().iniciar();
+      await pumpEventQueue();
+
+      expect(container.read(dailyCupCapProvider), 12);
+      expect(adapter.to('/me/gamification'), isEmpty);
+    });
+
+    test('cerrar sesión borra la copia y vuelve el tope por defecto', () async {
+      montar(servidor(), ajustesPorDefecto: false);
+      await ctl().iniciarSesion('ana@ejemplo.com', 'x');
+      await pumpEventQueue();
+      expect(container.read(dailyCupCapProvider), 15);
+
+      await ctl().cerrarSesion();
+
+      expect(prefs.containsKey(kGamificationKey), isFalse);
+      expect(container.read(dailyCupCapProvider), 20);
+      expect(container.read(gamificationSettingsProvider).streakGoals, isEmpty);
+    });
+
+    test('la sesión caducada también borra la copia', () async {
+      montar(servidor(), ajustesPorDefecto: false);
+      await ctl().iniciarSesion('ana@ejemplo.com', 'x');
+      await pumpEventQueue();
+
+      await ctl().sesionCaducada();
+
+      expect(prefs.containsKey(kGamificationKey), isFalse);
+      expect(container.read(dailyCupCapProvider), 20);
+    });
+
+    test('cambiar la meta actualiza el estado; sin red no cambia nada', () async {
+      montar(servidor(), ajustesPorDefecto: false);
+      await ctl().iniciarSesion('ana@ejemplo.com', 'x');
+      await pumpEventQueue();
+
+      adapter.handler = (o) async => json(200, {
+            'dailyCupCap': 15,
+            'streakGoals': [
+              {'effectiveFrom': '2026-12-16', 'goal': 5},
+            ],
+          });
+      await container.read(gamificationSettingsProvider.notifier).updateStreakGoal(5);
+      expect(container.read(gamificationSettingsProvider).streakGoals.single.goal, 5);
+
+      adapter.handler = (o) async => throw DioException.connectionError(
+            requestOptions: o,
+            reason: 'sin red',
+          );
+      await expectLater(
+        container.read(gamificationSettingsProvider.notifier).updateStreakGoal(7),
+        throwsA(isA<AuthException>()),
+      );
+      expect(container.read(gamificationSettingsProvider).streakGoals.single.goal, 5);
+    });
+
+    test('refrescar sin sesión no pide nada', () async {
+      montar((o) async => throw StateError('no debe haber red'));
+      await ctl().iniciar();
+
+      await container.read(gamificationSettingsProvider.notifier).refresh();
+
+      expect(adapter.requests, isEmpty);
     });
   });
 }

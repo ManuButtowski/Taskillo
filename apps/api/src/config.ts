@@ -24,6 +24,9 @@ const envSchema = z
       .transform((v) => (v === 0 ? undefined : v))
       .optional(),
     TEST_DATABASE_URL: z.string().min(1).optional(),
+    // Spec 007: copas máximas por día y usuario (research R1). Cambiarlo no reescribe días pasados:
+    // para eso, SELECT cups_recompute_all(<tope>) (deploy/README.md).
+    DAILY_CUP_CAP: z.coerce.number().int().min(1).max(1000).default(20),
     JWT_SECRET: z.string().min(32),
     MAIL_DRIVER: z.enum(['smtp', 'resend']).default('smtp'),
     MAIL_FROM: z.string().min(1).default('Taskillo <no-reply@devkomp.es>'),

@@ -61,6 +61,7 @@ Future<LocalTask> _crear(
     .read(tasksRepositoryProvider)
     .create(TaskValues(title: titulo, scheduledDate: LocalDate.parse(fecha)));
 
+// cableado: todayPublisherProvider todayPublishingProvider (reloj y cambio de día)
 void main() {
   setUp(() => _ahora = DateTime.utc(2026, 12, 14, 9));
 

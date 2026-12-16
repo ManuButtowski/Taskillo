@@ -13,6 +13,7 @@ import 'package:taskillo/features/profile/profile_screen.dart';
 import 'package:taskillo/features/schedule/calendar_screen.dart';
 import 'package:taskillo/features/schedule/day_screen.dart';
 import 'package:taskillo/features/social/social_screen.dart';
+import 'package:taskillo/features/stats/stats_screen.dart';
 import 'package:taskillo/features/templates/templates_screen.dart';
 import 'package:taskillo/features/schedule/undated_screen.dart';
 import 'package:taskillo/features/shell/app_shell.dart';
@@ -109,6 +110,12 @@ final routerProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: '/perfil',
                 builder: (_, _) => const ProfileScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'estadisticas',
+                    builder: (_, _) => const StatsScreen(),
+                  ),
+                ],
               ),
             ],
           ),

@@ -35,6 +35,7 @@ class AuthRepository {
     String Function()? newDeviceId,
     this._hayRed,
     this.pendingRevocation,
+    this.clearGamification,
   }) : _newDeviceId = newDeviceId ?? (() => const Uuid().v7());
 
   final Dio dio;
@@ -55,6 +56,10 @@ class AuthRepository {
   /// [revocarPendiente] lo cierra allí. Sin él (tests, otros motores), no se
   /// guarda nada.
   final RefreshTokenStorage? pendingRevocation;
+
+  /// Borra la copia local de los ajustes de gamificación (spec 007), con el
+  /// perfil al terminar la sesión. Sin ella (tests, otros motores), no se toca.
+  final Future<void> Function()? clearGamification;
 
   Future<void>? _revocando;
 
@@ -325,12 +330,13 @@ class AuthRepository {
     }
   }
 
-  /// Borra tokens, perfil cacheado y registro de avisos (sin avisar al
-  /// servidor).
+  /// Borra tokens, perfil cacheado, registro de avisos y copia de gamificación
+  /// (sin avisar al servidor).
   Future<void> clearLocal() async {
     await tokens.clear();
     await cache.clear();
     await push.clear();
+    await clearGamification?.call();
   }
 
   /// Envía la petición con un UUIDv7 de dispositivo nuevo; ante
@@ -371,27 +377,35 @@ class AuthRepository {
     }
   }
 
-  Future<AuthException> _traducir(DioException e) async {
-    final resp = e.response;
-    if (resp == null) {
-      final comprobar = _hayRed;
-      final hayRed = comprobar == null ? false : await comprobar();
-      return switch (clasificarFallo(e, hayRed: hayRed)) {
-        FalloDeRed.sinRespuesta => const AuthException(
-            'unreachable', 'No se puede contactar con el servidor.'),
-        _ => const AuthException('network', 'No hay conexión a internet.'),
-      };
-    }
-    final data = resp.data;
-    if (data is Map && data['error'] is Map) {
-      final err = data['error'] as Map;
-      return AuthException(
-        '${err['code'] ?? 'unknown'}',
-        '${err['message'] ?? 'Ha ocurrido un error.'}',
-        status: resp.statusCode,
-      );
-    }
-    return AuthException('unknown', 'Ha ocurrido un error.',
-        status: resp.statusCode);
+  Future<AuthException> _traducir(DioException e) => apiExceptionOf(e, _hayRed);
+}
+
+/// Traduce un error de dio de una llamada a la API a [AuthException] (lo
+/// comparten las llamadas de cuenta y las de gamificación). [hayRed] distingue
+/// "sin red" de "el servidor no responde"; sin ella, todo fallo sin respuesta
+/// es `network`.
+Future<AuthException> apiExceptionOf(
+  DioException e,
+  Future<bool> Function()? hayRed,
+) async {
+  final resp = e.response;
+  if (resp == null) {
+    final hayRedAhora = hayRed == null ? false : await hayRed();
+    return switch (clasificarFallo(e, hayRed: hayRedAhora)) {
+      FalloDeRed.sinRespuesta => const AuthException(
+          'unreachable', 'No se puede contactar con el servidor.'),
+      _ => const AuthException('network', 'No hay conexión a internet.'),
+    };
   }
+  final data = resp.data;
+  if (data is Map && data['error'] is Map) {
+    final err = data['error'] as Map;
+    return AuthException(
+      '${err['code'] ?? 'unknown'}',
+      '${err['message'] ?? 'Ha ocurrido un error.'}',
+      status: resp.statusCode,
+    );
+  }
+  return AuthException('unknown', 'Ha ocurrido un error.',
+      status: resp.statusCode);
 }

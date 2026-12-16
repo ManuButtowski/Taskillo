@@ -66,6 +66,22 @@ publicado) -> PostgreSQL en Neon`. Todo con `deploy/docker-compose.prod.yml`. Lo
      Neon**: en producción déjala vacía. El push de sincronización lleva además sus propios
      `lock_timeout` y `statement_timeout` con `SET LOCAL`, que funcionan también con el pooler.
 
+   Variables de la gamificación (spec 007): `DAILY_CUP_CAP` (de 1 a 1000, 20 por defecto) es el tope
+   de copas al día; la API lo lee en cada `push`. Avisos:
+
+   - **Orden de despliegue: la API antes que la app.** La app nueva (base local 5, sincronización
+     versión 4) espera `pointsAwarded`, `cupDate` y `/me/gamification`; una API antigua no los tiene.
+   - La migración `0006_gamification.sql` (la aplica `dist/migrate.js`) añade `cup_date` y
+     `points_awarded`, crea `streak_goals` y las funciones `cups_recompute_day` y
+     `cups_recompute_all`, y **rellena las copas de los completados que ya existían** en la misma
+     transacción. El relleno usa un tope de **20 fijo**, no `DAILY_CUP_CAP`. Si el del VPS es otro,
+     repítelo con el real (idempotente: solo escribe lo que cambia, y eso sube `server_seq` para que
+     los dispositivos lo bajen): `SELECT cups_recompute_all(<tope>);` desde `psql` o el SQL Editor de
+     Neon.
+   - **Si bajas `DAILY_CUP_CAP` después de que alguien guardara una meta diaria mayor**, esa meta
+     queda inalcanzable: la API la valida contra el tope solo al guardarla. Su racha no podrá
+     continuar hasta que la cambie. Avisa o súbelo de nuevo antes de bajarlo.
+
    Variables opcionales de los avisos a Android (FCM): `FCM_PROJECT_ID`, `FCM_CLIENT_EMAIL` y
    `FCM_PRIVATE_KEY`. Son **secretos del `.env` del VPS** (no de GitHub Actions) y van las tres o
    ninguna: con solo una o dos la API no arranca; sin ninguna no envía avisos (registra

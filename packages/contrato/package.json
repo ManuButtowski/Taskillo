@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "generar": "tsx scripts/generar.ts",
+    "zonas": "tsx scripts/zonas.ts",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

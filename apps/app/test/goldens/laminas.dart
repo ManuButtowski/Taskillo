@@ -1,7 +1,9 @@
 // Datos de las láminas compartidos por los golden tests (calendario y cuadrante).
+import 'package:drift/drift.dart' show Value;
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/domain/occurrences/engine.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
+import 'package:taskillo/features/tasks/cup_marks.dart';
 import 'package:taskillo/sync/sync_status.dart';
 
 import '../support/fake_tasks_repo.dart';
@@ -203,4 +205,118 @@ void laminaPlantillas(FakeTasksRepo r) {
       desde: desde,
       grupo: 'estudios',
     );
+}
+
+/// Copa confirmada de "Reunión de equipo", la tarea hecha de la lámina 6
+/// (spec 007): la fila lleva el trofeo y la cabecera del día, "1 copa".
+final copasLamina = [
+  cupMarksProvider.overrideWith(
+    (_) => Stream.value(
+      CupMarks.from(
+        [
+          LocalTaskCompletion(
+            id: 'c-a',
+            taskId: 'a',
+            occurrenceDate: '2026-12-09',
+            completedAt: DateTime.utc(2026, 12, 9, 8).millisecondsSinceEpoch,
+            pointsAwarded: 1,
+            cupDate: '2026-12-09',
+          ),
+        ],
+        cap: kDefaultDailyCupCap,
+        timeZone: 'Europe/Madrid',
+      ),
+    ),
+  ),
+];
+
+/// Reloj de las láminas de copas: miércoles 9 de diciembre de 2026, 10:15 en Madrid.
+DateTime relojLamina() => DateTime.utc(2026, 12, 9, 9, 15);
+
+/// Copas de tres años para las láminas de estadísticas (spec 007), hasta el 9 de diciembre de
+/// 2026: los cuatro grupos de las láminas y una tarea en cada uno, otra sin grupo y otra borrada.
+/// Cada día tiene entre 0 y 10 copas, con un hueco cada 13 días (racha máxima de 12), febrero
+/// de 2024 entero sin completados, un día de 20 copas con 2 completadas sobre el tope (3 de
+/// diciembre) y la racha actual de 9 días (del 1 al 9; el 30 de noviembre queda vacío). Hoy
+/// tiene una copa provisional: la racha de la estimación (9) difiere de la confirmada (8).
+Future<void> sembrarCopasLamina(AppDatabase db) async {
+  final tareasPorGrupo = {
+    for (final g in gruposLamina) g.id: 'tarea-${g.id}',
+    null: 'tarea-libre',
+    'borrada': 'tarea-borrada',
+  };
+  await db.batch((b) {
+    b.insertAll(db.taskGroups, [
+      for (final g in gruposLamina)
+        TaskGroupsCompanion.insert(
+          id: g.id,
+          name: g.name,
+          colorHex: g.colorHex,
+          icon: Value(g.icon),
+          sortOrder: g.sortOrder,
+        ),
+    ]);
+    b.insertAll(db.tasks, [
+      for (final MapEntry(:key, :value) in tareasPorGrupo.entries)
+        if (key != 'borrada')
+          TasksCompanion.insert(
+            id: value,
+            title: value,
+            groupId: Value(key),
+          ),
+    ]);
+  });
+  final ids = tareasPorGrupo.values.toList();
+  final filas = <TaskCompletionsCompanion>[];
+  var n = 0;
+  void completado(LocalDate dia, int copas, {int pasadasDelTope = 0}) {
+    final cupDate = dia.toString();
+    for (var i = 0; i < copas + pasadasDelTope; i++) {
+      n++;
+      filas.add(
+        TaskCompletionsCompanion.insert(
+          id: 'lamina-$n',
+          taskId: ids[(dia.day + i) % ids.length],
+          occurrenceDate: cupDate,
+          completedAt: DateTime.utc(
+            dia.year,
+            dia.month,
+            dia.day,
+            8,
+            i % 60,
+          ).millisecondsSinceEpoch,
+          pointsAwarded: Value(i < copas ? 1 : 0),
+          cupDate: Value(cupDate),
+        ),
+      );
+    }
+  }
+
+  final inicio = LocalDate(2023, 12, 10);
+  for (var dia = inicio; dia.compareTo(hoyLamina) <= 0; dia = dia.addDays(1)) {
+    final indice = dia.epochDay - inicio.epochDay;
+    final vacio =
+        (dia.year == 2024 && dia.month == 2) ||
+        indice % 13 == 12 ||
+        dia == LocalDate(2026, 11, 30);
+    if (vacio && dia.compareTo(LocalDate(2026, 12, 1)) < 0) continue;
+    if (dia == LocalDate(2026, 12, 3)) {
+      completado(dia, 20, pasadasDelTope: 2);
+    } else if (dia == hoyLamina) {
+      // Una copa provisional: el servidor aún no la ha visto.
+      n++;
+      filas.add(
+        TaskCompletionsCompanion.insert(
+          id: 'lamina-$n',
+          taskId: ids.first,
+          occurrenceDate: dia.toString(),
+          completedAt: DateTime.utc(2026, 12, 9, 8).millisecondsSinceEpoch,
+          cupDate: Value(dia.toString()),
+        ),
+      );
+    } else {
+      completado(dia, 1 + (indice * 7) % 10);
+    }
+  }
+  await db.batch((b) => b.insertAll(db.taskCompletions, filas));
 }

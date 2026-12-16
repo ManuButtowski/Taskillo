@@ -6,6 +6,12 @@ class TaskCompletionRow {
     required this.taskId,
     required this.occurrenceDate,
     required this.completedAt,
+
+    /// Copa del completado (0 o 1). La reparte el servidor: los primeros completados vivos del día por hora, hasta el tope diario.
+    required this.pointsAwarded,
+
+    /// Día de copas: fecha de completedAt en la zona del perfil al completar.
+    required this.cupDate,
     required this.createdAt,
     required this.updatedAt,
     required this.deletedAt,
@@ -23,6 +29,8 @@ class TaskCompletionRow {
       taskId: json["taskId"] as String,
       occurrenceDate: json["occurrenceDate"] as String,
       completedAt: DateTime.parse(json["completedAt"] as String).toUtc(),
+      pointsAwarded: json["pointsAwarded"] as int,
+      cupDate: json["cupDate"] as String,
       createdAt: DateTime.parse(json["createdAt"] as String).toUtc(),
       updatedAt: DateTime.parse(json["updatedAt"] as String).toUtc(),
       deletedAt: json["deletedAt"] == null
@@ -45,6 +53,12 @@ class TaskCompletionRow {
 
   final DateTime completedAt;
 
+  /// Copa del completado (0 o 1). La reparte el servidor: los primeros completados vivos del día por hora, hasta el tope diario.
+  final int pointsAwarded;
+
+  /// Día de copas: fecha de completedAt en la zona del perfil al completar.
+  final String cupDate;
+
   final DateTime createdAt;
 
   final DateTime updatedAt;
@@ -60,6 +74,8 @@ class TaskCompletionRow {
     "taskId",
     "occurrenceDate",
     "completedAt",
+    "pointsAwarded",
+    "cupDate",
     "createdAt",
     "updatedAt",
     "deletedAt",
@@ -76,6 +92,8 @@ class TaskCompletionRow {
     "taskId": this.taskId,
     "occurrenceDate": this.occurrenceDate,
     "completedAt": this.completedAt.toUtc().toIso8601String(),
+    "pointsAwarded": this.pointsAwarded,
+    "cupDate": this.cupDate,
     "createdAt": this.createdAt.toUtc().toIso8601String(),
     "updatedAt": this.updatedAt.toUtc().toIso8601String(),
     "deletedAt": this.deletedAt?.toUtc().toIso8601String(),

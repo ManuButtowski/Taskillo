@@ -295,7 +295,8 @@ class TaskExceptionAdapter extends SyncEntityAdapter<TaskExceptionRow> {
   }
 }
 
-/// Adaptador de los completados (`taskCompletion`): `completedAt` → ms UTC.
+/// Adaptador de los completados (`taskCompletion`): `completedAt` → ms UTC; la
+/// copa y el día de copas del servidor sustituyen a los provisionales.
 class TaskCompletionAdapter extends SyncEntityAdapter<TaskCompletionRow> {
   const TaskCompletionAdapter();
 
@@ -324,6 +325,8 @@ class TaskCompletionAdapter extends SyncEntityAdapter<TaskCompletionRow> {
           taskId: row.taskId,
           occurrenceDate: row.occurrenceDate,
           completedAt: row.completedAt.millisecondsSinceEpoch,
+          pointsAwarded: Value(row.pointsAwarded),
+          cupDate: Value(row.cupDate),
           version: Value(row.version),
           serverSeq: Value(row.serverSeq),
           updatedAt: Value(row.updatedAt.millisecondsSinceEpoch),

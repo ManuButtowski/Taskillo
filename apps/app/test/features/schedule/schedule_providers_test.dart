@@ -63,6 +63,7 @@ void main() {
       expect(vistos, [hoy, hoy.addDays(1)]);
     });
 
+    // cableado: viewedDayProvider (falla si el día sin elegir no sigue a hoy)
     test('un día fijado no se mueve y null vuelve a hoy', () {
       final c = ProviderContainer(
         overrides: [todayProvider.overrideWithValue(() => hoy)],
@@ -76,6 +77,7 @@ void main() {
   });
 
   group('calendario (R11)', () {
+    // cableado: calendarAnchorDayProvider (falla si el ancla nula no sigue a hoy)
     test('modo y fecha ancla se conservan; el ancla null sigue a hoy', () {
       // Semana por defecto (research R2 de la 005).
       final c = ProviderContainer(
@@ -105,6 +107,7 @@ void main() {
         Outbox(db),
         onLocalChange: () {},
         today: () => hoy,
+        timeZone: () => 'Europe/Madrid',
         now: () => DateTime.utc(2027, 3, 10, 9, 30),
       );
       c = ProviderContainer(

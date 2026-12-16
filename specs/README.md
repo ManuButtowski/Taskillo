@@ -134,9 +134,9 @@ la fase anterior esté cerrada y en uso, partiendo de su módulo en `docs/especi
 | Spec prevista | Fase | Módulos |
 | :--- | :--- | :--- |
 | [006-widget-y-notificacion](006-widget-y-notificacion/spec.md) (**cerrada con condiciones, 2026-12-15**: PASS de QA; abiertas T029, T031 y T032 de Manuel: Firebase, móvil real con Android 12 a 14 y SC-002 desplegado; Android solo probado en la 16; al desplegar, API antes que la app y `FCM_*` en el VPS; ver `.claude/informes/006-widget-y-notificacion/cierre.md`; el widget no se vacía por aviso remoto tras "cerrar sesión en todos": se suma a la deuda S2; alcance elegido por Manuel: solo widget y notificación. Al escribirlas, 006-gamificacion, 007-social-y-privacidad y 008-asistente pasan a 007, 008 y 009) | 2 | M06 y el atributo de widget de M02. Google, foto de perfil (R2) y "Recomendar Taskillo" de M01 quedan para otra spec |
-| 006-gamificacion | 3 | M07 (copas, rachas, gráficos, ranking de mis grupos) |
-| 007-social-y-privacidad | 4 | M08 + rankings entre amigos de M07 |
-| 008-asistente | 5 | M09 |
+| [007-gamificacion](007-gamificacion/spec.md) (**cerrada con condiciones, 2026-12-16**: PASS de QA (bloques 1 a 3 y cierre con segunda revisión), documentación (T020) y verificación en Windows y Android (T021); abierta T022 de Manuel (móvil real, widget y SC-004), más TalkBack real y ancho medio en Android; cierre en `.claude/informes/007-gamificacion/cierre.md`; cambia contrato y esquema y al desplegar va la API antes que la app (`deploy/README.md`); ver `.claude/informes/007-gamificacion/decisiones.md`) | 3 | M07 (copas, rachas, gráficos, ranking de mis grupos) |
+| 008-social-y-privacidad | 4 | M08 + rankings entre amigos de M07 |
+| 009-asistente | 5 | M09 |
 
 ## Cómo arrancar una spec ya escrita
 

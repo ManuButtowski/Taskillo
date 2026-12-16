@@ -4,6 +4,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/core/breakpoints.dart';
 import 'package:taskillo/data/local/database.dart';
+import 'package:taskillo/features/tasks/cup_marks.dart';
 import 'package:taskillo/features/tasks/pending_deletions.dart';
 import 'package:taskillo/features/tasks/task_actions.dart';
 import 'package:taskillo/features/tasks/task_detail.dart';
@@ -51,6 +52,7 @@ class _UndatedScreenState extends ConsumerState<UndatedScreen> {
   @override
   Widget build(BuildContext context) {
     final tareas = ref.watch(visibleUndatedProvider);
+    final copas = ref.watch(cupMarksProvider).value ?? CupMarks.empty;
     final grupos = {
       for (final g
           in ref.watch(visibleGroupsProvider).value ?? const <LocalTaskGroup>[])
@@ -85,7 +87,7 @@ class _UndatedScreenState extends ConsumerState<UndatedScreen> {
           : [
               for (var i = 0; i < l.length; i++) ...[
                 if (i > 0) const Divider(height: 1),
-                _fila(acc, l[i], grupos, elegida),
+                _fila(acc, l[i], grupos, elegida, copas),
               ],
             ],
     );
@@ -140,6 +142,7 @@ class _UndatedScreenState extends ConsumerState<UndatedScreen> {
     UndatedTaskEntry u,
     Map<String, LocalTaskGroup> grupos,
     OccurrenceKey? elegida,
+    CupMarks copas,
   ) {
     final t = u.task;
     final clave = undatedKeyOf(t);
@@ -147,6 +150,7 @@ class _UndatedScreenState extends ConsumerState<UndatedScreen> {
       key: ValueKey('sin-fecha-${t.id}'),
       task: t,
       done: u.done,
+      copa: copas.forOccurrence(t, null),
       grupo: grupos[t.groupId],
       showNoGroup: true,
       selected: elegida == clave,

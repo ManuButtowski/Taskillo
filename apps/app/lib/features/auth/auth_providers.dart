@@ -13,6 +13,7 @@ import 'package:taskillo/core/token_store.dart';
 import 'package:taskillo/alarms/alarm_providers.dart';
 import 'package:taskillo/data/generated/exports.dart';
 import 'package:taskillo/data/local/local_session.dart';
+import 'package:taskillo/features/stats/gamification_repository.dart';
 import 'package:taskillo/features/tasks/pending_deletions.dart';
 import 'package:taskillo/features/today_widget/today_providers.dart';
 import 'package:taskillo/push/push_store.dart';
@@ -125,6 +126,9 @@ final authRepositoryProvider = Provider<AuthRepository>(
     push: ref.watch(pushStoreProvider),
     hayRed: ref.watch(hayRedProvider),
     pendingRevocation: ref.watch(pendingRevocationStorageProvider),
+    // Perezoso: el repositorio de cuenta no necesita las preferencias hasta
+    // borrar lo local.
+    clearGamification: () => ref.read(gamificationRepositoryProvider).clear(),
   ),
 );
 
@@ -200,6 +204,12 @@ class SessionController extends Notifier<SessionState> {
     // Tras entrar hay red: se cierra en el servidor lo que quedara de cierres
     // anteriores sin red (no solo en el arranque en frío).
     if (!restaurada) unawaited(_repo.revocarPendiente());
+    // Tope y meta diaria de la cuenta que entra (spec 007, research R4). Al
+    // restaurar se usa la copia, sin red; se refresca al volver a primer plano
+    // y al abrir las estadísticas.
+    if (!restaurada) {
+      unawaited(ref.read(gamificationSettingsProvider.notifier).refresh());
+    }
     ref.read(syncSchedulerProvider).start();
     // Alarmas: tras fijar el dueño, nunca antes (research R9, punto 6).
     await ref.read(alarmServiceProvider).start();

@@ -286,6 +286,9 @@ export const TaskCompletionRow = z
     taskId: Uuid,
     occurrenceDate: z.string(),
     completedAt: IsoDateTime,
+    // Spec 007 (research R1 y R2): los decide el servidor; no están en TaskCompletionInput.
+    pointsAwarded: z.number().int().min(0).max(1).openapi({ description: 'Copa del completado (0 o 1). La reparte el servidor: los primeros completados vivos del día por hora, hasta el tope diario.' }),
+    cupDate: z.string().openapi({ pattern: DATE_PATTERN, description: 'Día de copas: fecha de completedAt en la zona del perfil al completar.', example: '2026-12-15' }),
     ...RowMeta,
   })
   .openapi('TaskCompletionRow');

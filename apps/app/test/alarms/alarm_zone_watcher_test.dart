@@ -41,6 +41,7 @@ class _Zona extends Notifier<String> {
 final _zona = NotifierProvider<_Zona, String>(_Zona.new);
 
 void main() {
+  // cableado: alarmZoneWatcherProvider (visto fallar sin su `ref.listen`)
   // Si alguien quita `ref.watch(alarmZoneWatcherProvider)` de `TaskilloApp`,
   // este test falla: con la app montada, cambiar la zona del usuario tiene
   // que pedir una reconciliación de alarmas (research R10).
@@ -63,6 +64,10 @@ void main() {
         }),
       ],
     );
+    // La app mantiene vivo el observador (si deja de vigilarlo, este test falla).
+    // ignore: deprecated_member_use
+    final vivo = app.container.exists(alarmZoneWatcherProvider);
+    expect(vivo, isTrue);
     // Sin cambio de zona no hay reconciliación.
     app.container.read(alarmServiceProvider);
     expect(servicio.pedidas, 0);

@@ -222,6 +222,8 @@ Map<String, Object?> filaCompletado(
   String taskId = 't1',
   String occurrenceDate = '2026-12-07',
   String completedAt = '2026-12-07T17:10:00.000Z',
+  int pointsAwarded = 1,
+  String cupDate = '2026-12-07',
   int version = 1,
   int seq = 1,
   bool deleted = false,
@@ -230,6 +232,8 @@ Map<String, Object?> filaCompletado(
   'taskId': taskId,
   'occurrenceDate': occurrenceDate,
   'completedAt': completedAt,
+  'pointsAwarded': pointsAwarded,
+  'cupDate': cupDate,
   'createdAt': '2026-11-27T09:00:00.000Z',
   'updatedAt': '2026-11-27T10:00:00.000Z',
   'deletedAt': deleted ? '2026-11-27T11:00:00.000Z' : null,
@@ -1791,6 +1795,135 @@ void main() {
       expect(logs.single, contains('c1'));
       expect(logs.join(), isNot(contains('t-secreta')));
       expect(logs.join(), isNot(contains('2026-12-07')));
+    });
+  });
+
+  group('copa y día de copas del completado (spec 007, T006)', () {
+    Future<LocalTaskCompletion?> completado(String id) => (db.select(
+      db.taskCompletions,
+    )..where((t) => t.id.equals(id))).getSingleOrNull();
+
+    /// Completado local recién hecho: copa provisional (null) y día
+    /// provisional, con su alta en la cola.
+    Future<void> completadoProvisional(String id) async {
+      await db
+          .into(db.taskCompletions)
+          .insert(
+            TaskCompletionsCompanion.insert(
+              id: id,
+              taskId: 't1',
+              occurrenceDate: '2026-12-07',
+              completedAt: DateTime.utc(
+                2026,
+                12,
+                7,
+                17,
+                10,
+              ).millisecondsSinceEpoch,
+              cupDate: const Value('2026-12-07'),
+            ),
+          );
+      await outbox.enqueueUpsert(
+        entity: SyncEntity.taskCompletion,
+        rowId: id,
+        localVersion: null,
+        payload: const {
+          'taskId': 't1',
+          'occurrenceDate': '2026-12-07',
+          'completedAt': '2026-12-07T17:10:00.000Z',
+        },
+      );
+    }
+
+    test('el pull guarda la copa y el día de copas del servidor', () async {
+      servidor.onPull = (since, _) async => json(
+        200,
+        paginaDe(
+          cursor: 50,
+          completions: [
+            filaCompletado('c1', cupDate: '2026-12-07', seq: 41),
+            filaCompletado(
+              'c2',
+              pointsAwarded: 0,
+              cupDate: '2026-12-08',
+              completedAt: '2026-12-07T23:30:00.000Z',
+              seq: 42,
+            ),
+          ],
+        ),
+      );
+
+      await motor().sync();
+
+      final c1 = (await completado('c1'))!;
+      expect((c1.pointsAwarded, c1.cupDate), (1, '2026-12-07'));
+      final c2 = (await completado('c2'))!;
+      expect((c2.pointsAwarded, c2.cupDate), (0, '2026-12-08'));
+    });
+
+    test('el resultado del push convierte un completado provisional en '
+        'confirmado', () async {
+      await completadoProvisional('c1');
+      final antes = (await completado('c1'))!;
+      expect((antes.pointsAwarded, antes.cupDate), (null, '2026-12-07'));
+
+      servidor.onPush = (body, _) async => json(200, {
+        'results': [
+          {
+            'changeId': cambios(body).single['changeId'],
+            'status': 'applied',
+            'taskCompletion': filaCompletado(
+              'c1',
+              cupDate: '2026-12-08',
+              seq: 90,
+            ),
+          },
+        ],
+      });
+
+      await motor().sync();
+
+      final c1 = (await completado('c1'))!;
+      expect((c1.pointsAwarded, c1.cupDate), (1, '2026-12-08'));
+      expect((c1.version, c1.serverSeq), (1, 90));
+      expect(await cola(), isEmpty);
+    });
+
+    // Hallazgo 1 del QA del bloque 1 de la 007: el `PushResult` de un
+    // completado lleva la copa del momento en que se aplicó; si el mismo lote
+    // la retira después, la fila final llega por el `pull` con más versión.
+    test('una copa del resultado del push que el mismo lote retira la corrige '
+        'el pull siguiente: el push no avanza el cursor', () async {
+      await db
+          .update(db.syncState)
+          .write(const SyncStateCompanion(cursor: Value(80)));
+      await completadoProvisional('c1');
+
+      servidor.onPush = (body, _) async => json(200, {
+        'results': [
+          {
+            'changeId': cambios(body).single['changeId'],
+            'status': 'applied',
+            'taskCompletion': filaCompletado('c1', version: 2, seq: 90),
+          },
+        ],
+      });
+      servidor.onPull = (since, _) async => json(
+        200,
+        paginaDe(
+          cursor: 91,
+          completions: [
+            filaCompletado('c1', pointsAwarded: 0, version: 3, seq: 91),
+          ],
+        ),
+      );
+
+      await motor().sync();
+
+      expect(servidor.pullSince.first, 80, reason: 'el push no movió el cursor');
+      final c1 = (await completado('c1'))!;
+      expect((c1.pointsAwarded, c1.version, c1.serverSeq), (0, 3, 91));
+      expect((await leerEstado()).cursor, 91);
     });
   });
 

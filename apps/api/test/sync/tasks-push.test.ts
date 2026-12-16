@@ -391,9 +391,13 @@ describe('completados: revive y completedAt', () => {
 
     const [r] = await push(u, [up('taskCompletion', id, completion(t, '2026-12-07', '2026-11-02T20:00:00.000Z'), 2)]);
     expect(r!.status).toBe('conflict');
-    expect(r!.taskCompletion).toMatchObject({ id, deletedAt: null, version: 3, completedAt: '2026-11-02T20:00:00.000Z' });
+    expect(r!.taskCompletion).toMatchObject({ id, deletedAt: null, completedAt: '2026-11-02T20:00:00.000Z' });
     const row = (await dbCompletion(id))!;
     expect(row.deleted_at).toBeNull();
+    // Spec 007: el reparto de copas del día también escribe la fila (su copa pasa de 0 a 1), así que
+    // la version sube más de una vez por cambio; el resultado lleva la de la fila final.
+    expect(r!.taskCompletion!.version).toBe(row.version);
+    expect(r!.taskCompletion!.version).toBeGreaterThan(d!.taskCompletion!.version);
   });
 
   it('deshacer un salto revive la excepción (conflict)', async () => {

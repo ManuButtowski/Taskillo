@@ -43,6 +43,7 @@ void main() {
         Outbox(db),
         onLocalChange: () => cambios++,
         today: () => hoy,
+        timeZone: () => 'Europe/Madrid',
         now: () => DateTime.utc(2027, 3, 10, 9, 30),
         newId: () => 'id-${n++}',
       );

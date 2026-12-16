@@ -24,6 +24,20 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ ...base, DB_POOL_MAX: 'mucho' })).toThrow(/DB_POOL_MAX/);
   });
 
+  it('DAILY_CUP_CAP vale 20 por defecto, admite 1..1000 y rechaza el resto (spec 007)', () => {
+    expect(loadConfig(base).DAILY_CUP_CAP).toBe(20);
+    expect(loadConfig({ ...base, DAILY_CUP_CAP: '1' }).DAILY_CUP_CAP).toBe(1);
+    expect(loadConfig({ ...base, DAILY_CUP_CAP: '1000' }).DAILY_CUP_CAP).toBe(1000);
+    for (const v of ['0', '1001', '2.5', 'veinte', '-3']) {
+      expect(() => loadConfig({ ...base, DAILY_CUP_CAP: v }), v).toThrow(/DAILY_CUP_CAP/);
+    }
+  });
+
+  it('.env.example declara DAILY_CUP_CAP=20', () => {
+    const ejemplo = readFileSync(new URL('../../../.env.example', import.meta.url), 'utf8');
+    expect(ejemplo).toMatch(/^DAILY_CUP_CAP=20$/m);
+  });
+
   it('DB_STATEMENT_TIMEOUT_MS es opcional: sin valor o con 0 queda sin definir', () => {
     expect(loadConfig(base).DB_STATEMENT_TIMEOUT_MS).toBeUndefined();
     expect(loadConfig({ ...base, DB_STATEMENT_TIMEOUT_MS: '0' }).DB_STATEMENT_TIMEOUT_MS).toBeUndefined();
