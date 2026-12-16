@@ -53,7 +53,7 @@ const noContent = { description: 'Hecho (siempre, haya o no algo que cambiar: no
 
 type Env = { Variables: AuthVariables & SocialVariables };
 
-function guard(ctx: AppContext, kind: SocialLimitKind): MiddlewareHandler[] {
+export function guard(ctx: AppContext, kind: SocialLimitKind): MiddlewareHandler[] {
   return [
     notFoundFloor(ctx.timing),
     requireAuth(ctx.jwtSecret),
@@ -64,7 +64,7 @@ function guard(ctx: AppContext, kind: SocialLimitKind): MiddlewareHandler[] {
 
 /** Traduce una decisión de acceso denegada a su respuesta (orden de R2). */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function deny(c: Context, d: Exclude<AccessResult, 'ok'>): Promise<any> {
+export async function deny(c: Context, d: Exclude<AccessResult, 'ok'>): Promise<any> {
   switch (d) {
     case 'social_disabled':
       return c.json(errorBody('social_disabled', SOCIAL_DISABLED_MESSAGE), 403);

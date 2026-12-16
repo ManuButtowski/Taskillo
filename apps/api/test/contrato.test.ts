@@ -53,6 +53,11 @@ const SOCIAL_ROUTES = [
   'GET /api/v1/blocks',
   'POST /api/v1/blocks',
   'DELETE /api/v1/blocks/{userId}',
+  'POST /api/v1/invites',
+  'GET /api/v1/invites',
+  'DELETE /api/v1/invites/{inviteId}',
+  'POST /api/v1/invites/preview',
+  'POST /api/v1/invites/accept',
 ];
 
 /** Las que pueden dar el 404 uniforme y el 403 social_disabled (contracts/api.md §0). */
@@ -60,6 +65,8 @@ const SOCIAL_404 = [
   'POST /api/v1/social/lookup',
   'POST /api/v1/friends/requests',
   'POST /api/v1/friends/requests/{userId}/accept',
+  'POST /api/v1/invites/preview',
+  'POST /api/v1/invites/accept',
 ];
 
 const esErrorComun = (r: any) => r?.content?.['application/json']?.schema?.$ref === '#/components/schemas/Error';
@@ -126,6 +133,8 @@ describe('cobertura de contracts/api.md (T019)', () => {
       'POST /api/v1/social/lookup',
       'POST /api/v1/friends/requests',
       'POST /api/v1/blocks',
+      'POST /api/v1/invites/preview',
+      'POST /api/v1/invites/accept',
     ];
     for (const clave of con422) expect(esErrorComun(ops[clave].responses['422']), clave).toBe(true);
   });
@@ -157,7 +166,10 @@ describe('cobertura de contracts/api.md (T019)', () => {
     }
     for (const clave of SOCIAL_404) expect(esErrorComun(ops[clave].responses['403']), clave).toBe(true);
     expect(Object.keys(ops['POST /api/v1/blocks'].responses).sort()).toEqual(['204', '401', '422', '429']);
-    for (const clave of ['POST /api/v1/friends/requests/{userId}/decline', 'DELETE /api/v1/friends/{userId}', 'DELETE /api/v1/blocks/{userId}']) {
+    expect(Object.keys(ops['POST /api/v1/invites'].responses).sort()).toEqual(['201', '401', '403', '409', '429']);
+    // Las páginas sin Bearer de las invitaciones no son API de la app: fuera del contrato.
+    expect(Object.keys(operaciones().doc.paths)).not.toContain('/invitacion');
+    for (const clave of ['POST /api/v1/friends/requests/{userId}/decline', 'DELETE /api/v1/friends/{userId}', 'DELETE /api/v1/blocks/{userId}', 'DELETE /api/v1/invites/{inviteId}']) {
       expect(Object.keys(ops[clave].responses).sort(), clave).toEqual(['204', '401', '429']);
     }
   });

@@ -42,6 +42,22 @@ describe('loadConfig', () => {
     }
   });
 
+  it('ANDROID_APP_LINK_SHA256 es opcional: lista de huellas SHA-256 separadas por comas (spec 008, R7)', () => {
+    const fp = Array.from({ length: 32 }, () => 'AB').join(':');
+    const fp2 = Array.from({ length: 32 }, () => '01').join(':');
+    expect(loadConfig(base).ANDROID_APP_LINK_SHA256).toEqual([]);
+    expect(loadConfig({ ...base, ANDROID_APP_LINK_SHA256: fp }).ANDROID_APP_LINK_SHA256).toEqual([fp]);
+    expect(loadConfig({ ...base, ANDROID_APP_LINK_SHA256: ` ${fp} , ${fp2.toLowerCase()} ` }).ANDROID_APP_LINK_SHA256).toEqual([fp, fp2]);
+    for (const v of ['AB:CD', fp + ':EF', fp.replace(/:/g, ''), `${fp},`]) {
+      expect(() => loadConfig({ ...base, ANDROID_APP_LINK_SHA256: v }), v).toThrow(/ANDROID_APP_LINK_SHA256/);
+    }
+  });
+
+  it('.env.example declara ANDROID_APP_LINK_SHA256 vacía', () => {
+    const ejemplo = readFileSync(new URL('../../../.env.example', import.meta.url), 'utf8');
+    expect(ejemplo).toMatch(/^ANDROID_APP_LINK_SHA256=$/m);
+  });
+
   it('.env.example declara RANKING_LATE_DAYS=7', () => {
     const ejemplo = readFileSync(new URL('../../../.env.example', import.meta.url), 'utf8');
     expect(ejemplo).toMatch(/^RANKING_LATE_DAYS=7$/m);

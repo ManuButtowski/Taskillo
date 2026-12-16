@@ -2,7 +2,7 @@
 // `decideAccess` (pura) contra TODOS los casos de `privacidad.json` → `acceso`, y `resolveAccess`
 // contra PostgreSQL real: cada hecho sale de la base y siempre en UNA sola sentencia, exista o no el
 // destino (el número de consultas no puede delatar el caso, SC-002).
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createDb, type Database } from '../../src/db/client.js';
 import { decideAccess, resolveAccess, type AccessFacts } from '../../src/social/access.js';
@@ -168,6 +168,34 @@ describe('resolveAccess contra la base', () => {
     expect((await resolve(v.id, { username: 'ANA_Garcia' })).target?.id).toBe(t.id);
     expect((await resolve(v.id, { username: 'ana' })).facts).toEqual(missing);
     expect((await resolve(v.id, { username: 'ana%' })).facts).toEqual(missing);
+  });
+
+  it('por token de invitación: solo una activa da el invitador (y su id); usada, revocada, caducada o inexistente, como un inexistente', async () => {
+    const v = await user();
+    const t = await user();
+    const hash = (s: string) => createHash('sha256').update(s).digest('hex');
+    const invite = async (token: string, set = '') => {
+      const id = randomUUID();
+      await sql`INSERT INTO friend_invites (id, inviter_id, token_hash, created_at, expires_at)
+                VALUES (${id}, ${t.id}, ${hash(token)}, now() - interval '10 days', now() + interval '1 day')`;
+      if (set) await sql.unsafe(`UPDATE friend_invites SET ${set} WHERE id = '${id}'`);
+      return id;
+    };
+    const active = await invite('activa');
+    await invite('usada', `used_at = now(), used_by = '${v.id}'`);
+    await invite('revocada', 'revoked_at = now()');
+    await invite('caducada', "expires_at = now() - interval '1 second'");
+    const ok = await resolve(v.id, { inviteTokenHash: hash('activa') });
+    expect(ok.facts).toEqual(base);
+    expect(ok.target?.id).toBe(t.id);
+    expect(ok.inviteId).toBe(active);
+    for (const token of ['usada', 'revocada', 'caducada', 'no-existe']) {
+      const r = await resolve(v.id, { inviteTokenHash: hash(token) });
+      expect(r.facts, token).toEqual(missing);
+      expect(r.inviteId).toBeNull();
+    }
+    // Con destino por id, la invitación no interviene.
+    expect((await resolve(v.id, { userId: t.id })).inviteId).toBeNull();
   });
 
   it('un bloqueo o una amistad con terceros no se mezclan con la pareja', async () => {

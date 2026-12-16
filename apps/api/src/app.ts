@@ -22,6 +22,8 @@ import { sessionRoutes } from './routes/sessions.js';
 import { syncRoutes } from './routes/sync.js';
 import { groupPrivacyRoutes } from './routes/group-privacy.js';
 import { socialRoutes } from './routes/social.js';
+import { inviteRoutes } from './routes/invites.js';
+import { invitePageRoutes } from './routes/invite-page.js';
 import { DEFAULT_DAILY_CUP_CAP } from './cups/recompute.js';
 
 /** Plazo por defecto de FR-019 (`RANKING_LATE_DAYS`, research R4). */
@@ -53,6 +55,8 @@ export interface AppDeps {
   dailyCupCap?: number;
   /** Días de retraso que admite el ranking entre amigos (`RANKING_LATE_DAYS`, spec 008); por defecto 7. */
   rankingLateDays?: number;
+  /** Huellas SHA-256 del certificado de la app para App Links (`ANDROID_APP_LINK_SHA256`, spec 008); vacío = sin assetlinks.json. */
+  androidAppLinkSha256?: string[];
 }
 
 /** Dependencias ya resueltas que reciben los módulos de rutas. */
@@ -128,6 +132,8 @@ export function createApp(deps: AppDeps) {
   app.route('/api/v1', syncRoutes(ctx));
   app.route('/api/v1', groupPrivacyRoutes(ctx));
   app.route('/api/v1', socialRoutes(ctx));
+  app.route('/api/v1', inviteRoutes(ctx));
+  app.route('/', invitePageRoutes({ androidAppLinkSha256: deps.androidAppLinkSha256 ?? [] }));
   app.onError((err, c) => {
     // Errores del propio cliente (JSON mal formado, tipo de contenido): su estado, sin log de error.
     if (err instanceof HTTPException && err.status < 500) {

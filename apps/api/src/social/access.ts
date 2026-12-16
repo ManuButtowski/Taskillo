@@ -50,8 +50,11 @@ export function decideAccess(route: AccessRoute, f: AccessFacts): AccessResult {
   }
 }
 
-/** Destino por id (rutas `/{userId}`) o por nombre exacto (búsqueda y solicitud). */
-export type AccessTarget = { userId: string } | { username: string };
+/**
+ * Destino por id (rutas `/{userId}`), por nombre exacto (búsqueda y solicitud) o por el hash del token
+ * de una invitación ACTIVA (sin usar, sin revocar, sin caducar): el destino es quien la creó.
+ */
+export type AccessTarget = { userId: string } | { username: string } | { inviteTokenHash: string };
 
 export interface AccessTargetRow {
   id: string;
@@ -73,6 +76,8 @@ export interface ResolvedAccess {
   /** Datos del destino: solo para construir respuestas cuando la decisión es `ok`. */
   target: AccessTargetRow | null;
   friendship: AccessFriendshipRow | null;
+  /** Id de la invitación activa (solo con destino por token). */
+  inviteId: string | null;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -90,6 +95,7 @@ interface Row {
   f_created: Date | string | null;
   blocked_by_target: boolean;
   blocked_by_viewer: boolean;
+  invite_id: string | null;
 }
 
 function friendshipFact(viewerId: string, requester: string | null, status: FriendshipStatus | null): FriendshipFact {
@@ -106,18 +112,27 @@ function friendshipFact(viewerId: string, requester: string | null, status: Frie
  * Vale dentro de una transacción (`ex`), p. ej. la `REPEATABLE READ` del cuadrante.
  */
 export async function resolveAccess(ex: DbExecutor, viewerId: string, target: AccessTarget): Promise<ResolvedAccess> {
+  // La misma sentencia para los tres tipos de destino (la invitación se une siempre; sin token, con
+  // un hash nulo que no casa con nada).
+  const tokenHash = 'inviteTokenHash' in target ? target.inviteTokenHash : null;
   const targetCond =
     'userId' in target
       ? sql`t.id = ${UUID.test(target.userId) ? target.userId : null}::uuid`
-      : sql`t.username = ${target.username}::citext`;
+      : 'username' in target
+        ? sql`t.username = ${target.username}::citext`
+        : sql`t.id = inv.inviter_id`;
   const result = await ex.execute(sql`
     SELECT v.social_enabled AS viewer_social,
            t.id AS target_id, t.username::text AS target_username, t.display_name AS target_display_name,
            t.social_enabled AS target_social, t.share_schedule AS target_share,
            f.id AS f_id, f.requester_id AS f_requester, f.status AS f_status, f.created_at AS f_created,
            (bt.blocker_id IS NOT NULL) AS blocked_by_target,
-           (bv.blocker_id IS NOT NULL) AS blocked_by_viewer
+           (bv.blocker_id IS NOT NULL) AS blocked_by_viewer,
+           inv.id AS invite_id
     FROM users v
+    LEFT JOIN friend_invites inv
+      ON inv.token_hash = ${tokenHash}::text
+     AND inv.revoked_at IS NULL AND inv.used_at IS NULL AND inv.expires_at > now()
     LEFT JOIN users t ON ${targetCond}
     LEFT JOIN friendships f
       ON LEAST(f.requester_id, f.addressee_id) = LEAST(v.id, t.id)
@@ -142,6 +157,7 @@ export async function resolveAccess(ex: DbExecutor, viewerId: string, target: Ac
       },
       target: null,
       friendship: null,
+      inviteId: null,
     };
   }
   const exists = row.target_id !== null;
@@ -174,5 +190,6 @@ export async function resolveAccess(ex: DbExecutor, viewerId: string, target: Ac
             createdAt: row.f_created instanceof Date ? row.f_created : new Date(row.f_created!),
           }
         : null,
+    inviteId: row.invite_id,
   };
 }

@@ -80,3 +80,32 @@ export const BlockRequest = z
 export const BlockedUser = z.strictObject({ userId, username: z.string() }).openapi('BlockedUser');
 
 export const BlocksResponse = z.strictObject({ blocked: z.array(BlockedUser) }).openapi('BlocksResponse');
+
+// Invitaciones (contracts/api.md §5). El token solo sale en la respuesta de crearla.
+export const InviteTokenRequest = z
+  .object({ token: z.string().max(200).openapi({ description: 'Token del enlace (fragmento de la URL)' }) })
+  .openapi('InviteTokenRequest');
+
+export const CreatedInvite = z
+  .strictObject({
+    id: z.string().openapi({ format: 'uuid' }),
+    url: z.string().openapi({ description: 'Enlace con el token en el fragmento: <PUBLIC_BASE_URL>/invitacion#<token>' }),
+    token: z.string(),
+    expiresAt: isoDateTime,
+  })
+  .openapi('CreatedInvite');
+
+export const CreateInviteResponse = z.strictObject({ invite: CreatedInvite }).openapi('CreateInviteResponse');
+
+export const ActiveInvite = z
+  .strictObject({ id: z.string().openapi({ format: 'uuid' }), createdAt: isoDateTime, expiresAt: isoDateTime })
+  .openapi('ActiveInvite');
+
+export const InvitesResponse = z.strictObject({ invites: z.array(ActiveInvite) }).openapi('InvitesResponse');
+
+export const InvitePreviewResponse = z
+  .strictObject({
+    inviter: z.strictObject({ username: z.string(), displayName: z.string() }),
+    relation: z.enum(SOCIAL_RELATIONS),
+  })
+  .openapi('InvitePreviewResponse');
