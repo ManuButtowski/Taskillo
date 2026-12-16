@@ -557,6 +557,18 @@
           "isVisibleInWidget": {
             "type": "boolean"
           },
+          "isVisibleToFriends": {
+            "type": "boolean",
+            "description": "Visible para los amigos (título, hora y grupo). Por defecto false."
+          },
+          "privateScheduleMode": {
+            "type": "string",
+            "enum": [
+              "BUSY",
+              "HIDDEN"
+            ],
+            "description": "Si el grupo no es visible: BUSY = sus tareas salen como OCUPADO; HIDDEN = no salen. Por defecto BUSY."
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -588,6 +600,8 @@
           "icon",
           "sortOrder",
           "isVisibleInWidget",
+          "isVisibleToFriends",
+          "privateScheduleMode",
           "createdAt",
           "updatedAt",
           "deletedAt",
@@ -1223,6 +1237,32 @@
           "taskExceptions",
           "taskCompletions"
         ]
+      },
+      "GroupPrivacyResponse": {
+        "type": "object",
+        "properties": {
+          "taskGroup": {
+            "$ref": "#/components/schemas/TaskGroupRow"
+          }
+        },
+        "required": [
+          "taskGroup"
+        ]
+      },
+      "GroupPrivacyRequest": {
+        "type": "object",
+        "properties": {
+          "isVisibleToFriends": {
+            "type": "boolean"
+          },
+          "privateScheduleMode": {
+            "type": "string",
+            "enum": [
+              "BUSY",
+              "HIDDEN"
+            ]
+          }
+        }
       }
     },
     "parameters": {}
@@ -2537,6 +2577,91 @@
                 }
               }
             },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/groups/{groupId}/privacy": {
+      "patch": {
+        "tags": [
+          "Grupos"
+        ],
+        "summary": "Cambia qué ven los amigos de un grupo",
+        "description": "Aplica el cambio con el cerrojo de sincronización del usuario (nueva version y server_seq) y avisa a los demás dispositivos. Sin cambios, devuelve la fila tal cual. El push nunca cambia estos campos.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "groupId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroupPrivacyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Grupo con su privacidad",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupPrivacyResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token de acceso ausente o no válido",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Siempre \"Bearer\"",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: el grupo no existe, está borrado o es de otra cuenta (siempre el mismo cuerpo)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "validation_error: cuerpo vacío, modo que no es BUSY ni HIDDEN o valor que no es booleano",
             "content": {
               "application/json": {
                 "schema": {

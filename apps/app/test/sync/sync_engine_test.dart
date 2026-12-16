@@ -117,6 +117,8 @@ Map<String, Object?> fila(
   'icon': icon,
   'sortOrder': sortOrder,
   'isVisibleInWidget': isVisibleInWidget,
+  'isVisibleToFriends': false,
+  'privateScheduleMode': 'BUSY',
   'createdAt': '2026-11-27T09:00:00.000Z',
   'updatedAt': updatedAt,
   'deletedAt': deleted ? '2026-11-27T11:00:00.000Z' : null,

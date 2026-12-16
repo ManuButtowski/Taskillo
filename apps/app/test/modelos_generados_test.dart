@@ -19,6 +19,8 @@ Map<String, Object?> _fila({
   'icon': icon,
   'sortOrder': sortOrder,
   'isVisibleInWidget': true,
+  'isVisibleToFriends': false,
+  'privateScheduleMode': 'BUSY',
   'createdAt': '2026-12-01T10:00:00.000Z',
   'updatedAt': '2026-12-01T10:00:00.000Z',
   'deletedAt': deletedAt,

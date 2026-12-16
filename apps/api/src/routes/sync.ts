@@ -61,7 +61,7 @@ const pullRoute = createRoute({
  * Avisa a los otros dispositivos sin esperar: un aviso que falla o tarda nunca cambia ni retrasa la
  * respuesta (FR-011). El log no lleva datos de la cuenta, solo la clase del error.
  */
-function notifyOthers(ctx: AppContext, userId: string, familyId: string): void {
+export function notifyOthers(ctx: AppContext, userId: string, familyId: string): void {
   const failed = (err: unknown) =>
     ctx.logger.warn('push_notify_failed', { reason: err instanceof Error ? err.name : typeof err });
   try {

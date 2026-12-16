@@ -20,6 +20,7 @@ import { pushTokenRoutes } from './routes/push-token.js';
 import { recoveryRoutes } from './routes/recovery.js';
 import { sessionRoutes } from './routes/sessions.js';
 import { syncRoutes } from './routes/sync.js';
+import { groupPrivacyRoutes } from './routes/group-privacy.js';
 import { DEFAULT_DAILY_CUP_CAP } from './cups/recompute.js';
 
 /** Plazo por defecto de FR-019 (`RANKING_LATE_DAYS`, research R4). */
@@ -124,6 +125,7 @@ export function createApp(deps: AppDeps) {
   app.route('/api/v1', pushTokenRoutes(ctx));
   app.route('/api/v1', gamificationRoutes(ctx));
   app.route('/api/v1', syncRoutes(ctx));
+  app.route('/api/v1', groupPrivacyRoutes(ctx));
   app.onError((err, c) => {
     // Errores del propio cliente (JSON mal formado, tipo de contenido): su estado, sin log de error.
     if (err instanceof HTTPException && err.status < 500) {

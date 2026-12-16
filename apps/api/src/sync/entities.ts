@@ -118,6 +118,8 @@ const taskGroupDef: SyncEntityDef<TaskGroupRowValue, TaskGroupInputValue, TaskGr
     icon: r.icon,
     sortOrder: r.sortOrder,
     isVisibleInWidget: r.isVisibleInWidget,
+    isVisibleToFriends: r.isVisibleToFriends,
+    privateScheduleMode: r.privateScheduleMode,
     createdAt: iso(r.createdAt),
     updatedAt: iso(r.updatedAt),
     deletedAt: isoOrNull(r.deletedAt),
@@ -126,6 +128,9 @@ const taskGroupDef: SyncEntityDef<TaskGroupRowValue, TaskGroupInputValue, TaskGr
   }),
   // `isVisibleInWidget` ausente o null no se escribe ni se compara (spec 006, R14): en un alta
   // vale el DEFAULT TRUE y en una edición se conserva el valor guardado.
+  // Spec 008 (research R5): `isVisibleToFriends` y `privateScheduleMode` NUNCA se escriben desde
+  // el push (ni están en TaskGroupInput): un dispositivo atrasado no puede volver a hacer visible
+  // un grupo. Solo los cambia PATCH /groups/{groupId}/privacy (guardia en group-privacy.test.ts).
   toValues: (i) => ({
     name: i.name,
     colorHex: i.colorHex,
