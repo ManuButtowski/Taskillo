@@ -338,7 +338,8 @@ class _DiaState extends State<_Dia> {
                         SizedBox(
                           width: _anchoHoras,
                           child: Padding(
-                            padding: const EdgeInsets.only(left: 8, top: 2),
+                            // Sin tocar los bloques: el contraste se mide en su caja.
+                            padding: const EdgeInsets.fromLTRB(8, 2, 8, 0),
                             child: Text(
                               '${h.toString().padLeft(2, '0')}:00',
                               style: tema.textTheme.labelSmall?.copyWith(
@@ -384,7 +385,7 @@ class _DiaState extends State<_Dia> {
                 for (final m in marcas)
                   Positioned(
                     top: m.startMinute / 60 * _altoHora - 10,
-                    left: _anchoHoras - 6,
+                    left: _anchoHoras,
                     right: 4,
                     child: _Marca(
                       bloque: bloques[m.occurrence.taskId]!,

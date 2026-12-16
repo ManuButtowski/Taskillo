@@ -712,8 +712,12 @@ void main() {
           'date': o.queryParameters['date'],
           'items': <Object?>[],
         }),
-        'GET /ranking': (o) async => json(404, {
-          'error': {'code': 'not_found', 'message': 'x'},
+        'GET /friends/ranking': (o) async => json(200, {
+          'period': 'week',
+          'from': '2026-12-14',
+          'to': '2026-12-20',
+          'lateDays': 7,
+          'entries': <Object?>[],
         }),
       }),
     );

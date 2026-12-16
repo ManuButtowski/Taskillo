@@ -225,7 +225,8 @@ class _Fila extends StatelessWidget {
         children: [
           Row(
             children: [
-              InitialsAvatar(nombre),
+              // "@marta" da "M", no "@".
+              InitialsAvatar(nombre.replaceFirst('@', '')),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
