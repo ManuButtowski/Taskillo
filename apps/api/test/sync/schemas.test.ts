@@ -133,6 +133,8 @@ describe('respuestas', () => {
     icon: null,
     sortOrder: 0,
     isVisibleInWidget: true,
+    isVisibleToFriends: false, // spec 008
+    privateScheduleMode: 'BUSY',
     createdAt: '2026-12-01T10:00:00.000Z',
     updatedAt: '2026-12-01T10:00:00.000Z',
     deletedAt: null,

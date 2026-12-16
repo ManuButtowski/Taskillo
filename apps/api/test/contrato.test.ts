@@ -49,6 +49,7 @@ describe('cobertura de contracts/api.md (T019)', () => {
     // Spec 002: rutas de specs/002-grupos-y-sincronizacion/contracts/api.md (van como encabezados).
     // Spec 006: rutas de specs/006-widget-y-notificacion/contracts/api.md.
     // Spec 007: rutas de specs/007-gamificacion/contracts/api.md (§2-3).
+    // Spec 008: rutas de specs/008-social-y-privacidad/contracts/api.md (§2; el resto, bloques 2 y 3).
     const esperadas = [
       ...rutasDeApiMd(),
       'GET /api/v1/sync/pull',
@@ -57,6 +58,7 @@ describe('cobertura de contracts/api.md (T019)', () => {
       'DELETE /api/v1/me/push-token',
       'GET /api/v1/me/gamification',
       'PUT /api/v1/me/gamification/streak-goal',
+      'PATCH /api/v1/groups/{groupId}/privacy',
     ].sort();
     expect(esperadas.length).toBeGreaterThanOrEqual(15);
     expect(Object.keys(operaciones().ops).sort()).toEqual(esperadas);
@@ -64,7 +66,7 @@ describe('cobertura de contracts/api.md (T019)', () => {
 
   it('401 con el esquema de error común (y WWW-Authenticate) en todas las rutas Bearer', () => {
     const bearer = Object.entries(operaciones().ops).filter(([, op]) => op.security);
-    expect(bearer.length).toBe(13);
+    expect(bearer.length).toBe(14);
     for (const [clave, op] of bearer) {
       expect(esErrorComun(op.responses['401']), clave).toBe(true);
       expect(op.responses['401'].headers?.['WWW-Authenticate'], clave).toBeDefined();
