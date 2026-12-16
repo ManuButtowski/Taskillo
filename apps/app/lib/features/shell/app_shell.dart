@@ -2,7 +2,9 @@ import 'dart:math' as math;
 
 import 'package:taskillo/features/social/invite_preview_dialog.dart';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:taskillo/features/social/social_providers.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/core/breakpoints.dart';
 import 'package:taskillo/shared/marca/taskillo_logo.dart';
@@ -82,8 +84,8 @@ class AppShell extends StatelessWidget {
                 destinations: [
                   for (final d in _destinos)
                     NavigationRailDestination(
-                      icon: Icon(d.icono),
-                      selectedIcon: Icon(d.icono, fill: 1),
+                      icon: _IconoDestino(d.icono),
+                      selectedIcon: _IconoDestino(d.icono, relleno: true),
                       label: Text(d.titulo),
                     ),
                 ],
@@ -102,14 +104,39 @@ class AppShell extends StatelessWidget {
                   destinations: [
                     for (final d in _destinos)
                       NavigationDestination(
-                        icon: Icon(d.icono),
-                        selectedIcon: Icon(d.icono, fill: 1),
+                        icon: _IconoDestino(d.icono),
+                        selectedIcon: _IconoDestino(d.icono, relleno: true),
                         label: d.titulo,
                       ),
                   ],
                 ),
               ),
       ),
+    );
+  }
+}
+
+/// Icono de un destino. El de Social lleva el número de solicitudes recibidas
+/// (spec 008, T022) cuando lo social está encendido.
+class _IconoDestino extends ConsumerWidget {
+  const _IconoDestino(this.icono, {this.relleno = false});
+
+  final IconData icono;
+  final bool relleno;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final base = Icon(icono, fill: relleno ? 1 : 0);
+    if (icono != AppIcons.navSocial) return base;
+    final encendido = ref.watch(
+      socialSessionProvider.select((s) => s?.enabled ?? false),
+    );
+    final n = encendido ? ref.watch(incomingRequestsCountProvider) : 0;
+    return Badge(
+      key: const Key('nav-social-insignia'),
+      isLabelVisible: n > 0,
+      label: Text(n > 99 ? '99+' : '$n'),
+      child: base,
     );
   }
 }
