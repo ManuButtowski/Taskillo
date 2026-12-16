@@ -87,13 +87,26 @@ class _Vacio extends StatelessWidget {
   const _Vacio();
 
   @override
-  Widget build(BuildContext context) => const Center(
+  Widget build(BuildContext context) => Center(
     child: SingleChildScrollView(
-      child: EmptyState(
-        key: Key('estadisticas-vacio'),
-        icon: AppIcons.trophy,
-        title: 'Todavía no tienes copas',
-        message: textoSinCopas,
+      padding: const EdgeInsets.all(16),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: anchoMaximoDeLista),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const EmptyState(
+              key: Key('estadisticas-vacio'),
+              icon: AppIcons.trophy,
+              title: 'Todavía no tienes copas',
+              message: textoSinCopas,
+            ),
+            const SizedBox(height: 16),
+            // La meta diaria se puede fijar antes de la primera copa.
+            _tarjeta(const StreakCard()),
+          ],
+        ),
       ),
     ),
   );

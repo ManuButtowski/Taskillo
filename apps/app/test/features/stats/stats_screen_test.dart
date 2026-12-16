@@ -250,7 +250,9 @@ void main() {
     expect(find.text('Todavía no tienes copas'), findsOneWidget);
     expect(find.text(textoSinCopas), findsOneWidget);
     expect(find.byKey(const Key('grafico-mensual')), findsNothing);
-    expect(find.byKey(const Key('tarjeta-de-racha')), findsNothing);
+    // La meta diaria se puede fijar antes de la primera copa.
+    expect(find.byKey(const Key('tarjeta-de-racha')), findsOneWidget);
+    expect(find.byKey(const Key('cambiar-meta')), findsOneWidget);
   });
 
   testWidgets('con copas provisionales avisa arriba "Pendiente de confirmar"', (
