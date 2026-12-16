@@ -199,8 +199,8 @@ describe('spec 007: la purga no borra copas', () => {
     const id = randomUUID();
     const day = new Date(Date.UTC(2026, 0, 1) + ++occ * 86_400_000).toISOString().slice(0, 10);
     await main.client`
-      INSERT INTO task_completions (id, task_id, user_id, occurrence_date, completed_at, cup_date, points_awarded)
-      VALUES (${id}, ${taskId}, ${userId}, ${day}, now() - interval '200 days', ${day}, ${deletedDaysAgo === undefined ? 1 : 0})`;
+      INSERT INTO task_completions (id, task_id, user_id, occurrence_date, completed_at, cup_date, received_on, points_awarded)
+      VALUES (${id}, ${taskId}, ${userId}, ${day}, now() - interval '200 days', ${day}, ${day}, ${deletedDaysAgo === undefined ? 1 : 0})`;
     if (deletedDaysAgo !== undefined) {
       await main.client`UPDATE task_completions SET deleted_at = now() - make_interval(days => ${deletedDaysAgo})
                         WHERE id = ${id}`;

@@ -50,6 +50,13 @@
       "when": 1797347180430,
       "tag": "0006_gamification",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797429682464,
+      "tag": "0007_social",
+      "breakpoints": true
     }
   ]
 }

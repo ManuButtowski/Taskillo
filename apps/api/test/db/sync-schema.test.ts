@@ -154,11 +154,18 @@ describe('migración 0001: objetos', () => {
     expect(byName.server_seq).toMatch(/nextval\('sync_seq'/);
   });
 
-  it('no crea las columnas de privacidad, que llegan en la Fase 4', async () => {
+  // Las columnas de privacidad del grupo llegan con la spec 008 (migración 0007;
+  // test/db/social-schema.test.ts). Las de FR-014 (timeline y fotos) siguen fuera (principio VI).
+  it('las columnas de privacidad del grupo están solo en task_groups; las de FR-014 siguen sin existir', async () => {
     const cols = await sql`SELECT table_name || '.' || column_name AS col FROM information_schema.columns
                            WHERE table_schema = 'public'
-                             AND column_name IN ('is_visible_to_friends', 'private_schedule_mode')`;
-    expect(cols).toEqual([]);
+                             AND column_name IN ('is_visible_to_friends', 'private_schedule_mode')
+                           ORDER BY 1`;
+    expect(cols.map((c) => c.col)).toEqual(['task_groups.is_visible_to_friends', 'task_groups.private_schedule_mode']);
+    const social = await sql`SELECT table_name || '.' || column_name AS col FROM information_schema.columns
+                             WHERE table_schema = 'public'
+                               AND column_name IN ('comment', 'photo_key', 'published_at')`;
+    expect(social).toEqual([]);
   });
 });
 

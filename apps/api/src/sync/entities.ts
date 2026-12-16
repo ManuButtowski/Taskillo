@@ -339,6 +339,9 @@ const taskCompletionDef: SyncEntityDef<TaskCompletionRowValue, NormalizedComplet
     occurrenceDate: i.occurrenceDate,
     completedAt: new Date(i.completedAt),
     cupDate: i.cupDate,
+    // PROVISIONAL (T002): la 0007 crea received_on NOT NULL; T003 lo calcula en normalize con el
+    // día de now() en la zona del perfil (research R4). Hasta entonces, el día de copas.
+    receivedOn: i.cupDate,
   }),
   // Sin completedAt: completar dos veces la misma ocurrencia es `unchanged` y conserva la
   // primera hora (SC-005).

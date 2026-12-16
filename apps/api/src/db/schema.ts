@@ -53,6 +53,10 @@ export const users = pgTable(
     username: citext('username').notNull(),
     displayName: varchar('display_name', { length: 100 }).notNull(),
     timezone: varchar('timezone', { length: 64 }).notNull().default('Europe/Madrid'),
+    // Spec 008 (research R5): lo social y compartir el cuadrante, apagados por defecto. Compartir
+    // solo actúa con lo social encendido. Solo los ve el propio usuario (GET/PATCH /me).
+    socialEnabled: boolean('social_enabled').notNull().default(false),
+    shareSchedule: boolean('share_schedule').notNull().default(false),
     createdAt: timestamptz('created_at').notNull().defaultNow(),
     updatedAt: timestamptz('updated_at').notNull().defaultNow(),
   },
@@ -184,6 +188,10 @@ export const emailTokens = pgTable(
 // ninguna consulta de la API las escribe. Toda tabla con server_seq necesita su disparador
 // trg_<tabla>_sync (lo comprueba test/db/sync-schema.test.ts).
 
+/** Spec 008 (research R3 y R5): cómo ven los amigos las tareas de un grupo no visible. */
+export const PRIVATE_SCHEDULE_MODES = ['BUSY', 'HIDDEN'] as const;
+export type PrivateScheduleMode = (typeof PRIVATE_SCHEDULE_MODES)[number];
+
 /** Secuencia global de cambios sincronizables: cursor del `pull`. */
 export const syncSeq = pgSequence('sync_seq', { startWith: 1 });
 
@@ -192,7 +200,9 @@ const serverSeq = () =>
     .notNull()
     .default(sql`nextval('sync_seq')`);
 
-// 5. GRUPOS DE TAREAS (sin columnas de privacidad: llegan en la Fase 4)
+// 5. GRUPOS DE TAREAS
+//    Spec 008 (research R5): is_visible_to_friends y private_schedule_mode solo los cambia
+//    PATCH /groups/{id}/privacy; el push los ignora aunque lleguen.
 export const taskGroups = pgTable(
   'task_groups',
   {
@@ -204,6 +214,12 @@ export const taskGroups = pgTable(
     sortOrder: integer('sort_order').notNull().default(0),
     // Spec 006: visible en el widget y la notificación de Android.
     isVisibleInWidget: boolean('is_visible_in_widget').notNull().default(true),
+    // Spec 008: lo más privado por defecto (no visible y, si no lo es, OCUPADO).
+    isVisibleToFriends: boolean('is_visible_to_friends').notNull().default(false),
+    privateScheduleMode: varchar('private_schedule_mode', { length: 6 })
+      .$type<PrivateScheduleMode>()
+      .notNull()
+      .default('BUSY'),
     createdAt: timestamptz('created_at').notNull().defaultNow(),
     updatedAt: timestamptz('updated_at').notNull().defaultNow(),
     deletedAt: timestamptz('deleted_at'),
@@ -219,6 +235,7 @@ export const taskGroups = pgTable(
     check('task_groups_icon_chk', sql`icon IS NULL OR icon ~ '^[a-z0-9_]{1,50}$'`),
     check('task_groups_sort_order_chk', sql`sort_order >= 0`),
     check('task_groups_version_chk', sql`version >= 1`),
+    check('task_groups_private_mode_chk', sql`private_schedule_mode IN ('BUSY','HIDDEN')`),
     unique('task_groups_id_user_id_key').on(t.id, t.userId), // destino de tasks_group_fkey (spec 003)
     index('idx_task_groups_sync').on(t.userId, t.serverSeq),
     index('idx_task_groups_purge').on(t.deletedAt).where(sql`deleted_at IS NOT NULL`),
@@ -394,6 +411,9 @@ export const taskCompletions = pgTable(
     // copas lo fija el servidor con users.timezone al dar de alta o revivir. Ninguno viene del cliente.
     pointsAwarded: smallint('points_awarded').notNull().default(0),
     cupDate: date('cup_date', { mode: 'string' }).notNull(),
+    // Spec 008 (research R4, FR-019): día, en la zona del perfil, en que el servidor aplicó el alta o
+    // el revivir. Lo escribe solo normalize; nunca viene del cliente ni sale en el pull.
+    receivedOn: date('received_on', { mode: 'string' }).notNull(),
     createdAt: timestamptz('created_at').notNull().defaultNow(),
     updatedAt: timestamptz('updated_at').notNull().defaultNow(),
     deletedAt: timestamptz('deleted_at'),
@@ -439,5 +459,94 @@ export const streakGoals = pgTable(
       'cascade',
     ),
     check('streak_goals_goal_chk', sql`goal BETWEEN 1 AND 1000`),
+  ],
+);
+
+// ---------------------------------------------------------------------------------------------
+// Spec 008 (data-model.md, "Servidor: migración 0007_social"; research R1 y R7). Tablas no
+// sincronizables (sin server_seq ni borrado lógico): todo lo social va por rutas REST directas.
+
+export const FRIENDSHIP_STATUSES = ['pending', 'accepted', 'declined'] as const;
+export type FriendshipStatus = (typeof FRIENDSHIP_STATUSES)[number];
+
+// 12. AMISTADES (una fila por pareja; las transiciones, bajo pg_advisory_xact_lock(2008, pareja))
+//     `declined` hace que el emisor no note el rechazo (FR-003): ve lo mismo que con `pending`.
+export const friendships = pgTable(
+  'friendships',
+  {
+    id: uuid('id').primaryKey().$defaultFn(() => uuidv7()),
+    requesterId: uuid('requester_id').notNull(),
+    addresseeId: uuid('addressee_id').notNull(),
+    status: varchar('status', { length: 10 }).$type<FriendshipStatus>().notNull(),
+    createdAt: timestamptz('created_at').notNull().defaultNow(), // fecha de la solicitud (sentAt)
+    updatedAt: timestamptz('updated_at').notNull().defaultNow(), // última transición
+    acceptedAt: timestamptz('accepted_at'),
+  },
+  (t) => [
+    foreignKey({ name: 'friendships_requester_fkey', columns: [t.requesterId], foreignColumns: [users.id] }).onDelete(
+      'cascade',
+    ),
+    foreignKey({ name: 'friendships_addressee_fkey', columns: [t.addresseeId], foreignColumns: [users.id] }).onDelete(
+      'cascade',
+    ),
+    check('friendships_status_chk', sql`status IN ('pending','accepted','declined')`),
+    check('friendships_accepted_chk', sql`(status = 'accepted') = (accepted_at IS NOT NULL)`),
+    check('friendships_not_self_chk', sql`requester_id <> addressee_id`),
+    uniqueIndex('uq_friendships_pair').on(
+      sql`LEAST(${t.requesterId}, ${t.addresseeId})`,
+      sql`GREATEST(${t.requesterId}, ${t.addresseeId})`,
+    ),
+    index('idx_friendships_requester').on(t.requesterId, t.status),
+    index('idx_friendships_addressee').on(t.addresseeId, t.status),
+  ],
+);
+
+// 13. BLOQUEOS (dirigidos y unilaterales; dos personas pueden bloquearse a la vez)
+export const userBlocks = pgTable(
+  'user_blocks',
+  {
+    blockerId: uuid('blocker_id').notNull(),
+    blockedId: uuid('blocked_id').notNull(),
+    createdAt: timestamptz('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ name: 'user_blocks_pkey', columns: [t.blockerId, t.blockedId] }),
+    foreignKey({ name: 'user_blocks_blocker_fkey', columns: [t.blockerId], foreignColumns: [users.id] }).onDelete(
+      'cascade',
+    ),
+    foreignKey({ name: 'user_blocks_blocked_fkey', columns: [t.blockedId], foreignColumns: [users.id] }).onDelete(
+      'cascade',
+    ),
+    check('user_blocks_not_self_chk', sql`blocker_id <> blocked_id`),
+    index('idx_user_blocks_blocked').on(t.blockedId),
+  ],
+);
+
+// 14. INVITACIONES POR ENLACE (uso único, 7 días, como mucho 5 activas; solo el hash del token)
+//     Activa = revoked_at IS NULL AND used_at IS NULL AND expires_at > now().
+export const friendInvites = pgTable(
+  'friend_invites',
+  {
+    id: uuid('id').primaryKey().$defaultFn(() => uuidv7()),
+    inviterId: uuid('inviter_id').notNull(),
+    tokenHash: text('token_hash').notNull(), // SHA-256 hex, nunca el token
+    expiresAt: timestamptz('expires_at').notNull(),
+    revokedAt: timestamptz('revoked_at'),
+    usedAt: timestamptz('used_at'),
+    usedBy: uuid('used_by'),
+    createdAt: timestamptz('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({ name: 'friend_invites_inviter_fkey', columns: [t.inviterId], foreignColumns: [users.id] }).onDelete(
+      'cascade',
+    ),
+    foreignKey({ name: 'friend_invites_used_by_fkey', columns: [t.usedBy], foreignColumns: [users.id] }).onDelete(
+      'set null',
+    ),
+    unique('friend_invites_token_hash_key').on(t.tokenHash),
+    check('friend_invites_token_hash_chk', sql`token_hash ~ '^[0-9a-f]{64}$'`),
+    check('friend_invites_expires_chk', sql`expires_at > created_at`),
+    check('friend_invites_used_chk', sql`used_by IS NULL OR used_at IS NOT NULL`),
+    index('idx_friend_invites_inviter').on(t.inviterId).where(sql`revoked_at IS NULL AND used_at IS NULL`),
   ],
 );
