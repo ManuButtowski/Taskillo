@@ -5,7 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/data/generated/exports.dart';
+import 'package:taskillo/domain/occurrences/local_date.dart';
 import 'package:taskillo/features/social/social_providers.dart';
+import 'package:taskillo/features/tasks/tasks_providers.dart';
 import 'package:taskillo/sync/sync_status.dart';
 
 const yo = '00000000-0000-4000-8000-000000000001';
@@ -133,4 +135,10 @@ Override sesionSocial({bool enabled = true}) =>
 class SincronizadoFijo extends SyncStatusNotifier {
   @override
   SyncStatus build() => const SyncStatus(SyncKind.synced, pending: 0);
+}
+
+/// Hoy fijo (miércoles 16 de diciembre de 2026), sin el temporizador del cambio de día.
+class HoyFijo extends CurrentDay {
+  @override
+  LocalDate build() => LocalDate(2026, 12, 16);
 }

@@ -289,5 +289,9 @@ void main() {
     // No navega: el detalle es estado.
     expect(find.text('ruta:amigo/$ana'), findsNothing);
     expect(find.byKey(const Key('social-sin-amigo')), findsNothing);
+    expect(find.byKey(const Key('detalle-amigo-$ana')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('detalle-cerrar')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('social-sin-amigo')), findsOneWidget);
   });
 }

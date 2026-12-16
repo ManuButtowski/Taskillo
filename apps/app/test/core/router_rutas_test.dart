@@ -676,4 +676,61 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('pantalla-social')), findsOneWidget);
   });
+
+  // Spec 008, T024.
+  testWidgets('/social/amigos/:userId y su /cuadrante cuelgan de Social, con '
+      'la barra y la flecha atrás', (tester) async {
+    const ana = '00000000-0000-4000-8000-0000000000a1';
+    final app = await montarApp(
+      tester,
+      usuario: User.fromJson({
+        ...usuarioEjemplo().toJson(),
+        'socialEnabled': true,
+      }),
+      handler: rutas({
+        'GET /friends': (o) async => json(200, {
+          'friends': [
+            {
+              'userId': ana,
+              'username': 'ana',
+              'displayName': 'Ana',
+              'sharesSchedule': true,
+            },
+          ],
+          'incoming': <Object?>[],
+          'outgoing': <Object?>[],
+        }),
+        'GET /friends/$ana/cups': (o) async => json(200, {
+          'period': 'week',
+          'from': '2026-12-14',
+          'to': '2026-12-20',
+          'total': 0,
+          'groups': <Object?>[],
+          'others': 0,
+        }),
+        'GET /friends/$ana/schedule': (o) async => json(200, {
+          'date': o.queryParameters['date'],
+          'items': <Object?>[],
+        }),
+        'GET /ranking': (o) async => json(404, {
+          'error': {'code': 'not_found', 'message': 'x'},
+        }),
+      }),
+    );
+    await ir(app, tester, '/social/amigos/$ana');
+    expect(find.byKey(const Key('pantalla-amigo')), findsOneWidget);
+    expect(titulo('Ana'), findsOneWidget);
+    expect(pestana(tester), 3);
+    expect(find.byKey(const Key('pantalla-calendario')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('detalle-ver-cuadrante')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('pantalla-cuadrante-amigo')), findsOneWidget);
+    expect(titulo('Cuadrante de Ana'), findsOneWidget);
+    expect(pestana(tester), 3);
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('pantalla-amigo')), findsOneWidget);
+  });
 }

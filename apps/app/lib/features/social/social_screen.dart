@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/core/breakpoints.dart';
+import 'package:taskillo/features/social/friend_detail_screen.dart';
 import 'package:taskillo/features/social/friends_view.dart';
 import 'package:taskillo/features/social/ranking_view.dart';
 import 'package:taskillo/features/social/social_navigation.dart';
@@ -141,9 +142,11 @@ class _Amplio extends ConsumerWidget {
                     icon: AppIcons.friends,
                   ),
                 )
-              : Center(
+              : FriendDetailView(
                   key: ValueKey(elegido),
-                  child: const Text('Detalle del amigo'),
+                  userId: elegido,
+                  onClosed: () =>
+                      ref.read(selectedFriendProvider.notifier).select(null),
                 ),
         ),
       ],

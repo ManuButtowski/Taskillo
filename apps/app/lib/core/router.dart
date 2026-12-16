@@ -15,6 +15,8 @@ import 'package:taskillo/features/schedule/calendar_screen.dart';
 import 'package:taskillo/features/schedule/day_screen.dart';
 import 'package:taskillo/features/social/invite_link.dart';
 import 'package:taskillo/features/social/add_friend_screen.dart';
+import 'package:taskillo/features/social/friend_detail_screen.dart';
+import 'package:taskillo/features/social/friend_schedule_screen.dart';
 import 'package:taskillo/features/social/requests_screen.dart';
 import 'package:taskillo/features/social/social_screen.dart';
 import 'package:taskillo/features/stats/stats_screen.dart';
@@ -132,6 +134,19 @@ final routerProvider = Provider<GoRouter>((ref) {
                   GoRoute(
                     path: 'solicitudes',
                     builder: (_, _) => const RequestsScreen(),
+                  ),
+                  GoRoute(
+                    path: 'amigos/:userId',
+                    builder: (_, s) =>
+                        FriendDetailScreen(userId: s.pathParameters['userId']!),
+                    routes: [
+                      GoRoute(
+                        path: 'cuadrante',
+                        builder: (_, s) => FriendScheduleScreen(
+                          userId: s.pathParameters['userId']!,
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
