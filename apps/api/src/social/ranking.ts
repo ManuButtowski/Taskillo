@@ -117,22 +117,36 @@ const toUuidArray = (ids: readonly string[]) => sql`ARRAY[${sql.join(ids.map((id
 
 /**
  * Totales diarios (todas las copas vivas) de cada miembro: los de los `windowDays` días hasta su hoy
- * (`recent`) o los anteriores a esa ventana (`older`, toda su historia previa).
+ * (`recent`) o los anteriores a esa ventana (`older`, toda su historia previa). Separada para que el
+ * test de rendimiento (T016) haga `EXPLAIN` de esta misma consulta.
  */
-async function dailyTotals(ex: DbExecutor, members: readonly Member[], windowDays: number, part: 'recent' | 'older') {
+export function dailyTotalsQuery(members: readonly Member[], windowDays: number, part: 'recent' | 'older'): SQL {
   const range =
     part === 'recent'
       ? sql`c.cup_date > m.today - ${windowDays}::int AND c.cup_date <= m.today`
       : sql`c.cup_date <= m.today - ${windowDays}::int`;
-  const rows = (await ex.execute(sql`
-    SELECT c.user_id, c.cup_date::text AS day, sum(c.points_awarded)::int AS total
+  // LATERAL por miembro: cada uno se lee por el índice (user_id, cup_date), como el total. Un JOIN con
+  // VALUES dejaba al planificador hacer un Hash Join con Seq Scan de toda la tabla.
+  return sql`
+    SELECT m.id AS user_id, d.day, d.total
     FROM (VALUES ${sql.join(
       members.map((m) => sql`(${m.id}::uuid, ${m.today}::date)`),
       sql`, `,
     )}) AS m(id, today)
-    JOIN task_completions c ON c.user_id = m.id
-    WHERE c.deleted_at IS NULL AND ${range}
-    GROUP BY c.user_id, c.cup_date`)) as unknown as { user_id: string; day: string; total: number }[];
+    CROSS JOIN LATERAL (
+      SELECT c.cup_date::text AS day, sum(c.points_awarded)::int AS total
+      FROM task_completions c
+      WHERE c.user_id = m.id AND c.deleted_at IS NULL AND ${range}
+      GROUP BY c.cup_date
+    ) d`;
+}
+
+async function dailyTotals(ex: DbExecutor, members: readonly Member[], windowDays: number, part: 'recent' | 'older') {
+  const rows = (await ex.execute(dailyTotalsQuery(members, windowDays, part))) as unknown as {
+    user_id: string;
+    day: string;
+    total: number;
+  }[];
   const out = new Map<string, Map<string, number>>(members.map((m) => [m.id, new Map()]));
   for (const r of rows) out.get(r.user_id)!.set(r.day, r.total);
   return out;

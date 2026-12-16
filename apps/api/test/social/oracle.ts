@@ -1,6 +1,7 @@
 // Oráculo de privacidad (spec 008, research R3; FR-021, SC-001). Dado el cuerpo EN BRUTO de una
 // respuesta y la base, reúne del dueño todo lo que no puede salir hacia un amigo y falla si cualquier
-// cosa aparece en el texto (sin distinguir mayúsculas, y también en su forma escapada en JSON):
+// cosa aparece en el texto (sin distinguir mayúsculas; también escapada en JSON, normalizada en NFD,
+// sin espacios, recortada o, si es un uuid, sin guiones):
 // - notas de todas las tareas (nunca se comparten);
 // - título de las tareas que no son visibles (sin grupo, grupo borrado, no visible en Ocupado u Ocultas);
 // - nombre y color de los grupos no visibles o borrados (el color, salvo que lo use también un grupo
@@ -59,21 +60,67 @@ export async function forbiddenStrings(sql: Sql, ownerId: string, opts: OracleOp
   return [...out];
 }
 
-/** Lo que encuentra el oráculo en `text` (vacío = sin fugas). */
+/** Sin mayúsculas ni marcas diacríticas (NFD sin combinantes): "MÉDICO" y "Me\u0301dico" → "medico". */
+const fold = (x: string) => x.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+/** Además sin espacios de ningún tipo. */
+const squash = (x: string) => fold(x).replace(/\s+/gu, '');
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Longitud mínima para buscar también un recorte (prefijo del 75 %): las centinela son largas. */
+const TRUNCATE_FROM = 12;
+
+/** Todas las cadenas del cuerpo ya decodificadas de JSON (resuelve cualquier escape). */
+function jsonStrings(text: string): string[] {
+  const out: string[] = [];
+  const walk = (v: unknown) => {
+    if (typeof v === 'string') out.push(v);
+    else if (Array.isArray(v)) v.forEach(walk);
+    else if (v !== null && typeof v === 'object') {
+      for (const [k, x] of Object.entries(v)) {
+        out.push(k);
+        walk(x);
+      }
+    }
+  };
+  try {
+    walk(JSON.parse(text));
+  } catch {
+    // no es JSON: solo el texto en bruto
+  }
+  return out;
+}
+
+/**
+ * Lo que encuentra el oráculo en `text` (vacío = sin fugas). Busca cada cadena prohibida en el texto
+ * en bruto y en sus cadenas JSON decodificadas, en estas formas: literal, escapada en JSON (`\/`,
+ * `\uXXXX`), sin mayúsculas ni diacríticos (NFD), sin espacios, un uuid sin guiones y, si es larga,
+ * recortada (su primer 75 %). Y ningún UUID del cuerpo (con o sin guiones) puede existir en la base.
+ */
 export async function oracleFindings(sql: Sql, ownerId: string, text: string, opts: OracleOptions = {}): Promise<string[]> {
-  const haystack = text.toLowerCase();
+  const raw = text.toLowerCase();
+  const decoded = jsonStrings(text).join('\u0000');
+  const haystacks = [raw, fold(text), squash(text), fold(decoded), squash(decoded)];
   const found: string[] = [];
   for (const s of await forbiddenStrings(sql, ownerId, opts)) {
     const json = JSON.stringify(s).slice(1, -1);
     const forms = new Set(
-      [s, json, json.replace(/\//g, '\\/'), json.replace(/[^\x20-\x7e]/g, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`)].map(
-        (f) => f.toLowerCase(),
-      ),
+      [
+        s,
+        json,
+        json.replace(/\//g, '\\/'),
+        json.replace(/[^\x20-\x7e]/g, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`),
+      ].map((f) => f.toLowerCase()),
     );
-    if ([...forms].some((f) => haystack.includes(f))) found.push(s);
+    for (const f of [fold(s), squash(s)]) forms.add(f);
+    if (UUID.test(s)) forms.add(s.replace(/-/g, '').toLowerCase());
+    const sq = squash(s);
+    if (sq.length >= TRUNCATE_FROM) forms.add(sq.slice(0, Math.ceil(sq.length * 0.75)));
+    if ([...forms].some((f) => f.length > 0 && haystacks.some((h) => h.includes(f)))) found.push(s);
   }
-  const uuids = text.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi) ?? [];
-  for (const id of new Set(uuids.map((u) => u.toLowerCase()))) {
+  const dashed = text.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi) ?? [];
+  const bare = (text.match(/(?<![0-9a-f-])[0-9a-f]{32}(?![0-9a-f-])/gi) ?? []).map(
+    (h) => `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`,
+  );
+  for (const id of new Set([...dashed, ...bare].map((u) => u.toLowerCase()))) {
     if (!opts.forbidOwnerId && id === ownerId.toLowerCase()) continue;
     const [row] = await sql<{ n: string }[]>`
       SELECT (SELECT count(*) FROM tasks WHERE id = ${id}) + (SELECT count(*) FROM task_groups WHERE id = ${id})

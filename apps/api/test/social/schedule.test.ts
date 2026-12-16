@@ -11,6 +11,7 @@ import type { Account } from '../support/accounts.js';
 import { buildTestApp, type TestApp } from '../support/app.js';
 import { setupTestDb } from '../support/db.js';
 import { bearer, getJson, patchJson } from '../support/http.js';
+import { expectNoLeak } from './oracle.js';
 import { privacidad } from './privacidad.js';
 import { clearOwnerData, makeFriends, seedSchedule, socialAccount } from './seed-friend.js';
 
@@ -50,8 +51,12 @@ afterAll(async () => {
   await sql?.end();
 });
 
-const schedule = (userId: string, date: string, who: Account = viewer) =>
-  getJson(t.app, `/friends/${userId}/schedule?date=${date}`, bearer(who.accessToken));
+/** Toda respuesta 200 del cuadrante pasa también por el oráculo. */
+const schedule = async (userId: string, date: string, who: Account = viewer) => {
+  const res = await getJson(t.app, `/friends/${userId}/schedule?date=${date}`, bearer(who.accessToken));
+  if (res.status === 200) await expectNoLeak(sql, userId, await res.clone().text());
+  return res;
+};
 
 interface Body {
   date: string;
@@ -87,6 +92,7 @@ describe('GET /friends/{userId}/schedule: casos de privacidad.json → cuadrante
         expect(text).not.toContain(id);
       }
       await expectNoRealIds(text);
+      await expectNoLeak(sql, friend.userId, text);
       expect(text).not.toContain('Europe/Madrid');
     });
   }

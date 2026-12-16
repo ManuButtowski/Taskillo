@@ -196,9 +196,13 @@ centinela únicas (`SECRETO-TITULO-…`) y colores que no usa ningún grupo visi
 - **Racha (FR-014).** La racha actual de cada miembro con la misma regla que la app (`rachas.json`),
   portada a TypeScript (`apps/api/src/cups/streaks.ts`, T013) y calculada en el servidor con el
   "hoy" de la zona de cada miembro. Se leen los totales diarios de los últimos 64 días de todos los
-  miembros en una consulta; si la racha de alguno llega al borde de la ventana, se amplía solo para
-  él (duplicando la ventana hasta cubrir su historia). Usa **todas** sus copas, igual que la ve él
-  en su perfil **(supuesto)**.
+  miembros en una consulta; quien llega al borde de la ventana (su racha podría seguir antes) lee
+  además, en **una única consulta** para todos ellos, el resto de su historia (cada fila se lee como
+  mucho una vez; el resultado es exacto). Las dos consultas van con `LATERAL` por miembro, por el
+  índice `(user_id, cup_date)`. *(Cambio de T016: la primera versión duplicaba la ventana con
+  consultas solapadas y el anual quedaba al borde del presupuesto; ver `decisiones.md` y
+  `.claude/informes/008-social-y-privacidad/rendimiento.md`.)* Usa **todas** sus copas, igual que la
+  ve él en su perfil **(supuesto)**.
 - **Sin agregados ni caché.** Consulta directa sobre `task_completions` con el índice existente
   `idx_task_completions_cup_day (user_id, cup_date) WHERE deleted_at IS NULL`. Desmarcar una copa
   de un periodo cerrado la quita del ranking en la siguiente consulta (borrado lógico + reparto de

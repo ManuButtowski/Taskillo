@@ -17,16 +17,19 @@
 
 | Periodo | Mediana | p95 | Presupuesto |
 | :--- | ---: | ---: | ---: |
-| Semana | 238 ms | 259 ms | 500 ms |
-| Mes | 239 ms | 254 ms | 500 ms |
-| Año | 307 ms | 334 ms | 500 ms |
+| Semana | 155 ms | 161 ms | 500 ms |
+| Mes | 154 ms | 164 ms | 500 ms |
+| Año | 219 ms | 232 ms | 500 ms |
 
 ```
-BENCH|ranking|seed|members=201|rows=366825|ms=10536
-BENCH|ranking|week|median_ms=238.1|p95_ms=258.8|entries=201|streak=365|budget_ms=500|OK
-BENCH|ranking|month|median_ms=238.5|p95_ms=254.4|entries=201|streak=365|budget_ms=500|OK
-BENCH|ranking|year|median_ms=306.6|p95_ms=333.5|entries=201|streak=365|budget_ms=500|OK
+BENCH|ranking|seed|members=201|rows=366825|ms=8728
+BENCH|ranking|week|median_ms=154.9|p95_ms=160.9|entries=201|streak=365|budget_ms=500|OK
+BENCH|ranking|month|median_ms=153.7|p95_ms=163.9|entries=201|streak=365|budget_ms=500|OK
+BENCH|ranking|year|median_ms=218.7|p95_ms=232.4|entries=201|streak=365|budget_ms=500|OK
 ```
+
+(Medida tras la corrección del QA del bloque 3. Con la versión del commit de T016, sin `LATERAL`
+en la racha, daba 238, 239 y 307 ms de mediana.)
 
 ## Cambio hecho durante la medida
 
@@ -37,15 +40,20 @@ quien llega al borde, sus días anteriores en una única consulta: cada fila se 
 y el resultado es el mismo (lo vigila el test de la racha de 100 días de `ranking.test.ts`). No
 hizo falta el plan B de R4 (índice con `INCLUDE` o tabla de agregados).
 
+Corrección del QA del bloque 3: la consulta de la racha unía `VALUES` con `task_completions` y el
+planificador hacía un `Hash Join` con `Seq Scan` de toda la tabla (lo destapó el nuevo `EXPLAIN` de
+`dailyTotalsQuery`). Ahora va con `LATERAL` por miembro, por el índice.
+
 ## Guardia
 
 `apps/api/test/social/ranking-plan.test.ts`: con 73 000 filas y `ANALYZE`, el `EXPLAIN` del total
-del periodo (`periodCupsQuery`, la misma sentencia que ejecuta el ranking) va por
-`idx_task_completions_cup_day` y no hace `Seq Scan` sobre `task_completions` en semana, mes ni año.
+del periodo (`periodCupsQuery`) y de los totales diarios de la racha (`dailyTotalsQuery`, ventana
+reciente y resto de la historia), las mismas sentencias que ejecuta el ranking, van por
+`idx_task_completions_cup_day` y no hacen `Seq Scan` sobre `task_completions`.
 
 ## Notas
 
-- La mayor parte del tiempo es la racha (la semana, que suma pocas filas, ya cuesta 238 ms). Si un
+- La mayor parte del tiempo es la racha (la semana, que suma pocas filas, ya cuesta 155 ms). Si un
   día hiciera falta bajar más, lo primero sería calcular las rachas en SQL o guardar los totales
   diarios (plan B de R4, decisión del Director).
 - El tiempo de red y de pintado en la app no está incluido: el presupuesto de 500 ms deja margen

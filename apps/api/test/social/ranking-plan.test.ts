@@ -1,13 +1,14 @@
 // Plan de la consulta del ranking (T016; SC-005, research R4). Guardia: con datos suficientes y
 // estadísticas al día (`ANALYZE`), el total del periodo de cada miembro va por el índice parcial
 // `idx_task_completions_cup_day (user_id, cup_date) WHERE deleted_at IS NULL`, sin recorrer
-// `task_completions` entera (`Seq Scan`). Se explica la misma sentencia que ejecuta el ranking
-// (`periodCupsQuery`). El tiempo real lo mide el banco `scripts/bench-ranking.ts` (fuera de la CI).
+// `task_completions` entera (`Seq Scan`). Lo mismo para los totales diarios de la racha (la mayor
+// parte del coste, ventana reciente y resto de la historia). Se explican las mismas sentencias que
+// ejecuta el ranking (`periodCupsQuery` y `dailyTotalsQuery`). El tiempo real lo mide el banco `scripts/bench-ranking.ts` (fuera de la CI).
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Database } from '../../src/db/client.js';
-import { periodCupsQuery, periodRange } from '../../src/social/ranking.js';
+import { dailyTotalsQuery, periodCupsQuery, periodRange, STREAK_WINDOW_DAYS } from '../../src/social/ranking.js';
 import { setupTestDb } from '../support/db.js';
 import { insertTask, insertUser } from './seed-friend.js';
 
@@ -45,20 +46,32 @@ function nodes(n: PlanNode): PlanNode[] {
   return [n, ...(n.Plans ?? []).flatMap(nodes)];
 }
 
+async function expectIndexPlan(query: ReturnType<typeof sql>) {
+  const rows = (await db.db.execute(sql`EXPLAIN (FORMAT JSON) ${query}`)) as unknown as { 'QUERY PLAN': [{ Plan: PlanNode }] }[];
+  const all = nodes(rows[0]!['QUERY PLAN'][0].Plan);
+  const onCompletions = all.filter((n) => n['Relation Name'] === 'task_completions');
+  expect(onCompletions.length).toBeGreaterThan(0);
+  expect(onCompletions.map((n) => n['Node Type'])).not.toContain('Seq Scan');
+  // Index Scan, Index Only Scan o Bitmap Heap Scan con su Bitmap Index Scan: siempre por este índice.
+  const indexes = all.map((n) => n['Index Name']).filter((x) => x !== undefined);
+  expect(indexes.length).toBeGreaterThan(0);
+  expect(new Set(indexes)).toEqual(new Set(['idx_task_completions_cup_day']));
+}
+
+describe('EXPLAIN de la racha (totales diarios)', () => {
+  for (const part of ['recent', 'older'] as const) {
+    it(`${part}: usa idx_task_completions_cup_day y no recorre task_completions`, async () => {
+      const ms = [...members.map((id) => ({ id, username: 'x', displayName: 'x', today: '2026-12-31' }))];
+      await expectIndexPlan(dailyTotalsQuery(ms, STREAK_WINDOW_DAYS, part));
+    });
+  }
+});
+
 describe('EXPLAIN del total del ranking', () => {
   for (const period of ['week', 'month', 'year'] as const) {
     it(`${period}: usa idx_task_completions_cup_day y no recorre task_completions`, async () => {
       const { from, to } = periodRange(period, '2026-12-16');
-      const query = periodCupsQuery([...members, randomUUID()], from, to, 7);
-      const rows = (await db.db.execute(sql`EXPLAIN (FORMAT JSON) ${query}`)) as unknown as { 'QUERY PLAN': [{ Plan: PlanNode }] }[];
-      const all = nodes(rows[0]!['QUERY PLAN'][0].Plan);
-      const onCompletions = all.filter((n) => n['Relation Name'] === 'task_completions');
-      expect(onCompletions.length).toBeGreaterThan(0);
-      expect(onCompletions.map((n) => n['Node Type'])).not.toContain('Seq Scan');
-      // Index Scan, Index Only Scan o Bitmap Heap Scan con su Bitmap Index Scan: siempre por este índice.
-      const indexes = all.map((n) => n['Index Name']).filter((x) => x !== undefined);
-      expect(indexes.length).toBeGreaterThan(0);
-      expect(new Set(indexes)).toEqual(new Set(['idx_task_completions_cup_day']));
+      await expectIndexPlan(periodCupsQuery([...members, randomUUID()], from, to, 7));
     });
   }
 });

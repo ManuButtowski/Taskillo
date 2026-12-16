@@ -54,7 +54,10 @@ async function friend(opts: { social?: boolean; share?: boolean } = {}) {
 
 const cupsRaw = async (userId: string, q = 'period=month&date=2026-12-16') => {
   const res = await getJson(t.app, `/friends/${userId}/cups?${q}`, bearer(me.accessToken));
-  return { status: res.status, text: await res.text() };
+  const out = { status: res.status, text: await res.text() };
+  // Toda respuesta del desglose pasa por el oráculo (con el estado de la base en ese momento).
+  if (userId !== me.userId && /^[0-9a-f-]{36}$/.test(userId)) await expectNoLeak(sql, userId, out.text, { forbidOwnerId: true });
+  return out;
 };
 async function cups(userId: string, q?: string): Promise<Cups> {
   const r = await cupsRaw(userId, q);
@@ -202,7 +205,7 @@ describe('acceso', () => {
 });
 
 describe('FR-017: ninguna otra ruta devuelve grupos de otra persona', () => {
-  it('solo el desglose de un amigo (y el cuadrante, con el nombre de un grupo visible por elemento)', () => {
+  it('en todo el OpenAPI, solo el desglose de un amigo y el cuadrante (un grupo visible por elemento) llevan grupos', () => {
     const doc = JSON.parse(
       readFileSync(fileURLToPath(new URL('../../../../packages/contrato/openapi.json', import.meta.url)), 'utf8'),
     ) as { paths: Record<string, Record<string, { responses: Record<string, unknown> }>>; components: { schemas: Record<string, unknown> } };
@@ -225,13 +228,17 @@ describe('FR-017: ninguna otra ruta devuelve grupos de otra persona', () => {
       walk(schema);
       return out;
     };
-    // Rutas que devuelven datos de otra persona: las que llevan un id de persona o son del ranking.
-    const others = Object.entries(doc.paths).flatMap(([path, item]) =>
-      Object.entries(item)
-        .filter(([, op]) => /\{userId\}|\/friends\/ranking/.test(path) && op.responses['200'])
-        .map(([method, op]) => ({ key: `${method.toUpperCase()} ${path}`, props: props(op.responses['200']) })),
+    // TODAS las rutas del OpenAPI (no solo por nombre), salvo las de mis propios grupos: `/groups`,
+    // `/sync` y `/me` solo devuelven datos de quien llama.
+    const own = (path: string) => /^\/api\/v1\/(groups|sync|me)(\/|$)/.test(path);
+    const all = Object.entries(doc.paths).flatMap(([path, item]) =>
+      Object.entries(item).map(([method, op]) => ({ path, key: `${method.toUpperCase()} ${path}`, op })),
     );
-    const withGroups = others.filter((o) => o.props.has('groups') || o.props.has('groupName')).map((o) => o.key).sort();
+    expect(all.length).toBeGreaterThan(30);
+    const withGroups = all
+      .filter(({ path, op }) => !own(path) && Object.values(op.responses).some((r) => [...props(r)].some((k) => /group/i.test(k))))
+      .map((o) => o.key)
+      .sort();
     expect(withGroups).toEqual(['GET /api/v1/friends/{userId}/cups', 'GET /api/v1/friends/{userId}/schedule']);
   });
 });

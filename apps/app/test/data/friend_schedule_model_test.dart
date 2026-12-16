@@ -41,7 +41,24 @@ void main() {
     expect(busy.asFriendScheduleBusy!.durationMinutes, isNull);
   });
 
-  test('un elemento con un campo desconocido no se lee', () {
+  test('un elemento visible con un campo desconocido no se lee', () {
+    expect(
+      () => FriendScheduleItem.fromJson({
+        'id': '9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d',
+        'masked': false,
+        'title': 'Pádel',
+        'date': '2026-12-16',
+        'startTime': '18:00',
+        'durationMinutes': 90,
+        'groupName': 'Deporte',
+        'colorHex': '#22C55E',
+        'notes': 'x',
+      }),
+      throwsFormatException,
+    );
+  });
+
+  test('un elemento ocupado con un campo desconocido no se lee', () {
     expect(
       () => FriendScheduleItem.fromJson({
         'id': '1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed',

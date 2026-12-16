@@ -89,9 +89,12 @@ afterAll(async () => {
   await sql?.end();
 });
 
+/** Toda respuesta del cuadrante pasa por el oráculo (con el estado de la base en ese momento). */
 const fetchSchedule = async () => {
   const res = await getJson(t.app, `/friends/${owner.userId}/schedule?date=${DAY}`, bearer(viewer.accessToken));
-  return { status: res.status, text: await res.text() };
+  const out = { status: res.status, text: await res.text() };
+  await expectNoLeak(sql, owner.userId, out.text);
+  return out;
 };
 const lines = (text: string) =>
   (JSON.parse(text) as { items: { title: string; startTime: string }[] }).items.map((i) => `${i.startTime} ${i.title}`);
@@ -128,6 +131,13 @@ describe('oráculo', () => {
     expect(await oracleFindings(sql, owner.userId, leak('{"x":"Pacific\\/Kiritimati"}'))).toContain('Pacific/Kiritimati');
     expect(await oracleFindings(sql, owner.userId, leak('{"x":"#b91c1c"}'))).toContain('#B91C1C');
     expect(await oracleFindings(sql, owner.userId, leak('{"x":"secreto-grupo-m\\u00c9dico"}'))).toContain('SECRETO-GRUPO-MÉDICO');
+    // Normalizada (NFD), con espacios cambiados, recortada y un uuid sin guiones.
+    expect(await oracleFindings(sql, owner.userId, leak(`{"x":"${'SECRETO-GRUPO-MÉDICO'.normalize('NFD')}"}`))).toContain('SECRETO-GRUPO-MÉDICO');
+    expect(await oracleFindings(sql, owner.userId, leak('{"x":"secreto - grupo - médico"}'))).toContain('SECRETO-GRUPO-MÉDICO');
+    expect(await oracleFindings(sql, owner.userId, leak('{"x":"SECRETO-TITULO-REUN"}'))).toContain('SECRETO-TITULO-REUNION');
+    const bareId = seeded.tasks.get('reunion')!.replace(/-/g, '');
+    expect((await oracleFindings(sql, owner.userId, leak(`{"x":"${bareId}"}`))).length).toBeGreaterThan(0);
+    expect((await oracleFindings(sql, owner.userId, leak(`{"x":"${bareId.toUpperCase()}"}`))).length).toBeGreaterThan(0);
     const taskId = seeded.tasks.get('padel')!;
     expect(await oracleFindings(sql, owner.userId, leak(`{"x":"${taskId}"}`))).toContain(taskId);
     const [c] = await sql<{ id: string }[]>`SELECT id FROM task_completions WHERE user_id = ${owner.userId} LIMIT 1`;

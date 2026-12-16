@@ -53,6 +53,18 @@ alternativas en `specs/008-social-y-privacidad/research.md` (R0 a R15).
 | 8 | `/security-audit` antes de desplegar la 008 | Pasada en modo guía sobre las rutas sociales (T029), o incluir la 008 en la auditoría completa prevista antes del primer despliegue | Ninguna |
 | 9 | Bloques `OCUPADO` solapados | Uno por tarea, como dice §5.5 | Fusionarlos en uno (más privado: no revela cuántas tareas hay) |
 
+## Decisiones de implementación (bloque 3)
+
+- **Ventana de la racha en el ranking (T016, cambia R4).** Se leen los últimos 64 días de todos los
+  miembros y, solo para quien llega al borde, el resto de su historia en una única consulta (antes se
+  duplicaba la ventana con consultas solapadas: 64, 128, 256…). Mismo resultado; cada fila se lee
+  como mucho una vez. Las consultas de la racha van con `LATERAL` por miembro para que usen el índice
+  `idx_task_completions_cup_day` (lo vigila `ranking-plan.test.ts`). Medidas en `rendimiento.md`.
+- **Dos grupos visibles con el mismo nombre en el desglose (QA del bloque 3, hallazgo 6).** La API
+  los devuelve como dos entradas separadas (agrupa por grupo, sin exponer su id). No es una fuga.
+  **Para T024:** mostrarlos también separados en la pantalla (no sumarlos por nombre); el total no
+  cambia.
+
 ## Residuos aceptados
 
 - El registro revela `username_taken` a quien tiene un código de correo válido (spec 001):
