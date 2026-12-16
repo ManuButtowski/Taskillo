@@ -60,7 +60,7 @@ User stories: US1 = ganar copas, US2 = rachas, US3 = gráficos, US4 = ranking de
 ## Bloque 5 — Documentación, verificación y cierre
 
 - [x] T020 Documentación. `CLAUDE.md`: sección "Gamificación (spec 007)" (copa en el completado y día de copas, reparto en `cups_recompute_day` llamado desde el `push`, casos compartidos `copas.json` y `rachas.json`, racha derivada sin proceso diario, `features/stats/`, `/perfil/estadisticas`, purga que no borra copas). `deploy/README.md`: `DAILY_CUP_CAP`, la migración 0006 con relleno, cómo repetirlo (`SELECT cups_recompute_all(<tope>)`) y API antes que la app. Comprobar que `.claude/informes/reglas-de-errores.md` tiene los guardias de T003 y T004. `specs/README.md`: estado de la 007.
-- [ ] T021 Verificación por Desarrollo en Windows y emulador Android: escenarios B y C de `quickstart.md`, con capturas (claro y oscuro, compacto y amplio), en `.claude/informes/007-gamificacion/verificacion.md`.
+- [x] T021 Verificación por Desarrollo en Windows y emulador Android: escenarios B y C de `quickstart.md`, con capturas (claro y oscuro, compacto y amplio), en `.claude/informes/007-gamificacion/verificacion.md`.
 - [ ] T022 [MANUEL] En el móvil de Manuel: escenario C con el móvil real (incluido el widget) y SC-004 del escenario D (estadísticas sin red con 3 años de datos en < 1 s); resultado en `.claude/informes/007-gamificacion/verificacion-manual.md`. No bloquea el cierre si se deja como condición abierta.
 
 ## Dependencias y orden
