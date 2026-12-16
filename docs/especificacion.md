@@ -490,7 +490,7 @@ CREATE INDEX idx_completions_published ON task_completions(user_id, published_at
 **Notas sobre el esquema:**
 
 - **Grupo del completado.** La v1.0 copiaba `group_id` en cada completado. Lo quito: el grupo se obtiene de la tarea. ✅ **DECIDIDO (2026-11-24):** si una tarea cambia de grupo, sus copas pasadas pasan al grupo nuevo.
-- **Racha.** Los campos de racha en `users` son una caché que actualiza el servidor al completar o desmarcar, y que un proceso diario corrige.
+- **Racha.** (Spec 007) La racha no se guarda: se deriva al leer de los totales de copas por día y del historial de la meta diaria (tabla `streak_goals`), sin proceso diario. Los campos de racha y `daily_streak_goal` del bloque de `users` de la Fase 3 quedan sustituidos por ese historial.
 - **Movimientos.** Una ocurrencia movida conserva su `occurrence_date` original en el completado, así el vínculo con la plantilla no se rompe.
 
 ### 5.3. Cálculo de ocurrencias

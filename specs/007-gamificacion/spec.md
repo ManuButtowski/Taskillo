@@ -24,8 +24,8 @@ completado en una **copa** y construye encima la motivación personal: rachas, g
 ranking entre los propios grupos del usuario. Es la primera spec de la Fase 3 y **no incluye
 nada social**: los rankings entre amigos llegan con la spec 008 y necesitan las copas de esta.
 
-Los completados ya existen y se sincronizan desde las specs 002 y 003; el esquema ya prevé
-el campo de puntos concedidos. La regla de oro de la especificación: **la copa la decide el
+Los completados ya existen y se sincronizan desde las specs 002 y 003; el esquema de la
+especificación prevé el campo de puntos concedidos y esta spec crea su columna. La regla de oro de la especificación: **la copa la decide el
 servidor** (para que no se pueda inflar a mano) y por eso, sin conexión, la app solo puede
 mostrarla como provisional hasta sincronizar.
 
@@ -262,3 +262,12 @@ a menos copas y cambia al elegir otro periodo.
 - Fuera de alcance: rankings entre amigos, timeline y todo lo social (spec 008), notificar
   copas o rachas, logros o insignias, y el asistente.
 - Los mockups del MVP no cubren esta pantalla: sigue el estilo de la spec 005.
+- **Decisiones de Manuel (2026-12-16)**: la zona de un completado hecho sin conexión es la vigente
+  cuando el servidor lo recibe (FR-007); «Completadas» se muestra junto a las copas como estadística
+  de cumplimiento (FR-005); en la vista mensual las semanas de los bordes son parciales (solo suman
+  los días del mes); cambiar la meta diaria exige conexión; «N copas» en la cabecera de la lista del
+  día son las ganadas ese día (por día de completar); se acepta que `completed_at` lo ponga el reloj
+  del dispositivo (quien lo manipule puede llevar copas a días pasados; el único freno es el tope
+  diario), a revisar en la 008 cuando haya rankings entre amigos.
+- **Implementación (T014)**: el ranking de grupos (`statsRankingProvider`) no aplica el filtro de
+  grupo de la pantalla de estadísticas, porque un ranking con un solo grupo no tiene sentido.

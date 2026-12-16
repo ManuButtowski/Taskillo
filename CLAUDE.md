@@ -272,6 +272,24 @@ solo el cableado (el servicio se puede probar con `adb shell am broadcast`). Tes
 `cd apps/app/android && ./gradlew :app:testDebugUnitTest`. Escenarios de comprobación:
 `specs/006-widget-y-notificacion/quickstart.md`.
 
+Gamificación (spec 007): cada completado lleva su copa (`task_completions.points_awarded` 0/1) y su día
+de copas (`cup_date`, fijado con la zona del perfil cuando el servidor recibe el completado; no se
+reasigna). La copa la decide solo el servidor: el `push` llama a `cups_recompute_day` (función SQL de la
+migración 0006, bajo el cerrojo del usuario; `apps/api/src/cups/recompute.ts`) tras cada alta, revivir o
+desmarcado, y los `tope` primeros completados vivos del día por `(completed_at, id)` valen 1
+(`DAILY_CUP_CAP`, 20 por defecto). Las copas que cambian en otros completados viajan por el `pull`
+normal. La app guarda la copa provisional (`points_awarded` NULL) y la estima con la misma regla
+(`apps/app/lib/domain/cups/`); el cliente nunca manda la copa ni el día. Casos compartidos en
+`packages/contrato/casos/copas.json` y `rachas.json` (los leen los tests de TS y de Dart). La racha se
+**deriva** al leer de los totales por día, el historial de metas (`streak_goals`, `GET/PUT
+/me/gamification`; una meta nueva rige desde mañana) y hoy: no hay proceso diario ni campos de racha en
+`users`. Estadísticas en `apps/app/lib/features/stats/` (consultas sobre drift, sin red; ruta
+`/perfil/estadisticas`; gráficos hechos con widgets). El grupo de una copa es el de la tarea viva (si
+no, "Sin grupo"); `statsRankingProvider` ignora el filtro de grupo de la pantalla. La purga diaria no
+borra una tarea que aún tenga algún completado (`purgeGuard`), así que no pierde copas. Widget y
+notificación no cambian: completan por el mismo `push`. Comprobación manual:
+`specs/007-gamificacion/quickstart.md` y `.claude/informes/007-gamificacion/verificacion.md`.
+
 CI (`.github/workflows/ci.yml`): en cada PR y push a `main` corre la API (typecheck, tests con
 PostgreSQL 16, build, contrato al día) y la app (modelos generados al día, analyze, test, APK
 debug). Plan B local opcional: `scripts/pre-push.sample` (copiar a `.git/hooks/pre-push`; no está
