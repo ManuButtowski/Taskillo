@@ -403,6 +403,11 @@ class CupsChartSection extends ConsumerWidget {
   }
 }
 
+/// Marca de pendiente de los totales con algún día sin confirmar.
+String _cola(CupStats t) => t.provisional ? ', pendiente de confirmar' : '';
+
+String _colaVisible(CupStats t) => t.provisional ? ' · pendiente' : '';
+
 String _totales(CupStats t) =>
     '${textoDeCopas(t.cups)} · ${textoDeCompletadas(t.completed)}';
 
@@ -440,10 +445,10 @@ class _GraficoMensual extends ConsumerWidget {
           const SizedBox(height: 12),
           Semantics(
             container: true,
-            label: 'Total del mes: ${_totales(mes.total)}',
+            label: 'Total del mes: ${_totales(mes.total)}${_cola(mes.total)}',
             excludeSemantics: true,
             child: Text(
-              'Total del mes · ${_totales(mes.total)}',
+              'Total del mes · ${_totales(mes.total)}${_colaVisible(mes.total)}',
               key: const Key('total-del-mes'),
               style: tema.textTheme.titleSmall?.copyWith(
                 fontWeight: FontWeight.w600,
@@ -550,10 +555,11 @@ class _GraficoAnual extends ConsumerWidget {
               const SizedBox(height: 12),
               Semantics(
                 container: true,
-                label: 'Total del año: ${_totales(anual.total)}',
+                label:
+                    'Total del año: ${_totales(anual.total)}${_cola(anual.total)}',
                 excludeSemantics: true,
                 child: Text(
-                  'Total del año · ${_totales(anual.total)}',
+                  'Total del año · ${_totales(anual.total)}${_colaVisible(anual.total)}',
                   key: const Key('total-del-anio'),
                   style: tema.textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.w600,

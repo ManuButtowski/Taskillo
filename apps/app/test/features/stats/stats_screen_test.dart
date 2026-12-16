@@ -267,6 +267,16 @@ void main() {
     expect(find.byKey(const Key('estadisticas-pendientes')), findsOneWidget);
     expect(find.text('Pendiente de confirmar'), findsWidgets);
     expect(find.byKey(const Key('leyenda-pendientes')), findsOneWidget);
+    // El total del mes también lo dice (y el del año, al cambiar de modo).
+    expect(_total(tester, 'total-del-mes'), endsWith(' · pendiente'));
+    await tocar(
+      tester,
+      find.descendant(
+        of: find.byKey(const Key('selector-mes-anio')),
+        matching: find.text('Año'),
+      ),
+    );
+    expect(_total(tester, 'total-del-anio'), endsWith(' · pendiente'));
   });
 
   testWidgets('SC-005: desde el Perfil se ve el mes de un grupo en 2 toques', (
