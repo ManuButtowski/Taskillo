@@ -7,13 +7,13 @@
 //   FR-019), de todos los grupos (FR-015). La misma regla para todos, también para mí.
 // - Orden `cups DESC, username ASC` (único y en minúsculas); posición de competición (1, 1, 3).
 // - Racha actual de cada miembro con su "hoy" y todas sus copas (`cups/streaks.ts`), con una ventana
-//   de días que se amplía solo para quien llega a su borde.
+//   de días; solo quien llega a su borde lee el resto de su historia.
 // - Desglose de un amigo (`friendCups`): mismas copas que su fila del ranking, por el grupo efectivo
 //   actual de la tarea viva; solo los grupos vivos y visibles salen con nombre y color (el SQL ni
 //   siquiera lee los demás), el resto suma en `others`.
 // Sin agregados ni caché: consulta directa con `idx_task_completions_cup_day`. Todo se lee en una
 // transacción REPEATABLE READ READ ONLY (un único instante).
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
 import type { DbExecutor } from '../auth/sessions.js';
 import { computeStreak, type StreakGoal } from '../cups/streaks.js';
 import type { Database } from '../db/client.js';
@@ -22,10 +22,8 @@ import type { FriendCupsOut, FriendRankingOut, RankingEntryOut, RankingPeriodNam
 
 type Db = Database['db'];
 
-/** Ventana inicial de días para la racha (research R4); se duplica para quien llega al borde. */
+/** Ventana de días para la racha (research R4); quien llega a su borde lee además sus días anteriores. */
 export const STREAK_WINDOW_DAYS = 64;
-/** Tope de la ventana (más que todo el rango de fechas que admite la API). */
-const MAX_STREAK_WINDOW_DAYS = 65_536;
 
 const MS_PER_DAY = 86_400_000;
 const toDate = (s: string) => new Date(`${s}T00:00:00.000Z`);
@@ -88,6 +86,21 @@ export async function rankingMembers(ex: DbExecutor, viewerId: string): Promise<
   return rows.map((r) => ({ id: r.id, username: r.username, displayName: r.display_name, today: r.today }));
 }
 
+/**
+ * Sentencia del total del periodo de cada miembro (FR-019). Separada para que el test de rendimiento
+ * (T016) haga `EXPLAIN` de esta misma consulta: debe ir por `idx_task_completions_cup_day`.
+ */
+export function periodCupsQuery(memberIds: readonly string[], from: string, to: string, lateDays: number): SQL {
+  return sql`
+    SELECT m.id, COALESCE((
+      SELECT sum(c.points_awarded) FROM task_completions c
+      WHERE c.user_id = m.id AND c.deleted_at IS NULL
+        AND c.cup_date BETWEEN ${from}::date AND ${to}::date
+        AND c.received_on - c.cup_date <= ${lateDays}
+    ), 0)::int AS cups
+    FROM unnest(${toUuidArray(memberIds)}) AS m(id)`;
+}
+
 /** Copas que cuentan para amigos de cada miembro en `[from, to]` (FR-019). */
 export async function periodCups(
   ex: DbExecutor,
@@ -96,21 +109,21 @@ export async function periodCups(
   to: string,
   lateDays: number,
 ): Promise<Map<string, number>> {
-  const rows = (await ex.execute(sql`
-    SELECT m.id, COALESCE((
-      SELECT sum(c.points_awarded) FROM task_completions c
-      WHERE c.user_id = m.id AND c.deleted_at IS NULL
-        AND c.cup_date BETWEEN ${from}::date AND ${to}::date
-        AND c.received_on - c.cup_date <= ${lateDays}
-    ), 0)::int AS cups
-    FROM unnest(${toUuidArray(memberIds)}) AS m(id)`)) as unknown as { id: string; cups: number }[];
+  const rows = (await ex.execute(periodCupsQuery(memberIds, from, to, lateDays))) as unknown as { id: string; cups: number }[];
   return new Map(rows.map((r) => [r.id, r.cups]));
 }
 
 const toUuidArray = (ids: readonly string[]) => sql`ARRAY[${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)}]::uuid[]`;
 
-/** Totales diarios (todas las copas vivas) de cada miembro en los `windowDays` días hasta su hoy. */
-async function dailyTotals(ex: DbExecutor, members: readonly Member[], windowDays: number) {
+/**
+ * Totales diarios (todas las copas vivas) de cada miembro: los de los `windowDays` días hasta su hoy
+ * (`recent`) o los anteriores a esa ventana (`older`, toda su historia previa).
+ */
+async function dailyTotals(ex: DbExecutor, members: readonly Member[], windowDays: number, part: 'recent' | 'older') {
+  const range =
+    part === 'recent'
+      ? sql`c.cup_date > m.today - ${windowDays}::int AND c.cup_date <= m.today`
+      : sql`c.cup_date <= m.today - ${windowDays}::int`;
   const rows = (await ex.execute(sql`
     SELECT c.user_id, c.cup_date::text AS day, sum(c.points_awarded)::int AS total
     FROM (VALUES ${sql.join(
@@ -118,14 +131,19 @@ async function dailyTotals(ex: DbExecutor, members: readonly Member[], windowDay
       sql`, `,
     )}) AS m(id, today)
     JOIN task_completions c ON c.user_id = m.id
-    WHERE c.deleted_at IS NULL AND c.cup_date > m.today - ${windowDays}::int AND c.cup_date <= m.today
+    WHERE c.deleted_at IS NULL AND ${range}
     GROUP BY c.user_id, c.cup_date`)) as unknown as { user_id: string; day: string; total: number }[];
   const out = new Map<string, Map<string, number>>(members.map((m) => [m.id, new Map()]));
   for (const r of rows) out.get(r.user_id)!.set(r.day, r.total);
   return out;
 }
 
-/** Racha actual de cada miembro con su hoy y su historial de metas (research R4). */
+/**
+ * Racha actual de cada miembro con su hoy y su historial de metas (research R4). Primero con los
+ * últimos `STREAK_WINDOW_DAYS` días de todos; quien llega al borde de la ventana (su serie podría
+ * seguir antes) lee además, en una sola consulta para todos ellos, sus días anteriores. Cada fila se
+ * lee como mucho una vez y el resultado es exacto.
+ */
 export async function currentStreaks(ex: DbExecutor, members: readonly Member[]): Promise<Map<string, number>> {
   const goalRows = (await ex.execute(sql`
     SELECT user_id, effective_from::text AS effective_from, goal FROM streak_goals
@@ -138,22 +156,19 @@ export async function currentStreaks(ex: DbExecutor, members: readonly Member[])
   for (const g of goalRows) goals.get(g.user_id)!.push({ effectiveFrom: g.effective_from, goal: g.goal });
 
   const result = new Map<string, number>();
-  let pending = [...members];
-  let window = STREAK_WINDOW_DAYS;
-  while (pending.length > 0) {
-    const totals = await dailyTotals(ex, pending, window);
-    const next: Member[] = [];
-    for (const m of pending) {
-      const days = totals.get(m.id)!;
-      const { current } = computeStreak(days, goals.get(m.id)!, m.today);
-      // Llega al borde de la ventana (la serie podría seguir antes): se amplía solo para él, salvo que
-      // la ventana ya cubra toda su historia.
-      const reachesEdge = current >= window - 1;
-      if (reachesEdge && window < MAX_STREAK_WINDOW_DAYS) next.push(m);
-      else result.set(m.id, current);
+  const recent = await dailyTotals(ex, members, STREAK_WINDOW_DAYS, 'recent');
+  const atEdge: Member[] = [];
+  for (const m of members) {
+    const { current } = computeStreak(recent.get(m.id)!, goals.get(m.id)!, m.today);
+    if (current >= STREAK_WINDOW_DAYS - 1) atEdge.push(m);
+    else result.set(m.id, current);
+  }
+  if (atEdge.length > 0) {
+    const older = await dailyTotals(ex, atEdge, STREAK_WINDOW_DAYS, 'older');
+    for (const m of atEdge) {
+      const days = new Map([...older.get(m.id)!, ...recent.get(m.id)!]);
+      result.set(m.id, computeStreak(days, goals.get(m.id)!, m.today).current);
     }
-    pending = next;
-    window *= 2;
   }
   return result;
 }
