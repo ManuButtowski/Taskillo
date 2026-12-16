@@ -440,6 +440,8 @@ CREATE TABLE task_completions (
     comment          TEXT,                           -- Fase 4
     photo_key        TEXT,                           -- Fase 4, clave en R2
     published_at     TIMESTAMPTZ,                    -- Fase 4: NULL = no publicado en el timeline
+    received_on      DATE,                           -- spec 008: día (zona del perfil) en que el servidor
+                                                     -- aplicó el alta o el revivir (FR-019)
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     deleted_at  TIMESTAMPTZ,                         -- desmarcar = borrado lógico
@@ -449,19 +451,212 @@ CREATE TABLE task_completions (
 );
 CREATE INDEX idx_completions_user_date ON task_completions(user_id, occurrence_date DESC) WHERE deleted_at IS NULL;
 
--- 8. AMISTADES (Fase 4)
+-- 8. AMISTADES (Fase 4; como quedó en la spec 008, migración 0007)
+-- 'declined': el rechazo no se nota (el emisor sigue viendo "sin respuesta"). El bloqueo NO es
+-- un estado: va en user_blocks (unilateral y puede ser mutuo).
 CREATE TABLE friendships (
     id            UUID PRIMARY KEY,
     requester_id  UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     addressee_id  UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    status        VARCHAR(10) NOT NULL CHECK (status IN ('pending','accepted','blocked')),
+    status        VARCHAR(10) NOT NULL CHECK (status IN ('pending','accepted','declined')),
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    accepted_at   TIMESTAMPTZ,                      -- no nulo si y solo si 'accepted'
     CHECK (requester_id <> addressee_id)
 );
 -- Una sola relación por pareja, sin importar quién la pidió
-CREATE UNIQUE INDEX uq_friendship_pair
+CREATE UNIQUE INDEX uq_friendships_pair
     ON friendships (LEAST(requester_id, addressee_id), GREATEST(requester_id, addressee_id));
+
+-- 8b. BLOQUEOS (spec 008)
+CREATE TABLE user_blocks (
+    blocker_id  UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    blocked_id  UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (blocker_id, blocked_id),
+    CHECK (blocker_id <> blocked_id)
+);
+
+-- 8c. INVITACIONES POR ENLACE (spec 008): uso único, 7 días, como mucho 5 activas.
+-- Solo se guarda el hash SHA-256 del token; el token viaja en el fragmento (#) del enlace.
+CREATE TABLE friend_invites (
+    id          UUID PRIMARY KEY,
+    inviter_id  UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash  TEXT NOT NULL UNIQUE CHECK (token_hash ~ '^[0-9a-f]{64}
+
+-- 9. ME GUSTA EN PUBLICACIONES (Fase 4)
+CREATE TABLE post_likes (
+    completion_id  UUID NOT NULL REFERENCES task_completions(id) ON DELETE CASCADE,
+    user_id        UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (completion_id, user_id)              -- un me gusta por persona
+);
+
+-- 10. COMENTARIOS EN PUBLICACIONES (Fase 4)
+CREATE TABLE post_comments (
+    id             UUID PRIMARY KEY,
+    completion_id  UUID NOT NULL REFERENCES task_completions(id) ON DELETE CASCADE,
+    user_id        UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    body           VARCHAR(500) NOT NULL,
+    created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+    deleted_at     TIMESTAMPTZ
+);
+CREATE INDEX idx_post_comments_completion ON post_comments(completion_id, created_at);
+CREATE INDEX idx_completions_published ON task_completions(user_id, published_at DESC)
+    WHERE published_at IS NOT NULL AND deleted_at IS NULL;
+```
+
+**Notas sobre el esquema:**
+
+- **Grupo del completado.** La v1.0 copiaba `group_id` en cada completado. Lo quito: el grupo se obtiene de la tarea. ✅ **DECIDIDO (2026-11-24):** si una tarea cambia de grupo, sus copas pasadas pasan al grupo nuevo.
+- **Racha.** (Spec 007) La racha no se guarda: se deriva al leer de los totales de copas por día y del historial de la meta diaria (tabla `streak_goals`), sin proceso diario. Los campos de racha y `daily_streak_goal` que aparecían en el bloque de `users` de la Fase 3 se han retirado de ese bloque: los sustituye ese historial.
+- **Lo social (spec 008).** `users.social_enabled`, `users.share_schedule`, `task_groups.is_visible_to_friends` y `task_groups.private_schedule_mode` no existían antes de la 008 (las crea la migración 0007, todas apagadas o `BUSY` por defecto). La privacidad de un grupo se cambia por `PATCH /groups/{id}/privacy` con red; el `push` de la sincronización ignora esos dos campos. Las tablas `friendships`, `user_blocks` y `friend_invites` no viajan por `/sync`: todo lo social va por rutas REST directas.
+- **Movimientos.** Una ocurrencia movida conserva su `occurrence_date` original en el completado, así el vínculo con la plantilla no se rompe.
+
+### 5.3. Cálculo de ocurrencias
+
+Las ocurrencias de las recurrentes **no se guardan**: se calculan al vuelo para el rango que se muestra (día, semana o mes), tanto en el cliente (a partir de su copia local) como en el servidor (para widget, rankings y cuadrante de amigos):
+
+1. Generar las fechas de la plantilla dentro del rango, entre `recurrence_start_date` y `recurrence_end_date`.
+2. Quitar las que tengan excepción `SKIP`.
+3. Sustituir las que tengan excepción `MOVE` por su nueva fecha, hora o duración.
+4. Unir las tareas puntuales del rango.
+5. Marcar como hechas las que tengan completado no borrado para esa `occurrence_date`.
+
+Este motor vive en un único módulo con muchos tests (meses de 28 a 31 días, cambio de hora, cruce de medianoche, excepciones).
+
+### 5.4. Protocolo de sincronización
+
+- **Subida (`POST /sync/push`).** El cliente envía su cola de cambios. Cada cambio lleva la fila completa y la `version` sobre la que se hizo.
+  - Si coincide con la del servidor: se aplica.
+  - Si no coincide: gana el último en llegar (se aplica igualmente) y el servidor devuelve la versión final (✅ decidido, ver M05).
+  - Completados: se insertan con `ON CONFLICT (task_id, occurrence_date)` para que repetir sea inofensivo.
+- **Bajada (`GET /sync/pull?since=<server_seq>`).** Devuelve todas las filas del usuario con `server_seq` mayor que el cursor, incluidas las borradas, y el nuevo cursor.
+- **Cuándo se sincroniza (Fase 1):** al abrir la app, al recuperar la conexión, tras cada cambio local y cada 30 s mientras la app está en primer plano (✅ **DECIDIDO 2026-11-24**).
+- **Fase 2:** al recibir cambios de otro dispositivo, el servidor envía un mensaje de datos FCM a los Android del usuario, que hacen `pull` en segundo plano y refrescan widget y notificación.
+- **Tiempo real con WebSockets o SSE:** se deja para más adelante. Con el sondeo y FCM basta para un uso personal y funciona en cualquier hosting gratuito.
+
+### 5.5. Reglas de privacidad en el backend (contrato crítico, Fase 4)
+
+Cuando el usuario A pide el cuadrante del amigo B para la fecha D:
+
+1. Comprobar que existe amistad `accepted` entre A y B, y que B tiene `social_enabled` y `share_schedule` activos. Si no, `404` (no se revela si B existe).
+2. Calcular las ocurrencias de B en D (§5.3) y, para cada una con hora:
+   - Grupo visible → `{ id: <aleatorio por petición>, title, start, duration, group_name, color_hex, masked: false }` (spec 008: también con id aleatorio).
+   - Grupo no visible y `BUSY` → `{ id: <aleatorio por petición>, title: "OCUPADO", start, duration, color_hex: "#9CA3AF", masked: true }`, sin `group_id`, `task_id` ni notas. `duration` es `null` si la tarea no tiene duración; el amigo ve entonces una marca "OCUPADO" a esa hora.
+   - Grupo no visible y `HIDDEN` → no se incluye.
+   - Tarea sin grupo → se trata como no visible y `BUSY`. ✅ **DECIDIDO 2026-11-24** (lo más privado por defecto).
+3. El timeline solo devuelve completados con `published_at` no nulo, no borrados y de grupos visibles en ese momento. Dar me gusta, comentar o leer comentarios exige pasar el mismo filtro sobre la publicación. Los rankings de amigos suman todas las copas, pero el desglose por grupo solo incluye grupos visibles; el resto se devuelve como un total "Otros" sin `group_id`, nombre ni color.
+4. Las fotos de completados se sirven con URLs prefirmadas de corta duración, solo tras pasar este filtro.
+
+Los tests de QA comprueban el **cuerpo de la respuesta HTTP**, no la pantalla: una tarea `HIDDEN` no debe aparecer en ningún campo del JSON.
+
+**Cómo quedó en la spec 008** (research R2 a R4 de `specs/008-social-y-privacidad/`):
+
+- **404 uniforme.** Todas las rutas sobre otro usuario (buscar, solicitar, invitación, cuadrante, desglose) responden el mismo 404 con el mismo cuerpo y las mismas cabeceras para "no existe", "apagado", "bloqueado", "no es amigo" y "no comparte", tras el mismo suelo de tiempo; las escrituras sobre relaciones son idempotentes (204 siempre).
+- **Ids aleatorios en todos los elementos**, también en los visibles: ningún id del cuadrante de un amigo es un id real de la base. Los visibles llevan `title`, `groupName` y `colorHex`; los ocupados, `title: "OCUPADO"` y `colorHex: "#9CA3AF"`, sin grupo.
+- **Validación estricta de salida**: cada respuesta con datos de otra persona se valida con un esquema cerrado antes de enviarse; un campo de más es un 500, no una fuga.
+- **Ranking (FR-019)**: solo cuentan las copas con `received_on - cup_date <= RANKING_LATE_DAYS` (7 por defecto), para todos los miembros, incluido uno mismo; las estadísticas propias cuentan todas.
+
+---
+
+## 6. Metodología: Spec-Kit + harness de agentes
+
+### 6.1. Estructura del repositorio
+
+```text
+taskillo/
+├── .specify/
+│   └── memory/constitution.md     # Principios de §1, decisiones ✅ y reglas de privacidad
+├── specs/                         # Una carpeta por spec (spec.md, plan.md, tasks.md)
+│   ├── 001-cuenta-y-sesiones/
+│   ├── 002-grupos-y-sincronizacion/      # la sincronización va pronto (local-first)
+│   ├── 003-tareas-recurrencias-alarmas/
+│   ├── 004-lista-calendario-cuadrante/
+│   ├── 005-widget-y-notificacion/        # Fase 2
+│   ├── 006-gamificacion/                 # Fase 3
+│   ├── 007-social-y-privacidad/          # Fase 4
+│   └── 008-asistente/                    # Fase 5
+├── .claude/
+│   ├── agents/
+│   │   ├── director.md
+│   │   ├── desarrollo.md
+│   │   ├── qa.md
+│   │   └── redactor.md                # Haiku, solo para textos
+│   └── informes/                  # Decisiones del Director y actas de QA
+├── apps/
+│   ├── api/                       # Backend Hono + Drizzle + migraciones
+│   └── app/                       # App Flutter (PC + Android) + widget Android en Kotlin
+├── packages/
+│   └── contrato/                  # OpenAPI y esquemas compartidos
+└── docker-compose.yml             # PostgreSQL 16 + API para desarrollo local y VPS
+```
+
+### 6.2. Harness ajustado al plan Pro
+
+Con el plan Pro, tres agentes trabajando en cada paso agotan el límite de uso muy rápido. Reparto propuesto:
+
+| Rol | Cuándo actúa | Qué hace |
+| :--- | :--- | :--- |
+| **Director** | **Solo al principio y al final de cada spec** | Al principio: revisa `spec.md`, escribe `plan.md` y `tasks.md`, y deja las decisiones técnicas en `.claude/informes/`. Al final: revisa el informe de QA y cierra la spec o abre tareas de corrección. No escribe código ni participa en cada tarea. |
+| **Desarrollo** | En cada tarea de `tasks.md` | Implementa una tarea cada vez, con sus tests unitarios, sin cambiar contratos de API ni reglas de privacidad sin pasar por el Director. |
+| **QA** | Al terminar un bloque de tareas (no tras cada una) | Ejecuta tests, revisa criterios de aceptación y casos límite (zonas horarias, meses cortos, medianoche, conflictos sin conexión, fugas de privacidad) y emite un informe `PASS`/`FAIL` con pasos para reproducir. |
+
+**Reglas de ahorro:**
+
+- El Director trabaja con documentos breves: specs y planes, no el repositorio entero.
+- Una sesión de Claude Code por spec; se cierra al acabar para no arrastrar contexto.
+- QA ejecuta solo los tests afectados mientras se corrige, y la batería completa al cerrar la spec.
+
+**Modelos por rol (✅ DECIDIDO 2026-11-24): Sonnet por defecto y Opus solo cuando la tarea lo pide.**
+
+| Rol | Modelo por defecto | Cuándo subir a Opus |
+| :--- | :--- | :--- |
+| **Director** | Sonnet | Decisiones de arquitectura o con difícil vuelta atrás: diseño de la sincronización, reglas de privacidad, cambios en el esquema de datos, motor de recurrencias, y bloqueos que Sonnet no ha resuelto en dos intentos. |
+| **Desarrollo** | Sonnet | Solo si una tarea concreta falla repetidamente con Sonnet (por ejemplo, un error de concurrencia o de zonas horarias difícil de localizar). |
+| **QA** | Sonnet | Auditoría de privacidad de la Fase 4 (comprobar que nada privado viaja en las respuestas). |
+
+- En Claude Code, cada subagente fija su modelo en la cabecera de su archivo `.md` (`model: sonnet`). Para una tarea puntual que necesite Opus, se cambia el modelo de la sesión con `/model` y se vuelve a Sonnet al acabar.
+- El Director indica en su plan qué tareas necesitan Opus, para que el cambio de modelo sea una decisión consciente y no un hábito.
+- ✅ **DECIDIDO (2026-11-24):** Haiku se usa solo para escribir (informes, resúmenes, mensajes de commit, documentación) y tareas muy fáciles y puntuales. Nunca para lógica de la app, privacidad ni esquema.
+- Antes de empezar, conviene comprobar qué modelos incluye tu plan Pro en Claude Code y cuánto consume cada uno, porque cambia a menudo.
+
+### 6.3. Criterios de aceptación del MVP (Fase 1)
+
+- Crear una tarea con solo el título, y otra con fecha, hora, duración, grupo y alarma.
+- Crear una recurrente "lunes y jueves a las 18:00" y verla en el calendario de los próximos dos meses.
+- Saltar un lunes concreto y mover un jueves concreto a las 20:00, sin afectar a los demás.
+- Una tarea a las 23:00 con 120 min aparece en el cuadrante de ambos días.
+- La alarma de una recurrente suena cada ocurrencia en Android y no suena si ya está completada.
+- Completar en el PC se ve en el móvil en menos de 30 s con ambos abiertos.
+- Con el móvil sin conexión: completar dos tareas y borrar otra; al reconectar, el PC refleja los tres cambios.
+- Borrar una tarea en el PC con el móvil sin conexión: al reconectar, desaparece del móvil.
+- Cerrar sesión en todos los dispositivos invalida el refresh token de los demás.
+
+---
+
+## 7. Decisiones pendientes
+
+| # | Decisión | Opciones | Recomendación |
+| :--- | :--- | :--- | :--- |
+| 1 | Crear el buzón `no-reply@devkomp.es` en el panel de IONOS | Lo hace Rafa | Necesario antes de probar el correo real; en desarrollo basta con Mailpit. |
+| 2 | Comprobar SPF, DKIM y DMARC de `devkomp.es` | Rafa o Manuel desde el panel de IONOS | Necesario antes de enviar correos a otras personas. |
+| 3 | Subdominio para la API (por ejemplo `api.taskillo.devkomp.es`) apuntando al VPS | Rafa, registro DNS en IONOS | Necesario para el HTTPS y antes del primer despliegue. |
+| 4 | Usuario y clave SSH de despliegue en el VPS | Rafa crea el usuario; Manuel genera la clave | Necesario antes del primer despliegue desde GitHub Actions. |
+
+Ya no hace falta comprar un dominio: el correo y la API usan `devkomp.es`.
+
+## 8. Resumen de suposiciones
+
+Todas las suposiciones del documento se revisaron con Manuel el 2026-11-24 y pasaron a decididas. No queda ninguna abierta.
+
+),
+    expires_at  TIMESTAMPTZ NOT NULL,
+    revoked_at  TIMESTAMPTZ,
+    used_at     TIMESTAMPTZ,
+    used_by     UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 
 -- 9. ME GUSTA EN PUBLICACIONES (Fase 4)
 CREATE TABLE post_likes (

@@ -243,11 +243,12 @@ visibles, con el resto como «Otros» sin nombre ni color.
 
 ### Key Entities
 
-- **Amistad**: relación entre dos usuarios con estado (pendiente, aceptada, bloqueada) y
-  quién la inició.
+- **Amistad**: relación entre dos usuarios con estado (pendiente, aceptada, rechazada sin que
+  se note) y quién la inició; el bloqueo es una relación aparte y unilateral (research R1).
 - **Invitación**: enlace de un usuario que caduca y puede revocarse.
 - **Ajustes de privacidad**: interruptor social y compartir cuadrante (por usuario), más
-  visibilidad y modo «OCUPADO»/«OCULTO» de cada grupo (ya existen en la spec 002).
+  visibilidad y modo «OCUPADO»/«OCULTO» de cada grupo. *(Corregido al cerrar: no existían en
+  la spec 002, como se suponía; las crea esta spec en la migración 0007, research R0.)*
 - **Cuadrante de un amigo**: vista de solo lectura de las ocurrencias de un día, ya filtradas.
 - **Ranking de amigos**: clasificación por periodo con total de copas y racha de cada persona,
   y desglose por grupo visible más «Otros».
