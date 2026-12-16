@@ -613,4 +613,33 @@ void main() {
       expect(vistas(app), [token]);
     });
   });
+
+  // Spec 008, T021.
+  testWidgets('/perfil/privacidad y /perfil/privacidad/bloqueados cuelgan de '
+      'Perfil, con la barra y la flecha atrás', (tester) async {
+    final app = await montarApp(
+      tester,
+      usuario: usuarioEjemplo(),
+      handler: rutas({
+        'GET /me/sessions': (o) async => json(200, {'sessions': []}),
+        'GET /blocks': (o) async => json(200, {'blocked': <Object?>[]}),
+      }),
+    );
+    await ir(app, tester, '/perfil');
+    await tester.tap(find.byKey(const Key('perfil-privacidad')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('pantalla-privacidad')), findsOneWidget);
+    expect(find.byKey(const Key('nav-rail')), findsOneWidget);
+    expect(pestana(tester), 4);
+
+    await ir(app, tester, '/perfil/privacidad/bloqueados');
+    expect(find.byKey(const Key('pantalla-bloqueados')), findsOneWidget);
+    expect(find.text('No has bloqueado a nadie'), findsOneWidget);
+    expect(pestana(tester), 4);
+    expect(find.byKey(const Key('pantalla-calendario')), findsNothing);
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('pantalla-privacidad')), findsOneWidget);
+  });
 }

@@ -43,7 +43,9 @@ class _Repo implements GroupsRepository {
     if (fallo != null) throw fallo!;
     visibles.add(isVisibleInWidget);
     creados.add((name: name, colorHex: colorHex, icon: icon));
-    return LocalTaskGroup(isVisibleToFriends: false, privateScheduleMode: 'BUSY', 
+    return LocalTaskGroup(
+      isVisibleToFriends: false,
+      privateScheduleMode: 'BUSY',
       id: 'nuevo',
       name: name,
       colorHex: colorHex,
@@ -133,7 +135,9 @@ void _prueba(String d, Future<void> Function(WidgetTester) cuerpo) {
   });
 }
 
-LocalTaskGroup _g() => const LocalTaskGroup(isVisibleToFriends: false, privateScheduleMode: 'BUSY', 
+LocalTaskGroup _g() => const LocalTaskGroup(
+  isVisibleToFriends: false,
+  privateScheduleMode: 'BUSY',
   id: 'g1',
   name: 'Casa',
   colorHex: '#16A34A',
@@ -579,7 +583,14 @@ void main() {
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      expect(find.text('Borrar grupo', skipOffstage: false), findsOneWidget);
+      // La sección "Amigos" (spec 008) deja el botón más abajo: se desplaza.
+      await tester.scrollUntilVisible(
+        find.text('Borrar grupo'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(tester.takeException(), isNull);
+      expect(find.text('Borrar grupo'), findsOneWidget);
       expect(find.text('Guardar'), findsOneWidget);
     },
   );
@@ -674,19 +685,22 @@ void main() {
     expect(repo.visibles, [false]);
   });
 
-  _prueba('editar un grupo oculto lo muestra apagado; apagar y encender sin más '
-      'no cuenta como cambio', (tester) async {
-    await _abrir(tester, grupo: _g().copyWith(isVisibleInWidget: false));
-    expect(activado(tester), isFalse);
-    await tester.tap(interruptor());
-    await tester.pump();
-    await tester.tap(interruptor());
-    await tester.pump();
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
-    expect(find.text('¿Descartar los cambios?'), findsNothing);
-    expect(find.text('Editar grupo'), findsNothing);
-  });
+  _prueba(
+    'editar un grupo oculto lo muestra apagado; apagar y encender sin más '
+    'no cuenta como cambio',
+    (tester) async {
+      await _abrir(tester, grupo: _g().copyWith(isVisibleInWidget: false));
+      expect(activado(tester), isFalse);
+      await tester.tap(interruptor());
+      await tester.pump();
+      await tester.tap(interruptor());
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.text('¿Descartar los cambios?'), findsNothing);
+      expect(find.text('Editar grupo'), findsNothing);
+    },
+  );
 
   _prueba('salir tras apagarlo pregunta antes de descartar', (tester) async {
     await _abrir(tester, grupo: _g());

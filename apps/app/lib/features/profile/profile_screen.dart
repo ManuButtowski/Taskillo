@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/alarms/time_zones.dart';
 import 'package:taskillo/core/breakpoints.dart';
@@ -339,6 +340,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           if (user != null) ...[_cabecera(user), _separador()],
           const CupsCard(),
           _separador(),
+          _accesoPrivacidad(),
+          _separador(),
           ..._seccionNombre(),
           if (user != null) ...[
             const SizedBox(height: 24),
@@ -380,6 +383,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     const SizedBox(height: 16),
                   ],
                   _tarjeta(const CupsCard()),
+                  const SizedBox(height: 16),
+                  _tarjeta(_accesoPrivacidad()),
                   const SizedBox(height: 16),
                   _tarjeta(
                     Column(
@@ -448,6 +453,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     _titulo('Notificaciones'),
     const NotificationSetting(),
   ];
+
+  /// Entrada a Privacidad (spec 008): lo social, el cuadrante y los grupos.
+  Widget _accesoPrivacidad() => ListTile(
+    key: const Key('perfil-privacidad'),
+    contentPadding: EdgeInsets.zero,
+    leading: const Icon(AppIcons.privacy),
+    title: const Text('Privacidad'),
+    subtitle: const Text('Amigos, cuadrante compartido y bloqueados'),
+    trailing: const Icon(AppIcons.next),
+    onTap: () => context.push('/perfil/privacidad'),
+  );
 
   Widget _tarjeta(Widget hijo) => Card(
     margin: EdgeInsets.zero,
@@ -908,9 +924,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     const SizedBox(height: 8),
     Text(
       '«Sistema» sigue el ajuste de este dispositivo.',
-      style: Theme.of(
-        context,
-      ).textTheme.bodySmall?.copyWith(color: _secundario),
+      style: Theme.of(context).textTheme.bodySmall
+          ?.copyWith(color: _secundario),
     ),
   ];
 

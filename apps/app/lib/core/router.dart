@@ -9,6 +9,7 @@ import 'package:taskillo/features/auth/register_screen.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/features/groups/group_form.dart';
 import 'package:taskillo/features/groups/groups_screen.dart';
+import 'package:taskillo/features/profile/privacy_screen.dart';
 import 'package:taskillo/features/profile/profile_screen.dart';
 import 'package:taskillo/features/schedule/calendar_screen.dart';
 import 'package:taskillo/features/schedule/day_screen.dart';
@@ -130,6 +131,16 @@ final routerProvider = Provider<GoRouter>((ref) {
                   GoRoute(
                     path: 'estadisticas',
                     builder: (_, _) => const StatsScreen(),
+                  ),
+                  GoRoute(
+                    path: 'privacidad',
+                    builder: (_, _) => const PrivacyScreen(),
+                    routes: [
+                      GoRoute(
+                        path: 'bloqueados',
+                        builder: (_, _) => const BlockedUsersScreen(),
+                      ),
+                    ],
                   ),
                 ],
               ),

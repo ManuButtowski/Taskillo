@@ -713,7 +713,27 @@ void main() {
             )
             .first,
       );
-      await tocar(tester, interruptor);
+      // Centrado: con la entrada a Privacidad (spec 008), `tocar` lo alineaba
+      // arriba, bajo la barra, y el toque caía en otro sitio.
+      await Scrollable.ensureVisible(
+        tester.element(interruptor),
+        alignment: 0.5,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(interruptor);
+      await tester.pumpAndSettle();
+      // El aviso sale bajo el interruptor; con la entrada a Privacidad (spec
+      // 008) puede quedar fuera de la vista.
+      await tester.scrollUntilVisible(
+        find.textContaining('ajustes del sistema'),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('perfil-una-columna')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       expect(find.textContaining('ajustes del sistema'), findsOneWidget);
       await _comprobar(tester, 'Perfil, notificación denegada');
     });
