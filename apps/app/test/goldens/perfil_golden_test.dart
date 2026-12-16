@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/alarms/time_zones.dart';
 import 'package:taskillo/data/generated/exports.dart';
 import 'package:taskillo/features/today_widget/today_surface.dart';
+import 'package:taskillo/features/tasks/tasks_providers.dart' show clockProvider;
 
 import '../support/app_harness.dart';
 import '../support/fake_adapter.dart';
@@ -39,7 +40,7 @@ Future<void> _foto(
 }) async {
   WidgetsApp.debugAllowBannerOverride = false;
   addTearDown(() => WidgetsApp.debugAllowBannerOverride = true);
-  await montarApp(
+  final app = await montarApp(
     tester,
     usuario: User.fromJson({
       'id': 'u1',
@@ -78,8 +79,10 @@ Future<void> _foto(
     overrides: [
       ...sincronizado,
       deviceTimeZoneProvider.overrideWith((ref) async => 'Europe/Madrid'),
+      clockProvider.overrideWithValue(relojLamina),
     ],
   );
+  await sembrarCopasLamina(app.db);
   tester.view.physicalSize = tamano;
   await tester.pumpAndSettle();
   await irAPestana(tester, 'Perfil');

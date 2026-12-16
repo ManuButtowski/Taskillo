@@ -50,6 +50,10 @@ Future<AppDePrueba> _perfil(
         'POST /auth/logout': (o) async => ResponseBody.fromString('', 204),
         ...extra,
       }));
+  // Con la tarjeta "Tus copas" la lista es más larga: pantalla más alta para que
+  // se construyan todas las secciones (la lista es perezosa).
+  tester.view.physicalSize = const Size(1000, 2400);
+  await tester.pumpAndSettle();
   await irAPestana(tester, 'Perfil');
   return app;
 }
@@ -411,6 +415,10 @@ Future<AppDePrueba> _perfilConZona(
       overrides: [
         deviceTimeZoneProvider.overrideWith((ref) async => zonaDispositivo),
       ]);
+  // Con la tarjeta "Tus copas" la lista es más larga: pantalla más alta para que
+  // se construyan todas las secciones (la lista es perezosa).
+  tester.view.physicalSize = const Size(1000, 2400);
+  await tester.pumpAndSettle();
   await irAPestana(tester, 'Perfil');
   return app;
 }

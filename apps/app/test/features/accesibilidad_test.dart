@@ -571,6 +571,19 @@ void main() {
       await _comprobar(tester, 'editor de grupo, abajo');
     });
 
+    // Spec 007, T015: la tarjeta "Tus copas" con copas, racha y pendiente.
+    _enLosDosTemas('Perfil con la tarjeta Tus copas', (tester, brillo) async {
+      final a = await _app(
+        tester,
+        usuario: _usuarioLargo(),
+        overrides: [clockProvider.overrideWithValue(_reloj)],
+      );
+      await sembrarCopasLamina(a.db);
+      await irAPestana(tester, 'Perfil');
+      expect(find.byKey(const Key('tarjeta-tus-copas')), findsOneWidget);
+      await _comprobar(tester, 'Perfil con copas');
+    });
+
     _enLosDosTemas('Perfil y Social', (tester, brillo) async {
       await _app(tester, usuario: _usuarioLargo());
       await irAPestana(tester, 'Perfil');

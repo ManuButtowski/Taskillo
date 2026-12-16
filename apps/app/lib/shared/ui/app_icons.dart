@@ -11,6 +11,7 @@ abstract final class AppIcons {
   static const IconData today = Symbols.today_rounded;
   static const IconData check = Symbols.check_rounded;
   static const IconData add = Symbols.add_rounded;
+  static const IconData remove = Symbols.remove_rounded;
   static const IconData previous = Symbols.chevron_left_rounded;
   static const IconData next = Symbols.chevron_right_rounded;
 
@@ -46,6 +47,8 @@ abstract final class AppIcons {
   // confirmar, solo el contorno.
   static const IconData trophy = Symbols.emoji_events_rounded;
   static const IconData trophyPending = Symbols.emoji_events_rounded;
+  static const IconData streak = Symbols.local_fire_department_rounded;
+  static const IconData goal = Symbols.flag_rounded;
   static const IconData chat = Symbols.chat_bubble_rounded;
 
   // Estado de la sincronización (barra superior).
