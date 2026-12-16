@@ -28,6 +28,7 @@ const app = createApp({
   limiter,
   pushSender,
   dailyCupCap: config.DAILY_CUP_CAP,
+  rankingLateDays: config.RANKING_LATE_DAYS,
 });
 
 const server = serve({ fetch: app.fetch, port: config.PORT }, (info) => {

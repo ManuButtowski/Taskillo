@@ -21,6 +21,9 @@ import { recoveryRoutes } from './routes/recovery.js';
 import { sessionRoutes } from './routes/sessions.js';
 import { syncRoutes } from './routes/sync.js';
 import { DEFAULT_DAILY_CUP_CAP } from './cups/recompute.js';
+
+/** Plazo por defecto de FR-019 (`RANKING_LATE_DAYS`, research R4). */
+export const DEFAULT_RANKING_LATE_DAYS = 7;
 import { DEFAULT_PUSH_TIMEOUTS, PushGate, type PushTimeouts } from './sync/push-gate.js';
 
 export interface AppDeps {
@@ -46,6 +49,8 @@ export interface AppDeps {
   syncNotifier?: PushNotifier;
   /** Copas máximas por día (`DAILY_CUP_CAP`, spec 007); por defecto 20. */
   dailyCupCap?: number;
+  /** Días de retraso que admite el ranking entre amigos (`RANKING_LATE_DAYS`, spec 008); por defecto 7. */
+  rankingLateDays?: number;
 }
 
 /** Dependencias ya resueltas que reciben los módulos de rutas. */
@@ -64,6 +69,8 @@ export interface AppContext {
   syncNotifier: PushNotifier;
   /** Copas máximas por día y usuario (spec 007). */
   dailyCupCap: number;
+  /** Plazo de FR-019: una copa cuenta para amigos si received_on - cup_date <= rankingLateDays (spec 008). */
+  rankingLateDays: number;
 }
 
 function unavailable<T extends object>(name: string): T {
@@ -87,6 +94,7 @@ export function createApp(deps: AppDeps) {
     pushGate: new PushGate(),
     pushTimeouts: { ...DEFAULT_PUSH_TIMEOUTS, ...deps.syncPush },
     dailyCupCap: deps.dailyCupCap ?? DEFAULT_DAILY_CUP_CAP,
+    rankingLateDays: deps.rankingLateDays ?? DEFAULT_RANKING_LATE_DAYS,
     // Uno por app: la agrupación de avisos (10 s por dispositivo) vive en su memoria.
     syncNotifier:
       deps.syncNotifier ??

@@ -27,6 +27,9 @@ const envSchema = z
     // Spec 007: copas máximas por día y usuario (research R1). Cambiarlo no reescribe días pasados:
     // para eso, SELECT cups_recompute_all(<tope>) (deploy/README.md).
     DAILY_CUP_CAP: z.coerce.number().int().min(1).max(1000).default(20),
+    // Spec 008 (research R4, FR-019): una copa cuenta para los rankings entre amigos si el servidor
+    // la recibió como mucho estos días después de su día (received_on - cup_date).
+    RANKING_LATE_DAYS: z.coerce.number().int().min(0).max(60).default(7),
     JWT_SECRET: z.string().min(32),
     MAIL_DRIVER: z.enum(['smtp', 'resend']).default('smtp'),
     MAIL_FROM: z.string().min(1).default('Taskillo <no-reply@devkomp.es>'),

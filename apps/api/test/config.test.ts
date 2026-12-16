@@ -33,6 +33,20 @@ describe('loadConfig', () => {
     }
   });
 
+  it('RANKING_LATE_DAYS vale 7 por defecto, admite 0..60 y rechaza el resto (spec 008, FR-019)', () => {
+    expect(loadConfig(base).RANKING_LATE_DAYS).toBe(7);
+    expect(loadConfig({ ...base, RANKING_LATE_DAYS: '0' }).RANKING_LATE_DAYS).toBe(0);
+    expect(loadConfig({ ...base, RANKING_LATE_DAYS: '60' }).RANKING_LATE_DAYS).toBe(60);
+    for (const v of ['-1', '61', '2.5', 'siete']) {
+      expect(() => loadConfig({ ...base, RANKING_LATE_DAYS: v }), v).toThrow(/RANKING_LATE_DAYS/);
+    }
+  });
+
+  it('.env.example declara RANKING_LATE_DAYS=7', () => {
+    const ejemplo = readFileSync(new URL('../../../.env.example', import.meta.url), 'utf8');
+    expect(ejemplo).toMatch(/^RANKING_LATE_DAYS=7$/m);
+  });
+
   it('.env.example declara DAILY_CUP_CAP=20', () => {
     const ejemplo = readFileSync(new URL('../../../.env.example', import.meta.url), 'utf8');
     expect(ejemplo).toMatch(/^DAILY_CUP_CAP=20$/m);
