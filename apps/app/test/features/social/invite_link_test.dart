@@ -50,6 +50,9 @@ void main() {
       ('enlace de otro host', 'https://malo.test/invitacion#$_t'),
       ('subdominio del host', 'https://x.taskillo.test/invitacion#$_t'),
       ('otro esquema', 'http://taskillo.test/invitacion#$_t'),
+      // QA del bloque 4, hallazgo 1: mismo puerto (443) y otro esquema; solo
+      // lo rechaza la comprobación del esquema.
+      ('otro esquema con el mismo puerto', 'http://taskillo.test:443/invitacion#$_t'),
       ('otro puerto', 'https://taskillo.test:8443/invitacion#$_t'),
       ('otra ruta', 'https://taskillo.test/otra#$_t'),
       ('token en la ruta', 'https://taskillo.test/invitacion/$_t'),
@@ -79,13 +82,6 @@ void main() {
       expect(p.take(), _t);
       expect(p.take(), isNull);
       expect(p.hasToken, isFalse);
-    });
-
-    test('clear la olvida (cerrar sesión con una pendiente)', () {
-      final p = PendingInvite()..hold(_t);
-      addTearDown(p.dispose);
-      p.clear();
-      expect(p.take(), isNull);
     });
   });
 }

@@ -114,6 +114,18 @@ function forbidden404Calls(source: string, fileName = 'x.ts'): string[] {
       if (!asKey) report(node, 'literal 404');
     }
     if (ts.isIdentifier(node) && node.text === 'HTTPException') report(node, 'HTTPException');
+    // Respuestas construidas a mano (`new Response`, `Response.json`): su estado puede calcularse.
+    if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'Response') {
+      report(node, 'new Response');
+    }
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      ts.isIdentifier(node.expression.expression) &&
+      node.expression.expression.text === 'Response'
+    ) {
+      report(node, 'Response.' + node.expression.name.text);
+    }
     if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
       const name = node.expression.name.text;
       if (name === 'notFound') report(node, '.notFound()');
@@ -155,6 +167,9 @@ describe('sin 404 a mano en la superficie social (solo socialNotFound)', () => {
       `r.get('/x', (c) => { const j = c.json.bind(c); return j(x, 410 - 6); });`,
       `import { HTTPException } from 'hono/http-exception'; throw new HTTPException(410 - 6);`,
       `export function helper(c) { return c.json(x, STATUS); }`,
+      // QA del bloque 4, hallazgo 4: una respuesta construida a mano con un estado calculado.
+      `return new Response(body, { status: 4 * 101 });`,
+      `return Response.json(body, { status: s });`,
     ];
     for (const s of bad) expect(forbidden404Calls(s).length, s).toBeGreaterThan(0);
     expect(

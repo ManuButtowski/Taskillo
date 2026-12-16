@@ -194,6 +194,26 @@ void main() {
     },
   );
 
+  // QA del bloque 4, hallazgo 2: dos toques en el mismo fotograma (antes de
+  // reconstruir con el botón deshabilitado) llegan los dos a `_aceptar`.
+  testWidgets('dos toques seguidos en el mismo fotograma aceptan una sola vez', (
+    tester,
+  ) async {
+    final aceptar = Completer<Friend>();
+    repo.alVer = (_) async => _vista('none');
+    repo.alAceptar = (_) => aceptar.future;
+    await abrir(tester);
+    await tester.pumpAndSettle();
+
+    await tester.tap(boton('Aceptar'));
+    await tester.tap(boton('Aceptar'));
+    await tester.pump();
+
+    expect(repo.aceptadas, hasLength(1));
+    aceptar.complete(_bea);
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('mientras acepta, los botones no responden (sin doble envío)', (
     tester,
   ) async {

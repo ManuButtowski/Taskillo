@@ -65,8 +65,6 @@ class PendingInvite extends ChangeNotifier {
     return t;
   }
 
-  void clear() => _token = null;
-
   var _alive = true;
 
   @override
