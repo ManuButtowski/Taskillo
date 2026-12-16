@@ -66,6 +66,8 @@ class _Repo implements GroupsRepository {
     fijar([
       for (var i = 0; i < ids.length; i++)
         LocalTaskGroup(
+          isVisibleToFriends: false,
+          privateScheduleMode: 'BUSY',
           id: ids[i],
           name: porId[ids[i]]!.name,
           colorHex: porId[ids[i]]!.colorHex,
@@ -88,6 +90,8 @@ class _Repo implements GroupsRepository {
   }) async {
     creados.add(name);
     final g = LocalTaskGroup(
+      isVisibleToFriends: false,
+      privateScheduleMode: 'BUSY',
       id: 'n${creados.length}',
       name: name,
       colorHex: colorHex,
@@ -112,6 +116,8 @@ class _Repo implements GroupsRepository {
       for (final g in grupos)
         g.id == id
             ? LocalTaskGroup(
+                isVisibleToFriends: false,
+                privateScheduleMode: 'BUSY',
                 id: id,
                 name: name,
                 colorHex: colorHex,
@@ -134,6 +140,8 @@ LocalTaskGroup _g(
   String? icono,
   String color = '#2563EB',
 }) => LocalTaskGroup(
+  isVisibleToFriends: false,
+  privateScheduleMode: 'BUSY',
   id: id,
   name: nombre,
   colorHex: color,

@@ -149,7 +149,7 @@ void main() {
     expect(find.byKey(const Key('grupo-form-nombre')), findsOneWidget);
     expect(find.byKey(const Key('nav-rail')).hitTestable(), findsNothing);
 
-    const grupo = LocalTaskGroup(
+    const grupo = LocalTaskGroup(isVisibleToFriends: false, privateScheduleMode: 'BUSY', 
       id: 'g1',
       name: 'Casa',
       colorHex: '#3B82F6',

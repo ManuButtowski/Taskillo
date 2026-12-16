@@ -21,6 +21,8 @@ final sincronizado = [syncStatusProvider.overrideWith(_Sincronizado.new)];
 
 const gruposLamina = [
   LocalTaskGroup(
+    isVisibleToFriends: false,
+    privateScheduleMode: 'BUSY',
     id: 'casa',
     name: 'Casa',
     colorHex: '#168F3F',
@@ -29,6 +31,8 @@ const gruposLamina = [
     isVisibleInWidget: true,
   ),
   LocalTaskGroup(
+    isVisibleToFriends: false,
+    privateScheduleMode: 'BUSY',
     id: 'estudios',
     name: 'Estudios',
     colorHex: '#8B5CF6',
@@ -37,6 +41,8 @@ const gruposLamina = [
     isVisibleInWidget: true,
   ),
   LocalTaskGroup(
+    isVisibleToFriends: false,
+    privateScheduleMode: 'BUSY',
     id: 'trabajo',
     name: 'Trabajo',
     colorHex: '#2F6FEB',
@@ -45,6 +51,8 @@ const gruposLamina = [
     isVisibleInWidget: true,
   ),
   LocalTaskGroup(
+    isVisibleToFriends: false,
+    privateScheduleMode: 'BUSY',
     id: 'gimnasio',
     name: 'Gimnasio',
     colorHex: '#EA580C',
@@ -259,11 +267,7 @@ Future<void> sembrarCopasLamina(AppDatabase db) async {
     b.insertAll(db.tasks, [
       for (final MapEntry(:key, :value) in tareasPorGrupo.entries)
         if (key != 'borrada')
-          TasksCompanion.insert(
-            id: value,
-            title: value,
-            groupId: Value(key),
-          ),
+          TasksCompanion.insert(id: value, title: value, groupId: Value(key)),
     ]);
   });
   final ids = tareasPorGrupo.values.toList();

@@ -107,7 +107,6 @@ void main() {
   test('desde la versión 3 de sincronización (spec 007) los completados sin '
       'cambios pendientes se borran para volver a descargarse con su copa y '
       'los que tienen cola se conservan', () async {
-    expect(kSyncSchemaVersion, 4);
     await db
         .into(db.syncState)
         .insert(
@@ -152,7 +151,38 @@ void main() {
     expect(await db.select(db.syncOutbox).get(), hasLength(1));
     final s = await _estado(db);
     expect(s.cursor, 0);
-    expect(s.schemaVersion, 4);
+    expect(s.schemaVersion, kSyncSchemaVersion);
+  });
+
+  test('de la versión 4 a la 5 de sincronización (spec 008): reinicia el '
+      'cursor para volver a descargar los grupos con su privacidad, sin tocar '
+      'la cola', () async {
+    expect(kSyncSchemaVersion, 5);
+    await db
+        .into(db.syncState)
+        .insert(
+          SyncStateCompanion.insert(
+            id: const Value(1),
+            ownerUserId: const Value('u1'),
+            cursor: const Value(99),
+            schemaVersion: 4,
+            generation: const Value('g-antes'),
+          ),
+        );
+    await _grupo(db, 'con-cola');
+    await _grupo(db, 'sin-cola');
+    await _enCola(db, 'con-cola');
+
+    await LocalSession(db).ensureOwner('u1');
+
+    expect(await _ids(db), ['con-cola']);
+    final cola = await db.select(db.syncOutbox).get();
+    expect(cola.map((c) => (c.changeId, c.rowId)), [
+      ('cambio-con-cola', 'con-cola'),
+    ]);
+    final s = await _estado(db);
+    expect((s.ownerUserId, s.cursor, s.schemaVersion), ('u1', 0, 5));
+    expect(s.generation, isNot('g-antes'));
   });
 
   test(
@@ -370,7 +400,10 @@ void main() {
   group('cancelación de alarmas (T019)', () {
     test('otro dueño y wipeAll cancelan; el mismo dueño no', () async {
       var cancelaciones = 0;
-      final sesion = LocalSession(db, cancelAlarms: () async => cancelaciones++);
+      final sesion = LocalSession(
+        db,
+        cancelAlarms: () async => cancelaciones++,
+      );
 
       await sesion.ensureOwner('u1'); // primera vez: no había dueño
       expect(cancelaciones, 1);

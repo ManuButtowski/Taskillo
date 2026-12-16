@@ -28,6 +28,8 @@ Occurrence _occ(String id, {int? hora, int? duracion}) => Occurrence(
 );
 
 const _trabajo = LocalTaskGroup(
+  isVisibleToFriends: false,
+  privateScheduleMode: 'BUSY',
   id: 'g1',
   name: 'Trabajo',
   colorHex: '#2F6FEB',
@@ -37,6 +39,8 @@ const _trabajo = LocalTaskGroup(
 );
 
 const _estudios = LocalTaskGroup(
+  isVisibleToFriends: false,
+  privateScheduleMode: 'BUSY',
   id: 'g2',
   name: 'Estudios',
   colorHex: '#8B5CF6',
@@ -111,7 +115,10 @@ void main() {
                     grupo: _trabajo,
                   ),
                   _fila(
-                    const LocalTask(id: 'd', title: 'Revisión rápida de código'),
+                    const LocalTask(
+                      id: 'd',
+                      title: 'Revisión rápida de código',
+                    ),
                     _occ('d', hora: 675),
                     grupo: _trabajo,
                   ),

@@ -47,6 +47,8 @@ const _largo =
     'Preparar la presentación trimestral con las cifras de ventas de todo el equipo';
 
 const _grupoLargo = LocalTaskGroup(
+  isVisibleToFriends: false,
+  privateScheduleMode: 'BUSY',
   id: 'largo',
   name: 'Proyectos personales de bricolaje y reformas',
   colorHex: '#0E7490',

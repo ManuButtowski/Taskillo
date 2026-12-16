@@ -52,6 +52,8 @@ void main() {
 
   test('colorDeGrupo: un grupo local da su color', () {
     const g = LocalTaskGroup(
+      isVisibleToFriends: false,
+      privateScheduleMode: 'BUSY',
       id: 'g',
       name: 'Casa',
       colorHex: '#16A34A',
@@ -70,6 +72,8 @@ void main() {
 
   test('colorDeGrupo: un color ilegible cae al neutro', () {
     const g = LocalTaskGroup(
+      isVisibleToFriends: false,
+      privateScheduleMode: 'BUSY',
       id: 'g',
       name: 'Casa',
       colorHex: 'verde',
@@ -146,6 +150,8 @@ void _tonoPorTema() {
     Color de(String hex) =>
         Color(0xFF000000 | int.parse(hex.substring(1), radix: 16));
     LocalTaskGroup grupo(String hex) => LocalTaskGroup(
+      isVisibleToFriends: false,
+      privateScheduleMode: 'BUSY',
       id: 'g',
       name: 'G',
       colorHex: hex,

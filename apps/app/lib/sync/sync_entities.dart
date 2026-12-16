@@ -130,6 +130,10 @@ class TaskGroupAdapter extends SyncEntityAdapter<TaskGroupRow> {
           icon: Value(row.icon),
           sortOrder: row.sortOrder,
           isVisibleInWidget: Value(row.isVisibleInWidget),
+          // Spec 008: la privacidad solo la escribe el servidor (pull o PATCH
+          // /groups/{id}/privacy); el push del grupo no la lleva.
+          isVisibleToFriends: Value(row.isVisibleToFriends),
+          privateScheduleMode: Value(row.privateScheduleMode.toJson()),
           version: Value(row.version),
           serverSeq: Value(row.serverSeq),
           updatedAt: Value(row.updatedAt.millisecondsSinceEpoch),

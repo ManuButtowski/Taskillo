@@ -43,7 +43,7 @@ class _Repo implements GroupsRepository {
     if (fallo != null) throw fallo!;
     visibles.add(isVisibleInWidget);
     creados.add((name: name, colorHex: colorHex, icon: icon));
-    return LocalTaskGroup(
+    return LocalTaskGroup(isVisibleToFriends: false, privateScheduleMode: 'BUSY', 
       id: 'nuevo',
       name: name,
       colorHex: colorHex,
@@ -133,7 +133,7 @@ void _prueba(String d, Future<void> Function(WidgetTester) cuerpo) {
   });
 }
 
-LocalTaskGroup _g() => const LocalTaskGroup(
+LocalTaskGroup _g() => const LocalTaskGroup(isVisibleToFriends: false, privateScheduleMode: 'BUSY', 
   id: 'g1',
   name: 'Casa',
   colorHex: '#16A34A',

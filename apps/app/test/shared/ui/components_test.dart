@@ -36,6 +36,8 @@ Future<void> _montar(
 }
 
 LocalTaskGroup _grupo(String hex, {String? icono = 'work'}) => LocalTaskGroup(
+  isVisibleToFriends: false,
+  privateScheduleMode: 'BUSY',
   id: 'g',
   name: 'Trabajo',
   colorHex: hex,
@@ -292,6 +294,8 @@ void main() {
               Flexible(
                 child: GroupChip.ofGroup(
                   LocalTaskGroup(
+                    isVisibleToFriends: false,
+                    privateScheduleMode: 'BUSY',
                     id: 'g',
                     name: 'Un grupo con un nombre larguísimo de verdad',
                     colorHex: '#8B5CF6',

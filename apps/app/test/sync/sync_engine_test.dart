@@ -109,6 +109,8 @@ Map<String, Object?> fila(
   String colorHex = '#3B82F6',
   String? icon,
   bool isVisibleInWidget = true,
+  bool isVisibleToFriends = false,
+  String privateScheduleMode = 'BUSY',
   String updatedAt = '2026-11-27T10:00:00.000Z',
 }) => {
   'id': id,
@@ -117,8 +119,8 @@ Map<String, Object?> fila(
   'icon': icon,
   'sortOrder': sortOrder,
   'isVisibleInWidget': isVisibleInWidget,
-  'isVisibleToFriends': false,
-  'privateScheduleMode': 'BUSY',
+  'isVisibleToFriends': isVisibleToFriends,
+  'privateScheduleMode': privateScheduleMode,
   'createdAt': '2026-11-27T09:00:00.000Z',
   'updatedAt': updatedAt,
   'deletedAt': deleted ? '2026-11-27T11:00:00.000Z' : null,
@@ -982,6 +984,76 @@ void main() {
 
       expect(await grupo('a'), isNull);
       expect((await leerEstado()).cursor, 0);
+    });
+  });
+
+  // T017 (spec 008, research R15): la privacidad del grupo solo baja del
+  // servidor; nunca viaja en el push del grupo (se cambia con PATCH
+  // /groups/{id}/privacy).
+  group('privacidad del grupo para los amigos', () {
+    test(
+      'el pull guarda los dos campos y la respuesta del push también',
+      () async {
+        servidor.onPull = (since, _) async => json(
+          200,
+          pagina([
+            fila('x', isVisibleToFriends: true, privateScheduleMode: 'HIDDEN'),
+          ], cursor: 1),
+        );
+        await motor().sync();
+        final g = (await grupo('x'))!;
+        expect((g.isVisibleToFriends, g.privateScheduleMode), (true, 'HIDDEN'));
+
+        await editar('x', 'Casa');
+        servidor.onPull = (since, _) async => json(200, pagina([], cursor: 1));
+        servidor.onPush = (body, _) async => json(200, {
+          'results': [
+            resultado(
+              cambios(body).single['changeId'] as String,
+              'applied',
+              row: fila(
+                'x',
+                name: 'Casa',
+                version: 2,
+                privateScheduleMode: 'BUSY',
+              ),
+            ),
+          ],
+        });
+        await motor().sync();
+        final despues = (await grupo('x'))!;
+        expect(
+          (
+            despues.name,
+            despues.isVisibleToFriends,
+            despues.privateScheduleMode,
+          ),
+          ('Casa', false, 'BUSY'),
+        );
+      },
+    );
+
+    test('guardia: el payload del push del grupo no lleva los campos de '
+        'privacidad (claves exactas)', () async {
+      servidor.onPull = (since, _) async => json(
+        200,
+        pagina([
+          fila('x', isVisibleToFriends: true, privateScheduleMode: 'HIDDEN'),
+        ], cursor: 1),
+      );
+      await motor().sync();
+      await editar('x', 'Casa');
+      await motor().sync();
+      final enviado =
+          cambios(servidor.pushBodies.last).single['taskGroup']!
+              as Map<String, Object?>;
+      expect(enviado.keys.toSet(), {
+        'name',
+        'colorHex',
+        'icon',
+        'sortOrder',
+        'isVisibleInWidget',
+      });
     });
   });
 
@@ -1922,7 +1994,11 @@ void main() {
 
       await motor().sync();
 
-      expect(servidor.pullSince.first, 80, reason: 'el push no movió el cursor');
+      expect(
+        servidor.pullSince.first,
+        80,
+        reason: 'el push no movió el cursor',
+      );
       final c1 = (await completado('c1'))!;
       expect((c1.pointsAwarded, c1.version, c1.serverSeq), (0, 3, 91));
       expect((await leerEstado()).cursor, 91);

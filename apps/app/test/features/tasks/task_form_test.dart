@@ -54,6 +54,8 @@ class _Repo implements TasksRepository {
 
 final _grupos = [
   const LocalTaskGroup(
+    isVisibleToFriends: false,
+    privateScheduleMode: 'BUSY',
     id: 'g1',
     name: 'Casa',
     colorHex: '#16A34A',
@@ -845,9 +847,8 @@ void main() {
       }
       // La esfera (dibujada, sin textos) es la de 24 h.
       expect(
-        MediaQuery.of(
-          tester.element(find.byType(TimePickerDialog)),
-        ).alwaysUse24HourFormat,
+        MediaQuery.of(tester.element(find.byType(TimePickerDialog)))
+            .alwaysUse24HourFormat,
         isTrue,
       );
       await tester.tap(find.text('Cancelar').last);

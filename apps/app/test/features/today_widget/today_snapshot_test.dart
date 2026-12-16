@@ -33,7 +33,7 @@ LocalTaskGroup _grupo(
   String id, {
   String color = '#22C55E',
   bool visible = true,
-}) => LocalTaskGroup(
+}) => LocalTaskGroup(isVisibleToFriends: false, privateScheduleMode: 'BUSY', 
   id: id,
   name: 'Grupo $id',
   colorHex: color,
