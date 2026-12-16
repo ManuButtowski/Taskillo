@@ -294,14 +294,14 @@ final statsYearProvider = FutureProvider.autoDispose<YearStats>((ref) {
   });
 });
 
-/// Ranking de grupos del periodo elegido, de más a menos copas.
+/// Ranking de grupos del periodo elegido, de más a menos copas. Ignora el filtro
+/// de grupo de la pantalla: un ranking con un solo grupo no tiene sentido.
 final statsRankingProvider = FutureProvider.autoDispose<List<GroupCups>>((ref) {
   final periodo = ref.watch(statsRankingPeriodProvider);
   final hoy = ref.watch(statsTodayProvider);
-  final filtro = ref.watch(statsGroupFilterProvider);
   final rango = periodRange(periodo, hoy);
   return _alCambiar(
     ref,
-    (q) => q.groupTotals(from: rango?.from, to: rango?.to, filter: filtro),
+    (q) => q.groupTotals(from: rango?.from, to: rango?.to),
   );
 });

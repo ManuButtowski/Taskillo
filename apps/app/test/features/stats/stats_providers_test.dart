@@ -339,18 +339,23 @@ void main() {
       expect(c.read(statsYearAnchorProvider), 2025);
     });
 
-    test('el filtro de grupo cambia mes, año y ranking', () async {
-      final c = contenedor();
-      await datos();
-      c.read(statsGroupFilterProvider.notifier).set(const NoGroup());
+    test(
+      'el filtro de grupo cambia mes y año, pero no el ranking de mis grupos',
+      () async {
+        final c = contenedor();
+        await datos();
+        c.read(statsGroupFilterProvider.notifier).set(const NoGroup());
 
-      final mes = await valor(c, statsMonthProvider);
-      expect(mes.total.cups, 1);
-      final ano = await valor(c, statsYearProvider);
-      expect(ano.total.cups, 1);
-      final ranking = await valor(c, statsRankingProvider);
-      expect([for (final g in ranking) g.groupId], [null]);
-    });
+        final mes = await valor(c, statsMonthProvider);
+        expect(mes.total.cups, 1);
+        final ano = await valor(c, statsYearProvider);
+        expect(ano.total.cups, 1);
+        // Un ranking con un solo grupo no tiene sentido: sigue con todos.
+        final ranking = await valor(c, statsRankingProvider);
+        expect(ranking.length, greaterThan(1));
+        expect(ranking.any((g) => g.groupId == null), isTrue);
+      },
+    );
 
     test('el ranking abre en "Siempre" y cambia de periodo', () async {
       final c = contenedor();

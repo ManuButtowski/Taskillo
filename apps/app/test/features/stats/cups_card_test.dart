@@ -28,7 +28,6 @@ String _texto(WidgetTester tester, String clave) =>
 void main() {
   setUpAll(initTimeZones);
 
-
   testWidgets('muestra copas, racha actual, máxima y completadas', (
     tester,
   ) async {
