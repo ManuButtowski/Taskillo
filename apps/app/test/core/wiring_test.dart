@@ -494,6 +494,13 @@ void main() {
       );
       final s = app.container.read(sessionProvider) as SessionActive;
       expect(s.user.socialEnabled, isTrue);
+      // Con lo social encendido, la insignia de Social pide las solicitudes
+      // (spec 008, T022): se deja terminar la petición.
+      await tester.pumpAndSettle();
+      expect(
+        app.adapter.requests.where((r) => r.path == '/friends'),
+        isNotEmpty,
+      );
     });
 
     testWidgets('sin sesión, volver a primer plano no pide el perfil', (
