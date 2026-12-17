@@ -612,8 +612,25 @@ export const photoObjects = pgTable(
     ),
     check('photo_objects_key_chk', sql`key ~ '^p/[A-Za-z0-9_-]{22}\\.webp$'`),
     check('photo_objects_size_chk', sql`byte_size BETWEEN 1 AND 300000`),
-    index('idx_photo_objects_owner_created').on(t.ownerId, t.createdAt),
+    // idx_photo_objects_owner_created (la cuota antigua) lo quitó la 0009: la cuota va en photo_uploads.
     index('idx_photo_objects_created').on(t.createdAt),
+  ],
+);
+
+// 15 bis. SUBIDAS DE FOTOS (migración 0009, T025; research R5 "Cuotas"). Una fila por cada subida que
+//     llega a intentarse contra el almacenamiento (validada y reservada), acabe bien, falle o se quede
+//     sin enlazar: la cuota de 20 en 24 h se cuenta aquí y no en photo_objects, cuyas filas borra la
+//     recolección. No guarda la clave de la foto. La recolección purga lo de más de 24 h.
+export const photoUploads = pgTable(
+  'photo_uploads',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+    userId: uuid('user_id').notNull(),
+    createdAt: timestamptz('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({ name: 'photo_uploads_user_fkey', columns: [t.userId], foreignColumns: [users.id] }).onDelete('cascade'),
+    index('idx_photo_uploads_user_created').on(t.userId, t.createdAt),
   ],
 );
 

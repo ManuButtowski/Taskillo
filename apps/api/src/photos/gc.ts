@@ -7,7 +7,8 @@
 // Por lotes de 100 con `FOR UPDATE SKIP LOCKED` (dos pasadas a la vez no se pisan): primero se borra del
 // almacenamiento (idempotente) y después el registro, que la FK RESTRICT protege si alguien lo enlazó. Si
 // el almacenamiento falla, el registro se queda y lo reintenta la pasada siguiente. El log lleva
-// recuentos, nunca claves.
+// recuentos, nunca claves. Cada pasada termina purgando las filas de photo_uploads (la cuota, T025) de
+// más de 24 h; el criterio de basura de photo_objects no depende de ellas.
 //
 // `PhotoCollector`: una pasada inmediata (sin esperar a la respuesta) tras cada cambio que puede dejar
 // fotos sin referencia, agrupando las peticiones seguidas, y un barrido cada 10 minutos dentro del proceso
@@ -71,6 +72,8 @@ export async function collectPhotos(
     // Un lote incompleto era el último; uno sin ningún borrado no avanza (el almacenamiento falla).
     if (r.found < batchSize || r.deleted === 0) break;
   }
+  // Purga de la cuota (T025): una subida de más de 24 h ya no cuenta, así que sobra y no necesita cerrojo.
+  await db.execute(sql`DELETE FROM photo_uploads WHERE created_at < now() - interval '24 hours'`);
   if (total.deleted > 0 || total.failed > 0) logger?.info('photo_gc', { ...total });
   return total;
 }

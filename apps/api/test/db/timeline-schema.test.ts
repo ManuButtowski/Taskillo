@@ -277,7 +277,8 @@ describe('migración 0008', () => {
         cols: ['owner_id'],
         refcols: ['id'],
       });
-      expect(await indexDef(sql, 'idx_photo_objects_owner_created')).toMatch(/USING btree \(owner_id, created_at\)$/);
+      // El índice de la cuota antigua lo quita la 0009 (la cuota se cuenta en photo_uploads, T025).
+      expect(await indexDef(sql, 'idx_photo_objects_owner_created')).toBeUndefined();
       expect(await indexDef(sql, 'idx_photo_objects_created')).toMatch(/USING btree \(created_at\)$/);
       const triggers = await sql`SELECT tgname FROM pg_trigger WHERE NOT tgisinternal
                                    AND tgrelid IN ('photo_objects'::regclass, 'post_likes'::regclass,

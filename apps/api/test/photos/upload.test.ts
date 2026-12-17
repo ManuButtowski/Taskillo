@@ -1,8 +1,7 @@
 // Subir la foto de mi completado (spec 009, T006; contracts/api.md §2; research R3 y R5; SC-006).
 // Test-primero con el almacenamiento en memoria (nunca R2 real): la foto se valida y se sanea ANTES de
-// guardar nada; cuota de 20 en 24 h por usuario contada en photo_objects bajo un cerrojo; un fallo del
+// guardar nada; cuota de 20 en 24 h por usuario contada en photo_uploads (T025) bajo un cerrojo; un fallo del
 // almacenamiento deja el registro marcado `upload_failed` y responde 503.
-import { randomBytes } from 'node:crypto';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createDb, type Database } from '../../src/db/client.js';
@@ -82,12 +81,11 @@ async function errorCode(res: Response): Promise<string> {
   return ((await res.json()) as { error: { code: string } }).error.code;
 }
 
-/** `count` registros de fotos de `ownerId`, creados hace `hoursAgo` horas. */
-async function seedQuota(ownerId: string, count: number, hoursAgo = 1, failed = false) {
+/** `count` subidas de `ownerId` en photo_uploads (la cuota, T025), hechas hace `hoursAgo` horas. */
+async function seedQuota(ownerId: string, count: number, hoursAgo = 1) {
   for (let i = 0; i < count; i++) {
-    const key = `p/${randomBytes(16).toString('base64url')}.webp`;
-    await sql`INSERT INTO photo_objects (key, owner_id, byte_size, created_at, upload_failed)
-              VALUES (${key}, ${ownerId}, 10, now() - make_interval(hours => ${hoursAgo}) + make_interval(secs => ${i}), ${failed})`;
+    await sql`INSERT INTO photo_uploads (user_id, created_at)
+              VALUES (${ownerId}, now() - make_interval(hours => ${hoursAgo}) + make_interval(secs => ${i}))`;
   }
 }
 
@@ -194,13 +192,16 @@ describe('guardia SC-006: ninguna foto inválida llega a guardarse', () => {
 });
 
 describe('cuota: 20 fotos por usuario en 24 horas', () => {
-  it('la 21.ª → 429 photo_quota con Retry-After hasta que sale la más antigua; las fallidas y las de otros no cuentan', async () => {
+  it('la 21.ª → 429 photo_quota con Retry-After hasta que sale la más antigua; las fallidas cuentan y las de otros no', async () => {
     const c = await myCompletion();
     const bea = await registerAccount(t, `bea${n}@example.com`);
-    await seedQuota(ana.userId, 19, 23);
-    await seedQuota(ana.userId, 5, 2, true); // fallidas: no cuentan
+    await seedQuota(ana.userId, 14, 23);
     await seedQuota(bea.userId, 20, 1);
     await seedQuota(ana.userId, 3, 25); // fuera de la ventana
+    // Cinco subidas que fallan en el almacenamiento: también cuentan (T025).
+    storage.failPuts = true;
+    for (let i = 0; i < 5; i++) expect((await upload(c.id, SIMPLE)).status).toBe(503);
+    storage.failPuts = false;
     expect((await upload(c.id, SIMPLE)).status).toBe(200); // la 20.ª
     const before = await snapshot();
     const res = await upload(c.id, EXIF);
@@ -212,7 +213,7 @@ describe('cuota: 20 fotos por usuario en 24 horas', () => {
     expect(retry).toBeLessThanOrEqual(3600);
     expect(await snapshot()).toEqual(before);
     // Adelantar el reloj de la base: se mueve la ventana hacia atrás.
-    await sql`UPDATE photo_objects SET created_at = created_at - interval '2 hours' WHERE owner_id = ${ana.userId}`;
+    await sql`UPDATE photo_uploads SET created_at = created_at - interval '2 hours' WHERE user_id = ${ana.userId}`;
     expect((await upload(c.id, EXIF)).status).toBe(200);
   });
 
@@ -232,7 +233,8 @@ describe('cuota: 20 fotos por usuario en 24 horas', () => {
       expect(kinds.filter((k) => k === 'ok')).toHaveLength(5);
       expect(kinds.filter((k) => k === 'quota')).toHaveLength(15);
       expect(storage.keys()).toHaveLength(5);
-      const [count] = await sql<{ n: number }[]>`SELECT count(*)::int AS n FROM photo_objects WHERE owner_id = ${ana.userId}`;
+      expect(await photoObjects(sql)).toHaveLength(5);
+      const [count] = await sql<{ n: number }[]>`SELECT count(*)::int AS n FROM photo_uploads WHERE user_id = ${ana.userId}`;
       expect(count!.n).toBe(20);
     } finally {
       await Promise.all(conns.map((d) => d.client.end()));
@@ -252,6 +254,8 @@ describe('errores del almacenamiento y fotos desactivadas', () => {
     const objs = await photoObjects(sql);
     expect(objs).toHaveLength(1);
     expect(objs[0]).toMatchObject({ upload_failed: true, linked: false, owner_id: ana.userId });
+    const [uploads] = await sql<{ n: number }[]>`SELECT count(*)::int AS n FROM photo_uploads WHERE user_id = ${ana.userId}`;
+    expect(uploads!.n).toBe(1);
   });
 
   it('fotos desactivadas → 503 photos_unavailable sin tocar nada', async () => {

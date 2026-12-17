@@ -62,7 +62,8 @@ const put = (t: TestApp, who: Account, path: string) =>
   t.app.request(`/api/v1${path}`, { method: 'PUT', headers: bearer(who.accessToken) });
 
 async function keysOf(ownerId: string): Promise<string[]> {
-  return (await sql<{ key: string }[]>`SELECT key FROM photo_objects WHERE owner_id = ${ownerId} ORDER BY key`).map((r) => r.key);
+  // Orden en JS, no ORDER BY: la colación de la base no ordena '-', '_' y mayúsculas como sort().
+  return (await sql<{ key: string }[]>`SELECT key FROM photo_objects WHERE owner_id = ${ownerId}`).map((r) => r.key).sort();
 }
 
 /** Una cuenta con un completado publicado con foto por cada camino que deja la foto sin referencia. */

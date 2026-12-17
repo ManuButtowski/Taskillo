@@ -3,17 +3,20 @@
 // 1. Mi completado vivo (si no, `not_found`) y el almacenamiento configurado (si no, `unavailable`).
 // 2. Validación estructural y saneado del WebP (`webp.ts`), ANTES de guardar nada: lo inválido no deja
 //    rastro ni en el almacenamiento ni en photo_objects.
-// 3. Cuota de 20 en 24 h y alta del registro, en una transacción con el cerrojo de fotos del usuario
-//    (`pg_advisory_xact_lock(2009, hashtext(user_id))`): dos subidas a la vez no pasan la cuota.
-// 4. PUT al almacenamiento. Si falla, el registro queda `upload_failed` (no cuenta para la cuota y la
-//    recolección lo borra) y se responde `unavailable`.
+// 3. Cuota de 20 en 24 h y alta, en una transacción con el cerrojo de fotos del usuario
+//    (`pg_advisory_xact_lock(2009, hashtext(user_id))`): dos subidas a la vez no pasan la cuota. La cuota
+//    se cuenta en photo_uploads (T025, migración 0009), NO en photo_objects: la recolección borra las filas
+//    de photo_objects y con ellas se podía subir y quitar sin límite. Se dan de alta las dos filas a la vez.
+// 4. PUT al almacenamiento. Si falla, el registro de photo_objects queda `upload_failed` (la recolección
+//    lo borra) y se responde `unavailable`; la fila de photo_uploads se queda: el PUT se intentó y
+//    cuenta para la cuota.
 // 5. Enlace en una transacción con el cerrojo de sincronización: el completado sigue siendo mío y vivo →
 //    `photo_key` y `linked_at`. La foto anterior (al sustituir) queda sin referencia y la recolección la
 //    borra. Si el completado desapareció entretanto, el objeto queda sin enlazar y la recolección lo borra
 //    pasada 1 hora.
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { Database } from '../db/client.js';
-import { photoObjects, taskCompletions } from '../db/schema.js';
+import { photoObjects, photoUploads, taskCompletions } from '../db/schema.js';
 import type { Logger } from '../lib/logger.js';
 import { isMyLiveCompletion, type CompletionDbRow } from '../posts/publication.js';
 import { lockUserSync } from '../sync/lock.js';
@@ -55,12 +58,13 @@ export async function uploadPhoto(deps: UploadDeps, userId: string, completionId
     const [q] = (await tx.execute(sql`
       SELECT count(*)::int AS n,
              ceil(extract(epoch FROM (min(created_at) + interval '24 hours' - now())))::int AS retry
-      FROM photo_objects
-      WHERE owner_id = ${userId} AND NOT upload_failed AND created_at > now() - interval '24 hours'`)) as unknown as Array<{
+      FROM photo_uploads
+      WHERE user_id = ${userId} AND created_at > now() - interval '24 hours'`)) as unknown as Array<{
       n: number;
       retry: number | null;
     }>;
     if (q!.n >= PHOTO_DAILY_QUOTA) return { ok: false as const, retryAfterSeconds: Math.max(1, q!.retry ?? 1) };
+    await tx.insert(photoUploads).values({ userId });
     await tx.insert(photoObjects).values({ key, ownerId: userId, byteSize: bytes.length });
     return { ok: true as const };
   });
