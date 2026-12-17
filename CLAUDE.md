@@ -166,6 +166,9 @@ Se generan **solo en Linux**, desde la raíz y con Docker en marcha: `scripts/go
 `scripts/goldens.sh --check` (solo compara) o `scripts/goldens.sh test/goldens/<fichero>`. Construye la imagen
 `taskillo-goldens:3.50.1` (Ubuntu + Flutter 3.50.1, `scripts/goldens.Dockerfile`) la primera vez. En Windows:
 `flutter test --exclude-tags golden`. `test/flutter_test_config.dart` carga las fuentes del `FontManifest.json`.
+`scripts/goldens.sh --check` (sin fichero) corre además `test/features/accesibilidad_test.dart` en Linux: el contraste y
+los recortes con letra grande dependen de las métricas de la letra y pueden pasar en Windows y fallar en la CI.
+Cualquier otro test en Linux: `scripts/linux-test.sh <fichero> [opciones de flutter test]`.
 
 Los modelos de `lib/data/generated/` se generan, **nunca** se editan a mano: si cambia el
 contrato (`pnpm contrato`), ejecuta `dart run swagger_parser` y sube el resultado.

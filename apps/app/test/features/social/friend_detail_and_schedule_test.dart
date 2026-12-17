@@ -243,7 +243,8 @@ void main() {
       await abrirCuadrante(tester);
 
       expect(repo.llamadas, ['schedule:$ana:2026-12-16']);
-      expect(find.text('Cuadrante de Ana'), findsOneWidget);
+      expect(find.text('Cuadrante'), findsOneWidget);
+      expect(find.byKey(const Key('cuadrante-amigo-nombre')), findsOneWidget);
       expect(find.text('Horario local de Ana'), findsOneWidget);
       expect(find.text('Miércoles, 16 de diciembre'), findsOneWidget);
       expect(
@@ -331,6 +332,76 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Gimnasio'), findsOneWidget);
     });
+  });
+
+  // Guardia (CI del PR #22): el nombre del amigo no se mete en la barra
+  // superior, que lo encogía a una línea (FittedBox) hasta unos 8 dp de alto con
+  // un nombre largo, 360 dp y la letra al 130 % (contraste 2,88:1 en Linux). La
+  // barra lleva un título corto y el nombre va entero en el cuerpo.
+  group('nombre largo a 360 dp con la letra al 130 %', () {
+    const largo =
+        'María Fernández de la Fuente Rodríguez, de Castilla y León, '
+        'ingeniera de caminos, canales y puertos.';
+
+    Future<void> abrir(WidgetTester tester, String ruta) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final router = await montarSocial(
+        tester,
+        const Text('lista social'),
+        tamano: const Size(360, 800),
+        overrides: base(lista: [amigo(ana, largo, comparte: true)]),
+        extra: {
+          '/social/amigos/:id': (s) =>
+              FriendDetailScreen(userId: s.pathParameters['id']!),
+          '/social/amigos/:id/cuadrante': (s) =>
+              FriendScheduleScreen(userId: s.pathParameters['id']!),
+        },
+      );
+      unawaited(router.push(ruta));
+      await tester.pumpAndSettle();
+    }
+
+    void nombreEnElCuerpo(WidgetTester tester, String titulo, Key clave) {
+      final barra = find.byType(AppBar);
+      expect(
+        find.descendant(of: barra, matching: find.text(titulo)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: barra, matching: find.textContaining('María')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: barra, matching: find.byType(FittedBox)),
+        findsOneWidget,
+        reason: 'la barra conserva su FittedBox de seguridad',
+      );
+      final nombre = tester.widget<Text>(find.byKey(clave));
+      expect(nombre.data, largo);
+      expect(nombre.maxLines, isNull, reason: 'el nombre no se recorta');
+      // Pasa de línea a su tamaño: varias líneas, no una encogida.
+      expect(tester.getSize(find.byKey(clave)).height, greaterThan(40));
+    }
+
+    testWidgets('detalle: barra «Amigo» y el nombre entero en el cuerpo', (
+      tester,
+    ) async {
+      await abrir(tester, '/social/amigos/$ana');
+      nombreEnElCuerpo(tester, 'Amigo', const Key('detalle-nombre'));
+    });
+
+    testWidgets(
+      'cuadrante: barra «Cuadrante» y el nombre entero en el cuerpo',
+      (tester) async {
+        await abrir(tester, '/social/amigos/$ana/cuadrante');
+        nombreEnElCuerpo(
+          tester,
+          'Cuadrante',
+          const Key('cuadrante-amigo-nombre'),
+        );
+      },
+    );
   });
 
   group('adaptador friendBlockOf', () {

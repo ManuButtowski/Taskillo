@@ -35,13 +35,11 @@ class FriendDetailScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final f = _amigo(ref, userId);
     return Scaffold(
       key: const Key('pantalla-amigo'),
-      appBar: TopBar(
-        title: f?.displayName ?? 'Amigo',
-        leading: const BackButton(),
-      ),
+      // Título corto: el nombre (hasta 100 caracteres) va entero en el cuerpo;
+      // en la barra se encogía a una línea ilegible (CI del PR #22).
+      appBar: const TopBar(title: 'Amigo', leading: BackButton()),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -81,7 +79,8 @@ class FriendDetailView extends ConsumerStatefulWidget {
   final String userId;
   final VoidCallback onClosed;
 
-  /// En amplio: avatar, nombre y botón de cerrar (en la ruta los pone la barra).
+  /// En amplio: botón de cerrar junto al nombre (en la ruta, la flecha atrás
+  /// de la barra). El avatar y el nombre van siempre, enteros.
   final bool showHeader;
 
   @override
@@ -163,32 +162,35 @@ class _FriendDetailViewState extends ConsumerState<FriendDetailView> {
       key: Key('detalle-amigo-${f.userId}'),
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       children: [
-        if (widget.showHeader)
-          Row(
-            children: [
-              InitialsAvatar(f.displayName, size: 48),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  f.displayName,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: tema.textTheme.titleLarge,
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            InitialsAvatar(f.displayName, size: 48),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    f.displayName,
+                    key: const Key('detalle-nombre'),
+                    style: tema.textTheme.titleLarge,
+                  ),
                 ),
               ),
+            ),
+            if (widget.showHeader)
               IconButton(
                 key: const Key('detalle-cerrar'),
                 tooltip: 'Cerrar',
                 icon: const Icon(AppIcons.close),
                 onPressed: widget.onClosed,
               ),
-            ],
-          ),
+          ],
+        ),
         Padding(
-          padding: EdgeInsets.only(
-            left: widget.showHeader ? 60 : 0,
-            bottom: 12,
-          ),
+          padding: const EdgeInsets.only(left: 60, bottom: 12),
           child: Text(
             '@${f.username}',
             style: tema.textTheme.bodyMedium?.copyWith(

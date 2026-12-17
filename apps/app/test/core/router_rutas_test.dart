@@ -723,14 +723,14 @@ void main() {
     );
     await ir(app, tester, '/social/amigos/$ana');
     expect(find.byKey(const Key('pantalla-amigo')), findsOneWidget);
-    expect(titulo('Ana'), findsOneWidget);
+    expect(titulo('Amigo'), findsOneWidget);
     expect(pestana(tester), 3);
     expect(find.byKey(const Key('pantalla-calendario')), findsNothing);
 
     await tester.tap(find.byKey(const Key('detalle-ver-cuadrante')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('pantalla-cuadrante-amigo')), findsOneWidget);
-    expect(titulo('Cuadrante de Ana'), findsOneWidget);
+    expect(titulo('Cuadrante'), findsOneWidget);
     expect(pestana(tester), 3);
 
     await tester.tap(find.byType(BackButton));

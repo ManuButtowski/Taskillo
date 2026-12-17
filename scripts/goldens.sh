@@ -5,7 +5,9 @@
 #
 # Uso, desde la raíz del repositorio (Git Bash o Linux):
 #   scripts/goldens.sh                 # regenera todas las referencias (--update-goldens)
-#   scripts/goldens.sh --check         # solo compara, sin escribir nada
+#   scripts/goldens.sh --check         # solo compara, sin escribir nada, y además corre en Linux
+#                                      # test/features/accesibilidad_test.dart (contraste y
+#                                      # recortes dependen de las métricas de la letra)
 #   scripts/goldens.sh test/goldens/tema_golden_test.dart   # un fichero concreto
 #
 # El repositorio se copia dentro del contenedor (sin .git, node_modules, .dart_tool ni
@@ -59,5 +61,10 @@ MSYS_NO_PATHCONV=1 docker run --rm \
         -exec chown "$HOST_UID:$HOST_GID" /repo/apps/app/{} \; 2>/dev/null || true
     else
       flutter test --tags golden "$@"
+      # Guardia (CI del PR #13 y del PR #22): la pauta de contraste y los recortes con
+      # letra grande dependen de las métricas de Linux; pasar en Windows no basta.
+      if [ "$#" -eq 0 ]; then
+        flutter test test/features/accesibilidad_test.dart
+      fi
     fi
   ' goldens "${ARGS[@]+"${ARGS[@]}"}"

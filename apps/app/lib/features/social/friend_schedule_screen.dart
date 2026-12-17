@@ -140,7 +140,8 @@ class _FriendScheduleScreenState extends ConsumerState<FriendScheduleScreen> {
     return Scaffold(
       key: const Key('pantalla-cuadrante-amigo'),
       appBar: TopBar(
-        title: nombre == null ? 'Cuadrante' : 'Cuadrante de $nombre',
+        // Título corto: el nombre va entero debajo (CI del PR #22).
+        title: 'Cuadrante',
         leading: const BackButton(),
         actions: [
           IconButton(
@@ -155,6 +156,18 @@ class _FriendScheduleScreenState extends ConsumerState<FriendScheduleScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: Semantics(
+                header: true,
+                child: Text(
+                  nombre ?? 'Tu amigo',
+                  key: const Key('cuadrante-amigo-nombre'),
+                  textAlign: TextAlign.center,
+                  style: tema.textTheme.titleMedium,
+                ),
+              ),
+            ),
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
               child: Row(
