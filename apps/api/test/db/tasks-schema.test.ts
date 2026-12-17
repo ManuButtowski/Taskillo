@@ -219,12 +219,19 @@ describe('migraciones 0003 y 0004: objetos', () => {
     expect(cols).toHaveLength(6);
   });
 
-  // points_awarded llega con la spec 007 (migración 0006; test/db/gamification-schema.test.ts).
-  it('no crea las columnas de FR-014 de la red social (Fase 4)', async () => {
+  // points_awarded llega con la spec 007 (migración 0006; test/db/gamification-schema.test.ts) y las
+  // columnas de FR-014 de la red social, con la spec 009 (migración 0008; test/db/timeline-schema.test.ts):
+  // solo en task_completions, y sin los índices de §5.2 que el timeline no usa.
+  it('las columnas de FR-014 de la red social (Fase 4) solo están en task_completions', async () => {
     const cols = await sql`SELECT table_name || '.' || column_name AS col FROM information_schema.columns
                            WHERE table_schema = 'public'
-                             AND column_name IN ('comment', 'photo_key', 'published_at')`;
-    expect(cols).toEqual([]);
+                             AND column_name IN ('comment', 'photo_key', 'published_at')
+                           ORDER BY 1`;
+    expect(cols.map((c) => c.col)).toEqual([
+      'task_completions.comment',
+      'task_completions.photo_key',
+      'task_completions.published_at',
+    ]);
     const idx = await sql`SELECT indexname FROM pg_indexes WHERE schemaname = 'public'
                           AND indexname IN ('idx_completions_published', 'idx_completions_user_date')`;
     expect(idx).toEqual([]);
