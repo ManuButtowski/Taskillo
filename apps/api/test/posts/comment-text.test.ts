@@ -23,7 +23,7 @@ const INVALID_BODY = '{"error":{"code":"validation_error","message":"El comentar
 describe('textos.json: forma', () => {
   it('cubre los dos ejemplos del QA, los rellenos invisibles, los controles bidireccionales y los válidos', () => {
     const entradas = textos.map((c) => c.entrada);
-    for (const e of ['​', 'abc‮def', ' ​⁠ ', 'ㅤ', '﻿', '⁦x⁩', 'a‏b', '👍️', ' hola ', ' ']) {
+    for (const e of ['\u200b', 'abc\u202edef', '\u202e', '\u2800', ' \u200b\u2060 ', '\u3164', '\ufeff', '\u2066x\u2069', 'a\u200fb', '👍\ufe0f', ' hola ', ' ']) {
       expect(entradas, JSON.stringify(e)).toContain(e);
     }
     expect(textos.filter((c) => c.publicacion === 'valido').length).toBeGreaterThan(4);
@@ -38,9 +38,9 @@ describe('textos.json: forma', () => {
 
 describe('regla pura (src/lib/text.ts)', () => {
   it('hasVisibleChar y BIDI_CONTROL', () => {
-    expect(hasVisibleChar('​⁠ㅤﾠ﻿­‎‏️ \n')).toBe(false);
-    expect(hasVisibleChar('ho​la')).toBe(true);
-    expect(hasVisibleChar('👨‍👩‍👧')).toBe(true);
+    expect(hasVisibleChar('\u200b\u2060\u3164\uffa0\ufeff\u00ad\u200e\u200f\ufe0f \n')).toBe(false);
+    expect(hasVisibleChar('ho\u200bla')).toBe(true);
+    expect(hasVisibleChar('👨\u200d👩\u200d👧')).toBe(true);
     for (const cp of [0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069]) {
       expect(BIDI_CONTROL.test(`a${String.fromCodePoint(cp)}b`), cp.toString(16)).toBe(true);
     }

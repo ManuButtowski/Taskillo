@@ -12,6 +12,7 @@ import type { Database } from '../../src/db/client.js';
 import { SlidingWindowLimiter } from '../../src/lib/rate-limit.js';
 import { addComment, listComments } from '../../src/posts/comments.js';
 import { hidePost, setLike } from '../../src/posts/likes.js';
+import { isPostGone } from '../../src/posts/post-gone.js';
 import { readPost, readTimeline } from '../../src/posts/timeline.js';
 import { NOT_FOUND_BODY } from '../../src/social/not-found.js';
 import type { Account } from '../support/accounts.js';
@@ -156,6 +157,27 @@ describe('retirada entre el acceso y la escritura (determinista)', () => {
     await expect(setLike(broken, ana.userId, post.postId, true)).rejects.toThrow('otra FK');
     await expect(hidePost(broken, carla.userId, post.postId)).rejects.toThrow('otra FK');
     await expect(addComment(broken, ana.userId, post.postId, uuidv7(), 'Hola')).rejects.toThrow('otra FK');
+  });
+});
+
+describe('isPostGone: solo las FK de la publicación (QA de la segunda revisión del bloque 3, leve 1)', () => {
+  it('de todas las FK de post_likes, post_comments y hidden_posts (leídas de la base), solo las tres *_post_fkey', async () => {
+    const rows = await sql<{ conname: string }[]>`
+      SELECT conname FROM pg_constraint
+      WHERE contype = 'f' AND conrelid IN ('post_likes'::regclass, 'post_comments'::regclass, 'hidden_posts'::regclass)
+      ORDER BY conname`;
+    const names = rows.map((r) => r.conname);
+    expect(names.length).toBeGreaterThanOrEqual(6);
+    const translated = names.filter((name) => {
+      const err = { code: '23503', constraint_name: name };
+      const direct = isPostGone(err);
+      // También envuelta en una causa (como la envuelve drizzle).
+      expect(isPostGone(new Error('consulta', { cause: err })), name).toBe(direct);
+      return direct;
+    });
+    expect(translated).toEqual(['hidden_posts_post_fkey', 'post_comments_post_fkey', 'post_likes_post_fkey']);
+    // Otro código con el mismo nombre de restricción no cuenta.
+    expect(isPostGone({ code: '23505', constraint_name: 'post_likes_post_fkey' })).toBe(false);
   });
 });
 

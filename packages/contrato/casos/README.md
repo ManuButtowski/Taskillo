@@ -157,11 +157,13 @@ Regla del texto de los comentarios: el de una publicación (`POST /posts/{postId
 completado (push y `PUT /me/completions/{id}/comment`), decidida tras el QA del bloque 3 (hallazgo 3;
 `specs/009-timeline-y-fotos/contracts/casos-compartidos.md`). Tras recortar:
 
-- Sin ningún carácter visible al quitar `\p{White_Space}` y `\p{Default_Ignorable_Code_Point}` (espacio de
-  anchura cero, unión de palabras, rellenos hangul, BOM, guion blando, marcas de dirección o selectores de
-  variante solos…) = vacío: `publicacion` → `invalido` (422) y `completado` → `null`.
+- Sin ningún carácter visible al quitar `\p{White_Space}`, `\p{Default_Ignorable_Code_Point}` y U+2800
+  (espacio de anchura cero, unión de palabras, rellenos hangul, BOM, guion blando, marcas de dirección o
+  selectores de variante solos, y el patrón braille en blanco, un truco conocido de texto en blanco que se
+  añadió tras la segunda revisión del QA del bloque 3) = vacío: `publicacion` → `invalido` (422) y
+  `completado` → `null`.
 - Con un control bidireccional de incrustación, anulación o aislamiento (U+202A–U+202E, U+2066–U+2069) →
-  `invalido` en los dos (422 en las rutas, `rejected` en el push). U+200E y U+200F se admiten (las necesitan
+  `invalido` en los dos (422 en las rutas, `rejected` en el push), también solo: no cuenta como vacío. U+200E y U+200F se admiten (las necesitan
   el árabe y el hebreo); el resto de caracteres de formato se guardan tal cual (la familia con ZWJ vale).
 - Caracteres de control salvo el salto de línea → `invalido`, como antes.
 
