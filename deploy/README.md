@@ -106,6 +106,17 @@ publicado) -> PostgreSQL en Neon`. Todo con `deploy/docker-compose.prod.yml`. Lo
    - La página `/invitacion` y `/.well-known/assetlinks.json` salen por el mismo dominio de la API
      (`PUBLIC_BASE_URL`); Caddy no necesita cambios.
 
+   Fotos (spec 009, en desarrollo; el resto del despliegue de la 009 lo completa su T022):
+
+   - `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` y `R2_BUCKET` (`taskillo-assets`): Cloudflare
+     R2, compatible con S3. Son **secretos del `.env` del VPS** (no de GitHub Actions) y van las cuatro o
+     ninguna: con solo alguna, la API no arranca; sin ninguna, las fotos quedan desactivadas y todo lo demás
+     funciona igual. El token de R2 tiene permiso de lectura y escritura **solo** en ese bucket, y el bucket
+     sigue **sin acceso público** y sin CORS (la app no es un navegador): las fotos se leen con URLs
+     prefirmadas de corta duración que emite la API.
+   - Antes de desplegar: `pnpm --filter api r2:check` con esas variables (sube, lee y borra un objeto de
+     prueba) y revisar los límites de la capa gratuita de R2.
+
    Variables opcionales de los avisos a Android (FCM): `FCM_PROJECT_ID`, `FCM_CLIENT_EMAIL` y
    `FCM_PRIVATE_KEY`. Son **secretos del `.env` del VPS** (no de GitHub Actions) y van las tres o
    ninguna: con solo una o dos la API no arranca; sin ninguna no envía avisos (registra

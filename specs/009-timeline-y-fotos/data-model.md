@@ -1,0 +1,238 @@
+# Data model: Timeline, me gusta, comentarios y fotos (spec 009)
+
+Decisiones en [research.md](research.md) (R0 a R14). Nombres de restricciones, índices y disparadores
+explícitos, como en las specs anteriores, para poder comprobarlos en los tests.
+
+## Servidor: migración `0008_timeline`
+
+Generada con `pnpm db:generate --name timeline` y ajustada a mano (disparador y funciones, como la 0004,
+la 0006 y la 0007). Nunca `drizzle-kit push`. Todo en una transacción. Orden:
+
+### 1. `photo_objects` (R5)
+
+Registro de cada objeto subido al almacenamiento. Va primero porque `task_completions.photo_key` lo
+referencia. No es sincronizable.
+
+| Columna | Tipo | Regla |
+| :--- | :--- | :--- |
+| `key` | `TEXT PRIMARY KEY` | `photo_objects_key_chk`: `key ~ '^p/[A-Za-z0-9_-]{22}\.webp$'` |
+| `owner_id` | `UUID` | FK `photo_objects_owner_fkey` → `users(id) ON DELETE SET NULL` (el registro sobrevive a la cuenta para poder borrar el objeto) |
+| `byte_size` | `INTEGER NOT NULL` | `photo_objects_size_chk`: `BETWEEN 1 AND 300000` (bytes ya saneados) |
+| `created_at` | `TIMESTAMPTZ NOT NULL DEFAULT now()` | |
+| `linked_at` | `TIMESTAMPTZ` | Cuándo se enlazó a un completado (solo la petición que la sube) |
+| `upload_failed` | `BOOLEAN NOT NULL DEFAULT FALSE` | El `PUT` al almacenamiento falló o no se sabe si llegó |
+
+- `idx_photo_objects_owner_created (owner_id, created_at)`: cuota de 24 h.
+- `idx_photo_objects_created (created_at)`: barrido de la recolección.
+
+**Recolección** (`apps/api/src/photos/gc.ts`): un objeto es basura si
+
+```sql
+NOT EXISTS (SELECT 1 FROM task_completions c WHERE c.photo_key = o.key)
+AND (o.linked_at IS NOT NULL OR o.upload_failed OR o.created_at < now() - interval '1 hour')
+```
+
+Se borra primero del almacenamiento (`delete` idempotente) y después el registro (`DELETE ... WHERE key =
+$1 AND NOT EXISTS (...)`; la FK `RESTRICT` impide borrar uno enlazado). Lotes de 100,
+`FOR UPDATE SKIP LOCKED`. Índice de apoyo: `idx_task_completions_photo (photo_key) WHERE photo_key IS NOT
+NULL`.
+
+**Cuota**: `count(*) FROM photo_objects WHERE owner_id = $1 AND NOT upload_failed AND created_at > now() -
+interval '24 hours'` < 20, bajo `pg_advisory_xact_lock(2009, hashtext(user_id))`.
+
+**Enlace**: solo dentro de la petición que subió la clave y si `created_at > now() - interval '10 minutes'`
+(defensa: la recolección nunca toca una clave fresca sin enlazar).
+
+### 2. `task_completions` (R1, R2)
+
+| Columna | Tipo | Regla |
+| :--- | :--- | :--- |
+| `comment` | `TEXT` | `task_completions_comment_chk`: `comment IS NULL OR (char_length(comment) BETWEEN 1 AND 200 AND comment = btrim(comment))` |
+| `published_at` | `TIMESTAMPTZ` | Momento de la publicación, truncado a ms. `NULL` = no publicado |
+| `post_id` | `UUID` | Id aleatorio de la publicación (`gen_random_uuid()`, PostgreSQL 13+ sin extensiones), nuevo en cada publicación. `task_completions_post_id_key UNIQUE` |
+| `photo_key` | `TEXT` | FK `task_completions_photo_fkey` → `photo_objects(key) ON DELETE RESTRICT` |
+
+- `task_completions_post_chk`: `(published_at IS NULL) = (post_id IS NULL)`.
+- `task_completions_tombstone_social_chk`: `deleted_at IS NULL OR (published_at IS NULL AND post_id IS NULL
+  AND comment IS NULL AND photo_key IS NULL)`.
+- `idx_task_completions_published (user_id, published_at DESC, post_id DESC) WHERE published_at IS NOT
+  NULL`: timeline (R7).
+- `idx_task_completions_photo (photo_key) WHERE photo_key IS NOT NULL`: recolección.
+- `ADD COLUMN` sin valor por defecto no dispara `sync_touch()`: ninguna fila existente cambia de `version`
+  ni de `server_seq` (test). La app vuelve a bajarlo todo por `kSyncSchemaVersion` (R2).
+
+**Disparador `trg_task_completions_social`** (`BEFORE UPDATE ON task_completions FOR EACH ROW`, función
+`task_completions_social_guard()`; se ejecuta antes que `trg_task_completions_sync` por orden alfabético):
+
+```sql
+IF NEW.deleted_at IS NOT NULL THEN            -- desmarcar: nada social en un borrado (FR-005)
+  NEW.published_at := NULL; NEW.post_id := NULL; NEW.comment := NULL; NEW.photo_key := NULL;
+END IF;
+IF OLD.post_id IS NOT NULL AND NEW.post_id IS DISTINCT FROM OLD.post_id THEN   -- retirar o republicar
+  DELETE FROM post_likes    WHERE post_id = OLD.post_id;
+  DELETE FROM post_comments WHERE post_id = OLD.post_id;
+  DELETE FROM hidden_posts  WHERE post_id = OLD.post_id;
+END IF;
+RETURN NEW;
+```
+
+Las filas hijas se borran antes de que cambie la clave referenciada: las FK de abajo (sin acción en
+`UPDATE`) se cumplen al final de la sentencia.
+
+**Escrituras** (quién escribe cada columna):
+
+| Columna | Push: alta o revivir | Push: fila viva | Rutas `/me/completions/{id}/…` | Desmarcar |
+| :--- | :--- | :--- | :--- | :--- |
+| `comment` | el de la entrada (o `NULL`) | no se toca | `PUT …/comment` | `NULL` (disparador) |
+| `published_at`, `post_id` | si `publish` y el grupo es visible: `date_trunc('milliseconds', now())` y `gen_random_uuid()` | no se toca | `PUT`/`DELETE …/publication` | `NULL` (disparador) |
+| `photo_key` | nunca | nunca | `PUT`/`DELETE …/photo` | `NULL` (disparador) |
+
+**Borrar una tarea** (`onDeleted` de la tarea, mismo SAVEPOINT): `UPDATE task_completions SET
+published_at = NULL, post_id = NULL, photo_key = NULL WHERE task_id = $1 AND user_id = $2 AND (published_at
+IS NOT NULL OR photo_key IS NOT NULL)`. El comentario y la copa se conservan.
+
+### 3. `post_likes` (R8)
+
+| Columna | Tipo | Regla |
+| :--- | :--- | :--- |
+| `post_id` | `UUID NOT NULL` | FK `post_likes_post_fkey` → `task_completions(post_id) ON DELETE CASCADE` |
+| `user_id` | `UUID NOT NULL` | FK `post_likes_user_fkey` → `users(id) ON DELETE CASCADE` |
+| `created_at` | `TIMESTAMPTZ NOT NULL DEFAULT now()` | |
+
+- `post_likes_pkey PRIMARY KEY (post_id, user_id)` (uno por persona; también sirve para contar).
+- `idx_post_likes_user (user_id)`: cascada al borrar la cuenta.
+
+### 4. `post_comments` (R8)
+
+| Columna | Tipo | Regla |
+| :--- | :--- | :--- |
+| `id` | `UUID PRIMARY KEY` | UUIDv7 del cliente (idempotencia) |
+| `post_id` | `UUID NOT NULL` | FK `post_comments_post_fkey` → `task_completions(post_id) ON DELETE CASCADE` |
+| `user_id` | `UUID NOT NULL` | FK `post_comments_user_fkey` → `users(id) ON DELETE CASCADE` |
+| `body` | `TEXT NOT NULL` | `post_comments_body_chk`: `char_length(body) BETWEEN 1 AND 500 AND body = btrim(body)` |
+| `created_at` | `TIMESTAMPTZ NOT NULL DEFAULT now()` | truncado a ms (cursor) |
+
+- `idx_post_comments_post (post_id, created_at, id)`: lista y cursor.
+- `idx_post_comments_user (user_id)`: cascada.
+- Borrar = `DELETE` (no se sincroniza: sin `deleted_at`).
+
+### 5. `hidden_posts` (R8)
+
+| Columna | Tipo | Regla |
+| :--- | :--- | :--- |
+| `user_id` | `UUID NOT NULL` | FK `hidden_posts_user_fkey` → `users(id) ON DELETE CASCADE` |
+| `post_id` | `UUID NOT NULL` | FK `hidden_posts_post_fkey` → `task_completions(post_id) ON DELETE CASCADE` |
+| `created_at` | `TIMESTAMPTZ NOT NULL DEFAULT now()` | |
+
+- `hidden_posts_pkey PRIMARY KEY (user_id, post_id)`.
+
+### Borrar la cuenta (por construcción, R0)
+
+`DELETE FROM users WHERE id = $1` → cascada a completados, me gusta, comentarios, ocultaciones; sus
+`photo_objects` quedan con `owner_id = NULL` y sin referencia → la recolección los borra del
+almacenamiento. Test SQL (T007).
+
+### `schema.ts`
+
+Columnas nuevas de `taskCompletions`; tablas `photoObjects`, `postLikes`, `postComments`, `hiddenPosts`;
+constantes `COMPLETION_COMMENT_MAX = 200`, `POST_COMMENT_MAX = 500`, `PHOTO_MAX_BYTES = 300_000`. Retirar
+"Sin las columnas de FR-014 de la Fase 4" del comentario de la 003.
+
+### Configuración (`config.ts`, `.env.example`, `docker-compose.yml`, `deploy/README.md`)
+
+| Variable | Valor | Uso |
+| :--- | :--- | :--- |
+| `R2_ACCOUNT_ID` | 32 caracteres hexadecimales | Punto de acceso `https://<id>.r2.cloudflarestorage.com` |
+| `R2_ACCESS_KEY_ID` | texto | Credencial S3 del token de R2 (solo lectura y escritura en el bucket) |
+| `R2_SECRET_ACCESS_KEY` | texto (secreto) | Ídem; nunca en logs ni mensajes |
+| `R2_BUCKET` | nombre de bucket S3 (`taskillo-assets` en producción) | |
+
+Las cuatro o ninguna. Sin ninguna: fotos desactivadas (`photos_disabled` en el log al arrancar).
+
+## Servidor: tipos de salida (no son filas)
+
+Tipos propios de `apps/api/src/posts/schemas.ts`, `.strict()` en todos los niveles, construidos campo a
+campo. Forma exacta en `contracts/api.md`.
+
+| Tipo | Campos | Nunca lleva |
+| :--- | :--- | :--- |
+| `TimelinePost` | `postId`, `author {userId, username, displayName}`, `taskTitle`, `groupName`, `colorHex`, `completedAt`, `completedOn`, `publishedAt`, `comment`, `photo`, `likeCount`, `likedByMe`, `commentCount`, `isMine` | id de completado, tarea o grupo; notas; zona; correo; copa; `photo_key` suelta |
+| `PhotoUrl` | `url`, `expiresAt` | la clave fuera de la URL |
+| `PostComment` | `commentId`, `author {username, displayName, isMe}`, `body`, `createdAt`, `canDelete` | id del autor |
+| `LikeState` | `liked`, `likeCount` | quién dio me gusta |
+
+`TaskCompletionRow` (propia, `pull` y rutas `/me/completions`) gana `comment`, `publishedAt`, `postId` y
+`hasPhoto`. `TaskCompletionInput` gana `comment` (opcional, `string | null`, 1..200 tras recortar; vacío =
+`null`) y `publish` (opcional, `boolean`).
+
+### Acceso a una publicación (R6, `privacidad.json` → `acceso` con `ruta: "post"`)
+
+`AccessTarget` gana `{ postId }`. `AccessFacts` gana, solo con ese destino, `post: { exists, live,
+taskAlive, groupVisible, hiddenByViewer }` (`exists` = hay un completado con ese `post_id`; `live` =
+publicado y no borrado). El destino (`target`) es el autor. Orden de `decideAccess('post', …)`:
+
+1. `!viewerSocial` → `social_disabled`.
+2. `!post.exists || !targetSocial || blockedByTarget` → `not_found`.
+3. `isSelf` → `post.live ? ok : not_found`.
+4. `blockedByViewer || friendship !== 'accepted' || !post.live || !post.taskAlive || !post.groupVisible ||
+   post.hiddenByViewer` → `not_found`.
+5. `ok`.
+
+### Visibilidad de un comentario o un me gusta (R8, `privacidad.json` → `comentarios`)
+
+Visible para quien mira V (que ya pasó el acceso a la publicación de A), hecho por C, si:
+`C = V` o (`C.social_enabled` y sin bloqueo entre C y V en ningún sentido y sin bloqueo entre C y A en
+ningún sentido). Los conteos aplican la misma regla.
+
+### Regla de publicar (R2, `privacidad.json` → `publicar`)
+
+Se ofrece la casilla (app) y se aplica `publish`/`PUT …/publication` (API) si la tarea está viva y tiene
+un grupo vivo con `is_visible_to_friends`. Sin grupo o con grupo borrado o no visible → no. No depende de
+lo social del autor (se puede publicar con lo social apagado; nadie lo ve hasta encenderlo).
+
+## App
+
+### Base local drift v7 (R2, R9)
+
+`TaskCompletions` gana:
+
+| Columna | Tipo | Regla |
+| :--- | :--- | :--- |
+| `comment` | `TEXT NULL` | del servidor o el escrito al completar |
+| `publishedAt` | `INTEGER NULL` | ms UTC; del servidor |
+| `postId` | `TEXT NULL` | del servidor ("Ver publicación") |
+| `hasPhoto` | `BOOLEAN NOT NULL DEFAULT FALSE` | del servidor |
+| `publishPending` | `BOOLEAN NOT NULL DEFAULT FALSE` | solo local: intención de publicar aún sin respuesta del servidor; se borra al llegar la fila del servidor |
+
+Tabla nueva `PendingPhotos` (solo local, no se sincroniza):
+
+| Columna | Tipo | Regla |
+| :--- | :--- | :--- |
+| `completionId` | `TEXT PRIMARY KEY` | una foto pendiente por completado (la última sustituye) |
+| `bytes` | `BLOB NOT NULL` | WebP ya comprimido (< 280 000 bytes) |
+| `createdAt` | `INTEGER NOT NULL` | ms; a los 7 días se descarta |
+| `attempts` | `INTEGER NOT NULL DEFAULT 0` | |
+| `nextAttemptAt` | `INTEGER NULL` | espera tras `429`/`503` |
+| `failure` | `TEXT NULL` | `expired`, `invalid`, `gone`: pendiente de avisar; se borra al avisar |
+
+Migración `from < 7` dentro de la transacción que relee `user_version` (guardia de la 006). `_borrarTodo`
+(cambio de dueño) vacía también `PendingPhotos`. `kSyncSchemaVersion = 6`: `ensureOwner` reinicia el cursor
+y el siguiente `pull` baja todo desde 0.
+
+`TaskCompletionAdapter` guarda los campos nuevos del `pull` y del resultado del `push` y pone
+`publishPending = false`. El payload del `push`:
+
+- completar desde la ficha: `taskId`, `occurrenceDate`, `completedAt` y, si los hay, `comment` y
+  `publish: true`;
+- completar desde la lista, el widget, la notificación o cualquier otro sitio: **solo** `taskId`,
+  `occurrenceDate`, `completedAt` (guardia de claves exactas).
+
+### Estado en memoria (sin disco)
+
+- Timeline: `timelineSourceProvider(userId)` (`autoDispose`), páginas acumuladas y cursor; el provider
+  público solo mira la fuente de la sesión actual.
+- Publicación y comentarios: `postSourceProvider((userId, postId))` y
+  `postCommentsSourceProvider((userId, postId))`.
+- Borrador de comentario por publicación (memoria), se pierde al cambiar de sesión.
+- Publicación elegida en amplio (`selectedPostProvider`), vuelve a `null` al cambiar de sesión.
+- Al cerrar o perder la sesión y al cambiar de cuenta: `imageCache.clear()` y `clearLiveImages()`.
