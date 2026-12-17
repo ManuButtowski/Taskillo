@@ -64,7 +64,7 @@ export const PostCommentAuthor = z
 
 export const PostComment = z
   .strictObject({
-    commentId: uuid,
+    commentId: uuid.openapi({ description: 'Id del servidor (distinto del clientId con que se creó).' }),
     author: PostCommentAuthor,
     body: z.string().openapi({ description: 'Texto plano tal cual (también con < y saltos de línea).' }),
     createdAt: isoDateTime,
@@ -81,7 +81,10 @@ export const CommentResponse = z.strictObject({ comment: PostComment }).openapi(
 
 export const CommentRequest = z
   .object({
-    commentId: uuid.regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i),
+    clientId: uuid.regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i).openapi({
+      description:
+        'Clave de idempotencia del cliente (UUIDv7, una por borrador). Con el mismo clientId en la misma publicación devuelve el comentario que ya hay; en otra publicación o de otra persona no choca. Nunca sale en una respuesta.',
+    }),
     body: z.string().max(4000).openapi({
       description: 'Texto plano de 1 a 500 caracteres tras recortar, sin caracteres de control salvo el salto de línea.',
     }),

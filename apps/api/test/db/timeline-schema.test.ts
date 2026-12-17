@@ -81,7 +81,8 @@ async function like(sql: Sql, postId: string, userId: string) {
 
 async function comment(sql: Sql, postId: string, userId: string, body = '¡Bien!') {
   const id = randomUUID();
-  await sql`INSERT INTO post_comments (id, post_id, user_id, body) VALUES (${id}, ${postId}, ${userId}, ${body})`;
+  // client_id (0010, T026): la clave de idempotencia del cliente; aquí la misma que el id.
+  await sql`INSERT INTO post_comments (id, post_id, user_id, body, client_id) VALUES (${id}, ${postId}, ${userId}, ${body}, ${id})`;
   return id;
 }
 
@@ -355,13 +356,15 @@ describe('migración 0008', () => {
       await expectViolation(like(sql, randomUUID(), other), 'post_likes_post_fkey');
     });
 
-    it('post_comments: id del cliente, cuerpo de 1 a 500 sin espacios al borde, FK en cascada e índices', async () => {
+    it('post_comments: id (del servidor desde la 0010), cuerpo de 1 a 500 sin espacios al borde, FK en cascada e índices', async () => {
       expect(await allColumns(sql, 'post_comments')).toEqual([
-        { column_name: 'id', data_type: 'uuid', is_nullable: 'NO', column_default: null },
+        { column_name: 'id', data_type: 'uuid', is_nullable: 'NO', column_default: 'gen_random_uuid()' },
         { column_name: 'post_id', data_type: 'uuid', is_nullable: 'NO', column_default: null },
         { column_name: 'user_id', data_type: 'uuid', is_nullable: 'NO', column_default: null },
         { column_name: 'body', data_type: 'text', is_nullable: 'NO', column_default: null },
         { column_name: 'created_at', data_type: 'timestamp with time zone', is_nullable: 'NO', column_default: 'now()' },
+        // 0010 (T026): clave de idempotencia del cliente (comment-client-id-schema.test.ts).
+        { column_name: 'client_id', data_type: 'uuid', is_nullable: 'NO', column_default: null },
       ]);
       expect(await primaryKey(sql, 'post_comments_pkey')).toEqual(['id']);
       expect(await foreignKey(sql, 'post_comments_post_fkey')).toEqual({

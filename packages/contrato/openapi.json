@@ -2213,7 +2213,8 @@
         "properties": {
           "commentId": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "Id del servidor (distinto del clientId con que se creó)."
           },
           "author": {
             "$ref": "#/components/schemas/PostCommentAuthor"
@@ -2275,10 +2276,11 @@
       "CommentRequest": {
         "type": "object",
         "properties": {
-          "commentId": {
+          "clientId": {
             "type": "string",
             "format": "uuid",
-            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i"
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i",
+            "description": "Clave de idempotencia del cliente (UUIDv7, una por borrador). Con el mismo clientId en la misma publicación devuelve el comentario que ya hay; en otra publicación o de otra persona no choca. Nunca sale en una respuesta."
           },
           "body": {
             "type": "string",
@@ -2287,7 +2289,7 @@
           }
         },
         "required": [
-          "commentId",
+          "clientId",
           "body"
         ],
         "additionalProperties": false
@@ -6249,7 +6251,7 @@
           "Publicaciones"
         ],
         "summary": "Comentar una publicación",
-        "description": "commentId es un UUID del cliente: el mismo otra vez devuelve el mismo comentario (200) sin duplicar; si es de otro comentario, 409 id_conflict. Límites postComment (10/min) y postCommentDay (200/día).",
+        "description": "clientId es una clave de idempotencia del cliente: el mismo otra vez (mismo autor y publicación) devuelve el mismo comentario (200) sin duplicar, aunque el texto sea otro. El commentId lo genera el servidor. No hay 409: un clientId usado en otra publicación o por otra persona no choca. Límites postComment (10/min) y postCommentDay (200/día).",
         "security": [
           {
             "bearerAuth": []
@@ -6278,7 +6280,7 @@
         },
         "responses": {
           "200": {
-            "description": "Ya existía (mismo commentId)",
+            "description": "Ya existía (mismo clientId)",
             "content": {
               "application/json": {
                 "schema": {
@@ -6327,16 +6329,6 @@
           },
           "404": {
             "description": "not_found: no existe, no es visible o sin permiso (siempre el mismo cuerpo: {\"error\":{\"code\":\"not_found\",\"message\":\"No encontrado.\"}})",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "id_conflict: el commentId ya es de otro comentario",
             "content": {
               "application/json": {
                 "schema": {

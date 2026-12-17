@@ -148,7 +148,7 @@ describe('DELETE …/publication', () => {
     const other = randomUUID();
     await sql`INSERT INTO users (id, email, password_hash, username, display_name) VALUES (${other}, 'o@example.com', ${ARGON}, 'otro', 'Otro')`;
     await sql`INSERT INTO post_likes (post_id, user_id) VALUES (${row.postId}, ${other})`;
-    await sql`INSERT INTO post_comments (id, post_id, user_id, body) VALUES (${uuidv7()}, ${row.postId}, ${other}, 'Bien')`;
+    await sql`INSERT INTO post_comments (client_id, post_id, user_id, body) VALUES (${uuidv7()}, ${row.postId}, ${other}, 'Bien')`;
     await sql`INSERT INTO hidden_posts (user_id, post_id) VALUES (${other}, ${row.postId})`;
     notifier.calls.length = 0;
 

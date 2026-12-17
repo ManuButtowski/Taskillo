@@ -2,7 +2,8 @@
 
 class CommentRequest {
   const CommentRequest({
-    required this.commentId,
+    /// Clave de idempotencia del cliente (UUIDv7, una por borrador). Con el mismo clientId en la misma publicación devuelve el comentario que ya hay; en otra publicación o de otra persona no choca. Nunca sale en una respuesta.
+    required this.clientId,
 
     /// Texto plano de 1 a 500 caracteres tras recortar, sin caracteres de control salvo el salto de línea.
     required this.body,
@@ -13,20 +14,21 @@ class CommentRequest {
       throw ArgumentError('Unexpected JSON property.');
     }
     return CommentRequest(
-      commentId: json["commentId"] as String,
+      clientId: json["clientId"] as String,
       body: json["body"] as String,
     );
   }
 
-  final String commentId;
+  /// Clave de idempotencia del cliente (UUIDv7, una por borrador). Con el mismo clientId en la misma publicación devuelve el comentario que ya hay; en otra publicación o de otra persona no choca. Nunca sale en una respuesta.
+  final String clientId;
 
   /// Texto plano de 1 a 500 caracteres tras recortar, sin caracteres de control salvo el salto de línea.
   final String body;
 
-  static const _knownKeys = <String>{"commentId", "body"};
+  static const _knownKeys = <String>{"clientId", "body"};
 
   Map<String, Object?> toJson() => {
-    "commentId": this.commentId,
+    "clientId": this.clientId,
     "body": this.body,
   };
 }

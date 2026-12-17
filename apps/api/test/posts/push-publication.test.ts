@@ -366,7 +366,7 @@ describe('desmarcar y revivir', () => {
     await sql`UPDATE task_completions SET photo_key = ${key} WHERE id = ${first.id}`;
     const other = await otherUser();
     await sql`INSERT INTO post_likes (post_id, user_id) VALUES (${first.postId}, ${other})`;
-    await sql`INSERT INTO post_comments (id, post_id, user_id, body) VALUES (${uuidv7()}, ${first.postId}, ${other}, 'Bien')`;
+    await sql`INSERT INTO post_comments (client_id, post_id, user_id, body) VALUES (${uuidv7()}, ${first.postId}, ${other}, 'Bien')`;
     await sql`INSERT INTO hidden_posts (user_id, post_id) VALUES (${other}, ${first.postId})`;
     const version = (await dbRow(first.id))!.version;
 

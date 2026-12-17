@@ -69,8 +69,8 @@ export async function like(sql: Sql, postId: string, userId: string) {
 
 export async function commentOn(sql: Sql, postId: string, userId: string, body = '¡Bien!', createdAt?: Date) {
   const id = randomUUID();
-  await sql`INSERT INTO post_comments (id, post_id, user_id, body, created_at)
-            VALUES (${id}, ${postId}, ${userId}, ${body}, ${(createdAt ?? new Date()).toISOString()})`;
+  await sql`INSERT INTO post_comments (id, client_id, post_id, user_id, body, created_at)
+            VALUES (${id}, ${randomUUID()}, ${postId}, ${userId}, ${body}, ${(createdAt ?? new Date()).toISOString()})`;
   return id;
 }
 

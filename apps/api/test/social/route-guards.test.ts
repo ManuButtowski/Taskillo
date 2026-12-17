@@ -203,6 +203,48 @@ describe('sin 404 a mano en la superficie social (solo socialNotFound)', () => {
   });
 });
 
+/** `id_conflict` como palabra (no `device_id_conflict`, que es del registro de dispositivos). */
+const ID_CONFLICT = /(?<![A-Za-z0-9_])id_conflict(?![A-Za-z0-9_])/;
+
+describe('ninguna ruta social responde id_conflict (T026; QA bloque 3, hallazgo 1)', () => {
+  // Un conflicto de id del cliente con alcance global dice si una fila existe aunque quien llama no tenga
+  // acceso a ella (oráculo de existencia). Las rutas sociales no lo documentan ni lo devuelven: la
+  // idempotencia va con ámbito (publicación, autor, clave del cliente) o con ids del servidor.
+  it('el detector se prueba a sí mismo', () => {
+    expect(ID_CONFLICT.test(`c.json(errorBody('id_conflict', 'x'), 409)`)).toBe(true);
+    expect(ID_CONFLICT.test(`409: errorResponse('id_conflict: el commentId ya es de otro comentario')`)).toBe(true);
+    expect(ID_CONFLICT.test(`{ kind: 'device_id_conflict' }`)).toBe(false);
+  });
+
+  it('el OpenAPI de ninguna ruta del registro documenta id_conflict', async () => {
+    const { buildOpenApiDocument } = await import('../../src/openapi.js');
+    const doc = buildOpenApiDocument() as unknown as { paths: Record<string, Record<string, unknown>> };
+    let checked = 0;
+    for (const route of SOCIAL_ROUTES) {
+      const [method, path] = route.key.split(' ') as [string, string];
+      const openApiPath = path.replace(/^\/api\/v1/, '').replace(/:(\w+)/g, '{$1}');
+      const op = doc.paths[`/api/v1${openApiPath}`]?.[method.toLowerCase()] ?? doc.paths[openApiPath]?.[method.toLowerCase()];
+      expect(op, route.key).toBeDefined();
+      expect(ID_CONFLICT.test(JSON.stringify(op)), route.key).toBe(false);
+      checked++;
+    }
+    expect(checked).toBe(SOCIAL_ROUTES.length);
+  });
+
+  it('ningún fichero de rutas sociales ni de src/posts/ o src/photos/ lo devuelve', () => {
+    const files = [
+      ...SOCIAL_ROUTE_FILES.map((f) => ROUTES_DIR + f),
+      ...['posts/', 'photos/', 'social/'].flatMap((d) =>
+        readdirSync(SRC + d)
+          .filter((f) => f.endsWith('.ts'))
+          .map((f) => SRC + d + f),
+      ),
+    ];
+    expect(files.some((f) => f.endsWith('routes/posts.ts'))).toBe(true);
+    for (const path of files) expect(ID_CONFLICT.test(readFileSync(path, 'utf8')), path).toBe(false);
+  });
+});
+
 let db: Database;
 let sql: Database['client'];
 

@@ -369,7 +369,7 @@ const POST_ROUTES: PostRouteSpec[] = [
   { name: 'GET /posts/{postId}/comments', send: (p) => getJson(t.app, `/posts/${p}/comments`, auth()), status: plain(200) },
   {
     name: 'POST /posts/{postId}/comments',
-    send: (p) => postJson(t.app, `/posts/${p}/comments`, { commentId: randomUUID(), body: 'Hola' }, auth()),
+    send: (p) => postJson(t.app, `/posts/${p}/comments`, { clientId: randomUUID(), body: 'Hola' }, auth()),
     status: plain(201),
   },
   { name: 'DELETE /posts/{postId}/comments/{commentId}', send: (p) => del(t.app, `/posts/${p}/comments/${randomUUID()}`, auth()), status: plain(204) },

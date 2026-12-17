@@ -116,7 +116,7 @@ try {
     ['GET /posts/{id}', '', () => ({ headers: auth })],
     ['PUT /posts/{id}/like', '/like', () => method('PUT')],
     ['GET /posts/{id}/comments', '/comments', () => ({ headers: auth })],
-    ['POST /posts/{id}/comments', '/comments', () => method('POST', { commentId: randomUUID(), body: 'Hola' })],
+    ['POST /posts/{id}/comments', '/comments', () => method('POST', { clientId: randomUUID(), body: 'Hola' })],
     ['DELETE /posts/{id}/comments/{c}', `/comments/${randomUUID()}`, () => method('DELETE')],
     ['POST /posts/{id}/hide', '/hide', () => method('POST')],
   ] as const) {

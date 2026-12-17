@@ -654,11 +654,14 @@ export const postLikes = pgTable(
   ],
 );
 
-// 17. COMENTARIOS DE UNA PUBLICACIÓN (id UUIDv7 del cliente: idempotencia; borrar = DELETE, R8)
+// 17. COMENTARIOS DE UNA PUBLICACIÓN (borrar = DELETE, R8). Desde la 0010 (T026) el id público lo genera
+//     el servidor y la idempotencia del cliente va por client_id con ámbito (post_id, user_id, client_id):
+//     un id del cliente con ámbito global era un oráculo de existencia (QA bloque 3, hallazgo 1).
 export const postComments = pgTable(
   'post_comments',
   {
-    id: uuid('id').primaryKey(),
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    clientId: uuid('client_id').notNull(),
     postId: uuid('post_id').notNull(),
     userId: uuid('user_id').notNull(),
     body: text('body').notNull(),
@@ -675,6 +678,7 @@ export const postComments = pgTable(
     ),
     check('post_comments_body_chk', sql`char_length(body) BETWEEN 1 AND 500 AND body = btrim(body)`),
     index('idx_post_comments_post').on(t.postId, t.createdAt, t.id),
+    unique('post_comments_client_key').on(t.postId, t.userId, t.clientId),
     index('idx_post_comments_user').on(t.userId),
   ],
 );

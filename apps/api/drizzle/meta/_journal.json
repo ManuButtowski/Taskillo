@@ -71,6 +71,13 @@
       "when": 1797529751099,
       "tag": "0009_photo_uploads",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797546781247,
+      "tag": "0010_comment_client_id",
+      "breakpoints": true
     }
   ]
 }

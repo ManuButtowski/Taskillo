@@ -202,28 +202,24 @@ export function postRoutes(ctx: AppContext) {
       tags,
       summary: 'Comentar una publicación',
       description:
-        'commentId es un UUID del cliente: el mismo otra vez devuelve el mismo comentario (200) sin duplicar; si es de otro comentario, 409 id_conflict. Límites postComment (10/min) y postCommentDay (200/día).',
+        'clientId es una clave de idempotencia del cliente: el mismo otra vez (mismo autor y publicación) devuelve el mismo comentario (200) sin duplicar, aunque el texto sea otro. El commentId lo genera el servidor. No hay 409: un clientId usado en otra publicación o por otra persona no choca. Límites postComment (10/min) y postCommentDay (200/día).',
       security,
       middleware: postGuard(ctx, 'postComment'),
       request: { params: postIdParam, body: { content: { 'application/json': { schema: CommentRequest } }, required: true } },
       responses: {
         201: { description: 'Comentario creado', content: { 'application/json': { schema: CommentResponse } } },
-        200: { description: 'Ya existía (mismo commentId)', content: { 'application/json': { schema: CommentResponse } } },
+        200: { description: 'Ya existía (mismo clientId)', content: { 'application/json': { schema: CommentResponse } } },
         ...common,
         404: notFound404,
-        409: errorResponse('id_conflict: el commentId ya es de otro comentario'),
         422: errorResponse('validation_error: El comentario debe tener entre 1 y 500 caracteres.'),
       },
     }),
     async (c) => {
-      const { commentId, body } = c.req.valid('json');
+      const { clientId, body } = c.req.valid('json');
       const normalized = normalizeCommentBody(body);
       if (normalized === null) return c.json(errorBody('validation_error', COMMENT_INVALID_MESSAGE), 422) as never;
-      const result = await addComment(ctx.db, c.get('userId'), c.req.param('postId'), commentId, normalized);
+      const result = await addComment(ctx.db, c.get('userId'), c.req.param('postId'), clientId, normalized);
       if ('denied' in result) return deny(c, result.denied);
-      if (result.kind === 'id_conflict') {
-        return c.json(errorBody('id_conflict', 'Ese identificador ya es de otro comentario.'), 409) as never;
-      }
       return respondStrict(c, ctx.logger, CommentResponse, { comment: result.comment }, result.kind === 'created' ? 201 : 200) as never;
     },
   );

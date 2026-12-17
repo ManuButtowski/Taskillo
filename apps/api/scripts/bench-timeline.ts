@@ -64,7 +64,7 @@ try {
     CROSS JOIN LATERAL (SELECT id FROM users WHERE id <> c.user_id ORDER BY md5(id::text || c.post_id::text) LIMIT 5) f
     WHERE c.post_id IS NOT NULL`;
   await s`
-    INSERT INTO post_comments (id, post_id, user_id, body)
+    INSERT INTO post_comments (client_id, post_id, user_id, body)
     SELECT gen_random_uuid(), c.post_id, f.id, '¡Bien!'
     FROM task_completions c
     CROSS JOIN LATERAL (SELECT id FROM users WHERE id <> c.user_id ORDER BY md5(c.post_id::text || id::text) LIMIT 3) f

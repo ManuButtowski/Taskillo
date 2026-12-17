@@ -230,7 +230,7 @@ export const SOCIAL_ROUTES: SocialRoute[] = [
     key: 'POST /api/v1/posts/:postId/comments',
     cover: P,
     limit: 'postComment',
-    send: (t, a, x) => postJson(t.app, `/posts/${x.postId}/comments`, { commentId: x.commentId, body: 'Hola' }, bearer(a)),
+    send: (t, a, x) => postJson(t.app, `/posts/${x.postId}/comments`, { clientId: x.commentId, body: 'Hola' }, bearer(a)),
   },
   {
     key: 'DELETE /api/v1/posts/:postId/comments/:commentId',

@@ -2,8 +2,11 @@
 // acceso a la publicación (una sola sentencia): sin acceso, la ruta da el 404 uniforme.
 // - Texto plano: se recorta; de 1 a 500 caracteres contados como puntos de código (como `char_length`);
 //   sin caracteres de control salvo el salto de línea. Se guarda tal cual (`<b>` es texto).
-// - Alta idempotente por `commentId` (UUID del cliente, principio III): el mismo id del mismo autor en la
-//   misma publicación devuelve el comentario que ya hay (200); un id que es de otro comentario → 409.
+// - Alta idempotente por `clientId` (UUIDv7 del cliente, principio III) con ámbito (publicación, autor,
+//   clave): el mismo `clientId` mío en la misma publicación devuelve el comentario que ya hay (200, con su
+//   texto original); en otra publicación o de otra persona nunca choca. El `commentId` público lo genera el
+//   servidor (migración 0010, T026). No hay 409: con un id del cliente único en toda la tabla, el conflicto
+//   decía si un comentario seguía existiendo en una publicación sin acceso (oráculo de existencia).
 // - Quién ve un comentario (`privacidad.json` → `comentarios`, `isActorVisible` y su SQL `actorVisible`):
 //   el mío siempre; el de otro, si tiene lo social encendido y no hay bloqueo en ningún sentido ni con
 //   quien mira ni con el dueño de la publicación.
@@ -149,27 +152,34 @@ export async function listComments(
   );
 }
 
-export type AddCommentResult = Denied | { kind: 'created' | 'existing'; comment: PostCommentOut } | { kind: 'id_conflict' };
+export type AddCommentResult = Denied | { kind: 'created' | 'existing'; comment: PostCommentOut };
 
-/** `body` ya normalizado (`normalizeCommentBody`). */
-export async function addComment(db: Db, viewer: string, postId: string, commentId: string, body: string): Promise<AddCommentResult> {
+/**
+ * `body` ya normalizado (`normalizeCommentBody`). `INSERT … ON CONFLICT ON CONSTRAINT
+ * post_comments_client_key DO NOTHING` y lectura por (post_id, user_id, client_id): si dos altas con la misma
+ * clave llegan a la vez, la segunda espera a que la primera confirme y lee su fila (READ COMMITTED: cada
+ * sentencia ve lo confirmado). Si esa fila desaparece entre las dos sentencias (la borró su autor), se
+ * vuelve a intentar el alta (hasta tres veces).
+ */
+export async function addComment(db: Db, viewer: string, postId: string, clientId: string, body: string): Promise<AddCommentResult> {
   return db.transaction(async (tx) => {
     const a = await access(tx, viewer, postId);
     if ('denied' in a) return a;
-    const inserted = (await tx.execute(sql`
-      INSERT INTO post_comments (id, post_id, user_id, body)
-      VALUES (${commentId}::uuid, ${postId}::uuid, ${viewer}::uuid, ${body})
-      ON CONFLICT (id) DO NOTHING
-      RETURNING id`)) as unknown as Array<{ id: string }>;
-    const [row] = (await tx.execute(sql`
-      SELECT ${commentColumns}
-      FROM post_comments pc
-      JOIN users u ON u.id = pc.user_id
-      JOIN task_completions c ON c.post_id = pc.post_id
-      WHERE pc.id = ${commentId}::uuid`)) as unknown as CommentRow[];
-    // El id ya era de otro comentario (de otra persona o de otra publicación): conflicto, sin revelar nada.
-    if (!row || row.user_id !== viewer || row.post_id !== postId.toLowerCase()) return { kind: 'id_conflict' as const };
-    return { kind: inserted.length > 0 ? ('created' as const) : ('existing' as const), comment: toComment(row, viewer) };
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const inserted = (await tx.execute(sql`
+        INSERT INTO post_comments (post_id, user_id, client_id, body)
+        VALUES (${postId}::uuid, ${viewer}::uuid, ${clientId}::uuid, ${body})
+        ON CONFLICT ON CONSTRAINT post_comments_client_key DO NOTHING
+        RETURNING id`)) as unknown as Array<{ id: string }>;
+      const [row] = (await tx.execute(sql`
+        SELECT ${commentColumns}
+        FROM post_comments pc
+        JOIN users u ON u.id = pc.user_id
+        JOIN task_completions c ON c.post_id = pc.post_id
+        WHERE pc.post_id = ${postId}::uuid AND pc.user_id = ${viewer}::uuid AND pc.client_id = ${clientId}::uuid`)) as unknown as CommentRow[];
+      if (row) return { kind: inserted.length > 0 ? ('created' as const) : ('existing' as const), comment: toComment(row, viewer) };
+    }
+    throw new Error('addComment: la fila del comentario desaparece una y otra vez');
   });
 }
 

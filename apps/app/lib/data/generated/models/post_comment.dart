@@ -4,6 +4,7 @@ import 'post_comment_author.dart';
 
 class PostComment {
   const PostComment({
+    /// Id del servidor (distinto del clientId con que se creó).
     required this.commentId,
     required this.author,
 
@@ -30,6 +31,7 @@ class PostComment {
     );
   }
 
+  /// Id del servidor (distinto del clientId con que se creó).
   final String commentId;
 
   final PostCommentAuthor author;
