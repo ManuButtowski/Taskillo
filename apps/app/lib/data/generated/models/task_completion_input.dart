@@ -5,6 +5,12 @@ class TaskCompletionInput {
     required this.taskId,
     required this.occurrenceDate,
     required this.completedAt,
+
+    /// Comentario del completado, texto plano de 1 a 200 caracteres tras recortar (vacío = null; sin caracteres de control salvo el salto de línea). Solo se aplica al dar de alta o revivir el completado.
+    this.comment,
+
+    /// Intención de publicar en el timeline (por defecto false). Solo se aplica al dar de alta o revivir, y solo publica si la tarea tiene un grupo vivo y visible para los amigos.
+    this.publish,
     this.additionalProperties = const {},
   });
 
@@ -13,6 +19,10 @@ class TaskCompletionInput {
         taskId: json["taskId"] as String,
         occurrenceDate: json["occurrenceDate"] as String,
         completedAt: DateTime.parse(json["completedAt"] as String).toUtc(),
+        comment: json.containsKey("comment")
+            ? json["comment"] as String?
+            : null,
+        publish: json.containsKey("publish") ? json["publish"] as bool : null,
         additionalProperties: {
           for (final entry in json.entries)
             if (!_knownKeys.contains(entry.key)) entry.key: entry.value,
@@ -25,7 +35,19 @@ class TaskCompletionInput {
 
   final DateTime completedAt;
 
-  static const _knownKeys = <String>{"taskId", "occurrenceDate", "completedAt"};
+  /// Comentario del completado, texto plano de 1 a 200 caracteres tras recortar (vacío = null; sin caracteres de control salvo el salto de línea). Solo se aplica al dar de alta o revivir el completado.
+  final String? comment;
+
+  /// Intención de publicar en el timeline (por defecto false). Solo se aplica al dar de alta o revivir, y solo publica si la tarea tiene un grupo vivo y visible para los amigos.
+  final bool? publish;
+
+  static const _knownKeys = <String>{
+    "taskId",
+    "occurrenceDate",
+    "completedAt",
+    "comment",
+    "publish",
+  };
 
   final Map<String, Object?> additionalProperties;
 
@@ -35,5 +57,7 @@ class TaskCompletionInput {
     "taskId": this.taskId,
     "occurrenceDate": this.occurrenceDate,
     "completedAt": this.completedAt.toUtc().toIso8601String(),
+    if (this.comment != null) "comment": this.comment,
+    if (this.publish != null) "publish": this.publish,
   };
 }

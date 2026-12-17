@@ -8,6 +8,7 @@ import { sql, type SQL } from 'drizzle-orm';
 import type { AnyPgTable } from 'drizzle-orm/pg-core';
 import { recomputeCupDay } from '../cups/recompute.js';
 import { taskCompletions, taskExceptions, taskGroups, tasks } from '../db/schema.js';
+import { canPublish } from '../posts/publish-rule.js';
 import { completionId, exceptionId } from './ids.js';
 import type { SqlExecutor } from './lock.js';
 import {
@@ -230,12 +231,18 @@ const taskDef: SyncEntityDef<TaskRowValue, TaskInputValue, TaskDb> = {
   // reciente que la marca de purga desaparecería sin que un dispositivo atrasado se enterase. Los
   // desmarcados se purgan solos a los 90 días (suben la marca) y la tarea cae en una pasada posterior.
   purgeGuard: sql`NOT EXISTS (SELECT 1 FROM task_completions c WHERE c.task_id = tasks.id)`,
-  // Borrar una tarea borra sus excepciones vivas. Sus completados no se tocan: conservan sus copas
-  // (spec 007) aunque su tarea no exista en ningún cliente.
+  // Borrar una tarea borra sus excepciones vivas. Sus completados siguen vivos: conservan sus copas
+  // (spec 007) aunque su tarea no exista en ningún cliente. Spec 009 (research R1): pierden la
+  // publicación y la foto (su título ya no existe para el dueño y no debe seguir a la vista; el
+  // disparador social borra los me gusta, comentarios y ocultaciones, y la recolección, la foto); el
+  // comentario y la copa se conservan. Pasan por sync_touch y llegan por el pull.
   onDeleted: async (tx, userId, id) => {
     await tx.execute(sql`
       UPDATE task_exceptions SET deleted_at = now()
       WHERE task_id = ${id} AND user_id = ${userId} AND deleted_at IS NULL`);
+    await tx.execute(sql`
+      UPDATE task_completions SET published_at = NULL, post_id = NULL, photo_key = NULL
+      WHERE task_id = ${id} AND user_id = ${userId} AND (published_at IS NOT NULL OR photo_key IS NOT NULL)`);
   },
 };
 
@@ -316,7 +323,8 @@ const taskExceptionDef: SyncEntityDef<TaskExceptionRowValue, TaskExceptionInputV
 type TaskCompletionDb = typeof taskCompletions.$inferSelect;
 /**
  * Entrada del completado tras `normalize`: lleva el día de copas y el día de recepción que calcula
- * el servidor.
+ * el servidor y, spec 009, el comentario recortado y la decisión de publicar (`publish` ya con la
+ * regla aplicada).
  */
 type NormalizedCompletion = TaskCompletionInputValue & { cupDate?: string; receivedOn?: string };
 
@@ -334,6 +342,11 @@ const taskCompletionDef: SyncEntityDef<TaskCompletionRowValue, NormalizedComplet
     completedAt: iso(r.completedAt),
     pointsAwarded: r.pointsAwarded,
     cupDate: r.cupDate,
+    comment: r.comment,
+    publishedAt: isoOrNull(r.publishedAt),
+    postId: r.postId,
+    // La clave de la foto nunca sale del servidor, ni al dueño (research R2).
+    hasPhoto: r.photoKey !== null,
     createdAt: iso(r.createdAt),
     updatedAt: iso(r.updatedAt),
     deletedAt: isoOrNull(r.deletedAt),
@@ -342,15 +355,25 @@ const taskCompletionDef: SyncEntityDef<TaskCompletionRowValue, NormalizedComplet
   }),
   // `cupDate` y `receivedOn` salen de `normalize` (nunca del cliente: no están en
   // TaskCompletionInput). La copa no se escribe aquí: la reparte cups_recompute_day.
+  // Spec 009 (research R2): solo se llega aquí al dar de alta o revivir (sobre un completado vivo,
+  // `sameContent` siempre da `unchanged`), así que `comment` y la publicación son los de quien
+  // completa. `publish` llega ya con la regla aplicada por normalize; el id de la publicación y la
+  // hora (en ms, como el cursor del timeline) los pone la base. photo_key nunca se escribe aquí.
   toValues: (i) => ({
     taskId: i.taskId,
     occurrenceDate: i.occurrenceDate,
     completedAt: new Date(i.completedAt),
     cupDate: i.cupDate,
     receivedOn: i.receivedOn,
+    comment: i.comment ?? null,
+    ...(i.publish === true
+      ? { publishedAt: sql`date_trunc('milliseconds', now())`, postId: sql`gen_random_uuid()` }
+      : {}),
   }),
   // Sin completedAt: completar dos veces la misma ocurrencia es `unchanged` y conserva la
-  // primera hora (SC-005).
+  // primera hora (SC-005). Spec 009 (guardia, research R2): tampoco compara `comment` ni
+  // `publish`: un dispositivo atrasado no puede volver a publicar algo retirado ni cambiar el
+  // comentario; después del alta, eso va por /me/completions/{id}/….
   sameContent: (r, i) => r.taskId === i.taskId.toLowerCase() && r.occurrenceDate === i.occurrenceDate,
   // completedAt = min(completedAt, now()) con el reloj del servidor, en milisegundos como la API.
   // Spec 007 (research R2): en la misma consulta, el día de copas con la zona del perfil vigente al
@@ -358,21 +381,47 @@ const taskCompletionDef: SyncEntityDef<TaskCompletionRowValue, NormalizedComplet
   // Spec 008 (research R4, FR-019): en la misma consulta, el día de hoy (now() de la base) en esa
   // zona: el día en que el servidor recibe el alta o el revivir. Nunca sale de la entrada del
   // cliente (se construye el objeto sin copiar campos desconocidos de `input`).
+  // Spec 009 (research R2; privacidad.json → publicar): en la misma consulta, la tarea del usuario y
+  // su grupo, para aplicar la regla de publicar cuando el servidor aplica el cambio (si el grupo dejó
+  // de ser visible mientras el móvil estaba sin red, no se publica).
   normalize: async (tx, userId, _id, input) => {
-    const [row] = await selectRows<{ at: string; cup_date: string; received_on: string }>(
+    const [row] = await selectRows<{
+      at: string;
+      cup_date: string;
+      received_on: string;
+      task_alive: boolean;
+      group_exists: boolean;
+      group_alive: boolean;
+      group_visible: boolean;
+    }>(
       tx,
       sql`SELECT to_char(c.at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at,
                  to_char((c.at AT TIME ZONE u.timezone)::date, 'YYYY-MM-DD') AS cup_date,
-                 to_char((now() AT TIME ZONE u.timezone)::date, 'YYYY-MM-DD') AS received_on
+                 to_char((now() AT TIME ZONE u.timezone)::date, 'YYYY-MM-DD') AS received_on,
+                 (t.id IS NOT NULL AND t.deleted_at IS NULL) AS task_alive,
+                 (g.id IS NOT NULL) AS group_exists,
+                 (g.id IS NOT NULL AND g.deleted_at IS NULL) AS group_alive,
+                 COALESCE(g.is_visible_to_friends, false) AS group_visible
           FROM (SELECT date_trunc('milliseconds', LEAST(${input.completedAt}::timestamptz, now())) AS at) c
-          JOIN users u ON u.id = ${userId}`,
+          JOIN users u ON u.id = ${userId}
+          LEFT JOIN tasks t ON t.id = ${input.taskId} AND t.user_id = u.id
+          LEFT JOIN task_groups g ON g.id = t.group_id AND g.user_id = u.id`,
     );
+    const r = row!;
+    const publish =
+      input.publish === true &&
+      canPublish({
+        taskAlive: r.task_alive,
+        group: r.group_exists ? { alive: r.group_alive, visible: r.group_visible } : null,
+      });
     return {
       taskId: input.taskId,
       occurrenceDate: input.occurrenceDate,
-      completedAt: row!.at,
-      cupDate: row!.cup_date,
-      receivedOn: row!.received_on,
+      completedAt: r.at,
+      cupDate: r.cup_date,
+      receivedOn: r.received_on,
+      comment: input.comment ?? null,
+      publish,
     };
   },
   validate: async (tx, userId, id, i) => {

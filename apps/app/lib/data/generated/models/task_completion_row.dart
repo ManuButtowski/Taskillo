@@ -12,6 +12,18 @@ class TaskCompletionRow {
 
     /// Día de copas: fecha de completedAt en la zona del perfil al completar.
     required this.cupDate,
+
+    /// Comentario del completado (texto plano, hasta 200 caracteres).
+    required this.comment,
+
+    /// Momento de la publicación en el timeline; null = no publicado.
+    required this.publishedAt,
+
+    /// Id aleatorio de la publicación (nuevo en cada publicación); null = no publicado.
+    required this.postId,
+
+    /// El completado tiene foto.
+    required this.hasPhoto,
     required this.createdAt,
     required this.updatedAt,
     required this.deletedAt,
@@ -21,6 +33,15 @@ class TaskCompletionRow {
   });
 
   factory TaskCompletionRow.fromJson(Map<String, Object?> json) {
+    if (!json.containsKey("comment")) {
+      throw ArgumentError("Missing required property: comment");
+    }
+    if (!json.containsKey("publishedAt")) {
+      throw ArgumentError("Missing required property: publishedAt");
+    }
+    if (!json.containsKey("postId")) {
+      throw ArgumentError("Missing required property: postId");
+    }
     if (!json.containsKey("deletedAt")) {
       throw ArgumentError("Missing required property: deletedAt");
     }
@@ -31,6 +52,12 @@ class TaskCompletionRow {
       completedAt: DateTime.parse(json["completedAt"] as String).toUtc(),
       pointsAwarded: _readJsonInteger(json["pointsAwarded"]),
       cupDate: json["cupDate"] as String,
+      comment: json["comment"] as String?,
+      publishedAt: json["publishedAt"] == null
+          ? null
+          : DateTime.parse(json["publishedAt"] as String).toUtc(),
+      postId: json["postId"] as String?,
+      hasPhoto: json["hasPhoto"] as bool,
       createdAt: DateTime.parse(json["createdAt"] as String).toUtc(),
       updatedAt: DateTime.parse(json["updatedAt"] as String).toUtc(),
       deletedAt: json["deletedAt"] == null
@@ -59,6 +86,18 @@ class TaskCompletionRow {
   /// Día de copas: fecha de completedAt en la zona del perfil al completar.
   final String cupDate;
 
+  /// Comentario del completado (texto plano, hasta 200 caracteres).
+  final String? comment;
+
+  /// Momento de la publicación en el timeline; null = no publicado.
+  final DateTime? publishedAt;
+
+  /// Id aleatorio de la publicación (nuevo en cada publicación); null = no publicado.
+  final String? postId;
+
+  /// El completado tiene foto.
+  final bool hasPhoto;
+
   final DateTime createdAt;
 
   final DateTime updatedAt;
@@ -76,6 +115,10 @@ class TaskCompletionRow {
     "completedAt",
     "pointsAwarded",
     "cupDate",
+    "comment",
+    "publishedAt",
+    "postId",
+    "hasPhoto",
     "createdAt",
     "updatedAt",
     "deletedAt",
@@ -94,6 +137,10 @@ class TaskCompletionRow {
     "completedAt": this.completedAt.toUtc().toIso8601String(),
     "pointsAwarded": this.pointsAwarded,
     "cupDate": this.cupDate,
+    "comment": this.comment,
+    "publishedAt": this.publishedAt?.toUtc().toIso8601String(),
+    "postId": this.postId,
+    "hasPhoto": this.hasPhoto,
     "createdAt": this.createdAt.toUtc().toIso8601String(),
     "updatedAt": this.updatedAt.toUtc().toIso8601String(),
     "deletedAt": this.deletedAt?.toUtc().toIso8601String(),

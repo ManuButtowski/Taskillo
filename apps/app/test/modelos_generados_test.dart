@@ -271,6 +271,11 @@ void main() {
             'completedAt': '2026-12-31T09:00:00.000Z',
             'pointsAwarded': 1,
             'cupDate': '2026-12-31',
+            // Spec 009: la parte social del completado (la clave de la foto nunca viaja).
+            'comment': 'Por fin',
+            'publishedAt': '2026-12-31T09:00:01.234Z',
+            'postId': '01890000-0000-4000-8000-000000000001',
+            'hasPhoto': true,
             ...meta,
           },
         ],
@@ -282,6 +287,10 @@ void main() {
       expect(r.taskCompletions.single!.occurrenceDate, '2026-12-31');
       expect(r.taskCompletions.single!.pointsAwarded, 1);
       expect(r.taskCompletions.single!.cupDate, '2026-12-31');
+      expect(r.taskCompletions.single!.comment, 'Por fin');
+      expect(r.taskCompletions.single!.publishedAt, DateTime.utc(2026, 12, 31, 9, 0, 1, 234));
+      expect(r.taskCompletions.single!.postId, '01890000-0000-4000-8000-000000000001');
+      expect(r.taskCompletions.single!.hasPhoto, isTrue);
     });
 
     test('UpdateMeRequest admite la zona horaria', () {

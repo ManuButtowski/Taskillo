@@ -863,6 +863,33 @@
             "description": "Día de copas: fecha de completedAt en la zona del perfil al completar.",
             "example": "2026-12-15"
           },
+          "comment": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Comentario del completado (texto plano, hasta 200 caracteres)."
+          },
+          "publishedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Momento de la publicación en el timeline; null = no publicado."
+          },
+          "postId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Id aleatorio de la publicación (nuevo en cada publicación); null = no publicado."
+          },
+          "hasPhoto": {
+            "type": "boolean",
+            "description": "El completado tiene foto."
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -894,6 +921,10 @@
           "completedAt",
           "pointsAwarded",
           "cupDate",
+          "comment",
+          "publishedAt",
+          "postId",
+          "hasPhoto",
           "createdAt",
           "updatedAt",
           "deletedAt",
@@ -1186,6 +1217,18 @@
           "completedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "comment": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200,
+            "description": "Comentario del completado, texto plano de 1 a 200 caracteres tras recortar (vacío = null; sin caracteres de control salvo el salto de línea). Solo se aplica al dar de alta o revivir el completado."
+          },
+          "publish": {
+            "type": "boolean",
+            "description": "Intención de publicar en el timeline (por defecto false). Solo se aplica al dar de alta o revivir, y solo publica si la tarea tiene un grupo vivo y visible para los amigos."
           }
         },
         "required": [

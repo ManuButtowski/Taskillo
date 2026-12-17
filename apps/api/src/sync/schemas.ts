@@ -2,7 +2,7 @@
 // La 003 añade entidades: un valor en SYNC_ENTITIES, un campo opcional en PushChange y PushResult
 // y un array en PullResponse (FR-012).
 import { z } from '@hono/zod-openapi';
-import { PRIVATE_SCHEDULE_MODES } from '../db/schema.js';
+import { COMPLETION_COMMENT_MAX, PRIVATE_SCHEDULE_MODES } from '../db/schema.js';
 
 export const SYNC_ENTITIES = ['taskGroup', 'task', 'taskException', 'taskCompletion'] as const;
 export const SyncEntity = z.enum(SYNC_ENTITIES).openapi('SyncEntity');
@@ -276,14 +276,53 @@ export const TaskCompletionInputBody = z
     taskId: z.string().openapi({ format: 'uuid' }),
     occurrenceDate: z.string().openapi({ pattern: DATE_PATTERN }),
     completedAt: z.string().openapi({ format: 'date-time' }),
+    // Spec 009 (research R2): `unknown` a propósito, como isVisibleInWidget: se publican con su tipo,
+    // pero los comprueba TaskCompletionInput, para que un valor mal formado dé `rejected` en ese
+    // cambio y no `422` del lote.
+    comment: z.unknown().optional().openapi({
+      type: ['string', 'null'],
+      maxLength: COMPLETION_COMMENT_MAX,
+      description:
+        'Comentario del completado, texto plano de 1 a 200 caracteres tras recortar (vacío = null; sin caracteres de control salvo el salto de línea). Solo se aplica al dar de alta o revivir el completado.',
+    }),
+    publish: z.unknown().optional().openapi({
+      type: 'boolean',
+      description:
+        'Intención de publicar en el timeline (por defecto false). Solo se aplica al dar de alta o revivir, y solo publica si la tarea tiene un grupo vivo y visible para los amigos.',
+    }),
   })
   .openapi('TaskCompletionInput');
 
-/** Lo que valida el servicio para un completado (el servidor guarda min(completedAt, now())). */
+/** Caracteres de control (C0, DEL y C1) salvo el salto de línea. */
+const CONTROL_EXCEPT_NEWLINE = /[\u0000-\u0009\u000B-\u001F\u007F-\u009F]/;
+
+/**
+ * Comentario del completado (spec 009, contracts/api.md §1): texto plano, se recorta; vacío o solo
+ * espacios = null; de 1 a 200 caracteres contados como puntos de código (como char_length); sin
+ * caracteres de control salvo `\n`. Lo usan el push y `PUT /me/completions/{id}/comment`.
+ */
+export const CompletionComment = z
+  .string()
+  .nullable()
+  .transform((v) => (v === null ? null : v.trim() === '' ? null : v.trim()))
+  .refine((v) => v === null || [...v].length <= COMPLETION_COMMENT_MAX, {
+    message: `el comentario no puede pasar de ${COMPLETION_COMMENT_MAX} caracteres`,
+  })
+  .refine((v) => v === null || !CONTROL_EXCEPT_NEWLINE.test(v), {
+    message: 'el comentario no admite caracteres de control',
+  });
+
+/**
+ * Lo que valida el servicio para un completado (el servidor guarda min(completedAt, now())). Spec 009:
+ * `comment` y `publish` (opcionales). publishedAt, postId, photoKey y hasPhoto nunca se leen de la
+ * entrada: z.object los descarta y normalize construye la entrada campo a campo.
+ */
 export const TaskCompletionInput = z.object({
   taskId: Uuid,
   occurrenceDate: DateOnly,
   completedAt: IsoDateTime,
+  comment: CompletionComment.optional(),
+  publish: z.boolean().optional(),
 });
 export type TaskCompletionInputValue = z.infer<typeof TaskCompletionInput>;
 
@@ -296,6 +335,11 @@ export const TaskCompletionRow = z
     // Spec 007 (research R1 y R2): los decide el servidor; no están en TaskCompletionInput.
     pointsAwarded: z.number().int().min(0).max(1).openapi({ description: 'Copa del completado (0 o 1). La reparte el servidor: los primeros completados vivos del día por hora, hasta el tope diario.' }),
     cupDate: z.string().openapi({ pattern: DATE_PATTERN, description: 'Día de copas: fecha de completedAt en la zona del perfil al completar.', example: '2026-12-15' }),
+    // Spec 009 (research R2): la parte social. La clave de la foto nunca sale del servidor.
+    comment: z.string().nullable().openapi({ description: 'Comentario del completado (texto plano, hasta 200 caracteres).' }),
+    publishedAt: IsoDateTime.nullable().openapi({ description: 'Momento de la publicación en el timeline; null = no publicado.' }),
+    postId: Uuid.nullable().openapi({ description: 'Id aleatorio de la publicación (nuevo en cada publicación); null = no publicado.' }),
+    hasPhoto: z.boolean().openapi({ description: 'El completado tiene foto.' }),
     ...RowMeta,
   })
   .openapi('TaskCompletionRow');

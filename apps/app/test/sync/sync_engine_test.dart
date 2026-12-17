@@ -238,6 +238,11 @@ Map<String, Object?> filaCompletado(
   'completedAt': completedAt,
   'pointsAwarded': pointsAwarded,
   'cupDate': cupDate,
+  // Spec 009: la parte social que el pull siempre trae (la app aún no la guarda).
+  'comment': null,
+  'publishedAt': null,
+  'postId': null,
+  'hasPhoto': false,
   'createdAt': '2026-11-27T09:00:00.000Z',
   'updatedAt': '2026-11-27T10:00:00.000Z',
   'deletedAt': deleted ? '2026-11-27T11:00:00.000Z' : null,
