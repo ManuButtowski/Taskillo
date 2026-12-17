@@ -24,6 +24,7 @@ externo). Detalle y alternativas en `specs/009-timeline-y-fotos/research.md` (R0
 | 2026-12-17 | Comentarios con id del cliente (idempotentes) y borrado real (sin `deleted_at`) | Doble envío sin duplicar; el texto borrado no se conserva (R8) | Opus |
 | 2026-12-17 | Timeline como primer segmento de Social ("Timeline · Ranking · Amigos"), detalle en `/social/publicaciones/:postId`, historial en `/perfil/historial` | Sigue la estructura de la 008 sin tocar las cinco pestañas (R9) | Opus |
 | 2026-12-17 | Nada del timeline en disco: fuentes en memoria con el usuario en la clave, caché de imágenes vaciada al cambiar de sesión, sin `Authorization` hacia R2 | FR-013 y la lección del hallazgo 1 del cierre de la 008 (R9) | Opus |
+| 2026-12-17 | **Corrección (bloque 2)**: la cuota de 20 fotos en 24 h se cuenta en una tabla nueva `photo_uploads` (`user_id` en cascada, `created_at`, sin clave de foto; purgada a las 24 h en cada pasada de la recolección), con migración nueva `0009_photo_uploads` (la 0008 no se edita: ya está aplicada en bases de desarrollo y la CI); cuentan también las subidas fallidas; se quita `idx_photo_objects_owner_created`. Tarea T025 | Contar filas de `photo_objects` fallaba: la recolección borra la de una foto quitada o sustituida, y subir y quitar en bucle no llegaba nunca a 20 (~14 400 `PUT` de pago al día, solo frenados por el 10/min); las fallidas tampoco contaban. Un registro aparte separa "subida que cuenta" de "objeto que puede estar en R2": la recolección y SC-007 no cambian y la cuota sigue siendo un `count` + alta bajo el cerrojo `2009`. Descartadas: marca de borrado en `photo_objects` (cambia la recolección y SC-007, fila con clave que no debe volver a enlazarse), contador por día (ventana fija, 40 seguidas a medianoche) y tope en memoria (se reinicia) (R5) | Opus |
 | 2026-12-17 | Compresión: códec de Flutter para decodificar y reducir + codificador WebP del paquete `image` 4.13.1 (MIT, ya en `pubspec.lock`) en un aislado; `image_picker` (BSD-3, flutter.dev) para elegir la foto | Funciona igual en Android y Windows sin binarios nuevos; `flutter_image_compress` no tiene Windows (R9) | Opus |
 
 ## Dependencias nuevas
@@ -82,4 +83,9 @@ de desplegar (T024).
 - **Dos dispositivos completan la misma ocurrencia**: el comentario y la intención de publicar del segundo se
   pierden (la app avisa); se puede publicar o comentar después desde el historial.
 - **Límites de comentarios en memoria**: se reinician al reiniciar la API (la cuota de fotos no).
+- **Una caída de R2 gasta cuota**: las subidas fallidas cuentan (T025), así que reintentos durante una caída
+  pueden agotar las 20 del día. Lo limitan el `Retry-After` que respeta la app y el 10/min; se prefiere al
+  riesgo de coste.
+- **Rastro de subidas**: `photo_uploads` guarda quién subió y cuándo durante 24 h (sin clave ni contenido);
+  se borra con la cuenta.
 - La deuda S2 sigue en `sync/*` (las rutas nuevas llevan `requireLiveSession`).

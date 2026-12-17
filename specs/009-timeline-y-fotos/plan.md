@@ -42,7 +42,8 @@ SigV4 con `node:crypto` y `fetch`). App: Riverpod, drift, go_router, dio, `mater
 pasa a directa).
 
 **Storage**: PostgreSQL 16, migración `0008_timeline` (columnas en `task_completions`, tablas
-`photo_objects`, `post_likes`, `post_comments`, `hidden_posts`, disparador `trg_task_completions_social`).
+`photo_objects`, `post_likes`, `post_comments`, `hidden_posts`, disparador `trg_task_completions_social`) y
+migración `0009_photo_uploads` (registro de subidas para la cuota de fotos; corrección del bloque 2, T025).
 Cloudflare R2 (bucket `taskillo-assets`, privado) por la interfaz `PhotoStorage`; en memoria en los tests.
 SQLite con drift v7 (columnas en `task_completions` y tabla `pending_photos`).
 
@@ -76,7 +77,7 @@ principio III (tabla final).*
 | I. Fricción cero | Completar desde la lista sigue siendo un toque y nunca publica. En la ficha, comentario, foto y casilla son opcionales y están plegados: sin tocarlos, Completar es el de siempre. La compresión va en un aislado; la foto se sube después sin bloquear. |
 | II. Privacidad soberana (sin excepciones) | Casilla desmarcada por defecto y solo con grupo visible; nada se publica desde lista, widget ni notificación (guardia). Filtro de §5.5 punto 3 en SQL, con la puerta de la 008 (R6) y el 404 uniforme; tipos de salida en lista blanca y estrictos; ids de publicación aleatorios; me gusta y comentarios con el mismo filtro y conteos coherentes (R8); fotos solo con URL prefirmada de 300 s emitida tras el filtro (punto 5), metadatos EXIF/GPS eliminados en el servidor, borrado garantizado por referencias (R5). Nada del timeline en el dispositivo y limpieza al cambiar de cuenta (R9). Las decisiones nuevas de privacidad se toman aquí, con Opus. |
 | III. Local-first | Completar con comentario e intención de publicar funciona sin conexión (drift + cola) y la foto espera en `pending_photos` hasta 7 días. El timeline y las reacciones necesitan el estado de otros y van por red (como la 008). **Excepción:** tras el alta, publicar, retirar, el comentario y la foto se cambian con red (R2); ver "Complexity Tracking". |
-| IV. Coste 0 € | R2 en su capa gratuita (10 GB); la subida pasa por la API para que nadie pueda llenar el bucket (R3); cuota de 20 fotos/24 h por usuario. Dependencias nuevas gratuitas (`image_picker`, BSD-3) y ninguna en la API. Revisar límites de R2 antes de desplegar (T024). |
+| IV. Coste 0 € | R2 en su capa gratuita (10 GB); la subida pasa por la API para que nadie pueda llenar el bucket (R3); cuota de 20 fotos/24 h por usuario en `photo_uploads` (cuenta toda subida intentada, también las quitadas, sustituidas o fallidas). Dependencias nuevas gratuitas (`image_picker`, BSD-3) y ninguna en la API. Revisar límites de R2 antes de desplegar (T024). |
 | V. Portabilidad | Interfaz `PhotoStorage` con implementación S3 genérica (SigV4, estilo de ruta) y configuración por variables (`R2_*`); PostgreSQL estándar (`gen_random_uuid()` es del núcleo desde la 13, disparador PL/pgSQL, sin extensiones). |
 | VI. Alcance mínimo | Solo lo que pide la spec: sin foto de perfil, sin denunciar, sin notificaciones push de me gusta o comentarios, sin "quién dio me gusta", sin editar comentarios de publicaciones, sin deshacer el ocultar, sin galería ni descarga. El comentario del completado se puede cambiar después porque publicar más tarde desde el historial lo necesita (duda 6). |
 | VII. Tests primero (sin excepciones) | Privacidad con tests sobre el cuerpo HTTP en bruto (oráculo), escritos antes del código: acceso a publicaciones, 404 uniforme, timeline, comentarios y me gusta, URLs de foto; sincronización de la parte social (dispositivo atrasado, alta sin red, desmarcar); sesión viva en las rutas nuevas (autenticación). |
@@ -121,6 +122,7 @@ packages/contrato/
 
 apps/api/
 ├── drizzle/0008_timeline.sql          # columnas, tablas, disparador, índices
+├── drizzle/0009_photo_uploads.sql     # registro de subidas para la cuota (T025)
 ├── scripts/                           # bench-timeline.ts, r2-check.ts (fuera de la CI)
 ├── src/
 │   ├── config.ts                      # R2_* (las cuatro o ninguna)

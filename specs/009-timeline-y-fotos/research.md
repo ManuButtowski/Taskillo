@@ -237,10 +237,23 @@ los tests y `r2:check` contra R2 basta).
   fotos sin referencia (`push`, retirar, sustituir o quitar la foto) — así "deja de servirse al instante"
   —, y un barrido cada 10 minutos dentro del proceso de la API (como la purga diaria de `maintenance.ts`:
   sin cron ni servicio aparte), por lotes de 100.
-- **Cuotas**: **20 fotos por usuario en 24 horas** (FR-009, supuesto de la spec) contadas en
-  `photo_objects` (sin las fallidas) dentro de un cerrojo por usuario, así que dos subidas a la vez no la
-  pasan; persiste aunque la API se reinicie. Además, 10 subidas por minuto en memoria (frena reintentos en
-  bucle).
+- **Cuotas**: **20 fotos por usuario en 24 horas** (FR-009, supuesto de la spec), ventana deslizante,
+  contadas en la tabla **`photo_uploads`** (migración `0009`, corrección del 2026-12-17) dentro del cerrojo
+  `2009` del usuario, en la misma transacción que da de alta el registro en `photo_objects`: dos subidas a
+  la vez no la pasan y persiste aunque la API se reinicie. Cuentan todas las subidas que llegan a
+  intentarse contra el almacenamiento, también las fallidas. Además, 10 subidas por minuto en memoria
+  (frena reintentos en bucle).
+  - *Corrección (bloque 2)*: la primera versión contaba filas de `photo_objects` sin las fallidas. La
+    recolección borra la fila de una foto quitada o sustituida, así que subir y quitar en bucle nunca
+    llegaba a 20 (solo lo frenaba el límite de 10/min: ~14 400 `PUT` al día, cada uno una operación de
+    clase A de R2), y un `PUT` fallido tampoco contaba. Alternativas valoradas: (a) marca de borrado en
+    `photo_objects` que conserve la fila 24 h: mezcla "objeto que puede estar en R2" con "subida que
+    cuenta", obliga a cambiar la consulta de la recolección, sus tests y el de SC-007 (filas que siguen ahí
+    tras borrar la cuenta) y deja una fila con clave que habría que impedir enlazar; (b) contador por
+    usuario y día: es una ventana fija (40 seguidas alrededor de medianoche) y no da `Retry-After` exacto;
+    tope diario en memoria: se reinicia con cada despliegue (lo que ya se descartó). **Elegida**: registro
+    de subidas aparte, sin clave, purgado a las 24 h: la recolección y SC-007 no cambian, y la cuota es un
+    simple `count` bajo el mismo cerrojo.
 
 **Residuo aceptado: una URL ya emitida.** Una URL prefirmada es un portador: quien la tenga puede leer la
 foto hasta que caduque (300 s). Tras retirar o desmarcar, la pasada inmediata borra el objeto y la URL deja
@@ -427,7 +440,7 @@ amigos (M08 dice que se conservan y los ve quien tenga acceso) **(duda 3)**.
 | `postComment` + `postCommentDay` | 10/min y 200/día | escribir comentarios |
 | `socialWrite` (008) | 30/min | borrar comentario, ocultar |
 | `completionSocial` | 30/min | publicar, retirar, comentario del completado, quitar foto, URL de mi foto |
-| `photoUpload` | 10/min (memoria) + **20 en 24 h** (base, R5) | subir foto |
+| `photoUpload` | 10/min (memoria) + **20 en 24 h** (base, `photo_uploads`, R5) | subir foto |
 
 El 429 lleva `Retry-After` y llega antes de consultar nada. Los límites en memoria se reinician con la API
 (como los de la 008); la cuota de fotos no.

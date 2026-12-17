@@ -37,8 +37,10 @@ $1 AND NOT EXISTS (...)`; la FK `RESTRICT` impide borrar uno enlazado). Lotes de
 `FOR UPDATE SKIP LOCKED`. Índice de apoyo: `idx_task_completions_photo (photo_key) WHERE photo_key IS NOT
 NULL`.
 
-**Cuota**: `count(*) FROM photo_objects WHERE owner_id = $1 AND NOT upload_failed AND created_at > now() -
-interval '24 hours'` < 20, bajo `pg_advisory_xact_lock(2009, hashtext(user_id))`.
+**Cuota**: ~~`count(*) FROM photo_objects ...`~~ **sustituida por la migración `0009_photo_uploads`** (ver
+"Servidor: migración `0009_photo_uploads`" más abajo): `photo_objects` pierde filas cuando la recolección
+borra una foto quitada o sustituida, así que no sirve para contar subidas. `idx_photo_objects_owner_created`
+se elimina en la 0009 (solo servía a la cuota).
 
 **Enlace**: solo dentro de la petición que subió la clave y si `created_at > now() - interval '10 minutes'`
 (defensa: la recolección nunca toca una clave fresca sin enlazar).
@@ -148,6 +150,49 @@ constantes `COMPLETION_COMMENT_MAX = 200`, `POST_COMMENT_MAX = 500`, `PHOTO_MAX_
 | `R2_BUCKET` | nombre de bucket S3 (`taskillo-assets` en producción) | |
 
 Las cuatro o ninguna. Sin ninguna: fotos desactivadas (`photos_disabled` en el log al arrancar).
+
+## Servidor: migración `0009_photo_uploads` (corrección del bloque 2, T025)
+
+Decidida el 2026-12-17 tras el bloque 2 (`decisiones.md`; research R5 "Cuota"). La 0008 ya está aplicada y
+commiteada: **no se edita**; la corrección es una migración nueva, generada con
+`pnpm db:generate --name photo_uploads` y revisada a mano. Todo en una transacción.
+
+### `photo_uploads`: registro de subidas para la cuota
+
+Una fila por cada subida que **llega a intentarse contra el almacenamiento** (validada y reservada), se
+complete, falle (`upload_failed`) o se quede sin enlazar. Independiente de `photo_objects`: la recolección
+no la toca salvo para purgar lo de más de 24 h. No es sincronizable. **No guarda la clave de la foto** (nada
+la une al objeto, que puede no existir ya).
+
+| Columna | Tipo | Regla |
+| :--- | :--- | :--- |
+| `id` | `BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY` | |
+| `user_id` | `UUID NOT NULL` | FK `photo_uploads_user_fkey` → `users(id) ON DELETE CASCADE` |
+| `created_at` | `TIMESTAMPTZ NOT NULL DEFAULT now()` | |
+
+- `idx_photo_uploads_user_created (user_id, created_at)`: cuota de 24 h.
+- `DROP INDEX idx_photo_objects_owner_created` (ya no lo usa nadie).
+- **Relleno** en la misma migración: `INSERT INTO photo_uploads (user_id, created_at) SELECT owner_id,
+  created_at FROM photo_objects WHERE owner_id IS NOT NULL AND created_at > now() - interval '24 hours'`
+  (incluidas las `upload_failed`), para que una base con subidas recientes no regale cuota al migrar.
+
+**Cuota** (`apps/api/src/photos/upload.ts`), en **una** transacción bajo
+`pg_advisory_xact_lock(2009, hashtext(user_id))`:
+
+1. `SELECT count(*), min(created_at) FROM photo_uploads WHERE user_id = $1 AND created_at > now() -
+   interval '24 hours'`; si `count >= 20` → `quota` con `Retry-After = ceil(min(created_at) + 24 h - now())`
+   (mínimo 1).
+2. Si no, `INSERT INTO photo_uploads (user_id)` **y** `INSERT INTO photo_objects (...)` en la misma
+   transacción.
+
+Cuentan **todas** las reservas: las que acaban bien, las `upload_failed` (el `PUT` se intentó y R2 pudo
+cobrarlo o guardarlo) y las que no llegan a enlazarse porque el completado desapareció. **No** cuentan las
+rechazadas antes de reservar (no es WebP válido, demasiado grande, completado ajeno, fotos desactivadas):
+no tocan el almacenamiento.
+
+**Purga**: cada pasada de la recolección (`collectPhotos`) termina con `DELETE FROM photo_uploads WHERE
+created_at < now() - interval '24 hours'` (sin cerrojo: una fila de más de 24 h ya no cuenta). Borrar la
+cuenta borra sus filas en cascada.
 
 ## Servidor: tipos de salida (no son filas)
 
