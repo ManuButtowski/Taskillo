@@ -254,6 +254,8 @@ describe('con la base', () => {
       groupId,
       date: '2026-12-16',
       completionId: uuidv7(),
+      postId: uuidv7(),
+      commentId: uuidv7(),
     });
     return { ana, bea, carla, ids };
   }
@@ -280,6 +282,8 @@ describe('con la base', () => {
       groupId: randomUUID(),
       date: '2026-12-16',
       completionId: randomUUID(),
+      postId: randomUUID(),
+      commentId: randomUUID(),
     };
     const capture = async (send: () => Response | Promise<Response>) => {
       clock.sleeps = [];
@@ -334,6 +338,7 @@ describe('con la base', () => {
       read: ['socialRead'],
       completionSocial: ['completionSocial'],
       photoUpload: ['photoUpload'],
+      timelineRead: ['timelineRead'],
     };
     for (const route of SOCIAL_ROUTES) {
       limiter.keys = [];

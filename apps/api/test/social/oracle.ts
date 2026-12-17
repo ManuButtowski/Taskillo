@@ -96,11 +96,29 @@ function jsonStrings(text: string): string[] {
  * recortada (su primer 75 %). Y ningún UUID del cuerpo (con o sin guiones) puede existir en la base.
  */
 export async function oracleFindings(sql: Sql, ownerId: string, text: string, opts: OracleOptions = {}): Promise<string[]> {
+  const found = findStrings(text, await forbiddenStrings(sql, ownerId, opts));
+  for (const id of uuidsIn(text)) {
+    if (!opts.forbidOwnerId && id === ownerId.toLowerCase()) continue;
+    const [row] = await sql<{ n: string }[]>`
+      SELECT (SELECT count(*) FROM tasks WHERE id = ${id}) + (SELECT count(*) FROM task_groups WHERE id = ${id})
+           + (SELECT count(*) FROM task_exceptions WHERE id = ${id}) + (SELECT count(*) FROM task_completions WHERE id = ${id})
+           + (SELECT count(*) FROM users WHERE id = ${id} AND id <> ${ownerId}) AS n`;
+    if (Number(row!.n) > 0) found.push(`uuid existente: ${id}`);
+  }
+  return found;
+}
+
+/**
+ * Las cadenas de `list` que aparecen en `text` en cualquiera de sus formas (literal, escapada en JSON,
+ * sin mayúsculas ni diacríticos, sin espacios, un uuid sin guiones o recortada). Lo usa también el
+ * oráculo de las publicaciones (test/posts/post-oracle.ts).
+ */
+export function findStrings(text: string, list: Iterable<string>): string[] {
   const raw = text.toLowerCase();
   const decoded = jsonStrings(text).join('\u0000');
   const haystacks = [raw, fold(text), squash(text), fold(decoded), squash(decoded)];
   const found: string[] = [];
-  for (const s of await forbiddenStrings(sql, ownerId, opts)) {
+  for (const s of list) {
     const json = JSON.stringify(s).slice(1, -1);
     const forms = new Set(
       [
@@ -116,19 +134,16 @@ export async function oracleFindings(sql: Sql, ownerId: string, text: string, op
     if (sq.length >= TRUNCATE_FROM) forms.add(sq.slice(0, Math.ceil(sq.length * 0.75)));
     if ([...forms].some((f) => f.length > 0 && haystacks.some((h) => h.includes(f)))) found.push(s);
   }
+  return found;
+}
+
+/** Los UUID del cuerpo (con o sin guiones), en minúsculas y con guiones. */
+export function uuidsIn(text: string): string[] {
   const dashed = text.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi) ?? [];
   const bare = (text.match(/(?<![0-9a-f-])[0-9a-f]{32}(?![0-9a-f-])/gi) ?? []).map(
     (h) => `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`,
   );
-  for (const id of new Set([...dashed, ...bare].map((u) => u.toLowerCase()))) {
-    if (!opts.forbidOwnerId && id === ownerId.toLowerCase()) continue;
-    const [row] = await sql<{ n: string }[]>`
-      SELECT (SELECT count(*) FROM tasks WHERE id = ${id}) + (SELECT count(*) FROM task_groups WHERE id = ${id})
-           + (SELECT count(*) FROM task_exceptions WHERE id = ${id}) + (SELECT count(*) FROM task_completions WHERE id = ${id})
-           + (SELECT count(*) FROM users WHERE id = ${id} AND id <> ${ownerId}) AS n`;
-    if (Number(row!.n) > 0) found.push(`uuid existente: ${id}`);
-  }
-  return found;
+  return [...new Set([...dashed, ...bare].map((u) => u.toLowerCase()))];
 }
 
 /** Falla el test si el oráculo encuentra algo en `text`. */

@@ -16,6 +16,7 @@ import { limitBody } from '../lib/body-limit.js';
 import { errorBody, validationHook } from '../lib/errors.js';
 import { LIMITS, rateLimit } from '../lib/rate-limit.js';
 import { uploadPhoto } from '../photos/upload.js';
+import { PhotoUrl } from '../posts/schemas.js';
 import { PHOTO_URL_TTL_SECONDS } from '../photos/storage.js';
 import {
   myCompletionPhotoKey,
@@ -38,12 +39,8 @@ const PHOTO_UPLOAD_PATH = /\/me\/completions\/[^/]+\/photo$/;
 
 const params = z.object({ completionId: z.string().openapi({ format: 'uuid' }) });
 const CompletionResponse = z.object({ taskCompletion: TaskCompletionRow }).openapi('CompletionResponse');
-const PhotoUrlResponse = z
-  .object({
-    url: z.string().openapi({ format: 'uri', description: 'URL de lectura firmada; sirve la foto hasta expiresAt.' }),
-    expiresAt: z.string().datetime(),
-  })
-  .openapi('PhotoUrl');
+// El mismo tipo que la foto de una publicación (estricto).
+const PhotoUrlResponse = PhotoUrl;
 const CommentRequest = z.object({ comment: CompletionComment }).strict().openapi('CompletionCommentRequest');
 
 const ok200 = { description: 'El completado', content: { 'application/json': { schema: CompletionResponse } } };

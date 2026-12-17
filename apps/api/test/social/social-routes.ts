@@ -20,12 +20,15 @@ export interface SampleIds {
   date: string;
   /** Spec 009: un completado (de quien recibe la petición o ajeno, según el guardia). */
   completionId: string;
+  /** Spec 009: una publicación y un comentario (de otra persona, según el guardia). */
+  postId: string;
+  commentId: string;
 }
 
 export type Cover = { kind: 'matrix' } | { kind: 'idempotent' } | { kind: 'exempt'; reason: string };
 
 /** Spec 009: las rutas de mi completado tienen sus propios límites (research R10). */
-export type RouteLimitKind = SocialLimitKind | 'completionSocial' | 'photoUpload';
+export type RouteLimitKind = SocialLimitKind | 'completionSocial' | 'photoUpload' | 'timelineRead';
 
 export interface SocialRoute {
   /** `MÉTODO /ruta` con el formato de Hono (`:param`), con el prefijo `/api/v1`. */
@@ -180,16 +183,30 @@ export const SOCIAL_ROUTES: SocialRoute[] = [
         }),
     }),
   ),
+  // Spec 009 (contracts/api.md §3): timeline y detalle.
+  {
+    key: 'GET /api/v1/timeline',
+    cover: exempt('sin destino: publicaciones de mis amigos, con el filtro en SQL (timeline-privacy.test.ts)'),
+    limit: 'timelineRead',
+    send: (t, a) => getJson(t.app, '/timeline', bearer(a)),
+  },
+  {
+    key: 'GET /api/v1/posts/:postId',
+    cover: exempt('matriz de publicaciones de privacidad.json (ruta post): T011'),
+    limit: 'timelineRead',
+    send: (t, a, x) => getJson(t.app, `/posts/${x.postId}`, bearer(a)),
+  },
 ];
 
 /** ¿La ruta pertenece a la superficie social que vigilan los guardias? */
 export const isSocialPath = (path: string) =>
   /^\/api\/v1\/(social|friends|blocks|invites)(\/|$)/.test(path) ||
   /^\/api\/v1\/groups\/:groupId\/privacy$/.test(path) ||
-  /^\/api\/v1\/me\/completions\//.test(path);
+  /^\/api\/v1\/me\/completions\//.test(path) ||
+  /^\/api\/v1\/(timeline|posts)(\/|$)/.test(path);
 
 /**
  * Ficheros de rutas de la superficie social: ninguno puede escribir un 404 a mano (solo
  * `socialNotFound`). Cualquier fichero de `src/routes/` que importe de `../social/` debe estar aquí.
  */
-export const SOCIAL_ROUTE_FILES = ['social.ts', 'invites.ts', 'group-privacy.ts', 'completions.ts'];
+export const SOCIAL_ROUTE_FILES = ['social.ts', 'invites.ts', 'group-privacy.ts', 'completions.ts', 'posts.ts'];

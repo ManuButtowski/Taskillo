@@ -50,6 +50,8 @@ export const LIMITS = {
   completionSocial: { max: 30, windowMs: MINUTE },
   /** Spec 009: subir una foto (frena reintentos en bucle; la cuota de 20 en 24 h va en la base). */
   photoUpload: { max: 10, windowMs: MINUTE },
+  /** Spec 009 (research R10): timeline, detalle de una publicación y sus comentarios. */
+  timelineRead: { max: 120, windowMs: MINUTE },
 } as const satisfies Record<string, Limit>;
 
 export type Clock = () => number;

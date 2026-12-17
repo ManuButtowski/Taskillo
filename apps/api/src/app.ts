@@ -16,6 +16,7 @@ import { NoopPushSender, type PushSender } from './push/sender.js';
 import { dbTargetStore } from './push/targets.js';
 import { authRoutes } from './routes/auth.js';
 import { completionRoutes } from './routes/completions.js';
+import { postRoutes } from './routes/posts.js';
 import { gamificationRoutes } from './routes/gamification.js';
 import { health } from './routes/health.js';
 import { meRoutes } from './routes/me.js';
@@ -153,6 +154,7 @@ export function createApp(deps: AppDeps) {
   app.route('/api/v1', socialRoutes(ctx));
   app.route('/api/v1', inviteRoutes(ctx));
   app.route('/api/v1', completionRoutes(ctx));
+  app.route('/api/v1', postRoutes(ctx));
   app.route('/', invitePageRoutes({ androidAppLinkSha256: deps.androidAppLinkSha256 ?? [] }));
   app.onError((err, c) => {
     // Errores del propio cliente (JSON mal formado, tipo de contenido): su estado, sin log de error.

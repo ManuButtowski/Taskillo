@@ -73,6 +73,11 @@ const COMPLETION_ROUTES = [
   'GET /api/v1/me/completions/{completionId}/photo',
 ];
 
+/** Rutas de las publicaciones de la spec 009 (contracts/api.md §3 y §4). */
+const POST_ROUTES = ['GET /api/v1/timeline', 'GET /api/v1/posts/{postId}'];
+/** Las de publicaciones con destino (404 uniforme); todas las de POST_ROUTES dan 403 social_disabled. */
+const POST_404 = ['GET /api/v1/posts/{postId}'];
+
 /** Las que pueden dar el 404 uniforme y el 403 social_disabled (contracts/api.md §0). */
 const SOCIAL_404 = [
   'POST /api/v1/social/lookup',
@@ -92,7 +97,7 @@ describe('cobertura de contracts/api.md (T019)', () => {
     // Spec 006: rutas de specs/006-widget-y-notificacion/contracts/api.md.
     // Spec 007: rutas de specs/007-gamificacion/contracts/api.md (§2-3).
     // Spec 008: rutas de specs/008-social-y-privacidad/contracts/api.md (§2 a §6).
-    // Spec 009: rutas de specs/009-timeline-y-fotos/contracts/api.md (§2).
+    // Spec 009: rutas de specs/009-timeline-y-fotos/contracts/api.md (§2 a §4).
     const esperadas = [
       ...rutasDeApiMd(),
       'GET /api/v1/sync/pull',
@@ -104,6 +109,7 @@ describe('cobertura de contracts/api.md (T019)', () => {
       'PATCH /api/v1/groups/{groupId}/privacy',
       ...SOCIAL_ROUTES,
       ...COMPLETION_ROUTES,
+      ...POST_ROUTES,
     ].sort();
     expect(esperadas.length).toBeGreaterThanOrEqual(15);
     expect(Object.keys(operaciones().ops).sort()).toEqual(esperadas);
@@ -111,7 +117,7 @@ describe('cobertura de contracts/api.md (T019)', () => {
 
   it('401 con el esquema de error común (y WWW-Authenticate) en todas las rutas Bearer', () => {
     const bearer = Object.entries(operaciones().ops).filter(([, op]) => op.security);
-    expect(bearer.length).toBe(14 + SOCIAL_ROUTES.length + COMPLETION_ROUTES.length);
+    expect(bearer.length).toBe(14 + SOCIAL_ROUTES.length + COMPLETION_ROUTES.length + POST_ROUTES.length);
     for (const [clave, op] of bearer) {
       expect(esErrorComun(op.responses['401']), clave).toBe(true);
       expect(op.responses['401'].headers?.['WWW-Authenticate'], clave).toBeDefined();
@@ -176,6 +182,7 @@ describe('cobertura de contracts/api.md (T019)', () => {
       'PATCH /api/v1/groups/{groupId}/privacy',
       ...SOCIAL_ROUTES,
       ...COMPLETION_ROUTES,
+      ...POST_ROUTES,
     ];
     for (const clave of limitadas) {
       expect(esErrorComun(ops[clave].responses['429']), clave).toBe(true);
@@ -189,6 +196,9 @@ describe('cobertura de contracts/api.md (T019)', () => {
       expect(esErrorComun(ops[clave].responses['404']), clave).toBe(true);
     }
     for (const clave of SOCIAL_404) expect(esErrorComun(ops[clave].responses['403']), clave).toBe(true);
+    // Spec 009: publicaciones.
+    for (const clave of POST_404) expect(esErrorComun(ops[clave].responses['404']), clave).toBe(true);
+    for (const clave of POST_ROUTES) expect(esErrorComun(ops[clave].responses['403']), clave).toBe(true);
     expect(Object.keys(ops['POST /api/v1/blocks'].responses).sort()).toEqual(['204', '401', '422', '429']);
     expect(Object.keys(ops['POST /api/v1/invites'].responses).sort()).toEqual(['201', '401', '403', '409', '429']);
     // Las páginas sin Bearer de las invitaciones no son API de la app: fuera del contrato.

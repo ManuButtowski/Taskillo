@@ -5,17 +5,17 @@ class PhotoUrl {
     /// URL de lectura firmada; sirve la foto hasta expiresAt.
     required this.url,
     required this.expiresAt,
-    this.additionalProperties = const {},
   });
 
-  factory PhotoUrl.fromJson(Map<String, Object?> json) => PhotoUrl(
-    url: json["url"] as String,
-    expiresAt: DateTime.parse(json["expiresAt"] as String).toUtc(),
-    additionalProperties: {
-      for (final entry in json.entries)
-        if (!_knownKeys.contains(entry.key)) entry.key: entry.value,
-    },
-  );
+  factory PhotoUrl.fromJson(Map<String, Object?> json) {
+    if (json.keys.any((key) => !_knownKeys.contains(key))) {
+      throw ArgumentError('Unexpected JSON property.');
+    }
+    return PhotoUrl(
+      url: json["url"] as String,
+      expiresAt: DateTime.parse(json["expiresAt"] as String).toUtc(),
+    );
+  }
 
   /// URL de lectura firmada; sirve la foto hasta expiresAt.
   final String url;
@@ -24,11 +24,7 @@ class PhotoUrl {
 
   static const _knownKeys = <String>{"url", "expiresAt"};
 
-  final Map<String, Object?> additionalProperties;
-
   Map<String, Object?> toJson() => {
-    for (final entry in additionalProperties.entries)
-      if (!_knownKeys.contains(entry.key)) entry.key: entry.value,
     "url": this.url,
     "expiresAt": this.expiresAt.toUtc().toIso8601String(),
   };
