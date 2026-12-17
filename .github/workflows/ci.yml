@@ -135,7 +135,19 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      - run: flutter build apk --debug
+      # Caché de Gradle (dependencias y distribución): evita bajar todo de Maven Central
+      # en cada ejecución, que es lo que provocaba los «429 Too Many Requests».
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('apps/app/android/**/*.gradle*', 'apps/app/android/**/gradle-wrapper.properties', 'apps/app/pubspec.lock') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      # Un reintento por si, aun con caché, Maven Central responde 429 o corta la descarga.
+      - name: Compilar el APK de depuración
+        run: flutter build apk --debug || { echo "Primer intento fallido; reintento en 30 s"; sleep 30; flutter build apk --debug; }
 
       # JUnit de la lógica Kotlin del widget y la notificación (spec 006). Va
       # después del APK, que es quien genera `gradlew` (no está en Git).
