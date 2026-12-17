@@ -99,6 +99,11 @@ export function syncRoutes(ctx: AppContext) {
       if (results.some((r) => r.status === 'applied' || r.status === 'conflict')) {
         notifyOthers(ctx, c.get('userId'), c.get('familyId'));
       }
+      // Spec 009 (research R5): desmarcar un completado o borrar una tarea deja fotos sin referencia;
+      // la pasada inmediata las borra sin esperar al barrido (y sin retrasar la respuesta).
+      if (results.some((r, i) => r.status === 'applied' && changes[i]?.op === 'delete')) {
+        ctx.photoCollector?.trigger();
+      }
       return c.json({ results }, 200);
     } catch (err) {
       if (!isPushTimeout(err)) throw err;

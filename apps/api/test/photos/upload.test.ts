@@ -37,7 +37,8 @@ beforeEach(async () => {
   // Limitador cuyo reloj avanza 10 minutos en cada consulta: los límites por minuto no estorban aquí
   // (el de photoUpload tiene su propio test, con el limitador de siempre).
   let now = 0;
-  t = buildTestApp({ db, photoStorage: storage, limiter: new SlidingWindowLimiter(() => (now += 600_000)) });
+  // Sin pasadas inmediatas de la recolección: aquí se mira la subida; la recolección tiene gc.test.ts.
+  t = buildTestApp({ db, photoStorage: storage, photoCollector: null, limiter: new SlidingWindowLimiter(() => (now += 600_000)) });
   ana = await registerAccount(t, `ana${++n}@example.com`);
 });
 afterAll(async () => {
@@ -255,7 +256,7 @@ describe('errores del almacenamiento y fotos desactivadas', () => {
 
   it('fotos desactivadas → 503 photos_unavailable sin tocar nada', async () => {
     const c = await myCompletion();
-    const off = buildTestApp({ db, photoStorage: null });
+    const off = buildTestApp({ db, photoStorage: null, photoCollector: null });
     const res = await upload(c.id, SIMPLE, undefined, ana, off.app);
     expect(res.status).toBe(503);
     expect(await errorCode(res)).toBe('photos_unavailable');
@@ -281,7 +282,7 @@ describe('404 uniforme y límites', () => {
 
   it('photoUpload: más de 10 subidas por minuto → 429 rate_limited', async () => {
     const c = await myCompletion();
-    const limited = buildTestApp({ db, photoStorage: storage });
+    const limited = buildTestApp({ db, photoStorage: storage, photoCollector: null });
     for (let i = 0; i < 10; i++) expect((await upload(c.id, Buffer.from('x'), undefined, ana, limited.app)).status).toBe(422);
     const res = await upload(c.id, SIMPLE, undefined, ana, limited.app);
     expect(res.status).toBe(429);

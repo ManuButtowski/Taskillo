@@ -9,6 +9,7 @@ import { requestLogger, type Logger } from './lib/logger.js';
 import { defaultTiming, type Timing } from './lib/min-duration.js';
 import { SlidingWindowLimiter } from './lib/rate-limit.js';
 import type { Mailer } from './mail/mailer.js';
+import { PhotoCollector } from './photos/gc.js';
 import type { PhotoStorage } from './photos/storage.js';
 import { noopPushNotifier, SyncNotifier, type PushNotifier } from './push/notifier.js';
 import { NoopPushSender, type PushSender } from './push/sender.js';
@@ -61,6 +62,8 @@ export interface AppDeps {
   androidAppLinkSha256?: string[];
   /** Almacenamiento de fotos (spec 009); sin él (o `null`), fotos desactivadas. */
   photoStorage?: PhotoStorage | null;
+  /** Recolección de fotos (spec 009); por defecto una sobre `db` y `photoStorage`; `null` = sin pasadas inmediatas. */
+  photoCollector?: PhotoCollector | null;
 }
 
 /** Dependencias ya resueltas que reciben los módulos de rutas. */
@@ -83,6 +86,8 @@ export interface AppContext {
   rankingLateDays: number;
   /** Almacenamiento de fotos (spec 009); `null` = fotos desactivadas (sin R2_*). */
   photoStorage: PhotoStorage | null;
+  /** Pasada inmediata de la recolección tras un cambio que puede dejar fotos sin referencia (spec 009). */
+  photoCollector: PhotoCollector | null;
 }
 
 function unavailable<T extends object>(name: string): T {
@@ -108,6 +113,12 @@ export function createApp(deps: AppDeps) {
     dailyCupCap: deps.dailyCupCap ?? DEFAULT_DAILY_CUP_CAP,
     rankingLateDays: deps.rankingLateDays ?? DEFAULT_RANKING_LATE_DAYS,
     photoStorage: deps.photoStorage ?? null,
+    photoCollector:
+      deps.photoCollector !== undefined
+        ? deps.photoCollector
+        : deps.db && deps.photoStorage
+          ? new PhotoCollector(deps.db.db, deps.photoStorage, deps.logger)
+          : null,
     // Uno por app: la agrupación de avisos (10 s por dispositivo) vive en su memoria.
     syncNotifier:
       deps.syncNotifier ??

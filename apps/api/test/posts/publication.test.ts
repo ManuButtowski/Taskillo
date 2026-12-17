@@ -7,6 +7,8 @@ import { randomUUID } from 'node:crypto';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Database } from '../../src/db/client.js';
+import { createLogger } from '../../src/lib/logger.js';
+import { PhotoCollector } from '../../src/photos/gc.js';
 import { MemoryPhotoStorage } from '../../src/photos/memory-storage.js';
 import type { PushNotifier } from '../../src/push/notifier.js';
 import { NOT_FOUND_BODY } from '../../src/social/not-found.js';
@@ -32,6 +34,7 @@ let ana: Account;
 let notifier: RecordingNotifier;
 let clockMs: number;
 let storage: MemoryPhotoStorage;
+let collector: PhotoCollector;
 let n = 0;
 
 beforeAll(async () => {
@@ -43,7 +46,8 @@ beforeEach(async () => {
   notifier = new RecordingNotifier();
   clockMs = Date.UTC(2026, 11, 17, 10);
   storage = new MemoryPhotoStorage({ now: () => clockMs });
-  t = buildTestApp({ db, syncNotifier: notifier, photoStorage: storage });
+  collector = new PhotoCollector(db.db, storage, createLogger({ write: () => {} }));
+  t = buildTestApp({ db, syncNotifier: notifier, photoStorage: storage, photoCollector: collector });
   ana = await registerAccount(t, `ana${++n}@example.com`);
 });
 afterAll(async () => {
@@ -154,9 +158,11 @@ describe('DELETE …/publication', () => {
     const [counts] = await sql<{ n: number }[]>`
       SELECT (SELECT count(*) FROM post_likes) + (SELECT count(*) FROM post_comments) + (SELECT count(*) FROM hidden_posts) AS n`;
     expect(Number(counts!.n)).toBe(0);
-    // La foto queda sin referencia (la recolección la borra del almacenamiento, T007).
+    // La foto queda sin referencia y la pasada inmediata de la recolección la borra (T007).
     expect((await dbCompletion(sql, row.id))!.photo_key).toBeNull();
-    expect((await photoObjects(sql)).map((o) => o.key)).toContain(key);
+    await collector.idle();
+    expect(storage.has(key)).toBe(false);
+    expect((await photoObjects(sql)).map((o) => o.key)).not.toContain(key);
     expect(notifier.calls).toHaveLength(1);
   });
 
@@ -212,7 +218,9 @@ describe('DELETE …/photo y GET …/photo', () => {
     const out = await rowOf(await httpDel(t.app, `${base(row.id)}/photo`, bearer(ana.accessToken)));
     expect(out).toMatchObject({ hasPhoto: false, postId: row.postId, comment: 'Hecho' });
     expect(out.version).toBe(row.version + 1);
-    expect((await photoObjects(sql)).map((o) => o.key)).toContain(key);
+    await collector.idle();
+    expect(storage.has(key)).toBe(false);
+    expect((await photoObjects(sql)).map((o) => o.key)).not.toContain(key);
     await expectNotFound(await getJson(t.app, `${base(row.id)}/photo`, bearer(ana.accessToken)));
     // Sin foto: DELETE → 200 sin cambios.
     const again = await rowOf(await httpDel(t.app, `${base(row.id)}/photo`, bearer(ana.accessToken)));
@@ -221,7 +229,7 @@ describe('DELETE …/photo y GET …/photo', () => {
 
   it('con las fotos desactivadas, GET …/photo → 404 uniforme', async () => {
     const { row } = await publishedWithPhoto();
-    const off = buildTestApp({ db, photoStorage: null });
+    const off = buildTestApp({ db, photoStorage: null, photoCollector: null });
     await expectNotFound(await getJson(off.app, `${base(row.id)}/photo`, bearer(ana.accessToken)));
   });
 });

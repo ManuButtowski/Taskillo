@@ -159,30 +159,32 @@ export function completionRoutes(ctx: AppContext) {
   r.use('/me/completions/*', requireLiveSession(ctx.db));
   r.use('/me/completions/*', (c, next) => (isUpload(c) ? photoBody(c, next) : next()));
 
-  const respond = async (c: Context, result: CompletionResult, familyId: string, userId: string) => {
+  /** `collect`: el cambio puede dejar una foto sin referencia (retirar, quitar la foto). */
+  const respond = async (c: Context, result: CompletionResult, familyId: string, userId: string, collect: boolean) => {
     if (result.kind === 'not_found') return socialNotFound(c);
     if (result.kind === 'group_not_visible') {
       return c.json(errorBody('group_not_visible', 'El grupo de esta tarea no es visible para tus amigos.'), 409);
     }
     if (result.changed) notifyOthers(ctx, userId, familyId);
+    if (result.changed && collect) ctx.photoCollector?.trigger();
     return c.json({ taskCompletion: completionDef.toRow(result.row) }, 200);
   };
 
   /** Ejecuta `op` con mi completado; un id mal formado es el mismo 404. */
-  const handle = async (c: Context, op: (userId: string, id: string) => Promise<CompletionResult>) => {
+  const handle = async (c: Context, op: (userId: string, id: string) => Promise<CompletionResult>, collect = false) => {
     const id = c.req.param('completionId')!;
     if (!UUID.test(id)) return socialNotFound(c);
     const userId = c.get('userId') as string;
-    return respond(c, await op(userId, id), c.get('familyId') as string, userId);
+    return respond(c, await op(userId, id), c.get('familyId') as string, userId, collect);
   };
 
   r.openapi(publishRoute, ((c: Context) => handle(c, (u, id) => publishCompletion(ctx.db, u, id))) as never);
-  r.openapi(retireRoute, ((c: Context) => handle(c, (u, id) => retireCompletion(ctx.db, u, id))) as never);
+  r.openapi(retireRoute, ((c: Context) => handle(c, (u, id) => retireCompletion(ctx.db, u, id), true)) as never);
   r.openapi(commentRoute, ((c: Context) => {
     const { comment } = (c.req as unknown as { valid: (t: 'json') => { comment: string | null } }).valid('json');
     return handle(c, (u, id) => setCompletionComment(ctx.db, u, id, comment));
   }) as never);
-  r.openapi(removePhotoRoute, ((c: Context) => handle(c, (u, id) => removeCompletionPhoto(ctx.db, u, id))) as never);
+  r.openapi(removePhotoRoute, ((c: Context) => handle(c, (u, id) => removeCompletionPhoto(ctx.db, u, id), true)) as never);
 
   r.openapi(photoUrlRoute, (async (c: Context) => {
     const id = c.req.param('completionId')!;
@@ -202,6 +204,8 @@ export function completionRoutes(ctx: AppContext) {
     switch (result.kind) {
       case 'ok':
         notifyOthers(ctx, userId, c.get('familyId') as string);
+        // La foto anterior, si la había, quedó sin referencia.
+        ctx.photoCollector?.trigger();
         return c.json({ taskCompletion: completionDef.toRow(result.row) }, 200);
       case 'not_found':
         return socialNotFound(c);
@@ -213,6 +217,8 @@ export function completionRoutes(ctx: AppContext) {
         c.header('Retry-After', String(result.retryAfterSeconds));
         return c.json(errorBody('photo_quota', 'Has llegado al máximo de 20 fotos en 24 horas.'), 429);
       case 'unavailable':
+        // Un registro upload_failed es basura en cuanto se marca.
+        ctx.photoCollector?.trigger();
         return c.json(errorBody('photos_unavailable', 'Las fotos no están disponibles ahora.'), 503);
     }
   }) as never);

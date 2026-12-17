@@ -6,6 +6,7 @@ import { installProcessGuards } from './lib/process-guards.js';
 import { createLogger } from './lib/logger.js';
 import { schedulePrune, SlidingWindowLimiter } from './lib/rate-limit.js';
 import { createMailer } from './mail/index.js';
+import { PhotoCollector } from './photos/gc.js';
 import { createPhotoStorage } from './photos/storage.js';
 import { createPushSender } from './push/index.js';
 import { scheduleSyncMaintenance } from './sync/maintenance.js';
@@ -20,6 +21,8 @@ schedulePrune(limiter);
 const pushSender = createPushSender(config, logger);
 // Spec 009: sin R2_* avisa aquí, una vez (photos_disabled), y las fotos quedan desactivadas.
 const photoStorage = createPhotoStorage(config, logger);
+// Recolección de fotos: pasadas inmediatas desde las rutas y un barrido cada 10 minutos.
+const photoCollector = photoStorage ? new PhotoCollector(database.db, photoStorage, logger) : null;
 
 const app = createApp({
   logger,
@@ -34,6 +37,7 @@ const app = createApp({
   rankingLateDays: config.RANKING_LATE_DAYS,
   androidAppLinkSha256: config.ANDROID_APP_LINK_SHA256,
   photoStorage,
+  photoCollector,
 });
 
 const server = serve({ fetch: app.fetch, port: config.PORT }, (info) => {
@@ -41,9 +45,11 @@ const server = serve({ fetch: app.fetch, port: config.PORT }, (info) => {
 });
 
 const stopMaintenance = scheduleSyncMaintenance(database.db, logger);
+const stopPhotoGc = photoCollector?.schedule() ?? (() => {});
 
 const shutdown = (exitCode = 0) => {
   stopMaintenance();
+  stopPhotoGc();
   server.close(() => {
     void database.client.end().finally(() => process.exit(exitCode));
   });
