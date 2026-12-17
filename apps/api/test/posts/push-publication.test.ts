@@ -15,6 +15,7 @@ import { buildTestApp, type TestApp } from '../support/app.js';
 import { setupTestDb, truncateAll } from '../support/db.js';
 import { bearer, getJson, postJson } from '../support/http.js';
 import { privacidad } from '../social/privacidad.js';
+import { textos } from './textos.js';
 
 const ARGON = '$argon2id$v=19$m=19456,t=2,p=1$c2FsdA$aGFzaA';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -291,6 +292,21 @@ describe('comentario: validación', () => {
     }
     // Un comentario con HTML se guarda tal cual: es texto plano.
     expect((await pushOne(complete(task, ++n, { comment: '<b>hola</b>' }))).taskCompletion!.comment).toBe('<b>hola</b>');
+  });
+
+  it('cada caso de textos.json (T028): el texto normalizado, null o rejected sin alta', async () => {
+    const task = await publishableTask();
+    let n = 100;
+    for (const caso of textos) {
+      const r = await pushOne(complete(task, ++n, { comment: caso.entrada }));
+      if (caso.completado === 'invalido') {
+        expect(r.status, caso.nombre).toBe('rejected');
+        expect(r.error?.code, caso.nombre).toBe('validation_error');
+        expect(await dbRow(cid(task, n)), caso.nombre).toBeUndefined();
+      } else {
+        expect(r.taskCompletion?.comment, caso.nombre).toBe(caso.completado);
+      }
+    }
   });
 });
 

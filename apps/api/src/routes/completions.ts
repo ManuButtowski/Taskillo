@@ -41,7 +41,15 @@ const params = z.object({ completionId: z.string().openapi({ format: 'uuid' }) }
 const CompletionResponse = z.object({ taskCompletion: TaskCompletionRow }).openapi('CompletionResponse');
 // El mismo tipo que la foto de una publicación (estricto).
 const PhotoUrlResponse = PhotoUrl;
-const CommentRequest = z.object({ comment: CompletionComment }).strict().openapi('CompletionCommentRequest');
+const CommentRequest = z
+  .object({
+    comment: CompletionComment.openapi({
+      description:
+        'Texto plano de 1 a 200 caracteres tras recortar (vacío o sin ningún carácter visible = null; sin caracteres de control salvo el salto de línea ni controles bidireccionales U+202A-U+202E y U+2066-U+2069. Casos en packages/contrato/casos/textos.json).',
+    }),
+  })
+  .strict()
+  .openapi('CompletionCommentRequest');
 
 const ok200 = { description: 'El completado', content: { 'application/json': { schema: CompletionResponse } } };
 const unauthorized401 = unauthorizedResponse();

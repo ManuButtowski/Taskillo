@@ -1,7 +1,8 @@
 // Comentarios de una publicación (spec 009, contracts/api.md §4; research R8). Todo pasa antes por el
 // acceso a la publicación (una sola sentencia): sin acceso, la ruta da el 404 uniforme.
 // - Texto plano: se recorta; de 1 a 500 caracteres contados como puntos de código (como `char_length`);
-//   sin caracteres de control salvo el salto de línea. Se guarda tal cual (`<b>` es texto).
+//   sin caracteres de control salvo el salto de línea, con algún carácter visible y sin controles
+//   bidireccionales (T028, `lib/text.ts`, casos en textos.json). Se guarda tal cual (`<b>` es texto).
 // - Alta idempotente por `clientId` (UUIDv7 del cliente, principio III) con ámbito (publicación, autor,
 //   clave): el mismo `clientId` mío en la misma publicación devuelve el comentario que ya hay (200, con su
 //   texto original); en otra publicación o de otra persona nunca choca. El `commentId` público lo genera el
@@ -15,6 +16,7 @@
 // - Orden cronológico (`created_at, id`), paginado por clave con un cursor opaco (instante en µs e id).
 import { sql } from 'drizzle-orm';
 import type { Database } from '../db/client.js';
+import { BIDI_CONTROL, hasVisibleChar } from '../lib/text.js';
 import { decideAccess, resolveAccess, type AccessResult } from '../social/access.js';
 import { unlessPostGone } from './post-gone.js';
 import { actorVisible } from './timeline.js';
@@ -48,6 +50,8 @@ export function normalizeCommentBody(body: string): string | null {
   const trimmed = body.trim();
   const length = [...trimmed].length;
   if (length < 1 || length > COMMENT_MAX_CHARS || CONTROL.test(trimmed)) return null;
+  // T028 (textos.json): sin ningún carácter visible es vacío; con un control bidireccional, inválido.
+  if (!hasVisibleChar(trimmed) || BIDI_CONTROL.test(trimmed)) return null;
   return trimmed;
 }
 

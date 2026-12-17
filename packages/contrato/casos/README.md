@@ -150,3 +150,28 @@ Lo leen:
   está en `apps/api/test/photos/fotos.ts`) y, desde la T005, el test de `validateAndSanitizeWebp`.
 - App: el test del compresor (T014) comprueba que sigue produciendo la estructura de
   `app-comprimida.webp`.
+
+## `textos.json` (spec 009, T028)
+
+Regla del texto de los comentarios: el de una publicación (`POST /posts/{postId}/comments`) y el del
+completado (push y `PUT /me/completions/{id}/comment`), decidida tras el QA del bloque 3 (hallazgo 3;
+`specs/009-timeline-y-fotos/contracts/casos-compartidos.md`). Tras recortar:
+
+- Sin ningún carácter visible al quitar `\p{White_Space}` y `\p{Default_Ignorable_Code_Point}` (espacio de
+  anchura cero, unión de palabras, rellenos hangul, BOM, guion blando, marcas de dirección o selectores de
+  variante solos…) = vacío: `publicacion` → `invalido` (422) y `completado` → `null`.
+- Con un control bidireccional de incrustación, anulación o aislamiento (U+202A–U+202E, U+2066–U+2069) →
+  `invalido` en los dos (422 en las rutas, `rejected` en el push). U+200E y U+200F se admiten (las necesitan
+  el árabe y el hebreo); el resto de caracteres de formato se guardan tal cual (la familia con ZWJ vale).
+- Caracteres de control salvo el salto de línea → `invalido`, como antes.
+
+Cada caso lleva `nombre`, `entrada`, `publicacion` (`valido` o `invalido`) y `completado` (el texto que se
+guarda, `null` o `"invalido"`). Los largos (500 y 200 caracteres) los prueban los tests de cada ruta.
+
+Lo leen:
+
+- API: `apps/api/test/posts/comment-text.test.ts` (`hasVisibleChar`, `normalizeCommentBody`,
+  `CompletionComment` y `POST …/comments`), `apps/api/test/posts/publication.test.ts` (`PUT …/comment`) y
+  `apps/api/test/posts/push-publication.test.ts` (el push).
+- App (T015 y T020): lo que la app envía para cada `entrada`, tras quitar los controles bidireccionales y
+  tratar como vacío lo invisible, debe ser lo que el servidor acepta.

@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "descripcion": "Texto de los comentarios: el de una publicación (POST /posts/{postId}/comments, de 1 a 500 caracteres) y el del completado (push y PUT /me/completions/{id}/comment, hasta 200; vacío = null). Tras recortar, sin ningún carácter visible al quitar White_Space y Default_Ignorable_Code_Point = vacío; con un control bidireccional U+202A-U+202E o U+2066-U+2069 = inválido; U+200E y U+200F se admiten; sin caracteres de control salvo el salto de línea. 'publicacion': valido o invalido. 'completado': el texto que se guarda, null o invalido. Spec 009, T028.",
+  "casos": [
+    { "nombre": "solo espacio de anchura cero", "entrada": "​", "publicacion": "invalido", "completado": null },
+    { "nombre": "espacios con anchura cero y unión de palabras", "entrada": " ​⁠ ", "publicacion": "invalido", "completado": null },
+    { "nombre": "relleno hangul", "entrada": "ㅤ", "publicacion": "invalido", "completado": null },
+    { "nombre": "relleno hangul de media anchura", "entrada": "ﾠ", "publicacion": "invalido", "completado": null },
+    { "nombre": "marca de orden de bytes sola", "entrada": "﻿", "publicacion": "invalido", "completado": null },
+    { "nombre": "guion blando solo", "entrada": "­", "publicacion": "invalido", "completado": null },
+    { "nombre": "solo marcas de dirección", "entrada": "‎‏", "publicacion": "invalido", "completado": null },
+    { "nombre": "selector de variante solo", "entrada": "️", "publicacion": "invalido", "completado": null },
+    { "nombre": "solo un espacio", "entrada": " ", "publicacion": "invalido", "completado": null },
+    { "nombre": "vacío", "entrada": "", "publicacion": "invalido", "completado": null },
+    { "nombre": "anulación de dirección", "entrada": "abc‮def", "publicacion": "invalido", "completado": "invalido" },
+    { "nombre": "incrustación izquierda a derecha", "entrada": "abc‪def‬", "publicacion": "invalido", "completado": "invalido" },
+    { "nombre": "aislamiento", "entrada": "⁦x⁩", "publicacion": "invalido", "completado": "invalido" },
+    { "nombre": "aislamiento por primer carácter fuerte", "entrada": "a⁨b", "publicacion": "invalido", "completado": "invalido" },
+    { "nombre": "marca derecha a izquierda (árabe y hebreo)", "entrada": "a‏b", "publicacion": "valido", "completado": "a‏b" },
+    { "nombre": "marca izquierda a derecha", "entrada": "שלום ‎OK", "publicacion": "valido", "completado": "שלום ‎OK" },
+    { "nombre": "familia con ZWJ", "entrada": "👨‍👩‍👧", "publicacion": "valido", "completado": "👨‍👩‍👧" },
+    { "nombre": "pulgar con selector de variante", "entrada": "👍️", "publicacion": "valido", "completado": "👍️" },
+    { "nombre": "anchura cero dentro del texto (se guarda tal cual)", "entrada": "ho​la", "publicacion": "valido", "completado": "ho​la" },
+    { "nombre": "recortado", "entrada": " hola ", "publicacion": "valido", "completado": "hola" },
+    { "nombre": "con salto de línea", "entrada": "hola\nmundo", "publicacion": "valido", "completado": "hola\nmundo" },
+    { "nombre": "nulo", "entrada": "hola\u0000", "publicacion": "invalido", "completado": "invalido" },
+    { "nombre": "retorno de carro", "entrada": "hola\rmundo", "publicacion": "invalido", "completado": "invalido" },
+    { "nombre": "tabulador", "entrada": "tab\taquí", "publicacion": "invalido", "completado": "invalido" },
+    { "nombre": "campana", "entrada": "bell\u0007", "publicacion": "invalido", "completado": "invalido" },
+    { "nombre": "control C1", "entrada": "c1\u0085", "publicacion": "invalido", "completado": "invalido" }
+  ]
+}

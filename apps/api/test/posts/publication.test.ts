@@ -8,6 +8,7 @@ import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Database } from '../../src/db/client.js';
 import { createLogger } from '../../src/lib/logger.js';
+import { SlidingWindowLimiter } from '../../src/lib/rate-limit.js';
 import { PhotoCollector } from '../../src/photos/gc.js';
 import { MemoryPhotoStorage } from '../../src/photos/memory-storage.js';
 import type { PushNotifier } from '../../src/push/notifier.js';
@@ -17,6 +18,7 @@ import { buildTestApp, type TestApp } from '../support/app.js';
 import { setupTestDb, truncateAll } from '../support/db.js';
 import { bearer, del as httpDel, getJson, postJson } from '../support/http.js';
 import { complete, dbCompletion, del, photoObjects, pull, push, seedGroup, seedTask, type CompletionRow } from './completion-support.js';
+import { textos } from './textos.js';
 
 const ARGON = '$argon2id$v=19$m=19456,t=2,p=1$c2FsdA$aGFzaA';
 
@@ -200,6 +202,28 @@ describe('PUT …/comment', () => {
     }
     expect(await dbCompletion(sql, c.id)).toEqual(before);
     expect((await rowOf(await put(`${base(c.id)}/comment`, { comment: 'a'.repeat(200) }))).comment).toHaveLength(200);
+  });
+});
+
+describe('PUT …/comment con cada caso de textos.json (T028)', () => {
+  it('el texto normalizado, null o 422 sin cambios', async () => {
+    // Más de 30 PUT: un limitador cuyo reloj avanza (el límite completionSocial lo prueba su propio test).
+    let now = 0;
+    t = buildTestApp({ db, syncNotifier: notifier, photoStorage: storage, photoCollector: collector, limiter: new SlidingWindowLimiter(() => (now += 600_000)) });
+    const task = await seedTask(t, ana, await seedGroup(t, sql, ana));
+    const c = await complete(t, ana, task, 1, { comment: 'Previo' });
+    for (const caso of textos) {
+      await put(`${base(c.id)}/comment`, { comment: 'Previo' });
+      const before = await dbCompletion(sql, c.id);
+      const res = await put(`${base(c.id)}/comment`, { comment: caso.entrada });
+      if (caso.completado === 'invalido') {
+        expect(res.status, caso.nombre).toBe(422);
+        expect(((await res.json()) as { error: { code: string } }).error.code).toBe('validation_error');
+        expect(await dbCompletion(sql, c.id), caso.nombre).toEqual(before);
+      } else {
+        expect((await rowOf(res)).comment, caso.nombre).toBe(caso.completado);
+      }
+    }
   });
 });
 

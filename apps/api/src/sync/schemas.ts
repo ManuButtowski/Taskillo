@@ -3,6 +3,7 @@
 // y un array en PullResponse (FR-012).
 import { z } from '@hono/zod-openapi';
 import { COMPLETION_COMMENT_MAX, PRIVATE_SCHEDULE_MODES } from '../db/schema.js';
+import { BIDI_CONTROL, hasVisibleChar } from '../lib/text.js';
 
 export const SYNC_ENTITIES = ['taskGroup', 'task', 'taskException', 'taskCompletion'] as const;
 export const SyncEntity = z.enum(SYNC_ENTITIES).openapi('SyncEntity');
@@ -283,7 +284,7 @@ export const TaskCompletionInputBody = z
       type: ['string', 'null'],
       maxLength: COMPLETION_COMMENT_MAX,
       description:
-        'Comentario del completado, texto plano de 1 a 200 caracteres tras recortar (vacío = null; sin caracteres de control salvo el salto de línea). Solo se aplica al dar de alta o revivir el completado.',
+        'Comentario del completado, texto plano de 1 a 200 caracteres tras recortar (vacío o sin ningún carácter visible = null; sin caracteres de control salvo el salto de línea ni controles bidireccionales U+202A-U+202E y U+2066-U+2069. Casos en packages/contrato/casos/textos.json). Solo se aplica al dar de alta o revivir el completado.',
     }),
     publish: z.unknown().optional().openapi({
       type: 'boolean',
@@ -297,14 +298,19 @@ export const TaskCompletionInputBody = z
 const CONTROL_EXCEPT_NEWLINE = /[\u0000-\u0009\u000B-\u001F\u007F-\u009F]/;
 
 /**
- * Comentario del completado (spec 009, contracts/api.md §1): texto plano, se recorta; vacío o solo
- * espacios = null; de 1 a 200 caracteres contados como puntos de código (como char_length); sin
- * caracteres de control salvo `\n`. Lo usan el push y `PUT /me/completions/{id}/comment`.
+ * Comentario del completado (spec 009, contracts/api.md §1): texto plano, se recorta; vacío, solo
+ * espacios o sin ningún carácter visible = null (T028); de 1 a 200 caracteres contados como puntos de
+ * código (como char_length); sin caracteres de control salvo `\n` ni controles bidireccionales
+ * (U+202A–U+202E, U+2066–U+2069; T028, `lib/text.ts`, casos en packages/contrato/casos/textos.json).
+ * Lo usan el push y `PUT /me/completions/{id}/comment`.
  */
 export const CompletionComment = z
   .string()
   .nullable()
-  .transform((v) => (v === null ? null : v.trim() === '' ? null : v.trim()))
+  .refine((v) => v === null || !BIDI_CONTROL.test(v), {
+    message: 'el comentario no admite controles de dirección del texto',
+  })
+  .transform((v) => (v === null ? null : hasVisibleChar(v.trim()) ? v.trim() : null))
   .refine((v) => v === null || [...v].length <= COMPLETION_COMMENT_MAX, {
     message: `el comentario no puede pasar de ${COMPLETION_COMMENT_MAX} caracteres`,
   })

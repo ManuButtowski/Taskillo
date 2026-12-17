@@ -1229,7 +1229,7 @@
               "null"
             ],
             "maxLength": 200,
-            "description": "Comentario del completado, texto plano de 1 a 200 caracteres tras recortar (vacío = null; sin caracteres de control salvo el salto de línea). Solo se aplica al dar de alta o revivir el completado."
+            "description": "Comentario del completado, texto plano de 1 a 200 caracteres tras recortar (vacío o sin ningún carácter visible = null; sin caracteres de control salvo el salto de línea ni controles bidireccionales U+202A-U+202E y U+2066-U+2069. Casos en packages/contrato/casos/textos.json). Solo se aplica al dar de alta o revivir el completado."
           },
           "publish": {
             "type": "boolean",
@@ -1994,7 +1994,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "Texto plano de 1 a 200 caracteres tras recortar (vacío o sin ningún carácter visible = null; sin caracteres de control salvo el salto de línea ni controles bidireccionales U+202A-U+202E y U+2066-U+2069. Casos en packages/contrato/casos/textos.json)."
           }
         },
         "required": [
@@ -2285,7 +2286,7 @@
           "body": {
             "type": "string",
             "maxLength": 4000,
-            "description": "Texto plano de 1 a 500 caracteres tras recortar, sin caracteres de control salvo el salto de línea."
+            "description": "Texto plano de 1 a 500 caracteres tras recortar, sin caracteres de control salvo el salto de línea ni controles bidireccionales U+202A-U+202E y U+2066-U+2069; un texto sin ningún carácter visible cuenta como vacío. Casos en packages/contrato/casos/textos.json."
           }
         },
         "required": [

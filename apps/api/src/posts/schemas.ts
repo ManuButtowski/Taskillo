@@ -86,7 +86,7 @@ export const CommentRequest = z
         'Clave de idempotencia del cliente (UUIDv7, una por borrador). Con el mismo clientId en la misma publicación devuelve el comentario que ya hay; en otra publicación o de otra persona no choca. Nunca sale en una respuesta.',
     }),
     body: z.string().max(4000).openapi({
-      description: 'Texto plano de 1 a 500 caracteres tras recortar, sin caracteres de control salvo el salto de línea.',
+      description: 'Texto plano de 1 a 500 caracteres tras recortar, sin caracteres de control salvo el salto de línea ni controles bidireccionales U+202A-U+202E y U+2066-U+2069; un texto sin ningún carácter visible cuenta como vacío. Casos en packages/contrato/casos/textos.json.',
     }),
   })
   .strict()

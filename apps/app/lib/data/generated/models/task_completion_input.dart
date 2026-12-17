@@ -6,7 +6,7 @@ class TaskCompletionInput {
     required this.occurrenceDate,
     required this.completedAt,
 
-    /// Comentario del completado, texto plano de 1 a 200 caracteres tras recortar (vacío = null; sin caracteres de control salvo el salto de línea). Solo se aplica al dar de alta o revivir el completado.
+    /// Comentario del completado, texto plano de 1 a 200 caracteres tras recortar (vacío o sin ningún carácter visible = null; sin caracteres de control salvo el salto de línea ni controles bidireccionales U+202A-U+202E y U+2066-U+2069. Casos en packages/contrato/casos/textos.json). Solo se aplica al dar de alta o revivir el completado.
     this.comment,
 
     /// Intención de publicar en el timeline (por defecto false). Solo se aplica al dar de alta o revivir, y solo publica si la tarea tiene un grupo vivo y visible para los amigos.
@@ -35,7 +35,7 @@ class TaskCompletionInput {
 
   final DateTime completedAt;
 
-  /// Comentario del completado, texto plano de 1 a 200 caracteres tras recortar (vacío = null; sin caracteres de control salvo el salto de línea). Solo se aplica al dar de alta o revivir el completado.
+  /// Comentario del completado, texto plano de 1 a 200 caracteres tras recortar (vacío o sin ningún carácter visible = null; sin caracteres de control salvo el salto de línea ni controles bidireccionales U+202A-U+202E y U+2066-U+2069. Casos en packages/contrato/casos/textos.json). Solo se aplica al dar de alta o revivir el completado.
   final String? comment;
 
   /// Intención de publicar en el timeline (por defecto false). Solo se aplica al dar de alta o revivir, y solo publica si la tarea tiene un grupo vivo y visible para los amigos.
