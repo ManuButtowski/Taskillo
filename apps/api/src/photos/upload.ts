@@ -12,8 +12,8 @@
 //    cuenta para la cuota.
 // 5. Enlace en una transacción con el cerrojo de sincronización: el completado sigue siendo mío y vivo →
 //    `photo_key` y `linked_at`. La foto anterior (al sustituir) queda sin referencia y la recolección la
-//    borra. Si el completado desapareció entretanto, el objeto queda sin enlazar y la recolección lo borra
-//    pasada 1 hora.
+//    borra. Si el completado desapareció entretanto, el objeto se marca `upload_failed` y se responde
+//    `not_found` con `orphaned`: la ruta lanza la recolección inmediata, que lo borra ya.
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { Database } from '../db/client.js';
 import { photoObjects, photoUploads, taskCompletions } from '../db/schema.js';
@@ -37,7 +37,8 @@ export interface UploadDeps {
 
 export type UploadResult =
   | { kind: 'ok'; row: CompletionDbRow }
-  | { kind: 'not_found' }
+  /** `orphaned`: el objeto ya se subió pero el completado desapareció antes de enlazarlo. */
+  | { kind: 'not_found'; orphaned?: true }
   | { kind: 'invalid' }
   | { kind: 'too_large' }
   | { kind: 'quota'; retryAfterSeconds: number }
@@ -86,7 +87,12 @@ export async function uploadPhoto(deps: UploadDeps, userId: string, completionId
       .set({ photoKey: key })
       .where(and(eq(taskCompletions.id, completionId), eq(taskCompletions.userId, userId), isNull(taskCompletions.deletedAt)))
       .returning();
-    if (!row) return null;
+    if (!row) {
+      // El completado desapareció entre la comprobación y el enlace: el objeto no se enlazará nunca. Se
+      // marca como fallido para que la recolección inmediata lo borre ya (sin esperar 1 hora).
+      await tx.update(photoObjects).set({ uploadFailed: true }).where(eq(photoObjects.key, key));
+      return null;
+    }
     // Defensa (data-model.md): solo se enlaza una clave recién subida por esta petición.
     await tx
       .update(photoObjects)
@@ -94,5 +100,5 @@ export async function uploadPhoto(deps: UploadDeps, userId: string, completionId
       .where(and(eq(photoObjects.key, key), sql`${photoObjects.createdAt} > now() - interval '10 minutes'`));
     return row;
   });
-  return linked ? { kind: 'ok', row: linked } : { kind: 'not_found' };
+  return linked ? { kind: 'ok', row: linked } : { kind: 'not_found', orphaned: true };
 }

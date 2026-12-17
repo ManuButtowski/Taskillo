@@ -208,6 +208,8 @@ export function completionRoutes(ctx: AppContext) {
         ctx.photoCollector?.trigger();
         return c.json({ taskCompletion: completionDef.toRow(result.row) }, 200);
       case 'not_found':
+        // Subido pero sin enlazar (el completado desapareció durante el PUT): ya es basura.
+        if (result.orphaned) ctx.photoCollector?.trigger();
         return socialNotFound(c);
       case 'too_large':
         return c.json(errorBody('payload_too_large', 'La foto es demasiado grande.'), 413);

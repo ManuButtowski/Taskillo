@@ -8,6 +8,7 @@ import { createDb, type Database } from '../../src/db/client.js';
 import { PHOTO_MAX_BYTES } from '../../src/db/schema.js';
 import { createLogger } from '../../src/lib/logger.js';
 import { SlidingWindowLimiter } from '../../src/lib/rate-limit.js';
+import { PhotoCollector } from '../../src/photos/gc.js';
 import { MemoryPhotoStorage } from '../../src/photos/memory-storage.js';
 import { uploadPhoto } from '../../src/photos/upload.js';
 import { validateAndSanitizeWebp } from '../../src/photos/webp.js';
@@ -291,5 +292,68 @@ describe('404 uniforme y límites', () => {
     const res = await upload(c.id, SIMPLE, undefined, ana, limited.app);
     expect(res.status).toBe(429);
     expect(await errorCode(res)).toBe('rate_limited');
+  });
+});
+
+describe('guardia del tope de la subida (photoBody): el cuerpo nunca se lee entero', () => {
+  /** Flujo de `total` bytes en trozos de 16 KB que cuenta lo que el servidor llega a pedir. */
+  function countingStream(total: number) {
+    const chunk = new Uint8Array(16 * 1024).fill(0x41);
+    const state = { pulled: 0 };
+    const stream = new ReadableStream<Uint8Array>(
+      {
+        pull(ctrl) {
+          if (state.pulled >= total) return ctrl.close();
+          state.pulled += chunk.length;
+          ctrl.enqueue(chunk);
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    return { stream, state };
+  }
+
+  it('50 MB troceados sin Content-Length → 413 tras leer menos de 400 KB', async () => {
+    const c = await myCompletion();
+    const { stream, state } = countingStream(50 * 1024 * 1024);
+    const res = await upload(c.id, stream, { 'content-type': 'image/webp', 'transfer-encoding': 'chunked' });
+    expect(res.status).toBe(413);
+    expect(await errorCode(res)).toBe('payload_too_large');
+    expect(state.pulled).toBeLessThan(400 * 1024);
+    expect(storage.calls.put).toBe(0);
+  });
+
+  it('Content-Length: 50000000 → 413 sin leer el cuerpo, aunque lo que llegue sea una foto válida', async () => {
+    const c = await myCompletion();
+    const before = await snapshot();
+    const res = await upload(c.id, SIMPLE, { 'content-type': 'image/webp', 'content-length': '50000000' });
+    expect(res.status).toBe(413);
+    expect(await errorCode(res)).toBe('payload_too_large');
+    expect(await snapshot()).toEqual(before);
+    expect(storage.calls.put).toBe(0);
+  });
+});
+
+describe('subida que acaba en 404 después del PUT', () => {
+  it('el completado se desmarca durante el PUT → 404 y la recolección inmediata borra el objeto ya subido', async () => {
+    const c = await myCompletion();
+    const racing = new MemoryPhotoStorage();
+    const put = racing.put.bind(racing);
+    racing.put = async (key, bytes) => {
+      await put(key, bytes);
+      // Entre el PUT y el enlace, otro dispositivo desmarca el completado.
+      await sql`UPDATE task_completions SET deleted_at = now() WHERE id = ${c.id}`;
+    };
+    const collector = new PhotoCollector(db.db, racing, createLogger({ write: () => {} }));
+    let now = 0;
+    const app = buildTestApp({ db, photoStorage: racing, photoCollector: collector, limiter: new SlidingWindowLimiter(() => (now += 600_000)) });
+    const runsBefore = collector.runs;
+    const res = await upload(c.id, SIMPLE, undefined, ana, app.app);
+    expect(res.status).toBe(404);
+    expect(await res.text()).toBe(NOT_FOUND_BODY);
+    await collector.idle();
+    expect(collector.runs).toBeGreaterThan(runsBefore);
+    expect(racing.keys()).toEqual([]);
+    expect(await photoObjects(sql)).toEqual([]);
   });
 });
