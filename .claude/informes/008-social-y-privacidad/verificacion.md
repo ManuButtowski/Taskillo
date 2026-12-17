@@ -13,7 +13,8 @@ el emulador: queda para Manuel con T029 (ver "Lo que queda").
 - **Escenarios A a D, H e I contra la API en Docker:** con scripts temporales de Node que no están en el
   repositorio. Crean cuentas de prueba (`ana_…`, `beto_…`, `caro_…` y `dani_…` por el registro real con
   el código de Mailpit; `eva_…`, `fede_…` y `gema_…` por SQL, por el límite de 10 registros por IP y
-  hora) y siembran grupos, tareas y completados por `psql`.
+  hora) y siembran grupos, tareas y completados por `psql`. La lista completa de las 18 cuentas y cómo
+  borrarlas está en "Lo que queda".
 - **Cuerpos:** se leen **en bruto** (`res.text()`), nunca como pantalla.
 - **Oráculo:** los textos privados se sembraron con la marca `SECRETO`; se busca en todo el cuerpo,
   sin distinguir mayúsculas.
@@ -165,10 +166,27 @@ solicitud). El tiempo real con una persona queda para T029.
   - **Sin cambios:** la sesión (`flutter_secure_storage.dat`) y las preferencias.
   - **Riesgo:** es la caché de la API local y se rehace al sincronizar. Si algo no cuadra, cerrar
     sesión y volver a entrar.
-- **Cuentas de prueba en la base de desarrollo** (no en la de tests): `ana_pfbht`, `beto_pfbht`,
-  `caro_pfbht`, `dani_pfbht` y tres cuentas `eva_`, `fede_` y `gema_` con otro sufijo, con la
-  contraseña de los tests de la API (`apps/api/test/support/accounts.ts`). Se pueden reutilizar en T029
-  o borrar.
+- **Cuentas de prueba en la base de desarrollo** (no en la de tests). *(Corregido tras el QA de cierre,
+  hallazgo 8: la primera versión citaba 7; son 18, de todas las pasadas de los scripts, incluidas las
+  que fallaron a medias.)* Todas con la contraseña de los tests de la API
+  (`apps/api/test/support/accounts.ts`):
+  - `ana_`, `beto_`, `caro_` y `dani_` con los sufijos `peru7` y `pfbht` (8 cuentas);
+  - `eva_` y `fede_` con `pifkq`, `pin9c`, `pixpg` y `pj410` (8 cuentas);
+  - `gema_pin9c` y `gema_pj410`.
+
+  No llegan a nada que se despliegue: viven solo en el volumen local de Docker. Se pueden reutilizar en
+  T029 o borrar. Para borrarlas (no se ha ejecutado; borra en cascada sus grupos, tareas, completados,
+  amistades, bloqueos e invitaciones), desde la raíz con `docker compose up -d postgres`:
+
+  ```bash
+  docker compose exec -T postgres psql -U taskillo -d taskillo -c "DELETE FROM users WHERE username IN (
+    'ana_peru7','beto_peru7','caro_peru7','dani_peru7','ana_pfbht','beto_pfbht','caro_pfbht','dani_pfbht',
+    'eva_pifkq','eva_pin9c','eva_pixpg','eva_pj410','fede_pifkq','fede_pin9c','fede_pixpg','fede_pj410',
+    'gema_pin9c','gema_pj410');"
+  ```
+
+  Con la lista explícita, no con una expresión regular, para no borrar por error una cuenta real con un
+  nombre parecido. Debe responder `DELETE 18`.
 
 ## Batería completa (al cerrar el bloque 6)
 
@@ -191,4 +209,5 @@ máquina libre:
   muestra además `Cannot use the Ref of NotifierProvider<SessionController…> after it has been disposed`
   en `SessionController.sesionCaducada` (`auth_providers.dart:396`), a la vuelta de la renovación con
   arrendamiento. Parece una carrera previa a la 008: se asigna `state` tras una espera sin comprobar
-  `ref.mounted`. No se ha tocado porque queda fuera de esta tarea.
+  `ref.mounted`. *(Corregido tras el QA de cierre, hallazgo 7: `sesionCaducada` comprueba `ref.mounted`
+  tras cada espera y el test espera al estado en vez de 20 ms fijos.)*
