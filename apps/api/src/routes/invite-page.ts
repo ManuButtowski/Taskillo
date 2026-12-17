@@ -36,7 +36,7 @@ ol{margin:0 0 12px;padding-left:20px}
 <li>Ve a <strong>Social</strong> y pulsa <strong>Añadir amigo</strong>.</li>
 <li>Elige <strong>Tengo una invitación</strong> y pega este enlace completo.</li>
 </ol>
-<p class="sub">En Android, si tienes la app instalada, el enlace la abre directamente.</p>
+<p class="sub">Si aún no tienes la app, instálala y crea tu cuenta antes de pegar el enlace.</p>
 </main>
 </body>
 </html>

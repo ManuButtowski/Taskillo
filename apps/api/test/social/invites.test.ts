@@ -325,6 +325,9 @@ describe('páginas sin Bearer', () => {
     expect(html).toContain('Añadir amigo');
     expect(html).not.toMatch(/<script/i);
     expect(html).not.toContain('Nombre Visible');
+    // Mientras T028 (App Links) siga abierta, la página no promete que el enlace abra la app.
+    expect(html).not.toMatch(/abre directamente|se abre en la app/i);
+    expect(html).toContain('pega este enlace');
     // Con parámetros, la página es la misma (no refleja nada).
     expect(await (await t.app.request('/invitacion?x=%3Cb%3Eana%3C%2Fb%3E')).text()).toBe(html);
   });
