@@ -2,19 +2,20 @@
 // `decideAccess` (pura) contra TODOS los casos de `privacidad.json` → `acceso`, y `resolveAccess`
 // contra PostgreSQL real: cada hecho sale de la base y siempre en UNA sola sentencia, exista o no el
 // destino (el número de consultas no puede delatar el caso, SC-002).
+// Los casos con `"ruta": "post"` (spec 009) los prueba la T008, cuando `decideAccess` conozca ese destino.
 import { createHash, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createDb, type Database } from '../../src/db/client.js';
 import { decideAccess, resolveAccess, type AccessFacts } from '../../src/social/access.js';
 import { setupTestDb, testDatabaseUrl, truncateAll } from '../support/db.js';
-import { privacidad } from './privacidad.js';
+import { accesoUsuario } from './privacidad.js';
 
 describe('decideAccess: casos compartidos de privacidad.json → acceso', () => {
   it('hay casos para las seis rutas', () => {
-    const rutas = new Set(privacidad.acceso.map((c) => c.ruta));
+    const rutas = new Set(accesoUsuario.map((c) => c.ruta));
     expect([...rutas].sort()).toEqual(['accept', 'cups', 'invite', 'lookup', 'request', 'schedule']);
   });
-  for (const caso of privacidad.acceso) {
+  for (const caso of accesoUsuario) {
     it(`${caso.ruta}: ${caso.nombre} → ${caso.esperado}`, () => {
       expect(decideAccess(caso.ruta, caso.hechos)).toBe(caso.esperado);
     });

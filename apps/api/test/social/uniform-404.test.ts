@@ -19,7 +19,7 @@ import { buildTestApp, type TestApp } from '../support/app.js';
 import { setupTestDb, testDatabaseUrl } from '../support/db.js';
 import { FakeClock } from '../support/fake-clock.js';
 import { bearer, del, getJson, patchJson, postJson } from '../support/http.js';
-import { privacidad, type CasoAcceso, type HechosAcceso } from './privacidad.js';
+import { accesoUsuario, type CasoAcceso, type HechosAcceso } from './privacidad.js';
 import { SOCIAL_ROUTES } from './social-routes.js';
 
 /** `POST /friends/{userId}` → `POST /api/v1/friends/:userId` (clave de social-routes.ts). */
@@ -234,7 +234,7 @@ function expectNoTargetData(c: Captured, target: Target, label: string) {
 
 describe('matriz de acceso: cada caso de privacidad.json en cada ruta con destino', () => {
   for (const route of ROUTES) {
-    const casos = privacidad.acceso.filter((c) => c.ruta === route.access);
+    const casos = accesoUsuario.filter((c) => c.ruta === route.access);
     it(`${route.name}: ${casos.length} casos`, async () => {
       expect(casos.length).toBeGreaterThan(5);
       for (const caso of casos) {
@@ -330,7 +330,7 @@ describe('rutas idempotentes: 204 en todos los casos', () => {
     it(route.name, async () => {
       // Todas las combinaciones de hechos de la batería (sin repetir), más un id mal formado.
       const seen = new Set<string>();
-      for (const caso of privacidad.acceso) {
+      for (const caso of accesoUsuario) {
         const key = JSON.stringify(caso.hechos);
         if (seen.has(key)) continue;
         seen.add(key);

@@ -2,8 +2,20 @@
 // contracts/casos-compartidos.md). No prueba el servidor (eso es `decideAccess`, `classifyTask` y
 // el cuadrante, en el bloque 2 y 3): comprueba que el fichero es válido y que cada `esperado`
 // respeta las reglas generales por sí mismo. No sustituye a la revisión a mano.
+// Spec 009 (T001; research R6, R8 y R11): los casos `acceso` con `"ruta": "post"` y las secciones
+// `comentarios` y `publicar`, con las mismas comprobaciones de forma y de reglas generales.
 import { describe, expect, it } from 'vitest';
-import { AMISTADES, MODOS, RUTAS_ACCESO, privacidad, type HechosAcceso } from './privacidad.js';
+import {
+  AMISTADES,
+  BLOQUEOS_DUENIO,
+  BLOQUEOS_QUIEN_MIRA,
+  MODOS,
+  RUTAS_ACCESO,
+  accesoPost,
+  accesoUsuario,
+  privacidad,
+  type HechosAcceso,
+} from './privacidad.js';
 
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -14,7 +26,7 @@ function diaAnterior(dia: string): string {
 }
 
 describe('privacidad.json → acceso', () => {
-  const casos = privacidad.acceso;
+  const casos = accesoUsuario;
 
   it('cubre las seis rutas y los doce casos mínimos', () => {
     expect([...new Set(casos.map((c) => c.ruta))].sort()).toEqual([...RUTAS_ACCESO].sort());
@@ -67,6 +79,127 @@ describe('privacidad.json → acceso', () => {
       // Aceptar: solo una solicitud suya pendiente hacia mí.
       if (c.ruta === 'accept' && c.esperado === 'ok') expect(h.friendship, donde).toBe('pending_in');
       if (c.ruta === 'accept') expect(['ok', 'not_found', 'social_disabled'], donde).toContain(c.esperado);
+    }
+  });
+});
+
+describe('privacidad.json → acceso con "ruta": "post" (spec 009)', () => {
+  const casos = accesoPost;
+
+  it('cubre los doce casos mínimos, con ok, not_found y social_disabled', () => {
+    for (let n = 1; n <= 12; n++) {
+      expect(casos.some((c) => c.nombre.startsWith(`${n}.`)), `caso ${n}`).toBe(true);
+    }
+    expect(new Set(casos.map((c) => c.esperado))).toEqual(new Set(['ok', 'not_found', 'social_disabled']));
+  });
+
+  it('no hay dos casos con los mismos hechos', () => {
+    const claves = casos.map((c) => JSON.stringify(c.hechos));
+    expect(new Set(claves).size).toBe(claves.length);
+  });
+
+  it('los hechos son coherentes (una publicación que no existe no tiene autor ni hechos)', () => {
+    for (const c of casos) {
+      const h = c.hechos;
+      const donde = c.nombre;
+      // Sin publicación no hay autor: los mismos hechos que un destino inexistente de la 008.
+      expect(h.targetExists, donde).toBe(h.post.exists);
+      if (!h.post.exists) {
+        expect(h.post, donde).toEqual({ exists: false, live: false, taskAlive: false, groupVisible: false, hiddenByViewer: false });
+        expect(h.isSelf || h.targetSocial || h.targetShare || h.blockedByTarget || h.blockedByViewer, donde).toBe(false);
+        expect(h.friendship, donde).toBe('none');
+      }
+      if (h.isSelf) {
+        // Mi propia publicación: sin relación conmigo mismo y no la puedo ocultar.
+        expect(h.friendship, donde).toBe('none');
+        expect(h.blockedByTarget || h.blockedByViewer || h.post.hiddenByViewer, donde).toBe(false);
+        expect(h.targetSocial, donde).toBe(h.viewerSocial);
+      }
+    }
+  });
+
+  it('cada esperado respeta el orden de decideAccess("post") de data-model.md', () => {
+    for (const c of casos) {
+      const h = c.hechos;
+      const p = h.post;
+      const donde = c.nombre;
+      // 1. Lo social apagado de quien mira va antes que todo, exista o no la publicación.
+      expect(c.esperado === 'social_disabled', donde).toBe(!h.viewerSocial);
+      if (!h.viewerSocial) continue;
+      // 2. No existe, el autor está apagado o me bloqueó → 404.
+      if (!p.exists || !h.targetSocial || h.blockedByTarget) {
+        expect(c.esperado, donde).toBe('not_found');
+        continue;
+      }
+      // 3. Mi propia publicación: solo si está viva (aunque su grupo ya no sea visible).
+      if (h.isSelf) {
+        expect(c.esperado, donde).toBe(p.live ? 'ok' : 'not_found');
+        continue;
+      }
+      // 4. De otro: amistad aceptada, sin bloqueo mío, viva, tarea viva, grupo visible y no oculta.
+      const ok =
+        !h.blockedByViewer && h.friendship === 'accepted' && p.live && p.taskAlive && p.groupVisible && !p.hiddenByViewer;
+      expect(c.esperado, donde).toBe(ok ? 'ok' : 'not_found');
+    }
+  });
+
+  it('compartir el cuadrante no influye: solo hay ok con amistad aceptada o siendo el autor', () => {
+    expect(casos.some((c) => c.esperado === 'ok' && !c.hechos.targetShare)).toBe(true);
+    for (const c of casos.filter((x) => x.esperado === 'ok')) {
+      expect(c.hechos.isSelf || c.hechos.friendship === 'accepted', c.nombre).toBe(true);
+    }
+  });
+});
+
+describe('privacidad.json → comentarios (spec 009)', () => {
+  const casos = privacidad.comentarios;
+
+  it('los nombres son únicos y cubren cada bloqueo en cada sentido', () => {
+    const nombres = casos.map((c) => c.nombre);
+    expect(new Set(nombres).size).toBe(nombres.length);
+    for (const b of BLOQUEOS_QUIEN_MIRA) {
+      expect(casos.some((c) => !c.hechos.esMio && c.hechos.bloqueoConQuienMira === b), `con quien mira: ${b}`).toBe(true);
+    }
+    for (const b of BLOQUEOS_DUENIO) {
+      expect(casos.some((c) => !c.hechos.esMio && c.hechos.bloqueoConDuenio === b), `con el dueño: ${b}`).toBe(true);
+    }
+    expect(casos.some((c) => c.hechos.esMio)).toBe(true);
+    expect(casos.some((c) => !c.hechos.esMio && !c.hechos.autorSocial)).toBe(true);
+    expect(new Set(casos.map((c) => c.esperado))).toEqual(new Set(['visible', 'oculto']));
+  });
+
+  it('un comentario mío no tiene bloqueo conmigo mismo', () => {
+    for (const c of casos.filter((x) => x.hechos.esMio)) expect(c.hechos.bloqueoConQuienMira, c.nombre).toBe('ninguno');
+  });
+
+  it('no hay dos casos con los mismos hechos', () => {
+    const claves = casos.map((c) => JSON.stringify(c.hechos));
+    expect(new Set(claves).size).toBe(claves.length);
+  });
+
+  it('cada esperado respeta la regla de research R8', () => {
+    for (const c of casos) {
+      const h = c.hechos;
+      const visible = h.esMio || (h.autorSocial && h.bloqueoConQuienMira === 'ninguno' && h.bloqueoConDuenio === 'ninguno');
+      expect(c.esperado, c.nombre).toBe(visible ? 'visible' : 'oculto');
+    }
+  });
+});
+
+describe('privacidad.json → publicar (spec 009)', () => {
+  const casos = privacidad.publicar;
+
+  it('cubre con la tarea viva una vez cada combinación (sin grupo, vivo × visible), y la tarea borrada', () => {
+    const vivas = casos.filter((c) => c.tarea.viva).map((c) => (c.grupo === null ? 'null' : `${c.grupo.vivo}|${c.grupo.visible}`));
+    expect([...vivas].sort()).toEqual(['null', 'false|false', 'false|true', 'true|false', 'true|true'].sort());
+    expect(casos.some((c) => !c.tarea.viva && c.grupo?.vivo === true && c.grupo.visible)).toBe(true);
+    const nombres = casos.map((c) => c.nombre);
+    expect(new Set(nombres).size).toBe(nombres.length);
+  });
+
+  it('solo se publica con la tarea viva y un grupo vivo y visible', () => {
+    for (const c of casos) {
+      expect(c.esperado, c.nombre).toBe(c.tarea.viva && c.grupo !== null && c.grupo.vivo && c.grupo.visible);
     }
   });
 });

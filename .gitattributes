@@ -12,6 +12,7 @@ Dockerfile text eol=lf
 *.png binary
 *.jpg binary
 *.ico binary
+*.webp binary
 # App Flutter: el código Dart y lo que regeneran flutter y swagger_parser, en LF,
 # para que regenerar no ensucie git status solo por saltos de línea.
 *.dart text eol=lf

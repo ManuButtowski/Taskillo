@@ -103,3 +103,50 @@ Lo leen:
   `decideAccess` (`acceso`), `classifyTask` (`clasificacion`) y el cuadrante (`cuadrante`).
 - App: `apps/app/test/domain/social/classify_test.dart` (`clasificacion`), contra `classifyTask`,
   para que el resumen "Qué ven tus amigos de ti" diga lo mismo que el servidor.
+
+### `privacidad.json` en la spec 009
+
+`specs/009-timeline-y-fotos/contracts/casos-compartidos.md` (research R6, R8 y R11) la amplía:
+
+- `acceso` gana casos con `"ruta": "post"` (destino: una publicación; el `target` es su autor). Los
+  `hechos` son los de la 008 más `post` (`exists`, `live` = publicada y con el completado vivo,
+  `taskAlive`, `groupVisible` = grupo vivo y visible, `hiddenByViewer`), y el `esperado`, `ok`,
+  `not_found` o `social_disabled`. El número del nombre es el del caso mínimo (1 a 12) de esa lista.
+- `comentarios` (nuevo): quién ve un comentario o un me gusta de una publicación que quien mira ya
+  puede ver. `hechos`: `esMio`, `autorSocial` (lo social del autor del comentario),
+  `bloqueoConQuienMira` (`ninguno | el | yo | mutuo`; `el` = el autor del comentario bloqueó a quien
+  mira) y `bloqueoConDuenio` (`ninguno | el | duenio | mutuo`; `el` = el autor del comentario bloqueó
+  al dueño de la publicación); `esperado`: `visible | oculto`. La amistad con el dueño no es un hecho:
+  el caso "de un tercero sin bloqueos" se monta en la base como amigo y como ex amigo del dueño.
+- `publicar` (nuevo): `tarea.viva` y el `grupo` (`null` = sin grupo; si no, `vivo` y `visible`) →
+  `esperado` (`true` si se ofrece la casilla y el servidor publica).
+
+Lo leen:
+
+- API: `apps/api/test/social/casos.test.ts` (forma y reglas generales de las tres partes) y, en la
+  009, `decideAccess('post')` (`acceso` con `post`, T008), los comentarios y me gusta (`comentarios`,
+  T010) y el `push` y `PUT …/publication` (`publicar`, T003 y T006). Los tests de la 008 leen solo los
+  casos de `acceso` con destino un usuario (`accesoUsuario` en `apps/api/test/social/privacidad.ts`).
+- App: `canOfferPublish` (`publicar`, T013).
+
+## `fotos.json` y `fotos/` (spec 009)
+
+Ficheros WebP de prueba para la validación y el saneado del servidor
+(`specs/009-timeline-y-fotos/research.md`, R3; `contracts/casos-compartidos.md`). Cada caso lleva el
+`fichero` (en `fotos/`), el `esperado` (`valida` o `invalid_photo`) y, si es válida, los
+`trozosTrasSanear` (los trozos de primer nivel que quedan, en orden: solo `VP8 `, `VP8L`, `VP8X` y
+`ALPH`) y, opcional, `prohibido`: cadenas que están en el fichero y no pueden quedar en el resultado
+saneado (metadatos con `SECRETO-…`, nombres de trozo `EXIF`, `XMP `, `ICCP`).
+
+Los ficheros los fabrica byte a byte `apps/api/scripts/fotos-casos.ts` (sin herramientas externas, a
+partir de flujos mínimos de 1 × 1 píxel); se regeneran con `pnpm --filter api fotos:casos` y no se
+editan a mano. La excepción es `app-comprimida.webp`, que genera el compresor de la app (T014). Los
+ficheros de más de 300 000 bytes se generan dentro de los tests (no se suben).
+
+Lo leen:
+
+- API: `apps/api/test/photos/casos.test.ts` (forma: cada fichero existe, es el que fabrica el
+  script, veredicto y trozos válidos, y cada `prohibido` está en el fichero de partida; el esquema
+  está en `apps/api/test/photos/fotos.ts`) y, desde la T005, el test de `validateAndSanitizeWebp`.
+- App: el test del compresor (T014) comprueba que sigue produciendo la estructura de
+  `app-comprimida.webp`.
