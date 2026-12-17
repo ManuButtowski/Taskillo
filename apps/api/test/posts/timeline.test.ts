@@ -3,6 +3,7 @@
 // en qué orden, la paginación por clave con cambios entre página y página, el cursor mal formado, la foto,
 // los conteos con la regla de `comentarios`, el día de copas, lo social apagado y que cada cambio rige en
 // la siguiente consulta.
+import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Database } from '../../src/db/client.js';
 import { SlidingWindowLimiter } from '../../src/lib/rate-limit.js';
@@ -14,6 +15,7 @@ import { buildTestApp, type TestApp } from '../support/app.js';
 import { setupTestDb, truncateAll } from '../support/db.js';
 import { bearer, patchJson } from '../support/http.js';
 import { insertGroup, insertTask, insertUser, makeFriends, socialAccount } from '../social/seed-friend.js';
+import { complete, del, push, seedTask, up } from './completion-support.js';
 import { allPages, block, commentOn, get, insertPhoto, insertPost, like, type SeededPost, type TimelineItem } from './post-support.js';
 
 let db: Database;
@@ -294,6 +296,57 @@ describe('GET /posts/{postId}', () => {
     r = await get(t, ana.accessToken, `/posts/${noGroup.postId}`);
     expect(r.status).toBe(200);
     expect((r.json as { post: TimelineItem }).post).toMatchObject({ isMine: true, groupName: null, colorHex: null });
+  });
+
+  // T029 (QA bloque 3, leve 7). Borrar el grupo por push deja sus tareas vivas sin grupo (onDeleted de
+  // sync/entities.ts), así que el detalle ya sale con null; el grupo borrado con la tarea aún apuntándole
+  // solo se monta por SQL (como el caso "grupo borrado" de no-access.ts) y es lo que el informe vio.
+  it('la mía con el grupo borrado por push: groupName y colorHex null, sin restos del grupo; para los demás, 404 (T029)', async () => {
+    const groupId = uuidv7();
+    const name = 'Grupo-Borrado-SECRETO';
+    const color = '#ABC123';
+    const [g] = await push(t, ana, [up('taskGroup', groupId, { name, colorHex: color, icon: null, sortOrder: 0 })]);
+    expect(g!.status).toBe('applied');
+    await sql`UPDATE task_groups SET is_visible_to_friends = TRUE WHERE id = ${groupId}`;
+    const task = await seedTask(t, ana, groupId);
+    const row = await complete(t, ana, task, 1, { comment: 'Hecho', publish: true });
+    expect(row.postId).not.toBeNull();
+    const beto = await socialAccount(t, `beto_grupo_${n}`);
+    await makeFriends(sql, ana.userId, beto.userId);
+    const [gone] = await push(t, ana, [del('taskGroup', groupId, 1)]);
+    expect(gone!.status).toBe('applied');
+    const [state] = await sql<{ deleted: boolean; live: boolean }[]>`
+      SELECT (SELECT deleted_at IS NOT NULL FROM task_groups WHERE id = ${groupId}) AS deleted,
+             (SELECT post_id IS NOT NULL FROM task_completions WHERE id = ${row.id}) AS live`;
+    expect(state).toEqual({ deleted: true, live: true });
+    const r = await get(t, ana.accessToken, `/posts/${row.postId}`);
+    expect(r.status).toBe(200);
+    expect((r.json as { post: TimelineItem }).post).toMatchObject({ isMine: true, groupName: null, colorHex: null });
+    expect(r.text).not.toContain(name);
+    expect(r.text.toLowerCase()).not.toContain(color.toLowerCase());
+    expect(r.text).toContain('"groupName":null');
+    expect(r.text).toContain('"colorHex":null');
+    const other = await t.app.request(`/api/v1/posts/${row.postId}`, { headers: bearer(beto.accessToken) });
+    expect(other.status).toBe(404);
+    expect(await other.text()).toBe(NOT_FOUND_BODY);
+  });
+
+  it('la mía con el grupo borrado y la tarea aún apuntándole (SQL): groupName y colorHex null, sin restos; para los demás, 404 (T029)', async () => {
+    const name = 'Grupo-Muerto-SECRETO';
+    const color = '#ABC124';
+    const group = await insertGroup(sql, ana.userId, name, { color, visible: true });
+    const mine = await insertPost(sql, ana.userId, { groupId: group });
+    const beto = await socialAccount(t, `beto_muerto_${n}`);
+    await makeFriends(sql, ana.userId, beto.userId);
+    await sql`UPDATE task_groups SET deleted_at = now() WHERE id = ${group}`;
+    const r = await get(t, ana.accessToken, `/posts/${mine.postId}`);
+    expect(r.status).toBe(200);
+    expect((r.json as { post: TimelineItem }).post).toMatchObject({ isMine: true, groupName: null, colorHex: null });
+    expect(r.text).not.toContain(name);
+    expect(r.text.toLowerCase()).not.toContain(color.toLowerCase());
+    const other = await t.app.request(`/api/v1/posts/${mine.postId}`, { headers: bearer(beto.accessToken) });
+    expect(other.status).toBe(404);
+    expect(await other.text()).toBe(NOT_FOUND_BODY);
   });
 
   it('inexistente, mal formado o el id del completado → 404 uniforme; social apagado → 403', async () => {

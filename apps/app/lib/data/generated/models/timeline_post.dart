@@ -9,7 +9,7 @@ class TimelinePost {
     required this.author,
     required this.taskTitle,
 
-    /// Nombre del grupo. Solo es null en mi propia publicación cuya tarea ya no tiene grupo.
+    /// Nombre del grupo vivo. Solo es null en mi propia publicación cuya tarea ya no tiene un grupo vivo (sin grupo o con el grupo borrado).
     required this.groupName,
 
     /// Color del grupo (#RRGGBB); null como groupName.
@@ -64,7 +64,7 @@ class TimelinePost {
 
   final String taskTitle;
 
-  /// Nombre del grupo. Solo es null en mi propia publicación cuya tarea ya no tiene grupo.
+  /// Nombre del grupo vivo. Solo es null en mi propia publicación cuya tarea ya no tiene un grupo vivo (sin grupo o con el grupo borrado).
   final String? groupName;
 
   /// Color del grupo (#RRGGBB); null como groupName.

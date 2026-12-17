@@ -196,7 +196,8 @@ export async function readPost(db: Db, storage: PhotoStorage | null, viewer: str
         FROM task_completions c
         JOIN users u ON u.id = c.user_id
         JOIN tasks t ON t.id = c.task_id AND t.user_id = c.user_id
-        LEFT JOIN task_groups g ON g.id = t.group_id AND g.user_id = t.user_id
+        -- Solo un grupo vivo (T029): uno borrado sale como null, como una tarea sin grupo.
+        LEFT JOIN task_groups g ON g.id = t.group_id AND g.user_id = t.user_id AND g.deleted_at IS NULL
         WHERE c.post_id = ${postId}::uuid`)) as unknown as PostRow[];
       // El acceso ya dijo ok en este mismo instante: la fila existe.
       // Con REPEATABLE READ la fila que el acceso vio sigue ahí; sin ella (defensa), el 404 uniforme (T027).

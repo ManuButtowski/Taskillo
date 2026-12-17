@@ -26,7 +26,7 @@ export const TimelinePost = z
     author: PostAuthor,
     taskTitle: z.string(),
     groupName: z.string().nullable().openapi({
-      description: 'Nombre del grupo. Solo es null en mi propia publicación cuya tarea ya no tiene grupo.',
+      description: 'Nombre del grupo vivo. Solo es null en mi propia publicación cuya tarea ya no tiene un grupo vivo (sin grupo o con el grupo borrado).',
     }),
     colorHex: z.string().nullable().openapi({ description: 'Color del grupo (#RRGGBB); null como groupName.' }),
     completedAt: isoDateTime,
