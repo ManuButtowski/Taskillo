@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "bench:ranking": "tsx --env-file-if-exists=../../.env scripts/bench-ranking.ts",
+    "bench:timeline": "tsx --env-file-if-exists=../../.env scripts/bench-timeline.ts",
     "timing:404": "tsx --env-file-if-exists=../../.env scripts/timing-404.ts",
     "fotos:casos": "tsx scripts/fotos-casos.ts",
     "r2:check": "tsx --env-file-if-exists=../../.env scripts/r2-check.ts",
