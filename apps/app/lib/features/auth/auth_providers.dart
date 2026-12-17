@@ -361,9 +361,14 @@ class SessionController extends Notifier<SessionState> {
   /// Se para la sincronización pero **no** se borra la base local: si vuelve a
   /// entrar el mismo usuario, la cola pendiente sube; si entra otro, se borra
   /// al fijar el dueño. Si la sesión ya se cerró a propósito, no hace nada.
+  ///
+  /// Tras cada espera se comprueba `ref.mounted`: si el contenedor se desechó
+  /// a mitad (cierre de la app, fin de un test), no se usa el Ref (QA de cierre
+  /// de la 008, hallazgo 7).
   Future<void> sesionCaducada() async {
     if (state is SessionAnonymous) return;
     await _consumirAvisoPerdida();
+    if (!ref.mounted) return;
     ref.read(syncSchedulerProvider).stop();
     // Tokens y perfil, lo primero: una tarea de segundo plano ya abierta relee
     // el perfil bajo los arrendamientos `alarms` y `today` y, sin él, no vuelve
@@ -373,6 +378,7 @@ class SessionController extends Notifier<SessionState> {
     } catch (e) {
       debugPrint('sesión: no se pudo borrar la sesión local (${e.runtimeType})');
     }
+    if (!ref.mounted) return;
     // Sin sesión no debe sonar nada: ni en Android (alarmas ya programadas del
     // sistema) ni en un PC compartido, donde saldrían títulos de la cuenta
     // anterior. Se cancelan las alarmas, se vacía `scheduled_alarms` y se para
@@ -384,17 +390,21 @@ class SessionController extends Notifier<SessionState> {
     } catch (e) {
       debugPrint('alarmas: no se pudieron cancelar al caducar (${e.runtimeType})');
     }
+    if (!ref.mounted) return;
     try {
       await ref.read(alarmRenewalProvider).cancel();
     } catch (e) {
       debugPrint('alarmas: no se pudo cancelar la renovación (${e.runtimeType})');
     }
+    if (!ref.mounted) return;
     // La base se conserva (mismo usuario: la cola sube al volver a entrar):
     // el borrado pendiente se escribe ahora, no se pierde ni se escribe luego
     // en la base de otra cuenta.
     await ref.read(pendingDeletionsProvider.notifier).confirmar();
+    if (!ref.mounted) return;
     // La base se conserva, pero sin sesión sus tareas no se enseñan fuera.
     await ref.read(todayPublisherProvider).publishSignedOut();
+    if (!ref.mounted) return;
     state = const SessionAnonymous(caducada: true);
   }
 

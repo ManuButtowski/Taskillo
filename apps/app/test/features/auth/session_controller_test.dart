@@ -70,6 +70,17 @@ void main() {
   late MemoryProfileCache cache;
   late FakeAdapter adapter;
   late ProviderContainer container;
+
+  /// Espera (como mucho 5 s) a que la sesión cumpla [cumple].
+  Future<void> esperarEstado(bool Function(SessionState) cumple) {
+    final listo = Completer<void>();
+    final sub = container.listen<SessionState>(sessionProvider, (_, s) {
+      if (cumple(s) && !listo.isCompleted) listo.complete();
+    }, fireImmediately: true);
+    return listo.future
+        .timeout(const Duration(seconds: 5))
+        .whenComplete(sub.close);
+  }
   late AppDatabase db;
   late SchedulerDePrueba programador;
   late FakeScheduler alarmas;
@@ -248,13 +259,38 @@ void main() {
         container.read(dioProvider).get<Object>('/me'),
         throwsA(isA<DioException>()),
       );
-      // La notificación es asíncrona (borra el perfil cacheado).
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-      expect(estado(), isA<SessionAnonymous>());
+      // La notificación es asíncrona (borra el perfil cacheado): se espera al
+      // estado, no un tiempo fijo (con carga, 20 ms no bastaban; QA de cierre
+      // de la 008, hallazgo 7).
+      await esperarEstado((s) => s is SessionAnonymous);
       expect(cache.user, isNull);
       expect(storage.value, isNull);
     },
   );
+
+  // Guardia (QA de cierre de la 008, hallazgo 7): si el contenedor se desecha
+  // a mitad de sesionCaducada (fin de un test, cierre de la app), no se usa el
+  // Ref desechado ("Cannot use the Ref … after it has been disposed").
+  test('sesionCaducada con el contenedor desechado a mitad no usa el Ref', () async {
+    storage.value = 'R1';
+    cache.user = usuarioEjemplo();
+    montar((o) async => json(200, {}));
+    await ctl().iniciar();
+    final errores = <Object>[];
+    final hecho = Completer<void>();
+    runZonedGuarded(() async {
+      try {
+        final caducar = ctl().sesionCaducada();
+        container.dispose();
+        await caducar;
+      } finally {
+        hecho.complete();
+      }
+    }, (e, _) => errores.add(e));
+    await hecho.future.timeout(const Duration(seconds: 5));
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(errores, isEmpty);
+  });
 
   test('un fallo de red al renovar no cierra la sesión', () async {
     storage.value = 'R1';
