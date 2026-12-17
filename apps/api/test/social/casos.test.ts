@@ -110,9 +110,10 @@ describe('privacidad.json → acceso con "ruta": "post" (spec 009)', () => {
         expect(h.friendship, donde).toBe('none');
       }
       if (h.isSelf) {
-        // Mi propia publicación: sin relación conmigo mismo y no la puedo ocultar.
+        // Mi propia publicación: sin relación conmigo mismo. La API no deja ocultarla, pero un caso de
+        // defensa en profundidad (QA del bloque 1, leve 4) la tiene oculta: rige la regla del autor.
         expect(h.friendship, donde).toBe('none');
-        expect(h.blockedByTarget || h.blockedByViewer || h.post.hiddenByViewer, donde).toBe(false);
+        expect(h.blockedByTarget || h.blockedByViewer, donde).toBe(false);
         expect(h.targetSocial, donde).toBe(h.viewerSocial);
       }
     }
