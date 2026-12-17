@@ -331,6 +331,13 @@ class TaskCompletionAdapter extends SyncEntityAdapter<TaskCompletionRow> {
           completedAt: row.completedAt.millisecondsSinceEpoch,
           pointsAwarded: Value(row.pointsAwarded),
           cupDate: Value(row.cupDate),
+          // Parte social (spec 009): la del servidor manda y apaga la
+          // intención de publicar local.
+          comment: Value(row.comment),
+          publishedAt: Value(row.publishedAt?.millisecondsSinceEpoch),
+          postId: Value(row.postId),
+          hasPhoto: Value(row.hasPhoto),
+          publishPending: const Value(false),
           version: Value(row.version),
           serverSeq: Value(row.serverSeq),
           updatedAt: Value(row.updatedAt.millisecondsSinceEpoch),

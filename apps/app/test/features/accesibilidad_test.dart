@@ -548,6 +548,8 @@ void main() {
             completedAt: a(hora),
             pointsAwarded: copa,
             cupDate: '2026-12-09',
+            hasPhoto: false,
+            publishPending: false,
           );
       await _vista(
         tester,

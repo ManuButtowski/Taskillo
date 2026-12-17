@@ -412,6 +412,127 @@ void main() {
     });
   });
 
+  // Spec 009, T013 (data-model.md "Base local drift v7"). Guardia: solo la
+  // ficha manda `comment` y `publish`; completar desde cualquier otro sitio
+  // manda exactamente las tres claves de siempre.
+  group('parte social al completar (spec 009, T013)', () {
+    Future<LocalTaskCompletion> unico() =>
+        db.select(db.taskCompletions).getSingle();
+
+    test('desde la lista: exactamente taskId, occurrenceDate y completedAt, sin '
+        'intención de publicar', () async {
+      final t = await repo.create(const TaskValues(title: 'Llamar'));
+      await repo.complete(t.id);
+      final entrada = (await _cola(db)).last;
+      expect(_json(entrada).keys.toList()..sort(), [
+        'completedAt',
+        'occurrenceDate',
+        'taskId',
+      ]);
+      final c = await unico();
+      expect((c.comment, c.publishPending, c.hasPhoto), (null, false, false));
+    });
+
+    test('desde la ficha con comentario y publicar: los manda y guarda la '
+        'intención', () async {
+      final t = await repo.create(const TaskValues(title: 'Llamar'));
+      await repo.complete(t.id, comment: 'Por fin', publish: true);
+      final entrada = (await _cola(db)).last;
+      expect(_json(entrada), {
+        'taskId': t.id,
+        'occurrenceDate': '2027-03-10',
+        'completedAt': '2027-03-10T09:30:00.000Z',
+        'comment': 'Por fin',
+        'publish': true,
+      });
+      final c = await unico();
+      expect((c.comment, c.publishPending), ('Por fin', true));
+      expect(cambios, greaterThan(0));
+    });
+
+    test('desde la ficha sin publicar ni comentario: solo las tres claves',
+        () async {
+      final t = await repo.create(const TaskValues(title: 'Llamar'));
+      await repo.complete(t.id, comment: null, publish: false);
+      expect(_json((await _cola(db)).last).keys.toSet(), {
+        'taskId',
+        'occurrenceDate',
+        'completedAt',
+      });
+      expect((await unico()).publishPending, isFalse);
+    });
+
+    test('con comentario y sin publicar: manda el comentario y no publish',
+        () async {
+      await _sembrarLunesYJueves(db, 't1');
+      await repo.complete('t1', occurrenceDate: hoy.addDays(1), comment: 'Ok');
+      expect(_json((await _cola(db)).last), {
+        'taskId': 't1',
+        'occurrenceDate': '2027-03-11',
+        'completedAt': '2027-03-10T09:30:00.000Z',
+        'comment': 'Ok',
+      });
+    });
+
+    test('splitFrom pasa el completado sin la parte social', () async {
+      await _sembrarLunesYJueves(db, 't1');
+      final d = LocalDate(2027, 3, 15);
+      await repo.complete('t1', occurrenceDate: d, comment: 'x', publish: true);
+      final original = (await repo.byId('t1'))!;
+      await repo.splitFrom(original, d, TaskValues.fromLocal(original));
+      final c = await unico();
+      expect((c.comment, c.publishPending), (null, false));
+      expect(_json((await _cola(db)).where((e) => e.op == 'upsert' &&
+          e.entity == 'taskCompletion').last).keys.toSet(), {
+        'taskId',
+        'occurrenceDate',
+        'completedAt',
+      });
+    });
+
+    test('desmarcar borra la foto pendiente del completado y solo esa',
+        () async {
+      await _sembrarLunesYJueves(db, 't1');
+      final jueves = hoy.addDays(1);
+      final lunes = LocalDate(2027, 3, 15);
+      await repo.complete('t1', occurrenceDate: jueves);
+      await repo.complete('t1', occurrenceDate: lunes);
+      for (final d in [jueves, lunes]) {
+        await db
+            .into(db.pendingPhotos)
+            .insert(
+              PendingPhotosCompanion.insert(
+                completionId: completionId('t1', d),
+                bytes: Uint8List.fromList([1]),
+                createdAt: 1,
+              ),
+            );
+      }
+
+      await repo.uncomplete('t1', occurrenceDate: jueves);
+
+      final fotos = await db.select(db.pendingPhotos).get();
+      expect(fotos.map((f) => f.completionId), [completionId('t1', lunes)]);
+    });
+
+    test('desmarcar una no recurrente borra la foto pendiente', () async {
+      final t = await repo.create(const TaskValues(title: 'Llamar'));
+      await repo.complete(t.id);
+      final c = await unico();
+      await db
+          .into(db.pendingPhotos)
+          .insert(
+            PendingPhotosCompanion.insert(
+              completionId: c.id,
+              bytes: Uint8List.fromList([1]),
+              createdAt: 1,
+            ),
+          );
+      await repo.uncomplete(t.id);
+      expect(await db.select(db.pendingPhotos).get(), isEmpty);
+    });
+  });
+
   group('completado provisional (spec 007, T008)', () {
     late DateTime reloj;
     late String zona;

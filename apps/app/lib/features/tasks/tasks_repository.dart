@@ -449,7 +449,16 @@ class TasksRepository {
   /// **original** de la ocurrencia (US4-2). En una no recurrente se ignora: el
   /// completado lleva su `scheduledDate` o, si es "Sin fecha", la de hoy; si
   /// ya tiene alguno, no hace nada.
-  Future<void> complete(String taskId, {LocalDate? occurrenceDate}) async {
+  ///
+  /// [comment] y [publish] solo los usa la ficha (spec 009, data-model.md
+  /// "Base local drift v7"): sin ellos, el `push` lleva exactamente
+  /// `taskId`, `occurrenceDate` y `completedAt`.
+  Future<void> complete(
+    String taskId, {
+    LocalDate? occurrenceDate,
+    String? comment,
+    bool publish = false,
+  }) async {
     final escrito = await _db.transaction(() async {
       final t = engineTaskOf(await _requireTask(taskId));
       final LocalDate fecha;
@@ -467,6 +476,8 @@ class TasksRepository {
         taskId,
         fecha,
         completedAtMs: _now().millisecondsSinceEpoch,
+        comment: comment,
+        publish: publish,
       );
       return true;
     });
@@ -734,11 +745,15 @@ class TasksRepository {
 
   /// Completado provisional (spec 007, research R5): sin copa (`null` = la
   /// decide el servidor) y con el día de copas de [completedAtMs] en la zona
-  /// del perfil. Ninguno de los dos viaja en el `push`.
+  /// del perfil. Ninguno de los dos viaja en el `push`. [comment] y [publish]
+  /// (spec 009) solo viajan si los hay: sin ellos, el payload tiene las tres
+  /// claves de siempre (guardia en `tasks_repository_test.dart`).
   Future<void> _writeCompletion(
     String taskId,
     LocalDate occurrenceDate, {
     required int completedAtMs,
+    String? comment,
+    bool publish = false,
   }) async {
     final id = completionId(taskId, occurrenceDate);
     final completedAt = DateTime.fromMillisecondsSinceEpoch(
@@ -755,6 +770,8 @@ class TasksRepository {
             completedAt: completedAtMs,
             pointsAwarded: const Value(null),
             cupDate: Value(localCupDate(completedAt, knownTimeZone(_timeZone())).toString()),
+            comment: Value(comment),
+            publishPending: Value(publish),
           ),
         );
     await _outbox.enqueueUpsert(
@@ -765,14 +782,21 @@ class TasksRepository {
         taskId: taskId,
         occurrenceDate: occurrenceDate.toString(),
         completedAt: completedAt,
+        comment: comment,
+        publish: publish ? true : null,
       ).toJson(),
     );
   }
 
+  /// Borra el completado y su foto pendiente, si la hay (spec 009): un
+  /// completado que ya no existe no tiene a qué subirla.
   Future<void> _deleteCompletion(LocalTaskCompletion c) async {
     await (_db.delete(
       _db.taskCompletions,
     )..where((x) => x.id.equals(c.id))).go();
+    await (_db.delete(
+      _db.pendingPhotos,
+    )..where((x) => x.completionId.equals(c.id))).go();
     await _outbox.enqueueDelete(
       entity: SyncEntity.taskCompletion,
       rowId: c.id,

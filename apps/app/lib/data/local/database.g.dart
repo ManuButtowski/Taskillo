@@ -2365,6 +2365,67 @@ class $TaskCompletionsTable extends TaskCompletions
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _commentMeta = const VerificationMeta(
+    'comment',
+  );
+  @override
+  late final GeneratedColumn<String> comment = GeneratedColumn<String>(
+    'comment',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _publishedAtMeta = const VerificationMeta(
+    'publishedAt',
+  );
+  @override
+  late final GeneratedColumn<int> publishedAt = GeneratedColumn<int>(
+    'published_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _postIdMeta = const VerificationMeta('postId');
+  @override
+  late final GeneratedColumn<String> postId = GeneratedColumn<String>(
+    'post_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _hasPhotoMeta = const VerificationMeta(
+    'hasPhoto',
+  );
+  @override
+  late final GeneratedColumn<bool> hasPhoto = GeneratedColumn<bool>(
+    'has_photo',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("has_photo" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _publishPendingMeta = const VerificationMeta(
+    'publishPending',
+  );
+  @override
+  late final GeneratedColumn<bool> publishPending = GeneratedColumn<bool>(
+    'publish_pending',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("publish_pending" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   static const VerificationMeta _versionMeta = const VerificationMeta(
     'version',
   );
@@ -2406,6 +2467,11 @@ class $TaskCompletionsTable extends TaskCompletions
     completedAt,
     pointsAwarded,
     cupDate,
+    comment,
+    publishedAt,
+    postId,
+    hasPhoto,
+    publishPending,
     version,
     serverSeq,
     updatedAt,
@@ -2472,6 +2538,42 @@ class $TaskCompletionsTable extends TaskCompletions
         cupDate.isAcceptableOrUnknown(data['cup_date']!, _cupDateMeta),
       );
     }
+    if (data.containsKey('comment')) {
+      context.handle(
+        _commentMeta,
+        comment.isAcceptableOrUnknown(data['comment']!, _commentMeta),
+      );
+    }
+    if (data.containsKey('published_at')) {
+      context.handle(
+        _publishedAtMeta,
+        publishedAt.isAcceptableOrUnknown(
+          data['published_at']!,
+          _publishedAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('post_id')) {
+      context.handle(
+        _postIdMeta,
+        postId.isAcceptableOrUnknown(data['post_id']!, _postIdMeta),
+      );
+    }
+    if (data.containsKey('has_photo')) {
+      context.handle(
+        _hasPhotoMeta,
+        hasPhoto.isAcceptableOrUnknown(data['has_photo']!, _hasPhotoMeta),
+      );
+    }
+    if (data.containsKey('publish_pending')) {
+      context.handle(
+        _publishPendingMeta,
+        publishPending.isAcceptableOrUnknown(
+          data['publish_pending']!,
+          _publishPendingMeta,
+        ),
+      );
+    }
     if (data.containsKey('version')) {
       context.handle(
         _versionMeta,
@@ -2523,6 +2625,26 @@ class $TaskCompletionsTable extends TaskCompletions
         DriftSqlType.string,
         data['${effectivePrefix}cup_date'],
       ),
+      comment: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}comment'],
+      ),
+      publishedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}published_at'],
+      ),
+      postId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}post_id'],
+      ),
+      hasPhoto: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}has_photo'],
+      )!,
+      publishPending: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}publish_pending'],
+      )!,
       version: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}version'],
@@ -2561,6 +2683,23 @@ class LocalTaskCompletion extends DataClass
   /// provisional con la zona del perfil. Null solo en filas anteriores a la
   /// versión 5 hasta que llega el `pull`.
   final String? cupDate;
+
+  /// Parte social (spec 009, data-model.md "Base local drift v7"). Comentario
+  /// del servidor o el escrito al completar.
+  final String? comment;
+
+  /// Momento de la publicación (ms UTC), del servidor; null = no publicado.
+  final int? publishedAt;
+
+  /// Id de la publicación ("Ver publicación"), del servidor.
+  final String? postId;
+
+  /// El completado tiene foto, del servidor.
+  final bool hasPhoto;
+
+  /// Solo local: intención de publicar aún sin respuesta del servidor. Se
+  /// apaga al llegar la fila del servidor (`pull` o resultado del `push`).
+  final bool publishPending;
   final int? version;
   final int? serverSeq;
   final int? updatedAt;
@@ -2571,6 +2710,11 @@ class LocalTaskCompletion extends DataClass
     required this.completedAt,
     this.pointsAwarded,
     this.cupDate,
+    this.comment,
+    this.publishedAt,
+    this.postId,
+    required this.hasPhoto,
+    required this.publishPending,
     this.version,
     this.serverSeq,
     this.updatedAt,
@@ -2588,6 +2732,17 @@ class LocalTaskCompletion extends DataClass
     if (!nullToAbsent || cupDate != null) {
       map['cup_date'] = Variable<String>(cupDate);
     }
+    if (!nullToAbsent || comment != null) {
+      map['comment'] = Variable<String>(comment);
+    }
+    if (!nullToAbsent || publishedAt != null) {
+      map['published_at'] = Variable<int>(publishedAt);
+    }
+    if (!nullToAbsent || postId != null) {
+      map['post_id'] = Variable<String>(postId);
+    }
+    map['has_photo'] = Variable<bool>(hasPhoto);
+    map['publish_pending'] = Variable<bool>(publishPending);
     if (!nullToAbsent || version != null) {
       map['version'] = Variable<int>(version);
     }
@@ -2612,6 +2767,17 @@ class LocalTaskCompletion extends DataClass
       cupDate: cupDate == null && nullToAbsent
           ? const Value.absent()
           : Value(cupDate),
+      comment: comment == null && nullToAbsent
+          ? const Value.absent()
+          : Value(comment),
+      publishedAt: publishedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(publishedAt),
+      postId: postId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(postId),
+      hasPhoto: Value(hasPhoto),
+      publishPending: Value(publishPending),
       version: version == null && nullToAbsent
           ? const Value.absent()
           : Value(version),
@@ -2636,6 +2802,11 @@ class LocalTaskCompletion extends DataClass
       completedAt: serializer.fromJson<int>(json['completedAt']),
       pointsAwarded: serializer.fromJson<int?>(json['pointsAwarded']),
       cupDate: serializer.fromJson<String?>(json['cupDate']),
+      comment: serializer.fromJson<String?>(json['comment']),
+      publishedAt: serializer.fromJson<int?>(json['publishedAt']),
+      postId: serializer.fromJson<String?>(json['postId']),
+      hasPhoto: serializer.fromJson<bool>(json['hasPhoto']),
+      publishPending: serializer.fromJson<bool>(json['publishPending']),
       version: serializer.fromJson<int?>(json['version']),
       serverSeq: serializer.fromJson<int?>(json['serverSeq']),
       updatedAt: serializer.fromJson<int?>(json['updatedAt']),
@@ -2651,6 +2822,11 @@ class LocalTaskCompletion extends DataClass
       'completedAt': serializer.toJson<int>(completedAt),
       'pointsAwarded': serializer.toJson<int?>(pointsAwarded),
       'cupDate': serializer.toJson<String?>(cupDate),
+      'comment': serializer.toJson<String?>(comment),
+      'publishedAt': serializer.toJson<int?>(publishedAt),
+      'postId': serializer.toJson<String?>(postId),
+      'hasPhoto': serializer.toJson<bool>(hasPhoto),
+      'publishPending': serializer.toJson<bool>(publishPending),
       'version': serializer.toJson<int?>(version),
       'serverSeq': serializer.toJson<int?>(serverSeq),
       'updatedAt': serializer.toJson<int?>(updatedAt),
@@ -2664,6 +2840,11 @@ class LocalTaskCompletion extends DataClass
     int? completedAt,
     Value<int?> pointsAwarded = const Value.absent(),
     Value<String?> cupDate = const Value.absent(),
+    Value<String?> comment = const Value.absent(),
+    Value<int?> publishedAt = const Value.absent(),
+    Value<String?> postId = const Value.absent(),
+    bool? hasPhoto,
+    bool? publishPending,
     Value<int?> version = const Value.absent(),
     Value<int?> serverSeq = const Value.absent(),
     Value<int?> updatedAt = const Value.absent(),
@@ -2676,6 +2857,11 @@ class LocalTaskCompletion extends DataClass
         ? pointsAwarded.value
         : this.pointsAwarded,
     cupDate: cupDate.present ? cupDate.value : this.cupDate,
+    comment: comment.present ? comment.value : this.comment,
+    publishedAt: publishedAt.present ? publishedAt.value : this.publishedAt,
+    postId: postId.present ? postId.value : this.postId,
+    hasPhoto: hasPhoto ?? this.hasPhoto,
+    publishPending: publishPending ?? this.publishPending,
     version: version.present ? version.value : this.version,
     serverSeq: serverSeq.present ? serverSeq.value : this.serverSeq,
     updatedAt: updatedAt.present ? updatedAt.value : this.updatedAt,
@@ -2694,6 +2880,15 @@ class LocalTaskCompletion extends DataClass
           ? data.pointsAwarded.value
           : this.pointsAwarded,
       cupDate: data.cupDate.present ? data.cupDate.value : this.cupDate,
+      comment: data.comment.present ? data.comment.value : this.comment,
+      publishedAt: data.publishedAt.present
+          ? data.publishedAt.value
+          : this.publishedAt,
+      postId: data.postId.present ? data.postId.value : this.postId,
+      hasPhoto: data.hasPhoto.present ? data.hasPhoto.value : this.hasPhoto,
+      publishPending: data.publishPending.present
+          ? data.publishPending.value
+          : this.publishPending,
       version: data.version.present ? data.version.value : this.version,
       serverSeq: data.serverSeq.present ? data.serverSeq.value : this.serverSeq,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
@@ -2709,6 +2904,11 @@ class LocalTaskCompletion extends DataClass
           ..write('completedAt: $completedAt, ')
           ..write('pointsAwarded: $pointsAwarded, ')
           ..write('cupDate: $cupDate, ')
+          ..write('comment: $comment, ')
+          ..write('publishedAt: $publishedAt, ')
+          ..write('postId: $postId, ')
+          ..write('hasPhoto: $hasPhoto, ')
+          ..write('publishPending: $publishPending, ')
           ..write('version: $version, ')
           ..write('serverSeq: $serverSeq, ')
           ..write('updatedAt: $updatedAt')
@@ -2724,6 +2924,11 @@ class LocalTaskCompletion extends DataClass
     completedAt,
     pointsAwarded,
     cupDate,
+    comment,
+    publishedAt,
+    postId,
+    hasPhoto,
+    publishPending,
     version,
     serverSeq,
     updatedAt,
@@ -2738,6 +2943,11 @@ class LocalTaskCompletion extends DataClass
           other.completedAt == this.completedAt &&
           other.pointsAwarded == this.pointsAwarded &&
           other.cupDate == this.cupDate &&
+          other.comment == this.comment &&
+          other.publishedAt == this.publishedAt &&
+          other.postId == this.postId &&
+          other.hasPhoto == this.hasPhoto &&
+          other.publishPending == this.publishPending &&
           other.version == this.version &&
           other.serverSeq == this.serverSeq &&
           other.updatedAt == this.updatedAt);
@@ -2750,6 +2960,11 @@ class TaskCompletionsCompanion extends UpdateCompanion<LocalTaskCompletion> {
   final Value<int> completedAt;
   final Value<int?> pointsAwarded;
   final Value<String?> cupDate;
+  final Value<String?> comment;
+  final Value<int?> publishedAt;
+  final Value<String?> postId;
+  final Value<bool> hasPhoto;
+  final Value<bool> publishPending;
   final Value<int?> version;
   final Value<int?> serverSeq;
   final Value<int?> updatedAt;
@@ -2761,6 +2976,11 @@ class TaskCompletionsCompanion extends UpdateCompanion<LocalTaskCompletion> {
     this.completedAt = const Value.absent(),
     this.pointsAwarded = const Value.absent(),
     this.cupDate = const Value.absent(),
+    this.comment = const Value.absent(),
+    this.publishedAt = const Value.absent(),
+    this.postId = const Value.absent(),
+    this.hasPhoto = const Value.absent(),
+    this.publishPending = const Value.absent(),
     this.version = const Value.absent(),
     this.serverSeq = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -2773,6 +2993,11 @@ class TaskCompletionsCompanion extends UpdateCompanion<LocalTaskCompletion> {
     required int completedAt,
     this.pointsAwarded = const Value.absent(),
     this.cupDate = const Value.absent(),
+    this.comment = const Value.absent(),
+    this.publishedAt = const Value.absent(),
+    this.postId = const Value.absent(),
+    this.hasPhoto = const Value.absent(),
+    this.publishPending = const Value.absent(),
     this.version = const Value.absent(),
     this.serverSeq = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -2788,6 +3013,11 @@ class TaskCompletionsCompanion extends UpdateCompanion<LocalTaskCompletion> {
     Expression<int>? completedAt,
     Expression<int>? pointsAwarded,
     Expression<String>? cupDate,
+    Expression<String>? comment,
+    Expression<int>? publishedAt,
+    Expression<String>? postId,
+    Expression<bool>? hasPhoto,
+    Expression<bool>? publishPending,
     Expression<int>? version,
     Expression<int>? serverSeq,
     Expression<int>? updatedAt,
@@ -2800,6 +3030,11 @@ class TaskCompletionsCompanion extends UpdateCompanion<LocalTaskCompletion> {
       if (completedAt != null) 'completed_at': completedAt,
       if (pointsAwarded != null) 'points_awarded': pointsAwarded,
       if (cupDate != null) 'cup_date': cupDate,
+      if (comment != null) 'comment': comment,
+      if (publishedAt != null) 'published_at': publishedAt,
+      if (postId != null) 'post_id': postId,
+      if (hasPhoto != null) 'has_photo': hasPhoto,
+      if (publishPending != null) 'publish_pending': publishPending,
       if (version != null) 'version': version,
       if (serverSeq != null) 'server_seq': serverSeq,
       if (updatedAt != null) 'updated_at': updatedAt,
@@ -2814,6 +3049,11 @@ class TaskCompletionsCompanion extends UpdateCompanion<LocalTaskCompletion> {
     Value<int>? completedAt,
     Value<int?>? pointsAwarded,
     Value<String?>? cupDate,
+    Value<String?>? comment,
+    Value<int?>? publishedAt,
+    Value<String?>? postId,
+    Value<bool>? hasPhoto,
+    Value<bool>? publishPending,
     Value<int?>? version,
     Value<int?>? serverSeq,
     Value<int?>? updatedAt,
@@ -2826,6 +3066,11 @@ class TaskCompletionsCompanion extends UpdateCompanion<LocalTaskCompletion> {
       completedAt: completedAt ?? this.completedAt,
       pointsAwarded: pointsAwarded ?? this.pointsAwarded,
       cupDate: cupDate ?? this.cupDate,
+      comment: comment ?? this.comment,
+      publishedAt: publishedAt ?? this.publishedAt,
+      postId: postId ?? this.postId,
+      hasPhoto: hasPhoto ?? this.hasPhoto,
+      publishPending: publishPending ?? this.publishPending,
       version: version ?? this.version,
       serverSeq: serverSeq ?? this.serverSeq,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -2854,6 +3099,21 @@ class TaskCompletionsCompanion extends UpdateCompanion<LocalTaskCompletion> {
     if (cupDate.present) {
       map['cup_date'] = Variable<String>(cupDate.value);
     }
+    if (comment.present) {
+      map['comment'] = Variable<String>(comment.value);
+    }
+    if (publishedAt.present) {
+      map['published_at'] = Variable<int>(publishedAt.value);
+    }
+    if (postId.present) {
+      map['post_id'] = Variable<String>(postId.value);
+    }
+    if (hasPhoto.present) {
+      map['has_photo'] = Variable<bool>(hasPhoto.value);
+    }
+    if (publishPending.present) {
+      map['publish_pending'] = Variable<bool>(publishPending.value);
+    }
     if (version.present) {
       map['version'] = Variable<int>(version.value);
     }
@@ -2878,6 +3138,11 @@ class TaskCompletionsCompanion extends UpdateCompanion<LocalTaskCompletion> {
           ..write('completedAt: $completedAt, ')
           ..write('pointsAwarded: $pointsAwarded, ')
           ..write('cupDate: $cupDate, ')
+          ..write('comment: $comment, ')
+          ..write('publishedAt: $publishedAt, ')
+          ..write('postId: $postId, ')
+          ..write('hasPhoto: $hasPhoto, ')
+          ..write('publishPending: $publishPending, ')
           ..write('version: $version, ')
           ..write('serverSeq: $serverSeq, ')
           ..write('updatedAt: $updatedAt, ')
@@ -4662,6 +4927,445 @@ class CrossIsolateLeasesCompanion
   }
 }
 
+class $PendingPhotosTable extends PendingPhotos
+    with TableInfo<$PendingPhotosTable, PendingPhoto> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PendingPhotosTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _completionIdMeta = const VerificationMeta(
+    'completionId',
+  );
+  @override
+  late final GeneratedColumn<String> completionId = GeneratedColumn<String>(
+    'completion_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _bytesMeta = const VerificationMeta('bytes');
+  @override
+  late final GeneratedColumn<Uint8List> bytes = GeneratedColumn<Uint8List>(
+    'bytes',
+    aliasedName,
+    false,
+    type: DriftSqlType.blob,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<int> createdAt = GeneratedColumn<int>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _attemptsMeta = const VerificationMeta(
+    'attempts',
+  );
+  @override
+  late final GeneratedColumn<int> attempts = GeneratedColumn<int>(
+    'attempts',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _nextAttemptAtMeta = const VerificationMeta(
+    'nextAttemptAt',
+  );
+  @override
+  late final GeneratedColumn<int> nextAttemptAt = GeneratedColumn<int>(
+    'next_attempt_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _failureMeta = const VerificationMeta(
+    'failure',
+  );
+  @override
+  late final GeneratedColumn<String> failure = GeneratedColumn<String>(
+    'failure',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    completionId,
+    bytes,
+    createdAt,
+    attempts,
+    nextAttemptAt,
+    failure,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'pending_photos';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PendingPhoto> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('completion_id')) {
+      context.handle(
+        _completionIdMeta,
+        completionId.isAcceptableOrUnknown(
+          data['completion_id']!,
+          _completionIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_completionIdMeta);
+    }
+    if (data.containsKey('bytes')) {
+      context.handle(
+        _bytesMeta,
+        bytes.isAcceptableOrUnknown(data['bytes']!, _bytesMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_bytesMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('attempts')) {
+      context.handle(
+        _attemptsMeta,
+        attempts.isAcceptableOrUnknown(data['attempts']!, _attemptsMeta),
+      );
+    }
+    if (data.containsKey('next_attempt_at')) {
+      context.handle(
+        _nextAttemptAtMeta,
+        nextAttemptAt.isAcceptableOrUnknown(
+          data['next_attempt_at']!,
+          _nextAttemptAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('failure')) {
+      context.handle(
+        _failureMeta,
+        failure.isAcceptableOrUnknown(data['failure']!, _failureMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {completionId};
+  @override
+  PendingPhoto map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PendingPhoto(
+      completionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}completion_id'],
+      )!,
+      bytes: attachedDatabase.typeMapping.read(
+        DriftSqlType.blob,
+        data['${effectivePrefix}bytes'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at'],
+      )!,
+      attempts: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}attempts'],
+      )!,
+      nextAttemptAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}next_attempt_at'],
+      ),
+      failure: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}failure'],
+      ),
+    );
+  }
+
+  @override
+  $PendingPhotosTable createAlias(String alias) {
+    return $PendingPhotosTable(attachedDatabase, alias);
+  }
+}
+
+class PendingPhoto extends DataClass implements Insertable<PendingPhoto> {
+  final String completionId;
+
+  /// WebP ya comprimido (< 280 000 bytes).
+  final Uint8List bytes;
+
+  /// ms desde epoch; a los 7 días se descarta.
+  final int createdAt;
+  final int attempts;
+
+  /// ms desde epoch: espera tras `429`/`503`.
+  final int? nextAttemptAt;
+
+  /// `expired`, `invalid` o `gone`: pendiente de avisar; se borra al avisar.
+  final String? failure;
+  const PendingPhoto({
+    required this.completionId,
+    required this.bytes,
+    required this.createdAt,
+    required this.attempts,
+    this.nextAttemptAt,
+    this.failure,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['completion_id'] = Variable<String>(completionId);
+    map['bytes'] = Variable<Uint8List>(bytes);
+    map['created_at'] = Variable<int>(createdAt);
+    map['attempts'] = Variable<int>(attempts);
+    if (!nullToAbsent || nextAttemptAt != null) {
+      map['next_attempt_at'] = Variable<int>(nextAttemptAt);
+    }
+    if (!nullToAbsent || failure != null) {
+      map['failure'] = Variable<String>(failure);
+    }
+    return map;
+  }
+
+  PendingPhotosCompanion toCompanion(bool nullToAbsent) {
+    return PendingPhotosCompanion(
+      completionId: Value(completionId),
+      bytes: Value(bytes),
+      createdAt: Value(createdAt),
+      attempts: Value(attempts),
+      nextAttemptAt: nextAttemptAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(nextAttemptAt),
+      failure: failure == null && nullToAbsent
+          ? const Value.absent()
+          : Value(failure),
+    );
+  }
+
+  factory PendingPhoto.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PendingPhoto(
+      completionId: serializer.fromJson<String>(json['completionId']),
+      bytes: serializer.fromJson<Uint8List>(json['bytes']),
+      createdAt: serializer.fromJson<int>(json['createdAt']),
+      attempts: serializer.fromJson<int>(json['attempts']),
+      nextAttemptAt: serializer.fromJson<int?>(json['nextAttemptAt']),
+      failure: serializer.fromJson<String?>(json['failure']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'completionId': serializer.toJson<String>(completionId),
+      'bytes': serializer.toJson<Uint8List>(bytes),
+      'createdAt': serializer.toJson<int>(createdAt),
+      'attempts': serializer.toJson<int>(attempts),
+      'nextAttemptAt': serializer.toJson<int?>(nextAttemptAt),
+      'failure': serializer.toJson<String?>(failure),
+    };
+  }
+
+  PendingPhoto copyWith({
+    String? completionId,
+    Uint8List? bytes,
+    int? createdAt,
+    int? attempts,
+    Value<int?> nextAttemptAt = const Value.absent(),
+    Value<String?> failure = const Value.absent(),
+  }) => PendingPhoto(
+    completionId: completionId ?? this.completionId,
+    bytes: bytes ?? this.bytes,
+    createdAt: createdAt ?? this.createdAt,
+    attempts: attempts ?? this.attempts,
+    nextAttemptAt: nextAttemptAt.present
+        ? nextAttemptAt.value
+        : this.nextAttemptAt,
+    failure: failure.present ? failure.value : this.failure,
+  );
+  PendingPhoto copyWithCompanion(PendingPhotosCompanion data) {
+    return PendingPhoto(
+      completionId: data.completionId.present
+          ? data.completionId.value
+          : this.completionId,
+      bytes: data.bytes.present ? data.bytes.value : this.bytes,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      attempts: data.attempts.present ? data.attempts.value : this.attempts,
+      nextAttemptAt: data.nextAttemptAt.present
+          ? data.nextAttemptAt.value
+          : this.nextAttemptAt,
+      failure: data.failure.present ? data.failure.value : this.failure,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PendingPhoto(')
+          ..write('completionId: $completionId, ')
+          ..write('bytes: $bytes, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('attempts: $attempts, ')
+          ..write('nextAttemptAt: $nextAttemptAt, ')
+          ..write('failure: $failure')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    completionId,
+    $driftBlobEquality.hash(bytes),
+    createdAt,
+    attempts,
+    nextAttemptAt,
+    failure,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PendingPhoto &&
+          other.completionId == this.completionId &&
+          $driftBlobEquality.equals(other.bytes, this.bytes) &&
+          other.createdAt == this.createdAt &&
+          other.attempts == this.attempts &&
+          other.nextAttemptAt == this.nextAttemptAt &&
+          other.failure == this.failure);
+}
+
+class PendingPhotosCompanion extends UpdateCompanion<PendingPhoto> {
+  final Value<String> completionId;
+  final Value<Uint8List> bytes;
+  final Value<int> createdAt;
+  final Value<int> attempts;
+  final Value<int?> nextAttemptAt;
+  final Value<String?> failure;
+  final Value<int> rowid;
+  const PendingPhotosCompanion({
+    this.completionId = const Value.absent(),
+    this.bytes = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.attempts = const Value.absent(),
+    this.nextAttemptAt = const Value.absent(),
+    this.failure = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PendingPhotosCompanion.insert({
+    required String completionId,
+    required Uint8List bytes,
+    required int createdAt,
+    this.attempts = const Value.absent(),
+    this.nextAttemptAt = const Value.absent(),
+    this.failure = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : completionId = Value(completionId),
+       bytes = Value(bytes),
+       createdAt = Value(createdAt);
+  static Insertable<PendingPhoto> custom({
+    Expression<String>? completionId,
+    Expression<Uint8List>? bytes,
+    Expression<int>? createdAt,
+    Expression<int>? attempts,
+    Expression<int>? nextAttemptAt,
+    Expression<String>? failure,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (completionId != null) 'completion_id': completionId,
+      if (bytes != null) 'bytes': bytes,
+      if (createdAt != null) 'created_at': createdAt,
+      if (attempts != null) 'attempts': attempts,
+      if (nextAttemptAt != null) 'next_attempt_at': nextAttemptAt,
+      if (failure != null) 'failure': failure,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PendingPhotosCompanion copyWith({
+    Value<String>? completionId,
+    Value<Uint8List>? bytes,
+    Value<int>? createdAt,
+    Value<int>? attempts,
+    Value<int?>? nextAttemptAt,
+    Value<String?>? failure,
+    Value<int>? rowid,
+  }) {
+    return PendingPhotosCompanion(
+      completionId: completionId ?? this.completionId,
+      bytes: bytes ?? this.bytes,
+      createdAt: createdAt ?? this.createdAt,
+      attempts: attempts ?? this.attempts,
+      nextAttemptAt: nextAttemptAt ?? this.nextAttemptAt,
+      failure: failure ?? this.failure,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (completionId.present) {
+      map['completion_id'] = Variable<String>(completionId.value);
+    }
+    if (bytes.present) {
+      map['bytes'] = Variable<Uint8List>(bytes.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<int>(createdAt.value);
+    }
+    if (attempts.present) {
+      map['attempts'] = Variable<int>(attempts.value);
+    }
+    if (nextAttemptAt.present) {
+      map['next_attempt_at'] = Variable<int>(nextAttemptAt.value);
+    }
+    if (failure.present) {
+      map['failure'] = Variable<String>(failure.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PendingPhotosCompanion(')
+          ..write('completionId: $completionId, ')
+          ..write('bytes: $bytes, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('attempts: $attempts, ')
+          ..write('nextAttemptAt: $nextAttemptAt, ')
+          ..write('failure: $failure, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -4678,6 +5382,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $SyncStateTable syncState = $SyncStateTable(this);
   late final $CrossIsolateLeasesTable crossIsolateLeases =
       $CrossIsolateLeasesTable(this);
+  late final $PendingPhotosTable pendingPhotos = $PendingPhotosTable(this);
   late final Index idxTaskGroupsOrder = Index(
     'idx_task_groups_order',
     'CREATE INDEX idx_task_groups_order ON task_groups (sort_order, id)',
@@ -4723,6 +5428,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     syncOutbox,
     syncState,
     crossIsolateLeases,
+    pendingPhotos,
     idxTaskGroupsOrder,
     idxTasksScheduledDate,
     idxTasksRecurrenceType,
@@ -5808,6 +6514,11 @@ typedef $$TaskCompletionsTableCreateCompanionBuilder =
       required int completedAt,
       Value<int?> pointsAwarded,
       Value<String?> cupDate,
+      Value<String?> comment,
+      Value<int?> publishedAt,
+      Value<String?> postId,
+      Value<bool> hasPhoto,
+      Value<bool> publishPending,
       Value<int?> version,
       Value<int?> serverSeq,
       Value<int?> updatedAt,
@@ -5821,6 +6532,11 @@ typedef $$TaskCompletionsTableUpdateCompanionBuilder =
       Value<int> completedAt,
       Value<int?> pointsAwarded,
       Value<String?> cupDate,
+      Value<String?> comment,
+      Value<int?> publishedAt,
+      Value<String?> postId,
+      Value<bool> hasPhoto,
+      Value<bool> publishPending,
       Value<int?> version,
       Value<int?> serverSeq,
       Value<int?> updatedAt,
@@ -5863,6 +6579,31 @@ class $$TaskCompletionsTableFilterComposer
 
   ColumnFilters<String> get cupDate => $composableBuilder(
     column: $table.cupDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get comment => $composableBuilder(
+    column: $table.comment,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get publishedAt => $composableBuilder(
+    column: $table.publishedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get postId => $composableBuilder(
+    column: $table.postId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get hasPhoto => $composableBuilder(
+    column: $table.hasPhoto,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get publishPending => $composableBuilder(
+    column: $table.publishPending,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -5921,6 +6662,31 @@ class $$TaskCompletionsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get comment => $composableBuilder(
+    column: $table.comment,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get publishedAt => $composableBuilder(
+    column: $table.publishedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get postId => $composableBuilder(
+    column: $table.postId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get hasPhoto => $composableBuilder(
+    column: $table.hasPhoto,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get publishPending => $composableBuilder(
+    column: $table.publishPending,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get version => $composableBuilder(
     column: $table.version,
     builder: (column) => ColumnOrderings(column),
@@ -5969,6 +6735,25 @@ class $$TaskCompletionsTableAnnotationComposer
 
   GeneratedColumn<String> get cupDate =>
       $composableBuilder(column: $table.cupDate, builder: (column) => column);
+
+  GeneratedColumn<String> get comment =>
+      $composableBuilder(column: $table.comment, builder: (column) => column);
+
+  GeneratedColumn<int> get publishedAt => $composableBuilder(
+    column: $table.publishedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get postId =>
+      $composableBuilder(column: $table.postId, builder: (column) => column);
+
+  GeneratedColumn<bool> get hasPhoto =>
+      $composableBuilder(column: $table.hasPhoto, builder: (column) => column);
+
+  GeneratedColumn<bool> get publishPending => $composableBuilder(
+    column: $table.publishPending,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<int> get version =>
       $composableBuilder(column: $table.version, builder: (column) => column);
@@ -6023,6 +6808,11 @@ class $$TaskCompletionsTableTableManager
                 Value<int> completedAt = const Value.absent(),
                 Value<int?> pointsAwarded = const Value.absent(),
                 Value<String?> cupDate = const Value.absent(),
+                Value<String?> comment = const Value.absent(),
+                Value<int?> publishedAt = const Value.absent(),
+                Value<String?> postId = const Value.absent(),
+                Value<bool> hasPhoto = const Value.absent(),
+                Value<bool> publishPending = const Value.absent(),
                 Value<int?> version = const Value.absent(),
                 Value<int?> serverSeq = const Value.absent(),
                 Value<int?> updatedAt = const Value.absent(),
@@ -6034,6 +6824,11 @@ class $$TaskCompletionsTableTableManager
                 completedAt: completedAt,
                 pointsAwarded: pointsAwarded,
                 cupDate: cupDate,
+                comment: comment,
+                publishedAt: publishedAt,
+                postId: postId,
+                hasPhoto: hasPhoto,
+                publishPending: publishPending,
                 version: version,
                 serverSeq: serverSeq,
                 updatedAt: updatedAt,
@@ -6047,6 +6842,11 @@ class $$TaskCompletionsTableTableManager
                 required int completedAt,
                 Value<int?> pointsAwarded = const Value.absent(),
                 Value<String?> cupDate = const Value.absent(),
+                Value<String?> comment = const Value.absent(),
+                Value<int?> publishedAt = const Value.absent(),
+                Value<String?> postId = const Value.absent(),
+                Value<bool> hasPhoto = const Value.absent(),
+                Value<bool> publishPending = const Value.absent(),
                 Value<int?> version = const Value.absent(),
                 Value<int?> serverSeq = const Value.absent(),
                 Value<int?> updatedAt = const Value.absent(),
@@ -6058,6 +6858,11 @@ class $$TaskCompletionsTableTableManager
                 completedAt: completedAt,
                 pointsAwarded: pointsAwarded,
                 cupDate: cupDate,
+                comment: comment,
+                publishedAt: publishedAt,
+                postId: postId,
+                hasPhoto: hasPhoto,
+                publishPending: publishPending,
                 version: version,
                 serverSeq: serverSeq,
                 updatedAt: updatedAt,
@@ -7072,6 +7877,238 @@ typedef $$CrossIsolateLeasesTableProcessedTableManager =
       LocalCrossIsolateLease,
       PrefetchHooks Function()
     >;
+typedef $$PendingPhotosTableCreateCompanionBuilder =
+    PendingPhotosCompanion Function({
+      required String completionId,
+      required Uint8List bytes,
+      required int createdAt,
+      Value<int> attempts,
+      Value<int?> nextAttemptAt,
+      Value<String?> failure,
+      Value<int> rowid,
+    });
+typedef $$PendingPhotosTableUpdateCompanionBuilder =
+    PendingPhotosCompanion Function({
+      Value<String> completionId,
+      Value<Uint8List> bytes,
+      Value<int> createdAt,
+      Value<int> attempts,
+      Value<int?> nextAttemptAt,
+      Value<String?> failure,
+      Value<int> rowid,
+    });
+
+class $$PendingPhotosTableFilterComposer
+    extends Composer<_$AppDatabase, $PendingPhotosTable> {
+  $$PendingPhotosTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get completionId => $composableBuilder(
+    column: $table.completionId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<Uint8List> get bytes => $composableBuilder(
+    column: $table.bytes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get attempts => $composableBuilder(
+    column: $table.attempts,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get nextAttemptAt => $composableBuilder(
+    column: $table.nextAttemptAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get failure => $composableBuilder(
+    column: $table.failure,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$PendingPhotosTableOrderingComposer
+    extends Composer<_$AppDatabase, $PendingPhotosTable> {
+  $$PendingPhotosTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get completionId => $composableBuilder(
+    column: $table.completionId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<Uint8List> get bytes => $composableBuilder(
+    column: $table.bytes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get attempts => $composableBuilder(
+    column: $table.attempts,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get nextAttemptAt => $composableBuilder(
+    column: $table.nextAttemptAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get failure => $composableBuilder(
+    column: $table.failure,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$PendingPhotosTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PendingPhotosTable> {
+  $$PendingPhotosTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get completionId => $composableBuilder(
+    column: $table.completionId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<Uint8List> get bytes =>
+      $composableBuilder(column: $table.bytes, builder: (column) => column);
+
+  GeneratedColumn<int> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<int> get attempts =>
+      $composableBuilder(column: $table.attempts, builder: (column) => column);
+
+  GeneratedColumn<int> get nextAttemptAt => $composableBuilder(
+    column: $table.nextAttemptAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get failure =>
+      $composableBuilder(column: $table.failure, builder: (column) => column);
+}
+
+class $$PendingPhotosTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $PendingPhotosTable,
+          PendingPhoto,
+          $$PendingPhotosTableFilterComposer,
+          $$PendingPhotosTableOrderingComposer,
+          $$PendingPhotosTableAnnotationComposer,
+          $$PendingPhotosTableCreateCompanionBuilder,
+          $$PendingPhotosTableUpdateCompanionBuilder,
+          (
+            PendingPhoto,
+            BaseReferences<_$AppDatabase, $PendingPhotosTable, PendingPhoto>,
+          ),
+          PendingPhoto,
+          PrefetchHooks Function()
+        > {
+  $$PendingPhotosTableTableManager(_$AppDatabase db, $PendingPhotosTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PendingPhotosTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PendingPhotosTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PendingPhotosTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> completionId = const Value.absent(),
+                Value<Uint8List> bytes = const Value.absent(),
+                Value<int> createdAt = const Value.absent(),
+                Value<int> attempts = const Value.absent(),
+                Value<int?> nextAttemptAt = const Value.absent(),
+                Value<String?> failure = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PendingPhotosCompanion(
+                completionId: completionId,
+                bytes: bytes,
+                createdAt: createdAt,
+                attempts: attempts,
+                nextAttemptAt: nextAttemptAt,
+                failure: failure,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String completionId,
+                required Uint8List bytes,
+                required int createdAt,
+                Value<int> attempts = const Value.absent(),
+                Value<int?> nextAttemptAt = const Value.absent(),
+                Value<String?> failure = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => PendingPhotosCompanion.insert(
+                completionId: completionId,
+                bytes: bytes,
+                createdAt: createdAt,
+                attempts: attempts,
+                nextAttemptAt: nextAttemptAt,
+                failure: failure,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$PendingPhotosTable, PendingPhoto>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $PendingPhotosTable,
+                    PendingPhoto
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$PendingPhotosTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $PendingPhotosTable,
+      PendingPhoto,
+      $$PendingPhotosTableFilterComposer,
+      $$PendingPhotosTableOrderingComposer,
+      $$PendingPhotosTableAnnotationComposer,
+      $$PendingPhotosTableCreateCompanionBuilder,
+      $$PendingPhotosTableUpdateCompanionBuilder,
+      (
+        PendingPhoto,
+        BaseReferences<_$AppDatabase, $PendingPhotosTable, PendingPhoto>,
+      ),
+      PendingPhoto,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -7092,4 +8129,6 @@ class $AppDatabaseManager {
       $$SyncStateTableTableManager(_db, _db.syncState);
   $$CrossIsolateLeasesTableTableManager get crossIsolateLeases =>
       $$CrossIsolateLeasesTableTableManager(_db, _db.crossIsolateLeases);
+  $$PendingPhotosTableTableManager get pendingPhotos =>
+      $$PendingPhotosTableTableManager(_db, _db.pendingPhotos);
 }

@@ -35,6 +35,8 @@ LocalTaskCompletion _completado(
   completedAt: completedAt,
   pointsAwarded: points,
   cupDate: cupDate,
+  hasPhoto: false,
+  publishPending: false,
 );
 
 Occurrence _occ(String taskId, {LocalDate? fecha, bool done = true}) =>

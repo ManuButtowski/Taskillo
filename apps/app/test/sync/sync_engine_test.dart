@@ -231,6 +231,10 @@ Map<String, Object?> filaCompletado(
   int version = 1,
   int seq = 1,
   bool deleted = false,
+  String? comment,
+  String? publishedAt,
+  String? postId,
+  bool hasPhoto = false,
 }) => {
   'id': id,
   'taskId': taskId,
@@ -238,11 +242,11 @@ Map<String, Object?> filaCompletado(
   'completedAt': completedAt,
   'pointsAwarded': pointsAwarded,
   'cupDate': cupDate,
-  // Spec 009: la parte social que el pull siempre trae (la app aún no la guarda).
-  'comment': null,
-  'publishedAt': null,
-  'postId': null,
-  'hasPhoto': false,
+  // Spec 009: la parte social que el pull siempre trae.
+  'comment': comment,
+  'publishedAt': publishedAt,
+  'postId': postId,
+  'hasPhoto': hasPhoto,
   'createdAt': '2026-11-27T09:00:00.000Z',
   'updatedAt': '2026-11-27T10:00:00.000Z',
   'deletedAt': deleted ? '2026-11-27T11:00:00.000Z' : null,
@@ -2007,6 +2011,102 @@ void main() {
       final c1 = (await completado('c1'))!;
       expect((c1.pointsAwarded, c1.version, c1.serverSeq), (0, 3, 91));
       expect((await leerEstado()).cursor, 91);
+    });
+  });
+
+  group('parte social del completado (spec 009, T013)', () {
+    Future<LocalTaskCompletion> completado(String id) => (db.select(
+      db.taskCompletions,
+    )..where((t) => t.id.equals(id))).getSingle();
+
+    (String?, int?, String?, bool, bool) social(LocalTaskCompletion c) =>
+        (c.comment, c.publishedAt, c.postId, c.hasPhoto, c.publishPending);
+
+    test('el pull guarda los cuatro campos del servidor y apaga la intención '
+        'de publicar', () async {
+      await db
+          .into(db.taskCompletions)
+          .insert(
+            TaskCompletionsCompanion.insert(
+              id: 'c1',
+              taskId: 't1',
+              occurrenceDate: '2026-12-07',
+              completedAt: 1,
+              comment: const Value('local'),
+              publishPending: const Value(true),
+              version: const Value(1),
+            ),
+          );
+      servidor.onPull = (since, _) async => json(
+        200,
+        paginaDe(
+          cursor: 50,
+          completions: [
+            filaCompletado(
+              'c1',
+              version: 2,
+              seq: 41,
+              comment: 'Por fin',
+              publishedAt: '2026-12-07T17:10:01.000Z',
+              postId: '0193a0a0-0000-4000-8000-000000000001',
+              hasPhoto: true,
+            ),
+            filaCompletado('c2', seq: 42),
+          ],
+        ),
+      );
+
+      await motor().sync();
+
+      expect(social(await completado('c1')), (
+        'Por fin',
+        DateTime.utc(2026, 12, 7, 17, 10, 1).millisecondsSinceEpoch,
+        '0193a0a0-0000-4000-8000-000000000001',
+        true,
+        false,
+      ));
+      expect(social(await completado('c2')), (null, null, null, false, false));
+    });
+
+    test('el resultado del push apaga la intención de publicar aunque el '
+        'servidor no publique', () async {
+      await db
+          .into(db.taskCompletions)
+          .insert(
+            TaskCompletionsCompanion.insert(
+              id: 'c1',
+              taskId: 't1',
+              occurrenceDate: '2026-12-07',
+              completedAt: 1,
+              comment: const Value('Hecho'),
+              publishPending: const Value(true),
+            ),
+          );
+      await outbox.enqueueUpsert(
+        entity: SyncEntity.taskCompletion,
+        rowId: 'c1',
+        localVersion: null,
+        payload: const {
+          'taskId': 't1',
+          'occurrenceDate': '2026-12-07',
+          'completedAt': '2026-12-07T17:10:00.000Z',
+          'comment': 'Hecho',
+          'publish': true,
+        },
+      );
+      servidor.onPush = (body, _) async => json(200, {
+        'results': [
+          {
+            'changeId': cambios(body).single['changeId'],
+            'status': 'applied',
+            'taskCompletion': filaCompletado('c1', seq: 90, comment: 'Hecho'),
+          },
+        ],
+      });
+
+      await motor().sync();
+
+      expect(social(await completado('c1')), ('Hecho', null, null, false, false));
     });
   });
 

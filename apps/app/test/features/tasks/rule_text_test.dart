@@ -49,6 +49,8 @@ LocalTaskCompletion _completada(String fecha) => LocalTaskCompletion(
   taskId: 't',
   occurrenceDate: fecha,
   completedAt: 0,
+  hasPhoto: false,
+  publishPending: false,
 );
 
 void main() {

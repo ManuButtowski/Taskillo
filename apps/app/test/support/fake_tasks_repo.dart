@@ -224,7 +224,12 @@ class FakeTasksRepo implements TasksRepository {
   }
 
   @override
-  Future<void> complete(String taskId, {LocalDate? occurrenceDate}) async {
+  Future<void> complete(
+    String taskId, {
+    LocalDate? occurrenceDate,
+    String? comment,
+    bool publish = false,
+  }) async {
     completados.add(
       EngineCompletion(
         taskId: taskId,

@@ -230,6 +230,8 @@ final copasLamina = [
             completedAt: DateTime.utc(2026, 12, 9, 8).millisecondsSinceEpoch,
             pointsAwarded: 1,
             cupDate: '2026-12-09',
+            hasPhoto: false,
+            publishPending: false,
           ),
         ],
         cap: kDefaultDailyCupCap,
