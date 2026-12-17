@@ -1,5 +1,9 @@
 # Tasks: Social y privacidad (amigos, cuadrante compartido y rankings)
 
+**Estado (2026-12-17): cerrada con condiciones.** T001 a T027 hechas y con PASS de QA (bloques 1 a 4 y
+cierre con segunda revisión); quedan abiertas T028 y T029, que no bloquean el cierre. Ver
+`.claude/informes/008-social-y-privacidad/cierre.md`.
+
 **Input**: `specs/008-social-y-privacidad/` (spec.md, plan.md, research.md, data-model.md,
 contracts/api.md, contracts/casos-compartidos.md, quickstart.md)
 

@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-16
 
-**Status**: Draft
+**Status**: Cerrada con condiciones (2026-12-17; ver `.claude/informes/008-social-y-privacidad/cierre.md`)
 
 **Fase**: 4 (núcleo) · **Módulos**: M08 sin timeline ni fotos, y los rankings entre amigos de M07 ·
 **Fuente**: `docs/especificacion.md` §3 (M08, M07), §5.2 (usuarios y amistades) y §5.5 (reglas de
