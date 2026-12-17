@@ -297,15 +297,17 @@ class SessionController extends Notifier<SessionState> {
 
   /// Cambia el nombre visible; la pantalla principal lo refleja al instante.
   Future<void> cambiarNombre(String displayName) async {
+    final antes = state;
     final user = await _repo.updateDisplayName(displayName);
-    state = SessionActive(user);
+    if (_mismaSesion(antes, user)) state = SessionActive(user);
   }
 
   /// Cambia la zona horaria. Si falla, la sesión y la copia del perfil no
   /// cambian; si va bien, las alarmas se reprograman (`alarmZoneWatcherProvider`).
   Future<void> cambiarZonaHoraria(String timezone) async {
+    final antes = state;
     final user = await _repo.updateTimezone(timezone);
-    state = SessionActive(user);
+    if (_mismaSesion(antes, user)) state = SessionActive(user);
   }
 
   /// Cambia lo social y compartir el cuadrante (spec 008). Si falla (sin red,

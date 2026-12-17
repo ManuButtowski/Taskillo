@@ -122,26 +122,38 @@ class AuthRepository {
     });
   }
 
+  /// Sube cada vez que se borra lo local ([clearLocal]): una respuesta que
+  /// llega después (un PATCH /me en vuelo al cerrar o perder la sesión) no
+  /// vuelve a escribir el perfil en disco (QA de cierre de la 008, hallazgo 6).
+  int _localEpoch = 0;
+
+  /// Escribe la copia del perfil si no se ha borrado lo local desde [epoch].
+  Future<void> _guardarPerfil(User user, int epoch) async {
+    if (epoch == _localEpoch) await cache.write(user);
+  }
+
   /// Cambia el nombre visible y actualiza la copia local del perfil.
   Future<User> updateDisplayName(String displayName) => _llamar(() async {
+        final epoch = _localEpoch;
         final r = await dio.patch<Map<String, Object?>>(
           '/me',
           data: UpdateMeRequest(displayName: displayName).toJson(),
         );
         final user = UserResponse.fromJson(r.data!).user;
-        await cache.write(user);
+        await _guardarPerfil(user, epoch);
         return user;
       });
 
   /// Cambia la zona horaria y actualiza la copia local del perfil, que es la
   /// que lee la renovación de alarmas en segundo plano (research R10).
   Future<User> updateTimezone(String timezone) => _llamar(() async {
+        final epoch = _localEpoch;
         final r = await dio.patch<Map<String, Object?>>(
           '/me',
           data: UpdateMeRequest(timezone: timezone).toJson(),
         );
         final user = UserResponse.fromJson(r.data!).user;
-        await cache.write(user);
+        await _guardarPerfil(user, epoch);
         return user;
       });
 
@@ -152,6 +164,7 @@ class AuthRepository {
     bool? socialEnabled,
     bool? shareSchedule,
   }) => _llamar(() async {
+    final epoch = _localEpoch;
     final r = await dio.patch<Map<String, Object?>>(
       '/me',
       data: UpdateMeRequest(
@@ -160,7 +173,7 @@ class AuthRepository {
       ).toJson(),
     );
     final user = UserResponse.fromJson(r.data!).user;
-    await cache.write(user);
+    await _guardarPerfil(user, epoch);
     if (!user.socialEnabled) await clearSocial?.call();
     return user;
   });
@@ -365,6 +378,7 @@ class AuthRepository {
   /// Borra tokens, perfil cacheado, registro de avisos y copias de
   /// gamificación y social (sin avisar al servidor).
   Future<void> clearLocal() async {
+    _localEpoch++;
     await tokens.clear();
     await cache.clear();
     await push.clear();
