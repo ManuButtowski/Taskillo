@@ -1,0 +1,189 @@
+// Comentarios de una publicación (spec 009, contracts/api.md §4; research R8). Todo pasa antes por el
+// acceso a la publicación (una sola sentencia): sin acceso, la ruta da el 404 uniforme.
+// - Texto plano: se recorta; de 1 a 500 caracteres contados como puntos de código (como `char_length`);
+//   sin caracteres de control salvo el salto de línea. Se guarda tal cual (`<b>` es texto).
+// - Alta idempotente por `commentId` (UUID del cliente, principio III): el mismo id del mismo autor en la
+//   misma publicación devuelve el comentario que ya hay (200); un id que es de otro comentario → 409.
+// - Quién ve un comentario (`privacidad.json` → `comentarios`, `isActorVisible` y su SQL `actorVisible`):
+//   el mío siempre; el de otro, si tiene lo social encendido y no hay bloqueo en ningún sentido ni con
+//   quien mira ni con el dueño de la publicación.
+// - Borrar: 204 siempre que quien llama vea la publicación; solo borra si es el autor del comentario o el
+//   dueño de la publicación.
+// - Orden cronológico (`created_at, id`), paginado por clave con un cursor opaco (instante en µs e id).
+import { sql } from 'drizzle-orm';
+import type { Database } from '../db/client.js';
+import { decideAccess, resolveAccess, type AccessResult } from '../social/access.js';
+import { actorVisible } from './timeline.js';
+
+type Db = Database['db'];
+
+export const COMMENT_MAX_CHARS = 500;
+export const COMMENTS_PAGE_DEFAULT = 50;
+export const COMMENT_INVALID_MESSAGE = 'El comentario debe tener entre 1 y 500 caracteres.';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Caracteres de control (C0 salvo el salto de línea, DEL y C1). */
+const CONTROL = /[\u0000-\u0009\u000B-\u001F\u007F-\u009F]/u;
+
+/** Hechos de `privacidad.json` → `comentarios`. */
+export interface CommentFacts {
+  esMio: boolean;
+  autorSocial: boolean;
+  bloqueoConQuienMira: 'ninguno' | 'el' | 'yo' | 'mutuo';
+  bloqueoConDuenio: 'ninguno' | 'el' | 'duenio' | 'mutuo';
+}
+
+/** Regla pura de quién ve un comentario o un me gusta (la misma que `actorVisible` en SQL). */
+export function isActorVisible(f: CommentFacts): boolean {
+  if (f.esMio) return true;
+  return f.autorSocial && f.bloqueoConQuienMira === 'ninguno' && f.bloqueoConDuenio === 'ninguno';
+}
+
+/** El texto recortado si vale; `null` si no. */
+export function normalizeCommentBody(body: string): string | null {
+  const trimmed = body.trim();
+  const length = [...trimmed].length;
+  if (length < 1 || length > COMMENT_MAX_CHARS || CONTROL.test(trimmed)) return null;
+  return trimmed;
+}
+
+export interface CommentCursor {
+  /** `created_at` en microsegundos desde la época. */
+  us: string;
+  id: string;
+}
+
+export function encodeCommentCursor(c: CommentCursor): string {
+  return Buffer.from(JSON.stringify({ u: c.us, i: c.id }), 'utf8').toString('base64url');
+}
+
+export function decodeCommentCursor(s: string): CommentCursor | null {
+  if (!/^[A-Za-z0-9_-]{1,200}$/.test(s)) return null;
+  try {
+    const v = JSON.parse(Buffer.from(s, 'base64url').toString('utf8')) as unknown;
+    if (typeof v !== 'object' || v === null || Array.isArray(v) || Object.keys(v).length !== 2) return null;
+    const { u, i } = v as { u?: unknown; i?: unknown };
+    if (typeof u !== 'string' || !/^\d{1,19}$/.test(u)) return null;
+    if (typeof i !== 'string' || !UUID.test(i)) return null;
+    return { us: u, id: i.toLowerCase() };
+  } catch {
+    return null;
+  }
+}
+
+export interface PostCommentOut {
+  commentId: string;
+  author: { username: string; displayName: string; isMe: boolean };
+  body: string;
+  createdAt: string;
+  canDelete: boolean;
+}
+
+interface CommentRow {
+  id: string;
+  user_id: string;
+  post_id: string;
+  username: string;
+  display_name: string;
+  body: string;
+  created_at: Date | string;
+  created_us: string;
+  post_owner: string;
+}
+
+function toComment(r: CommentRow, viewer: string): PostCommentOut {
+  return {
+    commentId: r.id,
+    author: { username: r.username, displayName: r.display_name, isMe: r.user_id === viewer },
+    body: r.body,
+    createdAt: new Date(r.created_at).toISOString(),
+    canDelete: r.user_id === viewer || r.post_owner === viewer,
+  };
+}
+
+const commentColumns = sql`
+  pc.id, pc.user_id, pc.post_id, u.username::text AS username, u.display_name, pc.body, pc.created_at,
+  (extract(epoch FROM pc.created_at) * 1000000)::bigint::text AS created_us, c.user_id AS post_owner`;
+
+type Denied = { denied: Exclude<AccessResult, 'ok'> };
+
+async function access(tx: Pick<Db, 'execute'>, viewer: string, postId: string): Promise<Denied | { author: string }> {
+  const resolved = await resolveAccess(tx as Db, viewer, { postId });
+  const decision = decideAccess('post', resolved.facts);
+  if (decision !== 'ok') return { denied: decision };
+  return { author: resolved.target!.id };
+}
+
+export async function listComments(
+  db: Db,
+  viewer: string,
+  postId: string,
+  cursor: CommentCursor | null,
+  limit: number,
+): Promise<Denied | { items: PostCommentOut[]; nextCursor: string | null }> {
+  return db.transaction(
+    async (tx) => {
+      const a = await access(tx, viewer, postId);
+      if ('denied' in a) return a;
+      const after = cursor
+        ? sql`AND (pc.created_at, pc.id) > (timestamptz 'epoch' + ${cursor.us}::bigint * interval '1 microsecond', ${cursor.id}::uuid)`
+        : sql``;
+      const rows = (await tx.execute(sql`
+        SELECT ${commentColumns}
+        FROM post_comments pc
+        JOIN users u ON u.id = pc.user_id
+        JOIN task_completions c ON c.post_id = pc.post_id
+        WHERE pc.post_id = ${postId}::uuid
+          AND ${actorVisible(sql`pc.user_id`, viewer, sql`c.user_id`)}
+          ${after}
+        ORDER BY pc.created_at, pc.id
+        LIMIT ${limit + 1}`)) as unknown as CommentRow[];
+      const page = rows.slice(0, limit);
+      const last = page[page.length - 1];
+      return {
+        items: page.map((r) => toComment(r, viewer)),
+        nextCursor: rows.length > limit && last ? encodeCommentCursor({ us: last.created_us, id: last.id }) : null,
+      };
+    },
+    { isolationLevel: 'repeatable read', accessMode: 'read only' },
+  );
+}
+
+export type AddCommentResult = Denied | { kind: 'created' | 'existing'; comment: PostCommentOut } | { kind: 'id_conflict' };
+
+/** `body` ya normalizado (`normalizeCommentBody`). */
+export async function addComment(db: Db, viewer: string, postId: string, commentId: string, body: string): Promise<AddCommentResult> {
+  return db.transaction(async (tx) => {
+    const a = await access(tx, viewer, postId);
+    if ('denied' in a) return a;
+    const inserted = (await tx.execute(sql`
+      INSERT INTO post_comments (id, post_id, user_id, body)
+      VALUES (${commentId}::uuid, ${postId}::uuid, ${viewer}::uuid, ${body})
+      ON CONFLICT (id) DO NOTHING
+      RETURNING id`)) as unknown as Array<{ id: string }>;
+    const [row] = (await tx.execute(sql`
+      SELECT ${commentColumns}
+      FROM post_comments pc
+      JOIN users u ON u.id = pc.user_id
+      JOIN task_completions c ON c.post_id = pc.post_id
+      WHERE pc.id = ${commentId}::uuid`)) as unknown as CommentRow[];
+    // El id ya era de otro comentario (de otra persona o de otra publicación): conflicto, sin revelar nada.
+    if (!row || row.user_id !== viewer || row.post_id !== postId.toLowerCase()) return { kind: 'id_conflict' as const };
+    return { kind: inserted.length > 0 ? ('created' as const) : ('existing' as const), comment: toComment(row, viewer) };
+  });
+}
+
+/** 204 siempre que haya acceso; borra solo si soy el autor del comentario o el dueño de la publicación. */
+export async function deleteComment(db: Db, viewer: string, postId: string, commentId: string): Promise<Denied | { ok: true }> {
+  return db.transaction(async (tx) => {
+    const a = await access(tx, viewer, postId);
+    if ('denied' in a) return a;
+    if (UUID.test(commentId)) {
+      await tx.execute(sql`
+        DELETE FROM post_comments
+        WHERE id = ${commentId}::uuid AND post_id = ${postId}::uuid
+          AND (user_id = ${viewer}::uuid OR ${a.author}::uuid = ${viewer}::uuid)`);
+    }
+    return { ok: true as const };
+  });
+}

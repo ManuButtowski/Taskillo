@@ -7,7 +7,7 @@ import { Hono } from 'hono';
 import type { z } from 'zod';
 import { describe, expect, it } from 'vitest';
 import { createLogger } from '../../src/lib/logger.js';
-import { PostResponse, TimelineResponse } from '../../src/posts/schemas.js';
+import { CommentResponse, CommentsResponse, LikeState, PostResponse, TimelineResponse } from '../../src/posts/schemas.js';
 import { respondStrict } from '../../src/social/not-found.js';
 
 const post = {
@@ -57,6 +57,34 @@ describe('respuesta estricta del timeline y del detalle', () => {
       expect(r.status).toBe(500);
       expect(r.text).toBe('{"error":{"code":"internal_error","message":"Error interno del servidor."}}');
       expect(r.logs).toContain('strict_response_violation');
+      expect(r.logs).not.toContain('SECRETO');
+    });
+  }
+});
+
+describe('respuesta estricta de me gusta y comentarios', () => {
+  const comment = {
+    commentId: '0193a1b2-0000-7000-8000-000000000003',
+    author: { username: 'beto', displayName: 'Beto', isMe: false },
+    body: '¡Bien!',
+    createdAt: '2026-12-17T07:50:00.000Z',
+    canDelete: false,
+  };
+  it('los cuerpos correctos salen con 200', async () => {
+    expect((await send(LikeState, { liked: true, likeCount: 2 })).status).toBe(200);
+    expect((await send(CommentsResponse, { items: [comment], nextCursor: null })).status).toBe(200);
+    expect((await send(CommentResponse, { comment })).status).toBe(200);
+  });
+  const fugas: [string, z.ZodType, unknown][] = [
+    ['quién dio me gusta', LikeState, { liked: true, likeCount: 2, likedBy: ['SECRETO'] }],
+    ['id del autor del comentario', CommentsResponse, { items: [{ ...comment, author: { ...comment.author, userId: 'SECRETO' } }], nextCursor: null }],
+    ['id de la publicación en el comentario', CommentResponse, { comment: { ...comment, postId: 'SECRETO' } }],
+    ['campo en el sobre de comentarios', CommentsResponse, { items: [], nextCursor: null, total: 'SECRETO' }],
+  ];
+  for (const [nombre, schema, body] of fugas) {
+    it(`${nombre}: 500 sin datos y el log sin el valor`, async () => {
+      const r = await send(schema, body);
+      expect(r.status).toBe(500);
       expect(r.logs).not.toContain('SECRETO');
     });
   }

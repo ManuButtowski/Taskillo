@@ -28,7 +28,7 @@ export interface SampleIds {
 export type Cover = { kind: 'matrix' } | { kind: 'idempotent' } | { kind: 'exempt'; reason: string };
 
 /** Spec 009: las rutas de mi completado tienen sus propios límites (research R10). */
-export type RouteLimitKind = SocialLimitKind | 'completionSocial' | 'photoUpload' | 'timelineRead';
+export type RouteLimitKind = SocialLimitKind | 'completionSocial' | 'photoUpload' | 'timelineRead' | 'postLike' | 'postComment';
 
 export interface SocialRoute {
   /** `MÉTODO /ruta` con el formato de Hono (`:param`), con el prefijo `/api/v1`. */
@@ -195,6 +195,43 @@ export const SOCIAL_ROUTES: SocialRoute[] = [
     cover: exempt('matriz de publicaciones de privacidad.json (ruta post): T011'),
     limit: 'timelineRead',
     send: (t, a, x) => getJson(t.app, `/posts/${x.postId}`, bearer(a)),
+  },
+  // Spec 009 (contracts/api.md §4): me gusta, comentarios y ocultar.
+  {
+    key: 'PUT /api/v1/posts/:postId/like',
+    cover: exempt('matriz de publicaciones de privacidad.json (ruta post): T011'),
+    limit: 'postLike',
+    send: (t, a, x) => t.app.request(`/api/v1/posts/${x.postId}/like`, { method: 'PUT', headers: bearer(a) }),
+  },
+  {
+    key: 'DELETE /api/v1/posts/:postId/like',
+    cover: exempt('matriz de publicaciones de privacidad.json (ruta post): T011'),
+    limit: 'postLike',
+    send: (t, a, x) => del(t.app, `/posts/${x.postId}/like`, bearer(a)),
+  },
+  {
+    key: 'GET /api/v1/posts/:postId/comments',
+    cover: exempt('matriz de publicaciones de privacidad.json (ruta post): T011'),
+    limit: 'timelineRead',
+    send: (t, a, x) => getJson(t.app, `/posts/${x.postId}/comments`, bearer(a)),
+  },
+  {
+    key: 'POST /api/v1/posts/:postId/comments',
+    cover: exempt('matriz de publicaciones de privacidad.json (ruta post): T011'),
+    limit: 'postComment',
+    send: (t, a, x) => postJson(t.app, `/posts/${x.postId}/comments`, { commentId: x.commentId, body: 'Hola' }, bearer(a)),
+  },
+  {
+    key: 'DELETE /api/v1/posts/:postId/comments/:commentId',
+    cover: exempt('matriz de publicaciones de privacidad.json (ruta post): T011'),
+    limit: 'write',
+    send: (t, a, x) => del(t.app, `/posts/${x.postId}/comments/${x.commentId}`, bearer(a)),
+  },
+  {
+    key: 'POST /api/v1/posts/:postId/hide',
+    cover: exempt('matriz de publicaciones de privacidad.json (ruta post): T011'),
+    limit: 'write',
+    send: (t, a, x) => postJson(t.app, `/posts/${x.postId}/hide`, undefined, bearer(a)),
   },
 ];
 

@@ -53,3 +53,43 @@ export const TimelineQuery = z.object({
   cursor: z.string().max(200).optional().openapi({ description: 'nextCursor de la página anterior (opaco).' }),
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
+
+export const LikeState = z
+  .strictObject({ liked: z.boolean(), likeCount: z.number().int().min(0) })
+  .openapi('LikeState', { description: 'Mi me gusta y el número que puedo ver (nunca quién).' });
+
+export const PostCommentAuthor = z
+  .strictObject({ username: z.string(), displayName: z.string(), isMe: z.boolean() })
+  .openapi('PostCommentAuthor');
+
+export const PostComment = z
+  .strictObject({
+    commentId: uuid,
+    author: PostCommentAuthor,
+    body: z.string().openapi({ description: 'Texto plano tal cual (también con < y saltos de línea).' }),
+    createdAt: isoDateTime,
+    canDelete: z.boolean().openapi({ description: 'Soy el autor del comentario o el dueño de la publicación.' }),
+  })
+  .openapi('PostComment');
+export type PostCommentOut = z.infer<typeof PostComment>;
+
+export const CommentsResponse = z
+  .strictObject({ items: z.array(PostComment), nextCursor: z.string().nullable() })
+  .openapi('CommentsResponse');
+
+export const CommentResponse = z.strictObject({ comment: PostComment }).openapi('CommentResponse');
+
+export const CommentRequest = z
+  .object({
+    commentId: uuid.regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i),
+    body: z.string().max(4000).openapi({
+      description: 'Texto plano de 1 a 500 caracteres tras recortar, sin caracteres de control salvo el salto de línea.',
+    }),
+  })
+  .strict()
+  .openapi('CommentRequest');
+
+export const CommentsQuery = z.object({
+  cursor: z.string().max(200).optional().openapi({ description: 'nextCursor de la página anterior (opaco).' }),
+  limit: z.coerce.number().int().min(1).max(50).default(50),
+});

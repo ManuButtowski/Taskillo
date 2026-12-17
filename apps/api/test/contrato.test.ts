@@ -74,9 +74,18 @@ const COMPLETION_ROUTES = [
 ];
 
 /** Rutas de las publicaciones de la spec 009 (contracts/api.md §3 y §4). */
-const POST_ROUTES = ['GET /api/v1/timeline', 'GET /api/v1/posts/{postId}'];
+const POST_ROUTES = [
+  'GET /api/v1/timeline',
+  'GET /api/v1/posts/{postId}',
+  'PUT /api/v1/posts/{postId}/like',
+  'DELETE /api/v1/posts/{postId}/like',
+  'GET /api/v1/posts/{postId}/comments',
+  'POST /api/v1/posts/{postId}/comments',
+  'DELETE /api/v1/posts/{postId}/comments/{commentId}',
+  'POST /api/v1/posts/{postId}/hide',
+];
 /** Las de publicaciones con destino (404 uniforme); todas las de POST_ROUTES dan 403 social_disabled. */
-const POST_404 = ['GET /api/v1/posts/{postId}'];
+const POST_404 = POST_ROUTES.filter((r) => r.includes('{postId}'));
 
 /** Las que pueden dar el 404 uniforme y el 403 social_disabled (contracts/api.md §0). */
 const SOCIAL_404 = [

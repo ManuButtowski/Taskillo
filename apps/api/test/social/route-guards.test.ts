@@ -339,6 +339,8 @@ describe('con la base', () => {
       completionSocial: ['completionSocial'],
       photoUpload: ['photoUpload'],
       timelineRead: ['timelineRead'],
+      postLike: ['postLike'],
+      postComment: ['postComment', 'postCommentDay'],
     };
     for (const route of SOCIAL_ROUTES) {
       limiter.keys = [];
