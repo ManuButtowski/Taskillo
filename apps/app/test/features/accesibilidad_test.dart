@@ -262,6 +262,7 @@ User _usuarioLargo() => User.fromJson({
   'timezone': 'Europe/Madrid',
   'socialEnabled': false,
   'shareSchedule': false,
+  'photosEnabled': false,
 });
 
 // --- Social (spec 008, T025) ------------------------------------------------

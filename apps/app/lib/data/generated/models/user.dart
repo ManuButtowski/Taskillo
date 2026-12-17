@@ -13,6 +13,9 @@ class User {
 
     /// Compartir el cuadrante con los amigos. Solo actúa con socialEnabled. Por defecto false.
     required this.shareSchedule,
+
+    /// El servidor tiene almacenamiento de fotos configurado. Sin él, la app esconde el botón de foto. Solo lectura.
+    required this.photosEnabled,
     this.additionalProperties = const {},
   });
 
@@ -24,6 +27,7 @@ class User {
     timezone: json["timezone"] as String,
     socialEnabled: json["socialEnabled"] as bool,
     shareSchedule: json["shareSchedule"] as bool,
+    photosEnabled: json["photosEnabled"] as bool,
     additionalProperties: {
       for (final entry in json.entries)
         if (!_knownKeys.contains(entry.key)) entry.key: entry.value,
@@ -46,6 +50,9 @@ class User {
   /// Compartir el cuadrante con los amigos. Solo actúa con socialEnabled. Por defecto false.
   final bool shareSchedule;
 
+  /// El servidor tiene almacenamiento de fotos configurado. Sin él, la app esconde el botón de foto. Solo lectura.
+  final bool photosEnabled;
+
   static const _knownKeys = <String>{
     "id",
     "email",
@@ -54,6 +61,7 @@ class User {
     "timezone",
     "socialEnabled",
     "shareSchedule",
+    "photosEnabled",
   };
 
   final Map<String, Object?> additionalProperties;
@@ -68,5 +76,6 @@ class User {
     "timezone": this.timezone,
     "socialEnabled": this.socialEnabled,
     "shareSchedule": this.shareSchedule,
+    "photosEnabled": this.photosEnabled,
   };
 }

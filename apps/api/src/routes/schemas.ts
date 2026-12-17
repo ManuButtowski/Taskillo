@@ -16,6 +16,8 @@ export const UserSchema = z
     // Spec 008 (research R5): solo los ve el propio usuario.
     socialEnabled: z.boolean().openapi({ description: 'Lo social encendido: los amigos pueden encontrarte y verte. Por defecto false.' }),
     shareSchedule: z.boolean().openapi({ description: 'Compartir el cuadrante con los amigos. Solo actúa con socialEnabled. Por defecto false.' }),
+    // Spec 009 (research R4): del servidor, no del usuario; PATCH /me no lo cambia.
+    photosEnabled: z.boolean().openapi({ description: 'El servidor tiene almacenamiento de fotos configurado. Sin él, la app esconde el botón de foto. Solo lectura.' }),
   })
   .openapi('User');
 

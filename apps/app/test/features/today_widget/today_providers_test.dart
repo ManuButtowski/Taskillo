@@ -32,6 +32,7 @@ const _ana = User(
   timezone: 'Europe/Madrid',
   socialEnabled: false,
   shareSchedule: false,
+  photosEnabled: false,
 );
 
 /// Reloj que el test puede adelantar.

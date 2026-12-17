@@ -183,7 +183,7 @@ export function authRoutes(ctx: AppContext) {
     if (result.kind === 'invalid_code') await waitFloor();
     switch (result.kind) {
       case 'ok':
-        return c.json({ user: result.user, tokens: await buildTokens(result.session, ctx.jwtSecret) }, 201);
+        return c.json({ user: { ...result.user, photosEnabled: ctx.photoStorage !== null }, tokens: await buildTokens(result.session, ctx.jwtSecret) }, 201);
       case 'invalid_code':
         return c.json(errorBody('invalid_code', 'El código no es válido o ha caducado.'), 400);
       case 'username_taken':
@@ -216,7 +216,7 @@ export function authRoutes(ctx: AppContext) {
         platform: device.platform,
         name: device.name ?? null,
       });
-      return c.json({ user, tokens: await buildTokens(session, ctx.jwtSecret) }, 200);
+      return c.json({ user: { ...user, photosEnabled: ctx.photoStorage !== null }, tokens: await buildTokens(session, ctx.jwtSecret) }, 200);
     } catch (err) {
       if (err instanceof DeviceIdConflictError) {
         return c.json(errorBody('device_id_conflict', 'El identificador de dispositivo ya existe.'), 409);

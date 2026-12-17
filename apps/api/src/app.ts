@@ -9,6 +9,7 @@ import { requestLogger, type Logger } from './lib/logger.js';
 import { defaultTiming, type Timing } from './lib/min-duration.js';
 import { SlidingWindowLimiter } from './lib/rate-limit.js';
 import type { Mailer } from './mail/mailer.js';
+import type { PhotoStorage } from './photos/storage.js';
 import { noopPushNotifier, SyncNotifier, type PushNotifier } from './push/notifier.js';
 import { NoopPushSender, type PushSender } from './push/sender.js';
 import { dbTargetStore } from './push/targets.js';
@@ -57,6 +58,8 @@ export interface AppDeps {
   rankingLateDays?: number;
   /** Huellas SHA-256 del certificado de la app para App Links (`ANDROID_APP_LINK_SHA256`, spec 008); vacío = sin assetlinks.json. */
   androidAppLinkSha256?: string[];
+  /** Almacenamiento de fotos (spec 009); sin él (o `null`), fotos desactivadas. */
+  photoStorage?: PhotoStorage | null;
 }
 
 /** Dependencias ya resueltas que reciben los módulos de rutas. */
@@ -77,6 +80,8 @@ export interface AppContext {
   dailyCupCap: number;
   /** Plazo de FR-019: una copa cuenta para amigos si received_on - cup_date <= rankingLateDays (spec 008). */
   rankingLateDays: number;
+  /** Almacenamiento de fotos (spec 009); `null` = fotos desactivadas (sin R2_*). */
+  photoStorage: PhotoStorage | null;
 }
 
 function unavailable<T extends object>(name: string): T {
@@ -101,6 +106,7 @@ export function createApp(deps: AppDeps) {
     pushTimeouts: { ...DEFAULT_PUSH_TIMEOUTS, ...deps.syncPush },
     dailyCupCap: deps.dailyCupCap ?? DEFAULT_DAILY_CUP_CAP,
     rankingLateDays: deps.rankingLateDays ?? DEFAULT_RANKING_LATE_DAYS,
+    photoStorage: deps.photoStorage ?? null,
     // Uno por app: la agrupación de avisos (10 s por dispositivo) vive en su memoria.
     syncNotifier:
       deps.syncNotifier ??

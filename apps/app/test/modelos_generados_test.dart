@@ -50,12 +50,14 @@ void main() {
         'timezone': 'Europe/Madrid',
         'socialEnabled': false,
         'shareSchedule': true,
+        'photosEnabled': true,
       },
       'tokens': {'accessToken': 'a', 'refreshToken': 'r', 'expiresIn': 900},
     });
     expect(r.user.username, 'ana');
     expect(r.user.socialEnabled, isFalse);
     expect(r.user.shareSchedule, isTrue);
+    expect(r.user.photosEnabled, isTrue);
     expect(r.tokens.expiresIn, 900);
   });
 

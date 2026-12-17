@@ -6,6 +6,7 @@ import { installProcessGuards } from './lib/process-guards.js';
 import { createLogger } from './lib/logger.js';
 import { schedulePrune, SlidingWindowLimiter } from './lib/rate-limit.js';
 import { createMailer } from './mail/index.js';
+import { createPhotoStorage } from './photos/storage.js';
 import { createPushSender } from './push/index.js';
 import { scheduleSyncMaintenance } from './sync/maintenance.js';
 
@@ -17,6 +18,8 @@ const limiter = new SlidingWindowLimiter();
 schedulePrune(limiter);
 // La única instancia del emisor. Sin FCM_* avisa aquí, una vez, de que no habrá avisos a los móviles.
 const pushSender = createPushSender(config, logger);
+// Spec 009: sin R2_* avisa aquí, una vez (photos_disabled), y las fotos quedan desactivadas.
+const photoStorage = createPhotoStorage(config, logger);
 
 const app = createApp({
   logger,
@@ -30,6 +33,7 @@ const app = createApp({
   dailyCupCap: config.DAILY_CUP_CAP,
   rankingLateDays: config.RANKING_LATE_DAYS,
   androidAppLinkSha256: config.ANDROID_APP_LINK_SHA256,
+  photoStorage,
 });
 
 const server = serve({ fetch: app.fetch, port: config.PORT }, (info) => {

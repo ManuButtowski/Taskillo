@@ -2,9 +2,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Database } from '../../src/db/client.js';
 import { freshIp, loginBody, PASSWORD, registerAccount, type Account } from '../support/accounts.js';
+import { MemoryPhotoStorage } from '../../src/photos/memory-storage.js';
 import { buildTestApp } from '../support/app.js';
 import { setupTestDb, truncateAll } from '../support/db.js';
-import { bearer, getJson, patchJson, postJson, resetTokenFrom } from '../support/http.js';
+import { bearer, codeFrom, getJson, patchJson, postJson, resetTokenFrom } from '../support/http.js';
 
 let db: Database;
 let sql: Database['client'];
@@ -50,6 +51,7 @@ describe('GET /me', () => {
       timezone: 'Europe/Madrid',
       socialEnabled: false,
       shareSchedule: false,
+      photosEnabled: false,
     });
     expect(JSON.stringify(body)).not.toMatch(/argon2|passwordHash|password_hash/i);
   });
@@ -327,5 +329,40 @@ describe('PATCH /me: socialEnabled y shareSchedule (spec 008)', () => {
       .map(([name]) => name)
       .sort();
     expect(conAjustes).toEqual(['UpdateMeRequest', 'User']);
+  });
+});
+
+describe('photosEnabled (spec 009, T004)', () => {
+  it('false sin almacenamiento de fotos y true con él, en GET /me, PATCH /me, el registro y el login', async () => {
+    for (const [photoStorage, expected] of [[null, false], [new MemoryPhotoStorage(), true]] as const) {
+      const t = buildTestApp({ db, photoStorage });
+      await truncateAll(sql);
+      await postJson(t.app, '/auth/register', { email: 'ana@example.com' }, freshIp());
+      const code = codeFrom(t.mailer.last());
+      const reg = await postJson(
+        t.app,
+        '/auth/register/complete',
+        { email: 'ana@example.com', code, username: 'ana', displayName: 'Ana', password: PASSWORD, device: { id: crypto.randomUUID(), platform: 'windows' } },
+        freshIp(),
+      );
+      expect(reg.status).toBe(201);
+      const regBody = (await reg.json()) as any;
+      expect(regBody.user.photosEnabled).toBe(expected);
+      const auth = bearer(regBody.tokens.accessToken);
+      expect(((await (await getJson(t.app, '/me', auth)).json()) as any).user.photosEnabled).toBe(expected);
+      expect(((await (await patchJson(t.app, '/me', { displayName: 'Ana G' }, auth)).json()) as any).user.photosEnabled).toBe(expected);
+      const login = await postJson(t.app, '/auth/login', loginBody({ email: 'ana@example.com', password: PASSWORD }), freshIp());
+      expect(((await login.json()) as any).user.photosEnabled).toBe(expected);
+    }
+  });
+
+  it('es de solo lectura: PATCH /me lo ignora', async () => {
+    const t = buildTestApp({ db });
+    const ana = await registerAccount(t, 'ana@example.com');
+    const res = await patchJson(t.app, '/me', { displayName: 'Ana', photosEnabled: true }, bearer(ana.accessToken));
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as any).user.photosEnabled).toBe(false);
+    // Solo photosEnabled no es un cambio: 422 como un PATCH vacío.
+    expect((await patchJson(t.app, '/me', { photosEnabled: true }, bearer(ana.accessToken))).status).toBe(422);
   });
 });

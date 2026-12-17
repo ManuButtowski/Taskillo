@@ -143,7 +143,7 @@ export function meRoutes(ctx: AppContext) {
     const [user] = await ctx.db.select(columns).from(users).where(eq(users.id, c.get('userId')));
     // Cuenta borrada con un token aún vivo: tratamos el token como no válido.
     if (!user) return c.json(errorBody('unauthorized', 'Sesión no válida o caducada.'), 401);
-    return c.json({ user }, 200);
+    return c.json({ user: { ...user, photosEnabled: ctx.photoStorage !== null } }, 200);
   });
 
   r.openapi(patchMeRoute, async (c) => {
@@ -160,7 +160,7 @@ export function meRoutes(ctx: AppContext) {
       .where(eq(users.id, c.get('userId')))
       .returning(columns);
     if (!user) return c.json(errorBody('unauthorized', 'Sesión no válida o caducada.'), 401);
-    return c.json({ user }, 200);
+    return c.json({ user: { ...user, photosEnabled: ctx.photoStorage !== null } }, 200);
   });
 
   r.openapi(passwordRoute, async (c) => {

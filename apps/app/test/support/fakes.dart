@@ -59,6 +59,7 @@ User usuarioEjemplo() => User.fromJson({
       'timezone': 'Europe/Madrid',
       'socialEnabled': false,
       'shareSchedule': false,
+      'photosEnabled': false,
     });
 
 /// Programador de sincronización con flujos propios: cuenta los ciclos que

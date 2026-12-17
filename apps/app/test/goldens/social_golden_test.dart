@@ -37,6 +37,7 @@ Future<void> _foto(
       ...usuarioEjemplo().toJson(),
       'socialEnabled': social,
       'shareSchedule': social,
+      'photosEnabled': false,
     }),
     handler: rutas({
       'GET /me/sessions': (o) async => json(200, {'sessions': []}),

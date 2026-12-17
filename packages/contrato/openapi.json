@@ -109,6 +109,10 @@
           "shareSchedule": {
             "type": "boolean",
             "description": "Compartir el cuadrante con los amigos. Solo actúa con socialEnabled. Por defecto false."
+          },
+          "photosEnabled": {
+            "type": "boolean",
+            "description": "El servidor tiene almacenamiento de fotos configurado. Sin él, la app esconde el botón de foto. Solo lectura."
           }
         },
         "required": [
@@ -118,7 +122,8 @@
           "displayName",
           "timezone",
           "socialEnabled",
-          "shareSchedule"
+          "shareSchedule",
+          "photosEnabled"
         ]
       },
       "Tokens": {
