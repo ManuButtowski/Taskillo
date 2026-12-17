@@ -143,13 +143,23 @@ function forbidden404Calls(source: string, fileName = 'x.ts'): string[] {
   return found;
 }
 
-/** Ficheros vigilados: rutas sociales, `src/social/` (salvo `not-found.ts`) y la sesión viva. */
+/**
+ * Ficheros vigilados: rutas sociales, `src/social/` (salvo `not-found.ts`), la sesión viva y, desde la
+ * spec 009 (T011), `src/posts/` y `src/photos/`.
+ */
 function watchedFiles(): string[] {
   return [
     ...SOCIAL_ROUTE_FILES.map((f) => ROUTES_DIR + f),
     ...readdirSync(SOCIAL_DIR)
       .filter((f) => f.endsWith('.ts') && f !== 'not-found.ts')
       .map((f) => SOCIAL_DIR + f),
+    ...['posts/', 'photos/'].flatMap((d) =>
+      readdirSync(SRC + d)
+        // Los clientes del almacenamiento leen (s3-storage.ts) o imitan (memory-storage.ts, el doble de los
+        // tests) los estados de R2: no responden a la app.
+        .filter((f) => f.endsWith('.ts') && !['memory-storage.ts', 's3-storage.ts'].includes(f))
+        .map((f) => SRC + d + f),
+    ),
     `${SRC}auth/live-session.ts`,
   ];
 }
@@ -179,7 +189,9 @@ describe('sin 404 a mano en la superficie social (solo socialNotFound)', () => {
 
   it('ningún fichero vigilado escribe un 404', () => {
     const files = watchedFiles();
-    expect(files.length).toBeGreaterThan(8);
+    expect(files.length).toBeGreaterThan(20);
+    expect(files.some((f) => f.endsWith('posts/timeline.ts'))).toBe(true);
+    expect(files.some((f) => f.endsWith('photos/upload.ts'))).toBe(true);
     for (const path of files) {
       expect(forbidden404Calls(readFileSync(path, 'utf8'), path.slice(SRC.length)), path).toEqual([]);
     }

@@ -13,13 +13,13 @@ import { createHash, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDb, type Database } from '../../src/db/client.js';
 import { SlidingWindowLimiter } from '../../src/lib/rate-limit.js';
-import type { AccessResult } from '../../src/social/access.js';
+import { decideAccess, type AccessResult } from '../../src/social/access.js';
 import { registerAccount, type Account } from '../support/accounts.js';
 import { buildTestApp, type TestApp } from '../support/app.js';
 import { setupTestDb, testDatabaseUrl } from '../support/db.js';
 import { FakeClock } from '../support/fake-clock.js';
 import { bearer, del, getJson, patchJson, postJson } from '../support/http.js';
-import { accesoUsuario, type CasoAcceso, type HechosAcceso } from './privacidad.js';
+import { accesoPost, accesoUsuario, type CasoAcceso, type CasoAccesoPost, type HechosAcceso } from './privacidad.js';
 import { SOCIAL_ROUTES } from './social-routes.js';
 
 /** `POST /friends/{userId}` → `POST /api/v1/friends/:userId` (clave de social-routes.ts). */
@@ -345,4 +345,185 @@ describe('rutas idempotentes: 204 en todos los casos', () => {
       expect(bad.status).toBe(204);
     });
   }
+});
+
+// ---------------------------------------------------------------------------------------------
+// Spec 009 (T011; research R6, SC-002): publicaciones y mi completado.
+// ---------------------------------------------------------------------------------------------
+
+type HechosPost = CasoAccesoPost['hechos'];
+
+/** Rutas con `{postId}` de contracts/api.md §3 y §4, con el estado de cada decisión. */
+interface PostRouteSpec {
+  name: string;
+  send: (postId: string) => Response | Promise<Response>;
+  status: (h: HechosPost, d: AccessResult) => number;
+}
+
+const plain = (ok: number) => (_h: HechosPost, d: AccessResult) => ({ ok, not_found: 404, social_disabled: 403 })[d as 'ok'];
+
+const POST_ROUTES: PostRouteSpec[] = [
+  { name: 'GET /posts/{postId}', send: (p) => getJson(t.app, `/posts/${p}`, auth()), status: plain(200) },
+  { name: 'PUT /posts/{postId}/like', send: (p) => t.app.request(`/api/v1/posts/${p}/like`, { method: 'PUT', headers: auth() }), status: plain(200) },
+  { name: 'DELETE /posts/{postId}/like', send: (p) => del(t.app, `/posts/${p}/like`, auth()), status: plain(200) },
+  { name: 'GET /posts/{postId}/comments', send: (p) => getJson(t.app, `/posts/${p}/comments`, auth()), status: plain(200) },
+  {
+    name: 'POST /posts/{postId}/comments',
+    send: (p) => postJson(t.app, `/posts/${p}/comments`, { commentId: randomUUID(), body: 'Hola' }, auth()),
+    status: plain(201),
+  },
+  { name: 'DELETE /posts/{postId}/comments/{commentId}', send: (p) => del(t.app, `/posts/${p}/comments/${randomUUID()}`, auth()), status: plain(204) },
+  {
+    name: 'POST /posts/{postId}/hide',
+    send: (p) => postJson(t.app, `/posts/${p}/hide`, undefined, auth()),
+    // Ocultar otra vez la que ya oculté es 204 (idempotente); la propia, 404.
+    status: (h) => {
+      const d = decideAccess('post', { ...h, post: { ...h.post, hiddenByViewer: false } });
+      if (d === 'ok') return h.isSelf ? 404 : 204;
+      return { not_found: 404, social_disabled: 403 }[d as 'not_found'];
+    },
+  },
+];
+
+interface MountedPost {
+  postId: string;
+  completionId: string | null;
+  author: Target | null;
+}
+
+/** Monta una publicación con los hechos del caso. `live: false` = retirada (su post_id ya no existe). */
+async function mountPost(h: HechosPost): Promise<MountedPost> {
+  if (!h.post.exists) return { postId: randomUUID(), completionId: null, author: null };
+  const author = h.isSelf
+    ? { id: viewer.userId, username: viewer.username, displayName: 'Nombre Visible', token: '' }
+    : await createTarget(h.targetSocial, h.targetShare);
+  if (!h.isSelf) await applyFacts(h, author);
+  const groupId = randomUUID();
+  await sql`INSERT INTO task_groups (id, user_id, name, color_hex, is_visible_to_friends)
+            VALUES (${groupId}, ${author.id}, 'Grupo-Destino-SECRETO', '#123456', ${h.post.groupVisible})`;
+  const taskId = randomUUID();
+  await sql`INSERT INTO tasks (id, user_id, group_id, title, deleted_at)
+            VALUES (${taskId}, ${author.id}, ${groupId}, 'Tarea-Destino-SECRETO', ${h.post.taskAlive ? null : sql`now()`})`;
+  const completionId = randomUUID();
+  const postId = randomUUID();
+  const day = new Date(Date.UTC(2021, 0, 1) + ++n * 86_400_000).toISOString().slice(0, 10);
+  await sql`INSERT INTO task_completions (id, task_id, user_id, occurrence_date, completed_at, cup_date, received_on, published_at, post_id, comment)
+            VALUES (${completionId}, ${taskId}, ${author.id}, ${day}, now(), ${day}, ${day}, date_trunc('milliseconds', now()), ${postId}, 'Comentario-SECRETO')`;
+  if (!h.post.live) await sql`UPDATE task_completions SET published_at = NULL, post_id = NULL WHERE id = ${completionId}`;
+  if (h.post.hiddenByViewer) await sql`INSERT INTO hidden_posts (user_id, post_id) VALUES (${viewer.userId}, ${postId})`;
+  return { postId, completionId, author };
+}
+
+function expectNoPostData(c: Captured, m: MountedPost, label: string) {
+  expect(c.text, label).not.toContain('SECRETO');
+  if (m.completionId) expect(c.text, label).not.toContain(m.completionId);
+  if (m.author && m.author.id !== viewer.userId) expectNoTargetData(c, m.author, label);
+}
+
+describe('matriz de publicaciones: cada caso post de privacidad.json en cada ruta con {postId}', () => {
+  for (const route of POST_ROUTES) {
+    it(`${route.name}: ${accesoPost.length} casos, el id del completado, una retirada y uno mal formado`, async () => {
+      expect(accesoPost.length).toBeGreaterThan(20);
+      for (const caso of accesoPost) {
+        const h = caso.hechos;
+        const label = `${route.name} · ${caso.nombre}`;
+        await resetViewer(h.viewerSocial);
+        await sql`DELETE FROM hidden_posts WHERE user_id = ${viewer.userId}`;
+        const base = await capture(() => route.send(randomUUID()));
+        const m = await mountPost(h);
+        const got = await capture(() => route.send(m.postId));
+        expect(got.status, label).toBe(route.status(h, caso.esperado));
+        if (got.status === 404) expectSame404(got, base, label);
+        if (caso.esperado !== 'ok') expectNoPostData(got, m, label);
+      }
+      // Ids que no son el de una publicación visible, con quien mira encendido y amistad aceptada.
+      await resetViewer(true);
+      const ok = accesoPost.find((c) => c.esperado === 'ok' && !c.hechos.isSelf)!.hechos;
+      const base = await capture(() => route.send(randomUUID()));
+      const visible = await mountPost(ok);
+      const retired = await mountPost(ok);
+      await sql`UPDATE task_completions SET published_at = NULL, post_id = NULL WHERE id = ${retired.completionId}`;
+      for (const [what, id] of [
+        ['id del completado', visible.completionId!],
+        ['publicación retirada', retired.postId],
+      ] as const) {
+        const got = await capture(() => route.send(id));
+        expectSame404(got, base, `${route.name} · ${what}`);
+        expectNoPostData(got, visible, `${route.name} · ${what}`);
+      }
+      const bad = await capture(() => route.send('no-es-un-uuid'));
+      expect(bad.status).toBe(404);
+      expect(bad.bytes).toEqual(base.bytes);
+      expect(bad.headers).toBe(base.headers);
+    });
+  }
+});
+
+/** Rutas de mi completado (contracts/api.md §2). */
+const COMPLETION_ROUTES: { name: string; send: (id: string) => Response | Promise<Response> }[] = (
+  [
+    ['PUT', 'publication', undefined],
+    ['DELETE', 'publication', undefined],
+    ['PUT', 'comment', JSON.stringify({ comment: 'Hecho' })],
+    ['PUT', 'photo', new Uint8Array([0x52, 0x49, 0x46, 0x46])],
+    ['DELETE', 'photo', undefined],
+    ['GET', 'photo', undefined],
+  ] as const
+).map(([method, leaf, body]) => ({
+  name: `${method} /me/completions/{completionId}/${leaf}`,
+  send: (id: string) =>
+    t.app.request(`/api/v1/me/completions/${id}/${leaf}`, {
+      method,
+      headers: { ...auth(), ...(leaf === 'comment' ? { 'content-type': 'application/json' } : leaf === 'photo' && method === 'PUT' ? { 'content-type': 'image/webp' } : {}) },
+      ...(body === undefined ? {} : { body }),
+    }),
+}));
+
+describe('mi completado: ajeno, desmarcado, inexistente o mal formado → el mismo 404', () => {
+  it('cada ruta de /me/completions', async () => {
+    await resetViewer(true);
+    const other = await createTarget(true, true);
+    await sql`INSERT INTO friendships (id, requester_id, addressee_id, status, accepted_at)
+              VALUES (${randomUUID()}, ${viewer.userId}, ${other.id}, 'accepted', now())`;
+    const mk = async (owner: string, deleted: boolean) => {
+      const groupId = randomUUID();
+      await sql`INSERT INTO task_groups (id, user_id, name, is_visible_to_friends) VALUES (${groupId}, ${owner}, 'Grupo', true)`;
+      const taskId = randomUUID();
+      await sql`INSERT INTO tasks (id, user_id, group_id, title) VALUES (${taskId}, ${owner}, ${groupId}, 'Tarea-Ajena-SECRETO')`;
+      const id = randomUUID();
+      const day = new Date(Date.UTC(2022, 0, 1) + ++n * 86_400_000).toISOString().slice(0, 10);
+      await sql`INSERT INTO task_completions (id, task_id, user_id, occurrence_date, completed_at, cup_date, received_on, deleted_at)
+                VALUES (${id}, ${taskId}, ${owner}, ${day}, now(), ${day}, ${day}, ${deleted ? sql`now()` : null})`;
+      return id;
+    };
+    const others = await mk(other.id, false);
+    const mineUnchecked = await mk(viewer.userId, true);
+    expect(SOCIAL_ROUTES.filter((r) => r.cover.kind === 'ownCompletion')).toHaveLength(COMPLETION_ROUTES.length);
+    for (const route of COMPLETION_ROUTES) {
+      const base = await capture(() => route.send(randomUUID()));
+      for (const [what, id] of [
+        ['completado de otra cuenta', others],
+        ['mi completado desmarcado', mineUnchecked],
+      ] as const) {
+        const got = await capture(() => route.send(id));
+        expectSame404(got, base, `${route.name} · ${what}`);
+        expect(got.text).not.toContain('SECRETO');
+      }
+      const bad = await capture(() => route.send('no-es-un-uuid'));
+      expect(bad.status, route.name).toBe(404);
+      expect(bad.bytes).toEqual(base.bytes);
+      expect(bad.headers).toBe(base.headers);
+    }
+    const [row] = await sql<{ published: boolean }[]>`SELECT published_at IS NOT NULL AS published FROM task_completions WHERE id = ${others}`;
+    expect(row!.published).toBe(false);
+  });
+});
+
+describe('la matriz de la spec 009 cubre el registro (social-routes.ts)', () => {
+  it('toda ruta "postMatrix" está en POST_ROUTES y toda "ownCompletion" en COMPLETION_ROUTES', () => {
+    const post = SOCIAL_ROUTES.filter((r) => r.cover.kind === 'postMatrix').map((r) => r.key).sort();
+    expect(POST_ROUTES.map((r) => keyOf(r.name)).sort()).toEqual(post);
+    const own = SOCIAL_ROUTES.filter((r) => r.cover.kind === 'ownCompletion').map((r) => r.key).sort();
+    expect(COMPLETION_ROUTES.map((r) => keyOf(r.name)).sort()).toEqual(own);
+  });
 });
