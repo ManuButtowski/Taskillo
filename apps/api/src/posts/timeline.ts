@@ -199,7 +199,9 @@ export async function readPost(db: Db, storage: PhotoStorage | null, viewer: str
         LEFT JOIN task_groups g ON g.id = t.group_id AND g.user_id = t.user_id
         WHERE c.post_id = ${postId}::uuid`)) as unknown as PostRow[];
       // El acceso ya dijo ok en este mismo instante: la fila existe.
-      return { post: toPost(row!, viewer, storage) };
+      // Con REPEATABLE READ la fila que el acceso vio sigue ahí; sin ella (defensa), el 404 uniforme (T027).
+      if (!row) return { denied: 'not_found' as const };
+      return { post: toPost(row, viewer, storage) };
     },
     { isolationLevel: 'repeatable read', accessMode: 'read only' },
   );

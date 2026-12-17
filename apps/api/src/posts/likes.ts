@@ -5,6 +5,7 @@
 import { sql } from 'drizzle-orm';
 import type { Database } from '../db/client.js';
 import { decideAccess, resolveAccess, type AccessResult } from '../social/access.js';
+import { unlessPostGone } from './post-gone.js';
 import { actorVisible } from './timeline.js';
 
 type Db = Database['db'];
@@ -16,8 +17,9 @@ export interface LikeState {
 
 export type LikeResult = { denied: Exclude<AccessResult, 'ok'> } | { state: LikeState };
 
+/** Una retirada entre el acceso y el INSERT → 404 uniforme (T027, `unlessPostGone`). */
 export async function setLike(db: Db, viewer: string, postId: string, liked: boolean): Promise<LikeResult> {
-  return db.transaction(async (tx) => {
+  return unlessPostGone(() => db.transaction(async (tx): Promise<LikeResult> => {
     const access = await resolveAccess(tx, viewer, { postId });
     const decision = decideAccess('post', access.facts);
     if (decision !== 'ok') return { denied: decision };
@@ -31,7 +33,7 @@ export async function setLike(db: Db, viewer: string, postId: string, liked: boo
       SELECT count(*)::int AS n FROM post_likes l
       WHERE l.post_id = ${postId}::uuid AND ${actorVisible(sql`l.user_id`, viewer, sql`${author}::uuid`)}`)) as unknown as Array<{ n: number }>;
     return { state: { liked, likeCount: row!.n } };
-  });
+  }));
 }
 
 /**
@@ -39,7 +41,7 @@ export async function setLike(db: Db, viewer: string, postId: string, liked: boo
  * aquí no cuenta `hiddenByViewer` (el resto del acceso, sí). La propia no se puede ocultar: 404 uniforme.
  */
 export async function hidePost(db: Db, viewer: string, postId: string): Promise<{ denied: Exclude<AccessResult, 'ok'> } | { ok: true }> {
-  return db.transaction(async (tx) => {
+  return unlessPostGone(() => db.transaction(async (tx): Promise<{ denied: Exclude<AccessResult, 'ok'> } | { ok: true }> => {
     const access = await resolveAccess(tx, viewer, { postId });
     const post = access.facts.post && { ...access.facts.post, hiddenByViewer: false };
     const decision = decideAccess('post', { ...access.facts, post });
@@ -47,5 +49,5 @@ export async function hidePost(db: Db, viewer: string, postId: string): Promise<
     if (access.facts.isSelf) return { denied: 'not_found' as const };
     await tx.execute(sql`INSERT INTO hidden_posts (user_id, post_id) VALUES (${viewer}::uuid, ${postId}::uuid) ON CONFLICT DO NOTHING`);
     return { ok: true as const };
-  });
+  }));
 }

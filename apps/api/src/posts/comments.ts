@@ -16,6 +16,7 @@
 import { sql } from 'drizzle-orm';
 import type { Database } from '../db/client.js';
 import { decideAccess, resolveAccess, type AccessResult } from '../social/access.js';
+import { unlessPostGone } from './post-gone.js';
 import { actorVisible } from './timeline.js';
 
 type Db = Database['db'];
@@ -159,10 +160,11 @@ export type AddCommentResult = Denied | { kind: 'created' | 'existing'; comment:
  * post_comments_client_key DO NOTHING` y lectura por (post_id, user_id, client_id): si dos altas con la misma
  * clave llegan a la vez, la segunda espera a que la primera confirme y lee su fila (READ COMMITTED: cada
  * sentencia ve lo confirmado). Si esa fila desaparece entre las dos sentencias (la borró su autor), se
- * vuelve a intentar el alta (hasta tres veces).
+ * vuelve a intentar el alta (hasta tres veces). Una retirada entre el acceso y el INSERT → 404 uniforme
+ * (T027, `unlessPostGone`).
  */
 export async function addComment(db: Db, viewer: string, postId: string, clientId: string, body: string): Promise<AddCommentResult> {
-  return db.transaction(async (tx) => {
+  return unlessPostGone(() => db.transaction(async (tx): Promise<AddCommentResult> => {
     const a = await access(tx, viewer, postId);
     if ('denied' in a) return a;
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -180,7 +182,7 @@ export async function addComment(db: Db, viewer: string, postId: string, clientI
       if (row) return { kind: inserted.length > 0 ? ('created' as const) : ('existing' as const), comment: toComment(row, viewer) };
     }
     throw new Error('addComment: la fila del comentario desaparece una y otra vez');
-  });
+  }));
 }
 
 /** 204 siempre que haya acceso; borra solo si soy el autor del comentario o el dueño de la publicación. */
