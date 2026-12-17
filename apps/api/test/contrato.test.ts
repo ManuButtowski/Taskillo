@@ -63,6 +63,16 @@ const SOCIAL_ROUTES = [
   'GET /api/v1/friends/{userId}/cups',
 ];
 
+/** Rutas de mi completado de la spec 009 (contracts/api.md §2). */
+const COMPLETION_ROUTES = [
+  'PUT /api/v1/me/completions/{completionId}/publication',
+  'DELETE /api/v1/me/completions/{completionId}/publication',
+  'PUT /api/v1/me/completions/{completionId}/comment',
+  'PUT /api/v1/me/completions/{completionId}/photo',
+  'DELETE /api/v1/me/completions/{completionId}/photo',
+  'GET /api/v1/me/completions/{completionId}/photo',
+];
+
 /** Las que pueden dar el 404 uniforme y el 403 social_disabled (contracts/api.md §0). */
 const SOCIAL_404 = [
   'POST /api/v1/social/lookup',
@@ -82,6 +92,7 @@ describe('cobertura de contracts/api.md (T019)', () => {
     // Spec 006: rutas de specs/006-widget-y-notificacion/contracts/api.md.
     // Spec 007: rutas de specs/007-gamificacion/contracts/api.md (§2-3).
     // Spec 008: rutas de specs/008-social-y-privacidad/contracts/api.md (§2 a §6).
+    // Spec 009: rutas de specs/009-timeline-y-fotos/contracts/api.md (§2).
     const esperadas = [
       ...rutasDeApiMd(),
       'GET /api/v1/sync/pull',
@@ -92,6 +103,7 @@ describe('cobertura de contracts/api.md (T019)', () => {
       'PUT /api/v1/me/gamification/streak-goal',
       'PATCH /api/v1/groups/{groupId}/privacy',
       ...SOCIAL_ROUTES,
+      ...COMPLETION_ROUTES,
     ].sort();
     expect(esperadas.length).toBeGreaterThanOrEqual(15);
     expect(Object.keys(operaciones().ops).sort()).toEqual(esperadas);
@@ -99,7 +111,7 @@ describe('cobertura de contracts/api.md (T019)', () => {
 
   it('401 con el esquema de error común (y WWW-Authenticate) en todas las rutas Bearer', () => {
     const bearer = Object.entries(operaciones().ops).filter(([, op]) => op.security);
-    expect(bearer.length).toBe(14 + SOCIAL_ROUTES.length);
+    expect(bearer.length).toBe(14 + SOCIAL_ROUTES.length + COMPLETION_ROUTES.length);
     for (const [clave, op] of bearer) {
       expect(esErrorComun(op.responses['401']), clave).toBe(true);
       expect(op.responses['401'].headers?.['WWW-Authenticate'], clave).toBeDefined();
@@ -113,12 +125,13 @@ describe('cobertura de contracts/api.md (T019)', () => {
     expect(esErrorComun(ops['DELETE /api/v1/me/sessions/{deviceId}'].responses['404'])).toBe(true);
   });
 
-  it('503 service_unavailable solo en POST /auth/refresh (T027b) y POST /sync/push (T007): el resto no lo emite', () => {
+  it('503 service_unavailable solo en POST /auth/refresh (T027b) y POST /sync/push (T007), y 503 photos_unavailable al subir una foto (spec 009)', () => {
     const { ops } = operaciones();
     expect(esErrorComun(ops['POST /api/v1/auth/refresh'].responses['503'])).toBe(true);
     const con503 = Object.entries(ops).filter(([, op]) => op.responses['503']).map(([k]) => k);
     expect(esErrorComun(ops['POST /api/v1/sync/push'].responses['503'])).toBe(true);
-    expect(con503).toEqual(['POST /api/v1/auth/refresh', 'POST /api/v1/sync/push']);
+    expect(esErrorComun(ops['PUT /api/v1/me/completions/{completionId}/photo'].responses['503'])).toBe(true);
+    expect(con503.sort()).toEqual(['POST /api/v1/auth/refresh', 'POST /api/v1/sync/push', 'PUT /api/v1/me/completions/{completionId}/photo'].sort());
   });
 
   it('422 con el esquema de error en toda ruta con cuerpo o parámetros validados', () => {
@@ -143,6 +156,8 @@ describe('cobertura de contracts/api.md (T019)', () => {
       'GET /api/v1/friends/{userId}/schedule',
       'GET /api/v1/friends/ranking',
       'GET /api/v1/friends/{userId}/cups',
+      'PUT /api/v1/me/completions/{completionId}/comment',
+      'PUT /api/v1/me/completions/{completionId}/photo',
     ];
     for (const clave of con422) expect(esErrorComun(ops[clave].responses['422']), clave).toBe(true);
   });
@@ -160,6 +175,7 @@ describe('cobertura de contracts/api.md (T019)', () => {
       'DELETE /api/v1/me/push-token',
       'PATCH /api/v1/groups/{groupId}/privacy',
       ...SOCIAL_ROUTES,
+      ...COMPLETION_ROUTES,
     ];
     for (const clave of limitadas) {
       expect(esErrorComun(ops[clave].responses['429']), clave).toBe(true);

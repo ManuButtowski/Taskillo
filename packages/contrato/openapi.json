@@ -1975,6 +1975,50 @@
         "required": [
           "token"
         ]
+      },
+      "CompletionResponse": {
+        "type": "object",
+        "properties": {
+          "taskCompletion": {
+            "$ref": "#/components/schemas/TaskCompletionRow"
+          }
+        },
+        "required": [
+          "taskCompletion"
+        ]
+      },
+      "CompletionCommentRequest": {
+        "type": "object",
+        "properties": {
+          "comment": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "comment"
+        ],
+        "additionalProperties": false
+      },
+      "PhotoUrl": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "URL de lectura firmada; sirve la foto hasta expiresAt."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "url",
+          "expiresAt"
+        ]
       }
     },
     "parameters": {}
@@ -4847,6 +4891,569 @@
                 }
               }
             },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/completions/{completionId}/publication": {
+      "put": {
+        "tags": [
+          "Mi completado"
+        ],
+        "summary": "Publica mi completado en el timeline",
+        "description": "Sin cuerpo. Ya publicado → 200 sin cambios (el mismo postId). Exige que la tarea tenga un grupo vivo y visible para los amigos.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "completionId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "El completado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompletionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token de acceso ausente o no válido",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Siempre \"Bearer\"",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: el completado no es mío, está desmarcado, no existe o el id está mal formado (siempre el mismo cuerpo)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "group_not_visible: la tarea no tiene un grupo vivo y visible para los amigos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited: más de 30 peticiones por minuto (completionSocial) (cabecera Retry-After)",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos que hay que esperar",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Mi completado"
+        ],
+        "summary": "Retira mi publicación",
+        "description": "publishedAt y postId a null; borra sus me gusta, comentarios y ocultaciones y quita la foto. El comentario se queda. No publicado → 200 sin cambios.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "completionId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "El completado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompletionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token de acceso ausente o no válido",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Siempre \"Bearer\"",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: el completado no es mío, está desmarcado, no existe o el id está mal formado (siempre el mismo cuerpo)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited: más de 30 peticiones por minuto (completionSocial) (cabecera Retry-After)",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos que hay que esperar",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/completions/{completionId}/comment": {
+      "put": {
+        "tags": [
+          "Mi completado"
+        ],
+        "summary": "Cambia el comentario de mi completado",
+        "description": "Mismas reglas que en el push: texto plano, se recorta, vacío = null, hasta 200 caracteres, sin caracteres de control salvo el salto de línea.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "completionId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompletionCommentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "El completado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompletionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token de acceso ausente o no válido",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Siempre \"Bearer\"",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: el completado no es mío, está desmarcado, no existe o el id está mal formado (siempre el mismo cuerpo)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "validation_error: comentario de más de 200 caracteres, con caracteres de control o que no es texto ni null",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited: más de 30 peticiones por minuto (completionSocial) (cabecera Retry-After)",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos que hay que esperar",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/completions/{completionId}/photo": {
+      "delete": {
+        "tags": [
+          "Mi completado"
+        ],
+        "summary": "Quita la foto de mi completado",
+        "description": "Sin foto → 200 sin cambios. El objeto se borra del almacenamiento en la recolección.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "completionId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "El completado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompletionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token de acceso ausente o no válido",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Siempre \"Bearer\"",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: el completado no es mío, está desmarcado, no existe o el id está mal formado (siempre el mismo cuerpo)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited: más de 30 peticiones por minuto (completionSocial) (cabecera Retry-After)",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos que hay que esperar",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Mi completado"
+        ],
+        "summary": "URL de lectura de la foto de mi completado",
+        "description": "URL firmada válida 300 s. Sin foto o con las fotos desactivadas → 404.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "completionId",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "URL de la foto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoUrl"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token de acceso ausente o no válido",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Siempre \"Bearer\"",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: el completado no es mío, está desmarcado, no existe o el id está mal formado (siempre el mismo cuerpo)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited: más de 30 peticiones por minuto (completionSocial) (cabecera Retry-After)",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos que hay que esperar",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Mi completado"
+        ],
+        "summary": "Sube (o sustituye) la foto de mi completado",
+        "description": "Cuerpo: los bytes del WebP (hasta 300 000). Se valida y se sanea antes de guardar nada (sin EXIF, XMP, ICC ni trozos desconocidos); el tipo declarado no decide. La foto anterior, si la había, se borra.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "completionId",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/webp": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "El completado con hasPhoto: true",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompletionResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token de acceso ausente o no válido",
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Siempre \"Bearer\"",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: el completado no es mío, está desmarcado, no existe o el id está mal formado (siempre el mismo cuerpo)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "payload_too_large: la foto pasa de 300 000 bytes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_photo: no es un WebP válido (vacío, cortado, animado, con dimensiones fuera de 1..4096 o de otro formato)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "photo_quota: 20 fotos en 24 horas (Retry-After: hasta que sale la más antigua); rate_limited: más de 10 subidas por minuto (cabecera Retry-After)",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos que hay que esperar",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "photos_unavailable: fotos desactivadas en el servidor o el almacenamiento no responde",
             "content": {
               "application/json": {
                 "schema": {

@@ -253,6 +253,7 @@ describe('con la base', () => {
       inviteId: own.invite.id,
       groupId,
       date: '2026-12-16',
+      completionId: uuidv7(),
     });
     return { ana, bea, carla, ids };
   }
@@ -278,6 +279,7 @@ describe('con la base', () => {
       inviteId: randomUUID(),
       groupId: randomUUID(),
       date: '2026-12-16',
+      completionId: randomUUID(),
     };
     const capture = async (send: () => Response | Promise<Response>) => {
       clock.sleeps = [];
@@ -326,7 +328,13 @@ describe('con la base', () => {
     const limiter = new RecordingLimiter(() => (now += 600_000));
     const t = buildTestApp({ db, limiter });
     const { ana, bea, ids } = await scene(t);
-    const expected = { lookup: ['socialLookup', 'socialLookupHour'], write: ['socialWrite'], read: ['socialRead'] };
+    const expected = {
+      lookup: ['socialLookup', 'socialLookupHour'],
+      write: ['socialWrite'],
+      read: ['socialRead'],
+      completionSocial: ['completionSocial'],
+      photoUpload: ['photoUpload'],
+    };
     for (const route of SOCIAL_ROUTES) {
       limiter.keys = [];
       await route.send(t, ana.accessToken, ids(bea.userId, bea.username));

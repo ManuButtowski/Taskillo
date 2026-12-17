@@ -1,0 +1,94 @@
+// Subir la foto de mi completado (spec 009, research R3 y R5; SC-006). En este orden:
+//
+// 1. Mi completado vivo (si no, `not_found`) y el almacenamiento configurado (si no, `unavailable`).
+// 2. Validación estructural y saneado del WebP (`webp.ts`), ANTES de guardar nada: lo inválido no deja
+//    rastro ni en el almacenamiento ni en photo_objects.
+// 3. Cuota de 20 en 24 h y alta del registro, en una transacción con el cerrojo de fotos del usuario
+//    (`pg_advisory_xact_lock(2009, hashtext(user_id))`): dos subidas a la vez no pasan la cuota.
+// 4. PUT al almacenamiento. Si falla, el registro queda `upload_failed` (no cuenta para la cuota y la
+//    recolección lo borra) y se responde `unavailable`.
+// 5. Enlace en una transacción con el cerrojo de sincronización: el completado sigue siendo mío y vivo →
+//    `photo_key` y `linked_at`. La foto anterior (al sustituir) queda sin referencia y la recolección la
+//    borra. Si el completado desapareció entretanto, el objeto queda sin enlazar y la recolección lo borra
+//    pasada 1 hora.
+import { and, eq, isNull, sql } from 'drizzle-orm';
+import type { Database } from '../db/client.js';
+import { photoObjects, taskCompletions } from '../db/schema.js';
+import type { Logger } from '../lib/logger.js';
+import { isMyLiveCompletion, type CompletionDbRow } from '../posts/publication.js';
+import { lockUserSync } from '../sync/lock.js';
+import { newPhotoKey } from './keys.js';
+import type { PhotoStorage } from './storage.js';
+import { validateAndSanitizeWebp } from './webp.js';
+
+/** Fotos por usuario en 24 horas (FR-009, supuesto de la spec). */
+export const PHOTO_DAILY_QUOTA = 20;
+/** Número de clase del cerrojo de fotos (el segundo es hashtext(user_id)). */
+const PHOTO_LOCK_CLASS = 2009;
+
+export interface UploadDeps {
+  db: Database['db'];
+  storage: PhotoStorage | null;
+  logger: Logger;
+}
+
+export type UploadResult =
+  | { kind: 'ok'; row: CompletionDbRow }
+  | { kind: 'not_found' }
+  | { kind: 'invalid' }
+  | { kind: 'too_large' }
+  | { kind: 'quota'; retryAfterSeconds: number }
+  | { kind: 'unavailable' };
+
+export async function uploadPhoto(deps: UploadDeps, userId: string, completionId: string, body: Uint8Array): Promise<UploadResult> {
+  const { db, storage, logger } = deps;
+  if (!(await isMyLiveCompletion(db, userId, completionId))) return { kind: 'not_found' };
+  if (!storage) return { kind: 'unavailable' };
+
+  const checked = validateAndSanitizeWebp(body);
+  if (!checked.ok) return { kind: checked.reason === 'too_large' ? 'too_large' : 'invalid' };
+  const bytes = checked.bytes;
+  const key = newPhotoKey();
+
+  const reserved = await db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(${PHOTO_LOCK_CLASS}, hashtext(${userId}))`);
+    const [q] = (await tx.execute(sql`
+      SELECT count(*)::int AS n,
+             ceil(extract(epoch FROM (min(created_at) + interval '24 hours' - now())))::int AS retry
+      FROM photo_objects
+      WHERE owner_id = ${userId} AND NOT upload_failed AND created_at > now() - interval '24 hours'`)) as unknown as Array<{
+      n: number;
+      retry: number | null;
+    }>;
+    if (q!.n >= PHOTO_DAILY_QUOTA) return { ok: false as const, retryAfterSeconds: Math.max(1, q!.retry ?? 1) };
+    await tx.insert(photoObjects).values({ key, ownerId: userId, byteSize: bytes.length });
+    return { ok: true as const };
+  });
+  if (!reserved.ok) return { kind: 'quota', retryAfterSeconds: reserved.retryAfterSeconds };
+
+  try {
+    await storage.put(key, bytes);
+  } catch {
+    // PhotoStorageError ya dejó su línea (sin URL ni firma); aquí solo se marca el registro.
+    await db.update(photoObjects).set({ uploadFailed: true }).where(eq(photoObjects.key, key));
+    logger.warn('photo_upload_failed', {});
+    return { kind: 'unavailable' };
+  }
+
+  const linked = await db.transaction(async (tx) => {
+    await lockUserSync(tx, userId);
+    const [row] = await tx
+      .update(taskCompletions)
+      .set({ photoKey: key })
+      .where(and(eq(taskCompletions.id, completionId), eq(taskCompletions.userId, userId), isNull(taskCompletions.deletedAt)))
+      .returning();
+    if (!row) return null;
+    // Defensa (data-model.md): solo se enlaza una clave recién subida por esta petición.
+    await tx
+      .update(photoObjects)
+      .set({ linkedAt: sql`now()` })
+      .where(and(eq(photoObjects.key, key), sql`${photoObjects.createdAt} > now() - interval '10 minutes'`));
+    return row;
+  });
+  return linked ? { kind: 'ok', row: linked } : { kind: 'not_found' };
+}

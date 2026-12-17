@@ -14,6 +14,7 @@ import { noopPushNotifier, SyncNotifier, type PushNotifier } from './push/notifi
 import { NoopPushSender, type PushSender } from './push/sender.js';
 import { dbTargetStore } from './push/targets.js';
 import { authRoutes } from './routes/auth.js';
+import { completionRoutes } from './routes/completions.js';
 import { gamificationRoutes } from './routes/gamification.js';
 import { health } from './routes/health.js';
 import { meRoutes } from './routes/me.js';
@@ -126,7 +127,8 @@ export function createApp(deps: AppDeps) {
     bearerFormat: 'JWT',
   });
   app.use(requestLogger(deps.logger));
-  // 64 KB para todo salvo push, que monta su propio tope de 2 MB (routes/sync.ts).
+  // 64 KB para todo salvo push (su propio tope de 2 MB, routes/sync.ts) y la subida de la foto de un
+  // completado (300 000 bytes, routes/completions.ts).
   app.use(limitBody(MAX_BODY_BYTES, deps.logger, true));
   app.route('/', health);
   app.route('/api/v1', authRoutes(ctx));
@@ -139,6 +141,7 @@ export function createApp(deps: AppDeps) {
   app.route('/api/v1', groupPrivacyRoutes(ctx));
   app.route('/api/v1', socialRoutes(ctx));
   app.route('/api/v1', inviteRoutes(ctx));
+  app.route('/api/v1', completionRoutes(ctx));
   app.route('/', invitePageRoutes({ androidAppLinkSha256: deps.androidAppLinkSha256 ?? [] }));
   app.onError((err, c) => {
     // Errores del propio cliente (JSON mal formado, tipo de contenido): su estado, sin log de error.

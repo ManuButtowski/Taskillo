@@ -18,15 +18,20 @@ export interface SampleIds {
   inviteId: string;
   groupId: string;
   date: string;
+  /** Spec 009: un completado (de quien recibe la petición o ajeno, según el guardia). */
+  completionId: string;
 }
 
 export type Cover = { kind: 'matrix' } | { kind: 'idempotent' } | { kind: 'exempt'; reason: string };
+
+/** Spec 009: las rutas de mi completado tienen sus propios límites (research R10). */
+export type RouteLimitKind = SocialLimitKind | 'completionSocial' | 'photoUpload';
 
 export interface SocialRoute {
   /** `MÉTODO /ruta` con el formato de Hono (`:param`), con el prefijo `/api/v1`. */
   key: string;
   cover: Cover;
-  limit: SocialLimitKind;
+  limit: RouteLimitKind;
   send: (t: TestApp, accessToken: string, ids: SampleIds) => Response | Promise<Response>;
 }
 
@@ -143,14 +148,48 @@ export const SOCIAL_ROUTES: SocialRoute[] = [
     limit: 'write',
     send: (t, a, x) => patchJson(t.app, `/groups/${x.groupId}/privacy`, { isVisibleToFriends: true }, bearer(a)),
   },
+  // Spec 009 (contracts/api.md §2): mi completado. Su 404 uniforme (completado ajeno, desmarcado,
+  // inexistente o id mal formado) lo prueban test/posts/publication.test.ts y test/photos/upload.test.ts;
+  // la matriz de privacidad.json no aplica (no hay otra persona).
+  ...(
+    [
+      ['PUT', 'publication', 'completionSocial'],
+      ['DELETE', 'publication', 'completionSocial'],
+      ['PUT', 'comment', 'completionSocial'],
+      ['PUT', 'photo', 'photoUpload'],
+      ['DELETE', 'photo', 'completionSocial'],
+      ['GET', 'photo', 'completionSocial'],
+    ] as const
+  ).map(
+    ([method, leaf, limit]): SocialRoute => ({
+      key: `${method} /api/v1/me/completions/:completionId/${leaf}`,
+      cover: exempt('solo mi completado: 404 uniforme en publication.test.ts y upload.test.ts'),
+      limit,
+      send: (t, a, x) =>
+        t.app.request(`/api/v1/me/completions/${x.completionId}/${leaf}`, {
+          method,
+          headers: {
+            ...bearer(a),
+            ...(leaf === 'comment' ? { 'content-type': 'application/json' } : leaf === 'photo' && method === 'PUT' ? { 'content-type': 'image/webp' } : {}),
+          },
+          ...(leaf === 'comment' && method === 'PUT'
+            ? { body: JSON.stringify({ comment: 'Hecho' }) }
+            : leaf === 'photo' && method === 'PUT'
+              ? { body: new Uint8Array([0x52, 0x49, 0x46, 0x46]) }
+              : {}),
+        }),
+    }),
+  ),
 ];
 
 /** ¿La ruta pertenece a la superficie social que vigilan los guardias? */
 export const isSocialPath = (path: string) =>
-  /^\/api\/v1\/(social|friends|blocks|invites)(\/|$)/.test(path) || /^\/api\/v1\/groups\/:groupId\/privacy$/.test(path);
+  /^\/api\/v1\/(social|friends|blocks|invites)(\/|$)/.test(path) ||
+  /^\/api\/v1\/groups\/:groupId\/privacy$/.test(path) ||
+  /^\/api\/v1\/me\/completions\//.test(path);
 
 /**
  * Ficheros de rutas de la superficie social: ninguno puede escribir un 404 a mano (solo
  * `socialNotFound`). Cualquier fichero de `src/routes/` que importe de `../social/` debe estar aquí.
  */
-export const SOCIAL_ROUTE_FILES = ['social.ts', 'invites.ts', 'group-privacy.ts'];
+export const SOCIAL_ROUTE_FILES = ['social.ts', 'invites.ts', 'group-privacy.ts', 'completions.ts'];

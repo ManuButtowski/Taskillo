@@ -46,6 +46,10 @@ export const LIMITS = {
   socialWrite: { max: 30, windowMs: MINUTE },
   /** Lista, cuadrante, ranking, desglose, bloqueados e invitaciones. */
   socialRead: { max: 60, windowMs: MINUTE },
+  /** Spec 009 (research R10), por user_id: publicar, retirar, comentario, quitar la foto y URL de mi foto. */
+  completionSocial: { max: 30, windowMs: MINUTE },
+  /** Spec 009: subir una foto (frena reintentos en bucle; la cuota de 20 en 24 h va en la base). */
+  photoUpload: { max: 10, windowMs: MINUTE },
 } as const satisfies Record<string, Limit>;
 
 export type Clock = () => number;
