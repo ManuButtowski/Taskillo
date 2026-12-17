@@ -342,11 +342,26 @@ página); cachear el timeline en el servidor (FR-012).
 
 - **Me gusta**: `PUT` y `DELETE /posts/{postId}/like`, idempotentes (`INSERT … ON CONFLICT DO NOTHING` y
   `DELETE`), devuelven `{ liked, likeCount }`. Dos `PUT` cuentan uno (US3-1).
-- **Comentarios**: `POST /posts/{postId}/comments` con `{ commentId, body }`. `commentId` es un UUIDv7 del
-  cliente (principio III): reenviar el mismo devuelve el mismo comentario (`200`) sin duplicar. Texto
-  plano: se recorta, de 1 a 500 caracteres (contados como puntos de código, igual que `char_length`),
-  sin caracteres de control salvo el salto de línea. Orden cronológico (`created_at, id`), paginado de 50
-  en 50. Sin editar (M08).
+- **Comentarios**: `POST /posts/{postId}/comments` con `{ clientId, body }` (**revisado el 2026-12-18**,
+  T026; antes `{ commentId, body }` con el id del cliente como clave primaria global, que convertía el `409
+  id_conflict` en un oráculo de existencia de publicaciones sin acceso: QA bloque 3, hallazgo 1). `clientId`
+  es un UUIDv7 del cliente con ámbito `(post_id, user_id, client_id)`: reenviar el mismo en la misma
+  publicación devuelve el mismo comentario (`200`) sin duplicar; en otra publicación, o de otra persona,
+  nunca choca (no hay 409). El `commentId` público lo genera el servidor. Texto plano: se recorta, de 1 a 500
+  caracteres (contados como puntos de código, igual que `char_length`), sin caracteres de control salvo el
+  salto de línea, con algún carácter visible y sin controles bidireccionales (T028, `textos.json`). Orden
+  cronológico (`created_at, id`), paginado de 50 en 50. Sin editar (M08).
+  - Alternativas descartadas en la revisión: clave única por usuario `(user_id, id)` (mi propio id de un
+    comentario en una publicación perdida seguiría chocando: el mismo oráculo); clave `(post_id, id)` (un id
+    de otra persona en la misma publicación delataría un comentario que no veo por un bloqueo); conservar el
+    id del cliente como id público con unicidad `(post_id, user_id, id)` (ids públicos repetidos: el dueño
+    borraría dos comentarios con un `DELETE` y el cursor `(created_at, id)` dejaría de ser una clave); cabecera
+    `Idempotency-Key` (lo mismo que `clientId` con más infraestructura); responder al conflicto con un 201
+    falso (un comentario que no existe).
+- **Carreras con la retirada** (T027): una escritura de me gusta, comentario u ocultar que coincide con la
+  retirada viola la FK de la publicación; esa violación (solo de `post_likes_post_fkey`,
+  `post_comments_post_fkey` y `hidden_posts_post_fkey`) se responde con el 404 uniforme. Sin `FOR KEY SHARE`:
+  la FK ya hace esa comprobación y no se añaden esperas a la retirada.
 - **Borrar un comentario**: `DELETE /posts/{postId}/comments/{commentId}`: si quien llama puede ver la
   publicación, `204` siempre (borra solo si es el autor del comentario o el dueño de la publicación); si no,
   404 uniforme. `canDelete` en cada comentario le dice a la app cuándo ofrecerlo.

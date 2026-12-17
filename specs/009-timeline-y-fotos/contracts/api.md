@@ -17,7 +17,8 @@ Decisiones en [research.md](../research.md).
 - **Respuesta estricta**: toda respuesta 200/201 de §3 y §4 se valida con su esquema `.strict()`
   (`respondStrict`); un campo de más es un 500.
 - **Ids**: `postId` es el id aleatorio de la publicación (no el del completado). `completionId` es el id del
-  completado (el de la sincronización). `commentId`, UUID (v7 del cliente).
+  completado (el de la sincronización). `commentId`, UUID aleatorio del servidor; la idempotencia del alta
+  va por `clientId` (UUIDv7 del cliente), que nunca sale en una respuesta (T026).
 - **429 rate_limited** con `Retry-After` según research R10, antes de consultar nada.
 - Tags OpenAPI: `Publicaciones` (§3, §4) y `Completados` (§2).
 
@@ -30,8 +31,11 @@ Decisiones en [research.md](../research.md).
   "comment": "¡Por fin!", "publish": true }
 ```
 
-- `comment` (opcional): texto de 1 a 200 caracteres tras recortar; vacío o solo espacios = `null`; sin
-  caracteres de control salvo `\n`. Más largo → el cambio es `rejected` con `validation_error`.
+- `comment` (opcional): texto de 1 a 200 caracteres tras recortar; vacío, solo espacios o sin ningún
+  carácter visible (p. ej. solo U+200B) = `null`; sin caracteres de control salvo `\n` y sin controles
+  bidireccionales U+202A–U+202E y U+2066–U+2069. Más largo o con esos caracteres → el cambio es `rejected`
+  con `validation_error` (la app los quita antes de enviar). Misma regla en `PUT …/comment` (422). Casos en
+  `packages/contrato/casos/textos.json` (T028).
 - `publish` (opcional, por defecto `false`).
 - **Los dos solo se aplican en el alta o al revivir.** Sobre un completado vivo, el cambio es `unchanged` y
   se ignoran. `publish: true` solo publica si la tarea tiene un grupo vivo y visible para los amigos en ese
@@ -138,7 +142,8 @@ validation_error`.
 ### `GET /posts/{postId}`
 
 `200 { "post": TimelinePost }` (la URL de la foto, recién firmada). Mi propia publicación también (con
-`isMine: true`), aunque su grupo ya no sea visible. Sirve para el detalle y para renovar una URL caducada.
+`isMine: true`), aunque su grupo ya no sea visible; si su tarea ya no tiene un grupo **vivo** (sin grupo o
+grupo borrado), `groupName` y `colorHex` son `null` (T029). Sirve para el detalle y para renovar una URL caducada.
 
 ## 4. Me gusta, comentarios y ocultar (US3, US4)
 
@@ -165,13 +170,19 @@ Límite `timelineRead`.
 
 ### `POST /posts/{postId}/comments`
 
-`{ "commentId": "<uuid>", "body": "texto" }`. Texto plano de 1 a 500 caracteres tras recortar, sin
-caracteres de control salvo `\n`.
+`{ "clientId": "<uuid>", "body": "texto" }` (cambiado el 2026-12-18, T026: antes `commentId`). `clientId` es
+una clave de idempotencia del cliente (UUIDv7, una por borrador); el `commentId` de la respuesta lo genera el
+servidor y es distinto. Texto plano de 1 a 500 caracteres tras recortar, sin caracteres de control salvo
+`\n`, con al menos un carácter visible y sin controles bidireccionales de incrustación, anulación o
+aislamiento (U+202A–U+202E, U+2066–U+2069) (T028; casos en `packages/contrato/casos/textos.json`).
 
-- `201 { "comment": PostComment }`; el mismo `commentId` otra vez (mismo autor y publicación) → `200` con el
-  mismo comentario, sin duplicar.
-- `422 validation_error` ("El comentario debe tener entre 1 y 500 caracteres."); `409 id_conflict` si el
-  `commentId` ya es de otro comentario.
+- `201 { "comment": PostComment }`; el mismo `clientId` otra vez (mismo autor y publicación) → `200` con el
+  mismo comentario, sin duplicar (aunque el texto reenviado sea otro).
+- `422 validation_error` ("El comentario debe tener entre 1 y 500 caracteres."). **No hay 409**: un
+  `clientId` usado en otra publicación o por otra persona no choca (un 409 delataría comentarios y
+  publicaciones a las que quien llama no tiene acceso).
+- Una publicación retirada en el mismo instante → 404 uniforme, nunca 500 (T027; también en me gusta y
+  ocultar).
 - Límite `postComment` (10/min) y `postCommentDay` (200/día): `429` ("Has escrito muchos comentarios
   seguidos. Espera un momento.").
 

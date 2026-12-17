@@ -108,7 +108,7 @@ IS NOT NULL OR photo_key IS NOT NULL)`. El comentario y la copa se conservan.
 
 | Columna | Tipo | Regla |
 | :--- | :--- | :--- |
-| `id` | `UUID PRIMARY KEY` | UUIDv7 del cliente (idempotencia) |
+| `id` | `UUID PRIMARY KEY` | UUIDv7 del cliente (idempotencia). **Cambia en la 0010**: lo genera el servidor; la idempotencia pasa a `client_id` (ver "migración `0010_comment_client_id`") |
 | `post_id` | `UUID NOT NULL` | FK `post_comments_post_fkey` → `task_completions(post_id) ON DELETE CASCADE` |
 | `user_id` | `UUID NOT NULL` | FK `post_comments_user_fkey` → `users(id) ON DELETE CASCADE` |
 | `body` | `TEXT NOT NULL` | `post_comments_body_chk`: `char_length(body) BETWEEN 1 AND 500 AND body = btrim(body)` |
@@ -193,6 +193,36 @@ no tocan el almacenamiento.
 **Purga**: cada pasada de la recolección (`collectPhotos`) termina con `DELETE FROM photo_uploads WHERE
 created_at < now() - interval '24 hours'` (sin cerrojo: una fila de más de 24 h ya no cuenta). Borrar la
 cuenta borra sus filas en cascada.
+
+## Servidor: migración `0010_comment_client_id` (corrección del bloque 3, T026)
+
+Decidida el 2026-12-18 tras el bloque 3 (`decisiones.md`; QA bloque 3, hallazgo 1). Con `post_comments.id`
+elegido por el cliente y único en toda la tabla, el `409 id_conflict` decía si un id seguía existiendo en
+**cualquier** publicación, también en una a la que quien llama ya no tiene acceso. La 0008 y la 0009 ya están
+aplicadas: **no se editan**. Migración nueva, generada con `pnpm db:generate --name comment_client_id` y
+revisada a mano, en una transacción:
+
+```sql
+ALTER TABLE post_comments ADD COLUMN client_id uuid;
+UPDATE post_comments SET client_id = id;                     -- los existentes conservan su idempotencia
+ALTER TABLE post_comments ALTER COLUMN client_id SET NOT NULL;
+ALTER TABLE post_comments ALTER COLUMN id SET DEFAULT gen_random_uuid();
+ALTER TABLE post_comments ADD CONSTRAINT post_comments_client_key UNIQUE (post_id, user_id, client_id);
+```
+
+| Columna | Tipo | Regla |
+| :--- | :--- | :--- |
+| `id` | `UUID PRIMARY KEY DEFAULT gen_random_uuid()` | Id público (`commentId`), lo genera el servidor; el cliente nunca lo elige |
+| `client_id` | `UUID NOT NULL` | Clave de idempotencia del cliente (UUIDv7); nunca sale en una respuesta |
+
+- `post_comments_client_key UNIQUE (post_id, user_id, client_id)`: el único conflicto posible es con un
+  comentario **propio** en la **misma** publicación, que quien llama ya ve (sus comentarios siempre le son
+  visibles). Un id usado en otra publicación o por otra persona nunca choca, así que no hay 409.
+- `gen_random_uuid()` es del núcleo de PostgreSQL 13+ (principio V). Los comentarios no se sincronizan: el
+  id del servidor no contradice el principio III (la idempotencia del cliente se conserva con `client_id`).
+- Alta: `INSERT … ON CONFLICT ON CONSTRAINT post_comments_client_key DO NOTHING` y lectura por `(post_id,
+  user_id, client_id)` → 201 si se insertó, 200 con el existente si no.
+- Borrar sigue siendo por `id` **y** `post_id` (`DELETE …/comments/{commentId}`).
 
 ## Servidor: tipos de salida (no son filas)
 

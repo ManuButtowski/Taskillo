@@ -44,6 +44,33 @@ bool }`. Casos: sin grupo; grupo borrado (visible o no); vivo no visible; vivo v
 La API lo usa en el `push` (`publish`) y en `PUT …/publication`; la app, en `canOfferPublish` (casilla de la
 ficha y botón Publicar del historial).
 
+## `packages/contrato/casos/textos.json` (nuevo el 2026-12-18, T028; lo leen la API y la app)
+
+Regla del texto de los comentarios (el de una publicación y el del completado), decidida tras el QA del
+bloque 3 (hallazgo 3):
+
+```json
+{
+  "version": 1,
+  "casos": [
+    { "nombre": "solo espacio de anchura cero", "entrada": "​", "publicacion": "invalido", "completado": null },
+    { "nombre": "anulación de dirección", "entrada": "abc‮def", "publicacion": "invalido", "completado": "invalido" },
+    { "nombre": "marca derecha a izquierda", "entrada": "a‏b", "publicacion": "valido", "completado": "a‏b" }
+  ]
+}
+```
+
+- Tras recortar, texto **sin ningún carácter visible** (al quitar `\p{White_Space}` y
+  `\p{Default_Ignorable_Code_Point}`) = vacío: `publicacion` → `invalido` (422); `completado` → `null`.
+- Con un control bidireccional de incrustación, anulación o aislamiento (U+202A–U+202E, U+2066–U+2069) →
+  `invalido` en los dos (422 en las rutas, `rejected` en el push). U+200E y U+200F se admiten.
+- `completado` lleva el texto normalizado esperado, `null` o `"invalido"`.
+- La API (T028) lo recorre en `normalizeCommentBody` y `CompletionComment`. La app (T015, T020) quita los
+  controles bidireccionales y trata como vacío lo invisible **antes de enviar**; su test comprueba que lo que
+  envía para cada `entrada` es lo que el servidor acepta. Si el `RegExp` de Dart no admitiera
+  `\p{Default_Ignorable_Code_Point}`, la app usa la lista explícita de los puntos de código de los casos y el
+  test lo vigila.
+
 ## `packages/contrato/casos/fotos.json` + `casos/fotos/*.webp` (nuevo; lo lee la API)
 
 ```json
