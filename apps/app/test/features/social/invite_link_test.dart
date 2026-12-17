@@ -57,6 +57,9 @@ void main() {
       ('otra ruta', 'https://taskillo.test/otra#$_t'),
       ('token en la ruta', 'https://taskillo.test/invitacion/$_t'),
       ('token en la consulta', 'https://taskillo.test/invitacion?token=$_t'),
+      // QA de cierre, hallazgo 5: con fragmento válido, solo lo rechaza la
+      // comprobación de la consulta.
+      ('consulta y fragmento a la vez', 'https://taskillo.test/invitacion?x=1#$_t'),
       ('sin token', 'https://taskillo.test/invitacion#'),
       ('fragmento con más cosas', 'https://taskillo.test/invitacion#$_t&x=1'),
       ('con usuario en la URL', 'https://ana@taskillo.test/invitacion#$_t'),
