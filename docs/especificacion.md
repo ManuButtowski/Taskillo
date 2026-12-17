@@ -467,6 +467,8 @@ CREATE TABLE friendships (
 -- Una sola relación por pareja, sin importar quién la pidió
 CREATE UNIQUE INDEX uq_friendships_pair
     ON friendships (LEAST(requester_id, addressee_id), GREATEST(requester_id, addressee_id));
+CREATE INDEX idx_friendships_requester ON friendships(requester_id, status);
+CREATE INDEX idx_friendships_addressee ON friendships(addressee_id, status);
 
 -- 8b. BLOQUEOS (spec 008)
 CREATE TABLE user_blocks (

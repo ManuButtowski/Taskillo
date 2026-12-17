@@ -1234,7 +1234,10 @@ void main() {
   group('ajustes sociales del perfil', () {
     const copia = '{"version": 1, "ownerUserId": "u1"}';
 
-    Handler servidor(ResponseBody Function(RequestOptions o) alPatch) =>
+    Handler servidor(
+      ResponseBody Function(RequestOptions o) alPatch, {
+      Future<void> Function()? antesDelPatch,
+    }) =>
         (o) async {
           if (o.path.endsWith('/auth/login')) {
             return json(200, {
@@ -1242,7 +1245,10 @@ void main() {
               'tokens': tokensJson('A1', 'R1'),
             });
           }
-          if (o.method == 'PATCH' && o.path.endsWith('/me')) return alPatch(o);
+          if (o.method == 'PATCH' && o.path.endsWith('/me')) {
+            await antesDelPatch?.call();
+            return alPatch(o);
+          }
           return ResponseBody.fromString('', 204);
         };
 
@@ -1307,6 +1313,38 @@ void main() {
         expect(usuario().socialEnabled, isTrue);
         expect(cache.user, antes);
         expect(prefs.getString(kSocialCacheKey), copia);
+      });
+    }
+
+    // Guardia (QA de cierre de la 008, hallazgo 6, y segunda revisión): un
+    // PATCH /me que vuelve después de perder la sesión no la reabre ni escribe
+    // el perfil (`_mismaSesion`). Se pierde con sesionCaducada porque cerrar
+    // sesión ya cancela las peticiones en vuelo y no llegaría a probarse.
+    for (final (nombre, cambiar) in <(String, Future<void> Function())>[
+      ('nombre', () => ctl().cambiarNombre('Ana B')),
+      ('zona horaria', () => ctl().cambiarZonaHoraria('Europe/Lisbon')),
+      ('ajustes sociales', () => ctl().cambiarAjustesSociales(shareSchedule: true)),
+    ]) {
+      test('$nombre: el PATCH que vuelve tras perder la sesión no la reabre', () async {
+        final suelta = Completer<void>();
+        montar(servidor(
+          (o) => json(200, {
+            'user': {...userJson(), 'socialEnabled': true, 'shareSchedule': true},
+          }),
+          antesDelPatch: () => suelta.future,
+        ));
+        await ctl().iniciarSesion('ana@ejemplo.com', 'x');
+
+        final enVuelo = cambiar();
+        await Future<void>.delayed(Duration.zero);
+        await ctl().sesionCaducada();
+        expect(cache.user, isNull);
+
+        suelta.complete();
+        await enVuelo;
+
+        expect(cache.user, isNull, reason: 'perfil en disco tras perder la sesión');
+        expect(estado(), isA<SessionAnonymous>());
       });
     }
 
