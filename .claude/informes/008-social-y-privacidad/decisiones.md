@@ -75,3 +75,8 @@ alternativas en `specs/008-social-y-privacidad/research.md` (R0 a R15).
   más tarde, B puede volver a buscar a A y enviarle una solicitud. El bloqueo mutuo solo se consigue
   con una solicitud pendiente de por medio. Es conforme a la spec y al contrato (QA del bloque 2,
   hallazgo 4); se anota para la auditoría de privacidad de la Fase 4.
+- **Invitación vieja tras apagar y encender lo social** (QA de cierre, residuo anotado; decisión del
+  coordinador al cerrar, 2026-12-17: se deja como está). Una invitación creada antes de apagar lo
+  social vuelve a valer al encenderlo, hasta que caduca (7 días desde que se creó) o se usa. Mientras lo
+  social está apagado da el 404 uniforme, como dice el contrato. No se revocan al apagar porque el
+  plazo es corto, son de un solo uso y se pueden revocar a mano en Añadir amigo.
