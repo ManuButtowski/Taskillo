@@ -6,6 +6,7 @@ import 'package:taskillo/domain/occurrences/local_date.dart';
 import 'package:taskillo/features/tasks/cup_marks.dart';
 import 'package:taskillo/sync/sync_status.dart';
 
+import '../support/fake_adapter.dart';
 import '../support/fake_tasks_repo.dart';
 
 final hoyLamina = LocalDate(2026, 12, 9);
@@ -21,6 +22,8 @@ final sincronizado = [syncStatusProvider.overrideWith(_Sincronizado.new)];
 
 const gruposLamina = [
   LocalTaskGroup(
+    isVisibleToFriends: false,
+    privateScheduleMode: 'BUSY',
     id: 'casa',
     name: 'Casa',
     colorHex: '#168F3F',
@@ -29,6 +32,8 @@ const gruposLamina = [
     isVisibleInWidget: true,
   ),
   LocalTaskGroup(
+    isVisibleToFriends: false,
+    privateScheduleMode: 'BUSY',
     id: 'estudios',
     name: 'Estudios',
     colorHex: '#8B5CF6',
@@ -37,6 +42,8 @@ const gruposLamina = [
     isVisibleInWidget: true,
   ),
   LocalTaskGroup(
+    isVisibleToFriends: false,
+    privateScheduleMode: 'BUSY',
     id: 'trabajo',
     name: 'Trabajo',
     colorHex: '#2F6FEB',
@@ -45,6 +52,8 @@ const gruposLamina = [
     isVisibleInWidget: true,
   ),
   LocalTaskGroup(
+    isVisibleToFriends: false,
+    privateScheduleMode: 'BUSY',
     id: 'gimnasio',
     name: 'Gimnasio',
     colorHex: '#EA580C',
@@ -259,11 +268,7 @@ Future<void> sembrarCopasLamina(AppDatabase db) async {
     b.insertAll(db.tasks, [
       for (final MapEntry(:key, :value) in tareasPorGrupo.entries)
         if (key != 'borrada')
-          TasksCompanion.insert(
-            id: value,
-            title: value,
-            groupId: Value(key),
-          ),
+          TasksCompanion.insert(id: value, title: value, groupId: Value(key)),
     ]);
   });
   final ids = tareasPorGrupo.values.toList();
@@ -319,4 +324,188 @@ Future<void> sembrarCopasLamina(AppDatabase db) async {
     }
   }
   await db.batch((b) => b.insertAll(db.taskCompletions, filas));
+}
+
+// --- Social (spec 008, T025) --------------------------------------------------
+
+const amigaLamina = '00000000-0000-4000-8000-0000000000a1';
+
+Map<String, Object?> _personaLamina(String id, String usuario, String nombre) =>
+    {'userId': id, 'username': usuario, 'displayName': nombre};
+
+/// Respuestas de la API social de las láminas: tres amigos (Lucía comparte su cuadrante), una
+/// solicitud recibida y otra enviada, el ranking de la semana del 7 al 13 de diciembre con un
+/// empate, el desglose de copas de Lucía con dos grupos que se llaman igual y su cuadrante del
+/// día con tareas visibles, ocupadas y una sin duración.
+Map<String, Handler> rutasSocialLamina() => {
+  'GET /friends': (o) async => json(200, {
+    'friends': [
+      {
+        ..._personaLamina(amigaLamina, 'lucia_m', 'Lucía Martín'),
+        'sharesSchedule': true,
+      },
+      {
+        ..._personaLamina(
+          '00000000-0000-4000-8000-0000000000a2',
+          'jorge.p',
+          'Jorge Pérez',
+        ),
+        'sharesSchedule': false,
+      },
+      {
+        ..._personaLamina(
+          '00000000-0000-4000-8000-0000000000a3',
+          'sara_g',
+          'Sara Gómez',
+        ),
+        'sharesSchedule': true,
+      },
+    ],
+    'incoming': [
+      {
+        ..._personaLamina(
+          '00000000-0000-4000-8000-0000000000b1',
+          'pablo_r',
+          'Pablo Ruiz',
+        ),
+        'sentAt': '2026-12-08T18:00:00.000Z',
+      },
+    ],
+    'outgoing': [
+      {
+        'userId': '00000000-0000-4000-8000-0000000000c1',
+        'username': 'marta.l',
+        'sentAt': '2026-12-07T10:00:00.000Z',
+      },
+    ],
+  }),
+  'GET /friends/ranking': (o) async => json(200, {
+    'period': o.queryParameters['period'],
+    'from': '2026-12-07',
+    'to': '2026-12-13',
+    'lateDays': 7,
+    'entries': [
+      {
+        ..._personaLamina(amigaLamina, 'lucia_m', 'Lucía Martín'),
+        'isMe': false,
+        'position': 1,
+        'cups': 34,
+        'currentStreak': 12,
+      },
+      {
+        ..._personaLamina('u1', 'ana', 'Ana'),
+        'isMe': true,
+        'position': 2,
+        'cups': 21,
+        'currentStreak': 5,
+      },
+      {
+        ..._personaLamina(
+          '00000000-0000-4000-8000-0000000000a3',
+          'sara_g',
+          'Sara Gómez',
+        ),
+        'isMe': false,
+        'position': 2,
+        'cups': 21,
+        'currentStreak': 0,
+      },
+      {
+        ..._personaLamina(
+          '00000000-0000-4000-8000-0000000000a2',
+          'jorge.p',
+          'Jorge Pérez',
+        ),
+        'isMe': false,
+        'position': 4,
+        'cups': 8,
+        'currentStreak': 2,
+      },
+    ],
+  }),
+  'GET /friends/$amigaLamina/cups': (o) async => json(200, {
+    'period': o.queryParameters['period'],
+    'from': '2026-12-07',
+    'to': '2026-12-13',
+    'total': 34,
+    'groups': [
+      {'name': 'Deporte', 'colorHex': '#16A34A', 'cups': 14},
+      {'name': 'Deporte', 'colorHex': '#2563EB', 'cups': 9},
+      {'name': 'Estudios', 'colorHex': '#8B5CF6', 'cups': 6},
+    ],
+    'others': 5,
+  }),
+  'GET /friends/$amigaLamina/schedule': (o) async {
+    final d = o.queryParameters['date'];
+    Map<String, Object?> visible(
+      String id,
+      String hora,
+      int? min,
+      String titulo,
+      String grupo,
+      String color,
+    ) => {
+      'id': id,
+      'date': d,
+      'startTime': hora,
+      'durationMinutes': min,
+      'masked': false,
+      'title': titulo,
+      'groupName': grupo,
+      'colorHex': color,
+    };
+    Map<String, Object?> ocupado(String id, String hora, int? min) => {
+      'id': id,
+      'date': d,
+      'startTime': hora,
+      'durationMinutes': min,
+      'masked': true,
+      'title': 'OCUPADO',
+      'colorHex': '#9CA3AF',
+    };
+    return json(200, {
+      'date': d,
+      'items': [
+        visible(
+          'v1',
+          '08:00',
+          60,
+          'Correr por el parque',
+          'Deporte',
+          '#16A34A',
+        ),
+        ocupado('o1', '09:30', 90),
+        visible('v2', '10:00', 60, 'Repasar tema 4', 'Estudios', '#8B5CF6'),
+        ocupado('o2', '12:15', null),
+        visible('v3', '13:00', 45, 'Natación', 'Deporte', '#2563EB'),
+      ],
+    });
+  },
+  'GET /invites': (o) async => json(200, {'invites': <Object?>[]}),
+  'GET /blocks': (o) async => json(200, {
+    'blocked': [
+      {'userId': '00000000-0000-4000-8000-0000000000d1', 'username': 'spam_99'},
+    ],
+  }),
+};
+
+/// Los grupos de las láminas en la base, con su privacidad: Estudios y Gimnasio visibles para
+/// los amigos, Trabajo oculto y Casa como "Ocupado".
+Future<void> sembrarGruposLamina(AppDatabase db) async {
+  const visibles = {'estudios', 'gimnasio'};
+  for (final g in gruposLamina) {
+    await db
+        .into(db.taskGroups)
+        .insert(
+          TaskGroupsCompanion.insert(
+            id: g.id,
+            name: g.name,
+            colorHex: g.colorHex,
+            icon: Value(g.icon),
+            sortOrder: g.sortOrder,
+            isVisibleToFriends: Value(visibles.contains(g.id)),
+            privateScheduleMode: Value(g.id == 'trabajo' ? 'HIDDEN' : 'BUSY'),
+          ),
+        );
+  }
 }

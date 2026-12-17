@@ -62,7 +62,9 @@ describe('alta correcta', () => {
       user: Record<string, unknown>;
       tokens: { accessToken: string; refreshToken: string; expiresIn: number };
     };
-    expect(Object.keys(json.user).sort()).toEqual(['displayName', 'email', 'id', 'timezone', 'username']);
+    expect(Object.keys(json.user).sort()).toEqual(['displayName', 'email', 'id', 'shareSchedule', 'socialEnabled', 'timezone', 'username']);
+    // Spec 008 (US2-1): una cuenta nueva empieza con lo social y compartir apagados.
+    expect(json.user).toMatchObject({ socialEnabled: false, shareSchedule: false });
     expect(json.user).toMatchObject({
       email: 'ana@example.com',
       username: 'ana_g',

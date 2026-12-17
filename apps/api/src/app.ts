@@ -20,7 +20,14 @@ import { pushTokenRoutes } from './routes/push-token.js';
 import { recoveryRoutes } from './routes/recovery.js';
 import { sessionRoutes } from './routes/sessions.js';
 import { syncRoutes } from './routes/sync.js';
+import { groupPrivacyRoutes } from './routes/group-privacy.js';
+import { socialRoutes } from './routes/social.js';
+import { inviteRoutes } from './routes/invites.js';
+import { invitePageRoutes } from './routes/invite-page.js';
 import { DEFAULT_DAILY_CUP_CAP } from './cups/recompute.js';
+
+/** Plazo por defecto de FR-019 (`RANKING_LATE_DAYS`, research R4). */
+export const DEFAULT_RANKING_LATE_DAYS = 7;
 import { DEFAULT_PUSH_TIMEOUTS, PushGate, type PushTimeouts } from './sync/push-gate.js';
 
 export interface AppDeps {
@@ -46,6 +53,10 @@ export interface AppDeps {
   syncNotifier?: PushNotifier;
   /** Copas máximas por día (`DAILY_CUP_CAP`, spec 007); por defecto 20. */
   dailyCupCap?: number;
+  /** Días de retraso que admite el ranking entre amigos (`RANKING_LATE_DAYS`, spec 008); por defecto 7. */
+  rankingLateDays?: number;
+  /** Huellas SHA-256 del certificado de la app para App Links (`ANDROID_APP_LINK_SHA256`, spec 008); vacío = sin assetlinks.json. */
+  androidAppLinkSha256?: string[];
 }
 
 /** Dependencias ya resueltas que reciben los módulos de rutas. */
@@ -64,6 +75,8 @@ export interface AppContext {
   syncNotifier: PushNotifier;
   /** Copas máximas por día y usuario (spec 007). */
   dailyCupCap: number;
+  /** Plazo de FR-019: una copa cuenta para amigos si received_on - cup_date <= rankingLateDays (spec 008). */
+  rankingLateDays: number;
 }
 
 function unavailable<T extends object>(name: string): T {
@@ -87,6 +100,7 @@ export function createApp(deps: AppDeps) {
     pushGate: new PushGate(),
     pushTimeouts: { ...DEFAULT_PUSH_TIMEOUTS, ...deps.syncPush },
     dailyCupCap: deps.dailyCupCap ?? DEFAULT_DAILY_CUP_CAP,
+    rankingLateDays: deps.rankingLateDays ?? DEFAULT_RANKING_LATE_DAYS,
     // Uno por app: la agrupación de avisos (10 s por dispositivo) vive en su memoria.
     syncNotifier:
       deps.syncNotifier ??
@@ -116,6 +130,10 @@ export function createApp(deps: AppDeps) {
   app.route('/api/v1', pushTokenRoutes(ctx));
   app.route('/api/v1', gamificationRoutes(ctx));
   app.route('/api/v1', syncRoutes(ctx));
+  app.route('/api/v1', groupPrivacyRoutes(ctx));
+  app.route('/api/v1', socialRoutes(ctx));
+  app.route('/api/v1', inviteRoutes(ctx));
+  app.route('/', invitePageRoutes({ androidAppLinkSha256: deps.androidAppLinkSha256 ?? [] }));
   app.onError((err, c) => {
     // Errores del propio cliente (JSON mal formado, tipo de contenido): su estado, sin log de error.
     if (err instanceof HTTPException && err.status < 500) {

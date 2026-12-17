@@ -18,6 +18,8 @@ const _ana = User(
   username: 'ana',
   displayName: 'Ana',
   timezone: 'Europe/Madrid',
+  socialEnabled: false,
+  shareSchedule: false,
 );
 
 final _ahora = DateTime.utc(2026, 12, 14, 9);

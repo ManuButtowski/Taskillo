@@ -57,6 +57,8 @@ User usuarioEjemplo() => User.fromJson({
       'username': 'ana',
       'displayName': 'Ana',
       'timezone': 'Europe/Madrid',
+      'socialEnabled': false,
+      'shareSchedule': false,
     });
 
 /// Programador de sincronización con flujos propios: cuenta los ciclos que

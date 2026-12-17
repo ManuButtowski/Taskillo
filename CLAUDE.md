@@ -166,6 +166,9 @@ Se generan **solo en Linux**, desde la raíz y con Docker en marcha: `scripts/go
 `scripts/goldens.sh --check` (solo compara) o `scripts/goldens.sh test/goldens/<fichero>`. Construye la imagen
 `taskillo-goldens:3.50.1` (Ubuntu + Flutter 3.50.1, `scripts/goldens.Dockerfile`) la primera vez. En Windows:
 `flutter test --exclude-tags golden`. `test/flutter_test_config.dart` carga las fuentes del `FontManifest.json`.
+`scripts/goldens.sh --check` (sin fichero) corre además `test/features/accesibilidad_test.dart` en Linux: el contraste y
+los recortes con letra grande dependen de las métricas de la letra y pueden pasar en Windows y fallar en la CI.
+Cualquier otro test en Linux: `scripts/linux-test.sh <fichero> [opciones de flutter test]`.
 
 Los modelos de `lib/data/generated/` se generan, **nunca** se editan a mano: si cambia el
 contrato (`pnpm contrato`), ejecuta `dart run swagger_parser` y sube el resultado.
@@ -289,6 +292,31 @@ no, "Sin grupo"); `statsRankingProvider` ignora el filtro de grupo de la pantall
 borra una tarea que aún tenga algún completado (`purgeGuard`), así que no pierde copas. Widget y
 notificación no cambian: completan por el mismo `push`. Comprobación manual:
 `specs/007-gamificacion/quickstart.md` y `.claude/informes/007-gamificacion/verificacion.md`.
+
+Social y privacidad (spec 008): **todo lo social va por rutas REST directas** (`apps/api/src/routes/social.ts`,
+`invites.ts`, `group-privacy.ts`; lógica en `apps/api/src/social/`), nunca por `/sync`, y con
+`requireLiveSession`. Las rutas sobre otra persona responden **solo** con `socialNotFound`
+(`social/not-found.ts`): el mismo 404 en bytes, cabeceras y tiempo (suelo `notFoundFloor`) para "no existe",
+"apagado", "bloqueado", "no es amigo" y "no comparte"; ninguna ruta escribe su propio 404 (lo vigila
+`apps/api/test/social/route-guards.test.ts`). Toda respuesta 200 con datos de otro sale por `respondStrict`
+(esquema `.strict()`; un campo de más es un 500). La clasificación de tareas (visible, `OCUPADO` u oculta) tiene
+sus casos compartidos en `packages/contrato/casos/privacidad.json` (TS `social/classify.ts` y Dart
+`lib/domain/social/classify.dart`); el **oráculo** `apps/api/test/social/oracle.ts` revisa el cuerpo HTTP en
+bruto (notas, títulos privados, ids reales, zona, correo). Los ids del cuadrante de un amigo son aleatorios por
+petición. Ranking: consulta directa sobre `task_completions`; solo cuentan las copas con `received_on - cup_date
+<= RANKING_LATE_DAYS` (7; `received_on` lo fija el servidor al aplicar el alta o el revivir); banco en
+`pnpm --filter api bench:ranking`. La privacidad de un grupo (`isVisibleToFriends`, `privateScheduleMode`) se
+cambia **solo** con `PATCH /groups/{id}/privacy` (con red; el `push` ignora esos campos). App:
+`lib/features/social/` (repositorio, `social_providers.dart` y pantallas) y `lib/features/profile/privacy_screen.dart`;
+rutas `/social`, `/social/anadir`, `/social/solicitudes`, `/social/amigos/:userId` (+ `/cuadrante`),
+`/perfil/privacidad` (+ `/bloqueados`) e `/invitacion`. La copia local (`social_cache` en
+`shared_preferences`: amigos y el ranking actual, 7 días) se borra al cerrar o perder la sesión y al apagar lo
+social; el detalle, el cuadrante y las invitaciones nunca se guardan. En memoria, cada dato social sale de una fuente `…SourceProvider` con el usuario en la clave y
+las vistas leen el provider público, que solo mira la de la sesión actual: para refrescar se invalida la fuente. Invitaciones: `<origen de la API>/invitacion#<token>`
+(el token va en el fragmento, solo se guarda su hash y nunca se escribe en logs); uso único, 7 días, 5 activas.
+App Links de Android (T028): de momento solo el servidor (`/.well-known/assetlinks.json` con
+`ANDROID_APP_LINK_SHA256`); la app aún no los declara (abierta hasta que haya dominio de producción; ver
+`.claude/informes/008-social-y-privacidad/verificacion.md`), así que el enlace se pega en Añadir amigo.
 
 CI (`.github/workflows/ci.yml`): en cada PR y push a `main` corre la API (typecheck, tests con
 PostgreSQL 16, build, contrato al día) y la app (modelos generados al día, analyze, test, APK

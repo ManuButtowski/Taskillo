@@ -73,6 +73,32 @@ class $TaskGroupsTable extends TaskGroups
     ),
     defaultValue: const Constant(true),
   );
+  static const VerificationMeta _isVisibleToFriendsMeta =
+      const VerificationMeta('isVisibleToFriends');
+  @override
+  late final GeneratedColumn<bool> isVisibleToFriends = GeneratedColumn<bool>(
+    'is_visible_to_friends',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_visible_to_friends" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _privateScheduleModeMeta =
+      const VerificationMeta('privateScheduleMode');
+  @override
+  late final GeneratedColumn<String> privateScheduleMode =
+      GeneratedColumn<String>(
+        'private_schedule_mode',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant('BUSY'),
+      );
   static const VerificationMeta _versionMeta = const VerificationMeta(
     'version',
   );
@@ -114,6 +140,8 @@ class $TaskGroupsTable extends TaskGroups
     icon,
     sortOrder,
     isVisibleInWidget,
+    isVisibleToFriends,
+    privateScheduleMode,
     version,
     serverSeq,
     updatedAt,
@@ -174,6 +202,24 @@ class $TaskGroupsTable extends TaskGroups
         ),
       );
     }
+    if (data.containsKey('is_visible_to_friends')) {
+      context.handle(
+        _isVisibleToFriendsMeta,
+        isVisibleToFriends.isAcceptableOrUnknown(
+          data['is_visible_to_friends']!,
+          _isVisibleToFriendsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('private_schedule_mode')) {
+      context.handle(
+        _privateScheduleModeMeta,
+        privateScheduleMode.isAcceptableOrUnknown(
+          data['private_schedule_mode']!,
+          _privateScheduleModeMeta,
+        ),
+      );
+    }
     if (data.containsKey('version')) {
       context.handle(
         _versionMeta,
@@ -225,6 +271,14 @@ class $TaskGroupsTable extends TaskGroups
         DriftSqlType.bool,
         data['${effectivePrefix}is_visible_in_widget'],
       )!,
+      isVisibleToFriends: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_visible_to_friends'],
+      )!,
+      privateScheduleMode: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}private_schedule_mode'],
+      )!,
       version: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}version'],
@@ -257,6 +311,15 @@ class LocalTaskGroup extends DataClass implements Insertable<LocalTaskGroup> {
   /// cambia nada de lo que muestra la app.
   final bool isVisibleInWidget;
 
+  /// Privacidad del grupo para los amigos (spec 008, research R5 y R15). Solo
+  /// la escribe el servidor (`pull` o la respuesta de `PATCH
+  /// /groups/{id}/privacy`); nunca viaja en el `push` del grupo.
+  final bool isVisibleToFriends;
+
+  /// Cómo ven los amigos las tareas del grupo si no es visible: `BUSY`
+  /// (Ocupado) u `HIDDEN` (no aparecen).
+  final String privateScheduleMode;
+
   /// Última versión conocida del servidor; null = nunca la devolvió.
   final int? version;
   final int? serverSeq;
@@ -270,6 +333,8 @@ class LocalTaskGroup extends DataClass implements Insertable<LocalTaskGroup> {
     this.icon,
     required this.sortOrder,
     required this.isVisibleInWidget,
+    required this.isVisibleToFriends,
+    required this.privateScheduleMode,
     this.version,
     this.serverSeq,
     this.updatedAt,
@@ -285,6 +350,8 @@ class LocalTaskGroup extends DataClass implements Insertable<LocalTaskGroup> {
     }
     map['sort_order'] = Variable<int>(sortOrder);
     map['is_visible_in_widget'] = Variable<bool>(isVisibleInWidget);
+    map['is_visible_to_friends'] = Variable<bool>(isVisibleToFriends);
+    map['private_schedule_mode'] = Variable<String>(privateScheduleMode);
     if (!nullToAbsent || version != null) {
       map['version'] = Variable<int>(version);
     }
@@ -305,6 +372,8 @@ class LocalTaskGroup extends DataClass implements Insertable<LocalTaskGroup> {
       icon: icon == null && nullToAbsent ? const Value.absent() : Value(icon),
       sortOrder: Value(sortOrder),
       isVisibleInWidget: Value(isVisibleInWidget),
+      isVisibleToFriends: Value(isVisibleToFriends),
+      privateScheduleMode: Value(privateScheduleMode),
       version: version == null && nullToAbsent
           ? const Value.absent()
           : Value(version),
@@ -329,6 +398,10 @@ class LocalTaskGroup extends DataClass implements Insertable<LocalTaskGroup> {
       icon: serializer.fromJson<String?>(json['icon']),
       sortOrder: serializer.fromJson<int>(json['sortOrder']),
       isVisibleInWidget: serializer.fromJson<bool>(json['isVisibleInWidget']),
+      isVisibleToFriends: serializer.fromJson<bool>(json['isVisibleToFriends']),
+      privateScheduleMode: serializer.fromJson<String>(
+        json['privateScheduleMode'],
+      ),
       version: serializer.fromJson<int?>(json['version']),
       serverSeq: serializer.fromJson<int?>(json['serverSeq']),
       updatedAt: serializer.fromJson<int?>(json['updatedAt']),
@@ -344,6 +417,8 @@ class LocalTaskGroup extends DataClass implements Insertable<LocalTaskGroup> {
       'icon': serializer.toJson<String?>(icon),
       'sortOrder': serializer.toJson<int>(sortOrder),
       'isVisibleInWidget': serializer.toJson<bool>(isVisibleInWidget),
+      'isVisibleToFriends': serializer.toJson<bool>(isVisibleToFriends),
+      'privateScheduleMode': serializer.toJson<String>(privateScheduleMode),
       'version': serializer.toJson<int?>(version),
       'serverSeq': serializer.toJson<int?>(serverSeq),
       'updatedAt': serializer.toJson<int?>(updatedAt),
@@ -357,6 +432,8 @@ class LocalTaskGroup extends DataClass implements Insertable<LocalTaskGroup> {
     Value<String?> icon = const Value.absent(),
     int? sortOrder,
     bool? isVisibleInWidget,
+    bool? isVisibleToFriends,
+    String? privateScheduleMode,
     Value<int?> version = const Value.absent(),
     Value<int?> serverSeq = const Value.absent(),
     Value<int?> updatedAt = const Value.absent(),
@@ -367,6 +444,8 @@ class LocalTaskGroup extends DataClass implements Insertable<LocalTaskGroup> {
     icon: icon.present ? icon.value : this.icon,
     sortOrder: sortOrder ?? this.sortOrder,
     isVisibleInWidget: isVisibleInWidget ?? this.isVisibleInWidget,
+    isVisibleToFriends: isVisibleToFriends ?? this.isVisibleToFriends,
+    privateScheduleMode: privateScheduleMode ?? this.privateScheduleMode,
     version: version.present ? version.value : this.version,
     serverSeq: serverSeq.present ? serverSeq.value : this.serverSeq,
     updatedAt: updatedAt.present ? updatedAt.value : this.updatedAt,
@@ -381,6 +460,12 @@ class LocalTaskGroup extends DataClass implements Insertable<LocalTaskGroup> {
       isVisibleInWidget: data.isVisibleInWidget.present
           ? data.isVisibleInWidget.value
           : this.isVisibleInWidget,
+      isVisibleToFriends: data.isVisibleToFriends.present
+          ? data.isVisibleToFriends.value
+          : this.isVisibleToFriends,
+      privateScheduleMode: data.privateScheduleMode.present
+          ? data.privateScheduleMode.value
+          : this.privateScheduleMode,
       version: data.version.present ? data.version.value : this.version,
       serverSeq: data.serverSeq.present ? data.serverSeq.value : this.serverSeq,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
@@ -396,6 +481,8 @@ class LocalTaskGroup extends DataClass implements Insertable<LocalTaskGroup> {
           ..write('icon: $icon, ')
           ..write('sortOrder: $sortOrder, ')
           ..write('isVisibleInWidget: $isVisibleInWidget, ')
+          ..write('isVisibleToFriends: $isVisibleToFriends, ')
+          ..write('privateScheduleMode: $privateScheduleMode, ')
           ..write('version: $version, ')
           ..write('serverSeq: $serverSeq, ')
           ..write('updatedAt: $updatedAt')
@@ -411,6 +498,8 @@ class LocalTaskGroup extends DataClass implements Insertable<LocalTaskGroup> {
     icon,
     sortOrder,
     isVisibleInWidget,
+    isVisibleToFriends,
+    privateScheduleMode,
     version,
     serverSeq,
     updatedAt,
@@ -425,6 +514,8 @@ class LocalTaskGroup extends DataClass implements Insertable<LocalTaskGroup> {
           other.icon == this.icon &&
           other.sortOrder == this.sortOrder &&
           other.isVisibleInWidget == this.isVisibleInWidget &&
+          other.isVisibleToFriends == this.isVisibleToFriends &&
+          other.privateScheduleMode == this.privateScheduleMode &&
           other.version == this.version &&
           other.serverSeq == this.serverSeq &&
           other.updatedAt == this.updatedAt);
@@ -437,6 +528,8 @@ class TaskGroupsCompanion extends UpdateCompanion<LocalTaskGroup> {
   final Value<String?> icon;
   final Value<int> sortOrder;
   final Value<bool> isVisibleInWidget;
+  final Value<bool> isVisibleToFriends;
+  final Value<String> privateScheduleMode;
   final Value<int?> version;
   final Value<int?> serverSeq;
   final Value<int?> updatedAt;
@@ -448,6 +541,8 @@ class TaskGroupsCompanion extends UpdateCompanion<LocalTaskGroup> {
     this.icon = const Value.absent(),
     this.sortOrder = const Value.absent(),
     this.isVisibleInWidget = const Value.absent(),
+    this.isVisibleToFriends = const Value.absent(),
+    this.privateScheduleMode = const Value.absent(),
     this.version = const Value.absent(),
     this.serverSeq = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -460,6 +555,8 @@ class TaskGroupsCompanion extends UpdateCompanion<LocalTaskGroup> {
     this.icon = const Value.absent(),
     required int sortOrder,
     this.isVisibleInWidget = const Value.absent(),
+    this.isVisibleToFriends = const Value.absent(),
+    this.privateScheduleMode = const Value.absent(),
     this.version = const Value.absent(),
     this.serverSeq = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -475,6 +572,8 @@ class TaskGroupsCompanion extends UpdateCompanion<LocalTaskGroup> {
     Expression<String>? icon,
     Expression<int>? sortOrder,
     Expression<bool>? isVisibleInWidget,
+    Expression<bool>? isVisibleToFriends,
+    Expression<String>? privateScheduleMode,
     Expression<int>? version,
     Expression<int>? serverSeq,
     Expression<int>? updatedAt,
@@ -487,6 +586,10 @@ class TaskGroupsCompanion extends UpdateCompanion<LocalTaskGroup> {
       if (icon != null) 'icon': icon,
       if (sortOrder != null) 'sort_order': sortOrder,
       if (isVisibleInWidget != null) 'is_visible_in_widget': isVisibleInWidget,
+      if (isVisibleToFriends != null)
+        'is_visible_to_friends': isVisibleToFriends,
+      if (privateScheduleMode != null)
+        'private_schedule_mode': privateScheduleMode,
       if (version != null) 'version': version,
       if (serverSeq != null) 'server_seq': serverSeq,
       if (updatedAt != null) 'updated_at': updatedAt,
@@ -501,6 +604,8 @@ class TaskGroupsCompanion extends UpdateCompanion<LocalTaskGroup> {
     Value<String?>? icon,
     Value<int>? sortOrder,
     Value<bool>? isVisibleInWidget,
+    Value<bool>? isVisibleToFriends,
+    Value<String>? privateScheduleMode,
     Value<int?>? version,
     Value<int?>? serverSeq,
     Value<int?>? updatedAt,
@@ -513,6 +618,8 @@ class TaskGroupsCompanion extends UpdateCompanion<LocalTaskGroup> {
       icon: icon ?? this.icon,
       sortOrder: sortOrder ?? this.sortOrder,
       isVisibleInWidget: isVisibleInWidget ?? this.isVisibleInWidget,
+      isVisibleToFriends: isVisibleToFriends ?? this.isVisibleToFriends,
+      privateScheduleMode: privateScheduleMode ?? this.privateScheduleMode,
       version: version ?? this.version,
       serverSeq: serverSeq ?? this.serverSeq,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -541,6 +648,14 @@ class TaskGroupsCompanion extends UpdateCompanion<LocalTaskGroup> {
     if (isVisibleInWidget.present) {
       map['is_visible_in_widget'] = Variable<bool>(isVisibleInWidget.value);
     }
+    if (isVisibleToFriends.present) {
+      map['is_visible_to_friends'] = Variable<bool>(isVisibleToFriends.value);
+    }
+    if (privateScheduleMode.present) {
+      map['private_schedule_mode'] = Variable<String>(
+        privateScheduleMode.value,
+      );
+    }
     if (version.present) {
       map['version'] = Variable<int>(version.value);
     }
@@ -565,6 +680,8 @@ class TaskGroupsCompanion extends UpdateCompanion<LocalTaskGroup> {
           ..write('icon: $icon, ')
           ..write('sortOrder: $sortOrder, ')
           ..write('isVisibleInWidget: $isVisibleInWidget, ')
+          ..write('isVisibleToFriends: $isVisibleToFriends, ')
+          ..write('privateScheduleMode: $privateScheduleMode, ')
           ..write('version: $version, ')
           ..write('serverSeq: $serverSeq, ')
           ..write('updatedAt: $updatedAt, ')
@@ -4624,6 +4741,8 @@ typedef $$TaskGroupsTableCreateCompanionBuilder = TaskGroupsCompanion Function({
   Value<String?> icon,
   required int sortOrder,
   Value<bool> isVisibleInWidget,
+  Value<bool> isVisibleToFriends,
+  Value<String> privateScheduleMode,
   Value<int?> version,
   Value<int?> serverSeq,
   Value<int?> updatedAt,
@@ -4636,6 +4755,8 @@ typedef $$TaskGroupsTableUpdateCompanionBuilder = TaskGroupsCompanion Function({
   Value<String?> icon,
   Value<int> sortOrder,
   Value<bool> isVisibleInWidget,
+  Value<bool> isVisibleToFriends,
+  Value<String> privateScheduleMode,
   Value<int?> version,
   Value<int?> serverSeq,
   Value<int?> updatedAt,
@@ -4678,6 +4799,16 @@ class $$TaskGroupsTableFilterComposer
 
   ColumnFilters<bool> get isVisibleInWidget => $composableBuilder(
     column: $table.isVisibleInWidget,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isVisibleToFriends => $composableBuilder(
+    column: $table.isVisibleToFriends,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get privateScheduleMode => $composableBuilder(
+    column: $table.privateScheduleMode,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4736,6 +4867,16 @@ class $$TaskGroupsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get isVisibleToFriends => $composableBuilder(
+    column: $table.isVisibleToFriends,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get privateScheduleMode => $composableBuilder(
+    column: $table.privateScheduleMode,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get version => $composableBuilder(
     column: $table.version,
     builder: (column) => ColumnOrderings(column),
@@ -4778,6 +4919,16 @@ class $$TaskGroupsTableAnnotationComposer
 
   GeneratedColumn<bool> get isVisibleInWidget => $composableBuilder(
     column: $table.isVisibleInWidget,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get isVisibleToFriends => $composableBuilder(
+    column: $table.isVisibleToFriends,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get privateScheduleMode => $composableBuilder(
+    column: $table.privateScheduleMode,
     builder: (column) => column,
   );
 
@@ -4828,6 +4979,8 @@ class $$TaskGroupsTableTableManager
                 Value<String?> icon = const Value.absent(),
                 Value<int> sortOrder = const Value.absent(),
                 Value<bool> isVisibleInWidget = const Value.absent(),
+                Value<bool> isVisibleToFriends = const Value.absent(),
+                Value<String> privateScheduleMode = const Value.absent(),
                 Value<int?> version = const Value.absent(),
                 Value<int?> serverSeq = const Value.absent(),
                 Value<int?> updatedAt = const Value.absent(),
@@ -4839,6 +4992,8 @@ class $$TaskGroupsTableTableManager
                 icon: icon,
                 sortOrder: sortOrder,
                 isVisibleInWidget: isVisibleInWidget,
+                isVisibleToFriends: isVisibleToFriends,
+                privateScheduleMode: privateScheduleMode,
                 version: version,
                 serverSeq: serverSeq,
                 updatedAt: updatedAt,
@@ -4852,6 +5007,8 @@ class $$TaskGroupsTableTableManager
                 Value<String?> icon = const Value.absent(),
                 required int sortOrder,
                 Value<bool> isVisibleInWidget = const Value.absent(),
+                Value<bool> isVisibleToFriends = const Value.absent(),
+                Value<String> privateScheduleMode = const Value.absent(),
                 Value<int?> version = const Value.absent(),
                 Value<int?> serverSeq = const Value.absent(),
                 Value<int?> updatedAt = const Value.absent(),
@@ -4863,6 +5020,8 @@ class $$TaskGroupsTableTableManager
                 icon: icon,
                 sortOrder: sortOrder,
                 isVisibleInWidget: isVisibleInWidget,
+                isVisibleToFriends: isVisibleToFriends,
+                privateScheduleMode: privateScheduleMode,
                 version: version,
                 serverSeq: serverSeq,
                 updatedAt: updatedAt,

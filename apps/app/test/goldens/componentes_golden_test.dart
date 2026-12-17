@@ -55,6 +55,8 @@ void main() {
 }
 
 LocalTaskGroup _g(String nombre, String color, String? icono) => LocalTaskGroup(
+  isVisibleToFriends: false,
+  privateScheduleMode: 'BUSY',
   id: nombre,
   name: nombre,
   colorHex: color,

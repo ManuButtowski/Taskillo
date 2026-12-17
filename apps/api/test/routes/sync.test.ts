@@ -144,6 +144,8 @@ describe('POST /sync/push: reglas de la fila', () => {
             icon: 'fitness_center',
             sortOrder: 0,
             isVisibleInWidget: true,
+            isVisibleToFriends: false, // spec 008: lo más privado por defecto
+            privateScheduleMode: 'BUSY',
             createdAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT[\d:.]+Z$/),
             updatedAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT[\d:.]+Z$/),
             deletedAt: null,

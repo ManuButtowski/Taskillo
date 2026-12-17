@@ -1,7 +1,8 @@
 // Mantenimiento diario de la sincronización (research R8, data-model.md "Mantenimiento diario").
 // Purga los borrados de más de 90 días (con marca por usuario), caduca la idempotencia de
 // `sync_changes` y elimina dispositivos sin token vivo (deuda 6 de la 001). Recorre el registro
-// de entidades (con el `purgeGuard` de cada una, spec 007). Solo se registran recuentos.
+// de entidades (con el `purgeGuard` de cada una, spec 007) y, desde la spec 008, borra las
+// invitaciones caducadas, usadas o revocadas hace más de 30 días. Solo se registran recuentos.
 import { getTableName, sql, type SQL } from 'drizzle-orm';
 import type { Database } from '../db/client.js';
 import type { Logger } from '../lib/logger.js';
@@ -22,6 +23,8 @@ export interface MaintenanceResult {
   devices: number;
   /** Sesiones rotadas de más de 24 h borradas. */
   sessions: number;
+  /** Invitaciones caducadas, usadas o revocadas hace más de 30 días (spec 008). */
+  invites: number;
 }
 
 /** Borra un lote de sesiones rotadas hace más de 24 h (la vigente de cada familia no está rotada). */
@@ -110,11 +113,22 @@ export async function runSyncMaintenance(
       RETURNING 1)
     SELECT count(*)::int AS n FROM d`);
 
+  // Spec 008 (research R7): invitaciones caducadas, usadas o revocadas hace más de 30 días.
+  const invites = await db.execute(sql`
+    WITH d AS (
+      DELETE FROM friend_invites
+      WHERE expires_at < now() - interval '30 days'
+         OR revoked_at < now() - interval '30 days'
+         OR used_at < now() - interval '30 days'
+      RETURNING 1)
+    SELECT count(*)::int AS n FROM d`);
+
   const result: MaintenanceResult = {
     purged,
     syncChanges: Number((changes as unknown as { n: number }[])[0]?.n ?? 0),
     devices: Number((devs as unknown as { n: number }[])[0]?.n ?? 0),
     sessions: rotatedSessions,
+    invites: Number((invites as unknown as { n: number }[])[0]?.n ?? 0),
   };
   options.logger?.info('sync_maintenance', { ...result });
   return result;

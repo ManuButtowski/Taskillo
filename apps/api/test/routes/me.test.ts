@@ -48,6 +48,8 @@ describe('GET /me', () => {
       username: 'ana_g',
       displayName: 'Nombre Visible',
       timezone: 'Europe/Madrid',
+      socialEnabled: false,
+      shareSchedule: false,
     });
     expect(JSON.stringify(body)).not.toMatch(/argon2|passwordHash|password_hash/i);
   });
@@ -252,5 +254,78 @@ describe('POST /me/password · límite por usuario (T019a)', () => {
     const ana = await registerAccount(t, 'ana@example.com');
     for (let i = 0; i < 5; i++) expect((await changePassword(t, ana, 'no-es-la-actual-123', NEW_PASSWORD)).status).toBe(403);
     expect((await changePassword(t, ana, PASSWORD, NEW_PASSWORD)).status).toBe(429);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// Spec 008, T004 (contracts/api.md §1, research R5): ajustes de privacidad del usuario.
+// ---------------------------------------------------------------------------------------------
+
+describe('PATCH /me: socialEnabled y shareSchedule (spec 008)', () => {
+  const me = async (t: ReturnType<typeof buildTestApp>, a: Account) =>
+    ((await (await getJson(t.app, '/me', bearer(a.accessToken))).json()) as any).user;
+
+  it('un usuario nuevo los tiene apagados (US2-1) y GET /me los devuelve', async () => {
+    const t = buildTestApp({ db });
+    const ana = await registerAccount(t, 'ana@example.com');
+    expect(await me(t, ana)).toMatchObject({ socialEnabled: false, shareSchedule: false });
+    const [row] = await sql`SELECT social_enabled, share_schedule FROM users WHERE id = ${ana.userId}`;
+    expect(row).toEqual({ social_enabled: false, share_schedule: false });
+  });
+
+  it('cambia cada uno por separado, los dos juntos y junto al nombre, solo para el usuario del token', async () => {
+    const t = buildTestApp({ db });
+    const ana = await registerAccount(t, 'ana@example.com');
+    const luis = await registerAccount(t, 'luis@example.com');
+
+    let res = await patchJson(t.app, '/me', { socialEnabled: true }, bearer(ana.accessToken));
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as any).user).toMatchObject({ socialEnabled: true, shareSchedule: false });
+
+    // shareSchedule se guarda aunque lo social esté apagado (son independientes).
+    res = await patchJson(t.app, '/me', { socialEnabled: false }, bearer(ana.accessToken));
+    res = await patchJson(t.app, '/me', { shareSchedule: true }, bearer(ana.accessToken));
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as any).user).toMatchObject({ socialEnabled: false, shareSchedule: true });
+
+    res = await patchJson(t.app, '/me', { socialEnabled: true, shareSchedule: false }, bearer(ana.accessToken));
+    expect(((await res.json()) as any).user).toMatchObject({ socialEnabled: true, shareSchedule: false });
+
+    res = await patchJson(t.app, '/me', { displayName: 'Ana', shareSchedule: true }, bearer(ana.accessToken));
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as any).user).toMatchObject({ displayName: 'Ana', socialEnabled: true, shareSchedule: true });
+    expect(await me(t, ana)).toMatchObject({ displayName: 'Ana', socialEnabled: true, shareSchedule: true, timezone: 'Europe/Madrid' });
+
+    expect(await me(t, luis)).toMatchObject({ displayName: 'Nombre Visible', socialEnabled: false, shareSchedule: false });
+  });
+
+  it('cuerpo vacío o un valor que no es booleano: 422 sin cambiar nada', async () => {
+    const t = buildTestApp({ db });
+    const ana = await registerAccount(t, 'ana@example.com');
+    for (const body of [{}, { socialEnabled: 'true' }, { shareSchedule: 1 }, { socialEnabled: null }, { shareSchedule: 'yes', displayName: 'Ana' }]) {
+      const res = await patchJson(t.app, '/me', body, bearer(ana.accessToken));
+      expect(res.status, JSON.stringify(body)).toBe(422);
+      expect(((await res.json()) as any).error.code).toBe('validation_error');
+    }
+    expect(await me(t, ana)).toMatchObject({ displayName: 'Nombre Visible', socialEnabled: false, shareSchedule: false });
+  });
+
+  it('el inicio de sesión devuelve los valores guardados', async () => {
+    const t = buildTestApp({ db });
+    const ana = await registerAccount(t, 'ana@example.com');
+    await patchJson(t.app, '/me', { socialEnabled: true, shareSchedule: true }, bearer(ana.accessToken));
+    const res = await postJson(t.app, '/auth/login', loginBody(ana), freshIp());
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as any).user).toMatchObject({ socialEnabled: true, shareSchedule: true });
+  });
+
+  it('solo los esquemas del propio usuario (User y UpdateMeRequest) llevan socialEnabled o shareSchedule', async () => {
+    const { buildOpenApiDocument } = await import('../../src/openapi.js');
+    const schemas = (buildOpenApiDocument() as any).components.schemas as Record<string, unknown>;
+    const conAjustes = Object.entries(schemas)
+      .filter(([, s]) => /"(socialEnabled|shareSchedule)"/.test(JSON.stringify(s)))
+      .map(([name]) => name)
+      .sort();
+    expect(conAjustes).toEqual(['UpdateMeRequest', 'User']);
   });
 });

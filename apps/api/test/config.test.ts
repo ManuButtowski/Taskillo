@@ -33,6 +33,36 @@ describe('loadConfig', () => {
     }
   });
 
+  it('RANKING_LATE_DAYS vale 7 por defecto, admite 0..60 y rechaza el resto (spec 008, FR-019)', () => {
+    expect(loadConfig(base).RANKING_LATE_DAYS).toBe(7);
+    expect(loadConfig({ ...base, RANKING_LATE_DAYS: '0' }).RANKING_LATE_DAYS).toBe(0);
+    expect(loadConfig({ ...base, RANKING_LATE_DAYS: '60' }).RANKING_LATE_DAYS).toBe(60);
+    for (const v of ['-1', '61', '2.5', 'siete']) {
+      expect(() => loadConfig({ ...base, RANKING_LATE_DAYS: v }), v).toThrow(/RANKING_LATE_DAYS/);
+    }
+  });
+
+  it('ANDROID_APP_LINK_SHA256 es opcional: lista de huellas SHA-256 separadas por comas (spec 008, R7)', () => {
+    const fp = Array.from({ length: 32 }, () => 'AB').join(':');
+    const fp2 = Array.from({ length: 32 }, () => '01').join(':');
+    expect(loadConfig(base).ANDROID_APP_LINK_SHA256).toEqual([]);
+    expect(loadConfig({ ...base, ANDROID_APP_LINK_SHA256: fp }).ANDROID_APP_LINK_SHA256).toEqual([fp]);
+    expect(loadConfig({ ...base, ANDROID_APP_LINK_SHA256: ` ${fp} , ${fp2.toLowerCase()} ` }).ANDROID_APP_LINK_SHA256).toEqual([fp, fp2]);
+    for (const v of ['AB:CD', fp + ':EF', fp.replace(/:/g, ''), `${fp},`]) {
+      expect(() => loadConfig({ ...base, ANDROID_APP_LINK_SHA256: v }), v).toThrow(/ANDROID_APP_LINK_SHA256/);
+    }
+  });
+
+  it('.env.example declara ANDROID_APP_LINK_SHA256 vacía', () => {
+    const ejemplo = readFileSync(new URL('../../../.env.example', import.meta.url), 'utf8');
+    expect(ejemplo).toMatch(/^ANDROID_APP_LINK_SHA256=$/m);
+  });
+
+  it('.env.example declara RANKING_LATE_DAYS=7', () => {
+    const ejemplo = readFileSync(new URL('../../../.env.example', import.meta.url), 'utf8');
+    expect(ejemplo).toMatch(/^RANKING_LATE_DAYS=7$/m);
+  });
+
   it('.env.example declara DAILY_CUP_CAP=20', () => {
     const ejemplo = readFileSync(new URL('../../../.env.example', import.meta.url), 'utf8');
     expect(ejemplo).toMatch(/^DAILY_CUP_CAP=20$/m);

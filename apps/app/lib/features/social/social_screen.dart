@@ -1,167 +1,181 @@
+// Pestaña Social (spec 008, T022; research R9).
+//
+// Con lo social apagado: explicación y botón a Privacidad. Encendido: Ranking / Amigos. En
+// amplio, la lista a la izquierda y el detalle del amigo a la derecha. Se refresca al abrirse.
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:taskillo/core/theme.dart';
+import 'package:taskillo/core/breakpoints.dart';
+import 'package:taskillo/features/social/friend_detail_screen.dart';
+import 'package:taskillo/features/social/friends_view.dart';
+import 'package:taskillo/features/social/ranking_view.dart';
+import 'package:taskillo/features/social/social_navigation.dart';
+import 'package:taskillo/features/social/social_providers.dart';
 import 'package:taskillo/shared/ui/app_icons.dart';
+import 'package:taskillo/shared/ui/empty_state.dart';
 import 'package:taskillo/shared/ui/top_bar.dart';
-import 'package:taskillo/sync/sync_indicator.dart';
 import 'package:taskillo/sync/offline_notice.dart';
+import 'package:taskillo/sync/sync_indicator.dart';
 
-/// Pestaña Social (FR-016, lámina 9): solo un aviso de que llegará más
-/// adelante. Sin datos, sin red y sin ajustes (excepción al principio VI
-/// decidida por Manuel: la pestaña se ve desde el principio).
-class SocialScreen extends StatelessWidget {
+enum SocialSegment { ranking, friends }
+
+/// Segmento elegido (se conserva al cambiar de pestaña).
+final socialSegmentProvider =
+    NotifierProvider<SocialSegmentChoice, SocialSegment>(
+      SocialSegmentChoice.new,
+    );
+
+class SocialSegmentChoice extends Notifier<SocialSegment> {
+  @override
+  SocialSegment build() => SocialSegment.ranking;
+
+  void set(SocialSegment s) => state = s;
+}
+
+class SocialScreen extends ConsumerStatefulWidget {
   const SocialScreen({super.key});
 
   @override
+  ConsumerState<SocialScreen> createState() => _SocialScreenState();
+}
+
+class _SocialScreenState extends ConsumerState<SocialScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // Al abrir Social, datos al día (sin red se queda la copia).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && (ref.read(socialSessionProvider)?.enabled ?? false)) {
+        ref.read(socialRefresherProvider)();
+      }
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final texto = Theme.of(context).textTheme;
-    final e = Theme.of(context).colorScheme;
-    final t = context.tokens;
+    final sesion = ref.watch(socialSessionProvider);
+    final encendido = sesion?.enabled ?? false;
+    final amplio = windowClassOf(context) == WindowClass.expanded;
     return Scaffold(
       key: const Key('pantalla-social'),
       appBar: const TopBar(title: 'Social', sync: SyncIndicator()),
       body: OfflineNoticeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 360),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const ExcludeSemantics(child: _Ilustracion()),
-                  const SizedBox(height: 24),
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: t.infoSoft,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 4,
-                      ),
-                      child: Text(
-                        'Próximamente',
-                        style: texto.labelMedium!.copyWith(
-                          color: t.onInfoSoft,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ),
+        child: SafeArea(
+          child: !encendido
+              ? const _Apagado()
+              : amplio
+              ? const _Amplio()
+              : Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 720),
+                    child: const _Lista(),
                   ),
-                  const SizedBox(height: 12),
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      'Social llegará pronto',
-                      style: texto.headlineSmall!.copyWith(
-                        fontWeight: FontWeight.w500,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Podrás añadir amigos, ver lo que completan y animaros '
-                    'entre vosotros. Tú decidirás qué grupos ven.',
-                    style: texto.bodyMedium!.copyWith(
-                      color: e.onSurfaceVariant,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                ],
-              ),
-            ),
-          ),
+                ),
         ),
       ),
     );
   }
 }
 
-/// Círculo con el icono de grupo y tres insignias alrededor (logro, tarea
-/// hecha y mensaje), como en la lámina 9. Decorativa.
-class _Ilustracion extends StatelessWidget {
-  const _Ilustracion();
+class _Lista extends ConsumerWidget {
+  const _Lista();
 
   @override
-  Widget build(BuildContext context) {
-    final e = Theme.of(context).colorScheme;
-    final t = context.tokens;
-    return SizedBox(
-      width: 168,
-      height: 136,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: e.primaryContainer,
-              shape: BoxShape.circle,
-            ),
-            child: SizedBox.square(
-              dimension: 104,
-              child: Icon(
-                AppIcons.navSocial,
-                fill: 1,
-                size: 48,
-                color: e.onPrimaryContainer,
+  Widget build(BuildContext context, WidgetRef ref) {
+    final segmento = ref.watch(socialSegmentProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: SegmentedButton<SocialSegment>(
+            key: const Key('social-segmento'),
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(
+                value: SocialSegment.ranking,
+                icon: Icon(AppIcons.ranking),
+                label: Text('Ranking'),
               ),
-            ),
+              ButtonSegment(
+                value: SocialSegment.friends,
+                icon: Icon(AppIcons.friends),
+                label: Text('Amigos'),
+              ),
+            ],
+            selected: {segmento},
+            onSelectionChanged: (s) =>
+                ref.read(socialSegmentProvider.notifier).set(s.single),
           ),
-          Positioned(
-            left: 0,
-            top: 0,
-            child: _Insignia(
-              icono: AppIcons.trophy,
-              fondo: t.warningSoft,
-              color: t.warning,
-            ),
-          ),
-          Positioned(
-            right: 0,
-            top: 20,
-            child: _Insignia(
-              icono: AppIcons.success,
-              fondo: t.successSoft,
-              color: t.success,
-            ),
-          ),
-          Positioned(
-            right: 16,
-            bottom: 0,
-            child: _Insignia(
-              icono: AppIcons.chat,
-              fondo: e.tertiaryContainer,
-              color: e.onTertiaryContainer,
-            ),
-          ),
-        ],
-      ),
+        ),
+        Expanded(
+          child: segmento == SocialSegment.ranking
+              ? const RankingView()
+              : const FriendsView(),
+        ),
+      ],
     );
   }
 }
 
-class _Insignia extends StatelessWidget {
-  const _Insignia({
-    required this.icono,
-    required this.fondo,
-    required this.color,
-  });
-
-  final IconData icono;
-  final Color fondo;
-  final Color color;
+class _Amplio extends ConsumerWidget {
+  const _Amplio();
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: fondo,
-      borderRadius: BorderRadius.circular(10),
-    ),
-    child: SizedBox.square(
-      dimension: 36,
-      child: Icon(icono, fill: 1, size: 20, color: color),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final elegido = ref.watch(selectedFriendProvider);
+    return Row(
+      key: const Key('social-amplio'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(width: 440, child: _Lista()),
+        const VerticalDivider(width: 1),
+        Expanded(
+          child: elegido == null
+              ? const Center(
+                  child: EmptyState(
+                    key: Key('social-sin-amigo'),
+                    title: 'Elige a alguien',
+                    message:
+                        'Toca un amigo o una fila del ranking para ver sus '
+                        'copas y su cuadrante.',
+                    icon: AppIcons.friends,
+                  ),
+                )
+              : FriendDetailView(
+                  key: ValueKey(elegido),
+                  userId: elegido,
+                  onClosed: () =>
+                      ref.read(selectedFriendProvider.notifier).select(null),
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Apagado extends StatelessWidget {
+  const _Apagado();
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: SingleChildScrollView(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: EmptyState(
+          key: const Key('social-apagado'),
+          title: 'Lo social está apagado',
+          message:
+              'Actívalo para añadir amigos, competir en el ranking y '
+              'compartir tu cuadrante. Tú decides qué grupos ven.',
+          icon: AppIcons.privacy,
+          action: FilledButton(
+            key: const Key('social-ir-privacidad'),
+            onPressed: () => context.go('/perfil/privacidad'),
+            child: const Text('Ir a Privacidad'),
+          ),
+        ),
+      ),
     ),
   );
 }

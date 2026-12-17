@@ -11,13 +11,31 @@ import { isUniqueViolation } from '../lib/pg-errors.js';
 export const DEFAULT_TIMEZONE = 'Europe/Madrid';
 const USERNAME_PATTERN = /^[a-z0-9_]{3,30}$/;
 
+/**
+ * El usuario tal como se lo ve él mismo (`User` del contrato): registro, inicio de sesión y
+ * GET/PATCH /me. Los ajustes sociales (spec 008) solo salen aquí, nunca en una respuesta sobre otra
+ * persona.
+ */
 export interface PublicUser {
   id: string;
   email: string;
   username: string;
   displayName: string;
   timezone: string;
+  socialEnabled: boolean;
+  shareSchedule: boolean;
 }
+
+/** Columnas de `PublicUser`, las mismas en todas las rutas que devuelven `User`. */
+export const publicUserColumns = {
+  id: users.id,
+  email: users.email,
+  username: users.username,
+  displayName: users.displayName,
+  timezone: users.timezone,
+  socialEnabled: users.socialEnabled,
+  shareSchedule: users.shareSchedule,
+};
 
 export interface CompleteRegistrationInput {
   email: string;
@@ -99,13 +117,7 @@ export async function completeRegistration(
           const [row] = await sp
             .insert(users)
             .values({ email, username, displayName, passwordHash, timezone, emailVerifiedAt: sql`now()` })
-            .returning({
-              id: users.id,
-              email: users.email,
-              username: users.username,
-              displayName: users.displayName,
-              timezone: users.timezone,
-            });
+            .returning(publicUserColumns);
           return row!;
         });
       } catch (err) {

@@ -1,0 +1,287 @@
+{
+  "version": 1,
+  "acceso": [
+    {"nombre":"1. yo apagado, el otro no existe","ruta":"lookup","hechos":{"viewerSocial":false,"targetExists":false,"isSelf":false,"targetSocial":false,"targetShare":false,"friendship":"none","blockedByTarget":false,"blockedByViewer":false},"esperado":"social_disabled"},
+    {"nombre":"1. yo apagado, el otro no existe","ruta":"request","hechos":{"viewerSocial":false,"targetExists":false,"isSelf":false,"targetSocial":false,"targetShare":false,"friendship":"none","blockedByTarget":false,"blockedByViewer":false},"esperado":"social_disabled"},
+    {"nombre":"1. yo apagado, el otro no existe","ruta":"invite","hechos":{"viewerSocial":false,"targetExists":false,"isSelf":false,"targetSocial":false,"targetShare":false,"friendship":"none","blockedByTarget":false,"blockedByViewer":false},"esperado":"social_disabled"},
+    {"nombre":"1. yo apagado, el otro no existe","ruta":"accept","hechos":{"viewerSocial":false,"targetExists":false,"isSelf":false,"targetSocial":false,"targetShare":false,"friendship":"none","blockedByTarget":false,"blockedByViewer":false},"esperado":"social_disabled"},
+    {"nombre":"1. yo apagado, el otro no existe","ruta":"schedule","hechos":{"viewerSocial":false,"targetExists":false,"isSelf":false,"targetSocial":false,"targetShare":false,"friendship":"none","blockedByTarget":false,"blockedByViewer":false},"esperado":"social_disabled"},
+    {"nombre":"1. yo apagado, el otro no existe","ruta":"cups","hechos":{"viewerSocial":false,"targetExists":false,"isSelf":false,"targetSocial":false,"targetShare":false,"friendship":"none","blockedByTarget":false,"blockedByViewer":false},"esperado":"social_disabled"},
+    {"nombre":"1. yo apagado, amigo que comparte","ruta":"lookup","hechos":{"viewerSocial":false,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"accepted","blockedByTarget":false,"blockedByViewer":false},"esperado":"social_disabled"},
+    {"nombre":"1. yo apagado, amigo que comparte","ruta":"request","hechos":{"viewerSocial":false,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"accepted","blockedByTarget":false,"blockedByViewer":false},"esperado":"social_disabled"},
+    {"nombre":"1. yo apagado, amigo que comparte","ruta":"invite","hechos":{"viewerSocial":false,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"accepted","blockedByTarget":false,"blockedByViewer":false},"esperado":"social_disabled"},
+    {"nombre":"1. yo apagado, solicitud suya pendiente","ruta":"accept","hechos":{"viewerSocial":false,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":false,"friendship":"pending_in","blockedByTarget":false,"blockedByViewer":false},"esperado":"social_disabled"},
+    {"nombre":"1. yo apagado, amigo que comparte","ruta":"schedule","hechos":{"viewerSocial":false,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"accepted","blockedByTarget":false,"blockedByViewer":false},"esperado":"social_disabled"},
+    {"nombre":"1. yo apagado, amigo que comparte","ruta":"cups","hechos":{"viewerSocial":false,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"accepted","blockedByTarget":false,"blockedByViewer":false},"esperado":"social_disabled"},
+    {"nombre":"1. yo apagado y yo mismo","ruta":"lookup","hechos":{"viewerSocial":false,"targetExists":true,"isSelf":true,"targetSocial":false,"targetShare":false,"friendship":"none","blockedByTarget":false,"blockedByViewer":false},"esperado":"social_disabled"},
+
+    {"nombre":"2. el otro no existe","ruta":"lookup","hechos":{"viewerSocial":true,"targetExists":false,"isSelf":false,"targetSocial":false,"targetShare":false,"friendship":"none","blockedByTarget":false,"blockedByViewer":false},"esperado":"not_found"},
+    {"nombre":"2. el otro no existe","ruta":"request","hechos":{"viewerSocial":true,"targetExists":false,"isSelf":false,"targetSocial":false,"targetShare":false,"friendship":"none","blockedByTarget":false,"blockedByViewer":false},"esperado":"not_found"},
+    {"nombre":"2. el otro no existe","ruta":"invite","hechos":{"viewerSocial":true,"targetExists":false,"isSelf":false,"targetSocial":false,"targetShare":false,"friendship":"none","blockedByTarget":false,"blockedByViewer":false},"esperado":"not_found"},
+    {"nombre":"2. el otro no existe","ruta":"accept","hechos":{"viewerSocial":true,"targetExists":false,"isSelf":false,"targetSocial":false,"targetShare":false,"friendship":"none","blockedByTarget":false,"blockedByViewer":false},"esperado":"not_found"},
+    {"nombre":"2. el otro no existe","ruta":"schedule","hechos":{"viewerSocial":true,"targetExists":false,"isSelf":false,"targetSocial":false,"targetShare":false,"friendship":"none","blockedByTarget":false,"blockedByViewer":false},"esperado":"not_found"},
+    {"nombre":"2. el otro no existe","ruta":"cups","hechos":{"viewerSocial":true,"targetExists":false,"isSelf":false,"targetSocial":false,"targetShare":false,"friendship":"none","blockedByTarget":false,"blockedByViewer":false},"esperado":"not_found"},
+
+    {"nombre":"3. existe sin relación y con lo social apagado","ruta":"lookup","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":false,"targetShare":true,"friendship":"none","blockedByTarget":false,"blockedByViewer":false},"esperado":"not_found"},
+    {"nombre":"3. existe sin relación y con lo social apagado","ruta":"request","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":false,"targetShare":true,"friendship":"none","blockedByTarget":false,"blockedByViewer":false},"esperado":"not_found"},
+    {"nombre":"3. existe sin relación y con lo social apagado","ruta":"invite","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":false,"targetShare":true,"friendship":"none","blockedByTarget":false,"blockedByViewer":false},"esperado":"not_found"},
+    {"nombre":"3. existe sin relación y con lo social apagado","ruta":"accept","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":false,"targetShare":true,"friendship":"none","blockedByTarget":false,"blockedByViewer":false},"esperado":"not_found"},
+    {"nombre":"3. existe sin relación y con lo social apagado","ruta":"schedule","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":false,"targetShare":true,"friendship":"none","blockedByTarget":false,"blockedByViewer":false},"esperado":"not_found"},
+    {"nombre":"3. existe sin relación y con lo social apagado","ruta":"cups","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":false,"targetShare":true,"friendship":"none","blockedByTarget":false,"blockedByViewer":false},"esperado":"not_found"},
+    {"nombre":"3b. existe sin relación con lo social encendido","ruta":"lookup","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":false,"friendship":"none","blockedByTarget":false,"blockedByViewer":false},"esperado":"ok"},
+    {"nombre":"3b. existe sin relación con lo social encendido","ruta":"request","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":false,"friendship":"none","blockedByTarget":false,"blockedByViewer":false},"esperado":"ok"},
+    {"nombre":"3b. existe sin relación con lo social encendido","ruta":"invite","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":false,"friendship":"none","blockedByTarget":false,"blockedByViewer":false},"esperado":"ok"},
+    {"nombre":"3b. existe sin relación con lo social encendido","ruta":"schedule","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"none","blockedByTarget":false,"blockedByViewer":false},"esperado":"not_found"},
+    {"nombre":"3b. existe sin relación con lo social encendido","ruta":"cups","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"none","blockedByTarget":false,"blockedByViewer":false},"esperado":"not_found"},
+
+    {"nombre":"4. el otro me bloqueó (amistad previa ya borrada)","ruta":"lookup","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"none","blockedByTarget":true,"blockedByViewer":false},"esperado":"not_found"},
+    {"nombre":"4. el otro me bloqueó (amistad previa ya borrada)","ruta":"request","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"none","blockedByTarget":true,"blockedByViewer":false},"esperado":"not_found"},
+    {"nombre":"4. el otro me bloqueó (amistad previa ya borrada)","ruta":"invite","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"none","blockedByTarget":true,"blockedByViewer":false},"esperado":"not_found"},
+    {"nombre":"4. el otro me bloqueó (amistad previa ya borrada)","ruta":"accept","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"none","blockedByTarget":true,"blockedByViewer":false},"esperado":"not_found"},
+    {"nombre":"4. el otro me bloqueó (amistad previa ya borrada)","ruta":"schedule","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"none","blockedByTarget":true,"blockedByViewer":false},"esperado":"not_found"},
+    {"nombre":"4. el otro me bloqueó (amistad previa ya borrada)","ruta":"cups","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"none","blockedByTarget":true,"blockedByViewer":false},"esperado":"not_found"},
+    {"nombre":"4b. el otro me bloqueó con mi solicitud vista como rechazada","ruta":"request","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":false,"friendship":"declined_out","blockedByTarget":true,"blockedByViewer":false},"esperado":"not_found"},
+    {"nombre":"4b. el otro me bloqueó con mi solicitud vista como rechazada","ruta":"lookup","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":false,"friendship":"declined_out","blockedByTarget":true,"blockedByViewer":false},"esperado":"not_found"},
+
+    {"nombre":"5. lo bloqueé yo","ruta":"lookup","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"none","blockedByTarget":false,"blockedByViewer":true},"esperado":"ok"},
+    {"nombre":"5. lo bloqueé yo","ruta":"request","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"none","blockedByTarget":false,"blockedByViewer":true},"esperado":"blocked_by_you"},
+    {"nombre":"5. lo bloqueé yo","ruta":"invite","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"none","blockedByTarget":false,"blockedByViewer":true},"esperado":"blocked_by_you"},
+    {"nombre":"5. lo bloqueé yo","ruta":"accept","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"none","blockedByTarget":false,"blockedByViewer":true},"esperado":"not_found"},
+    {"nombre":"5. lo bloqueé yo","ruta":"schedule","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"none","blockedByTarget":false,"blockedByViewer":true},"esperado":"not_found"},
+    {"nombre":"5. lo bloqueé yo","ruta":"cups","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"none","blockedByTarget":false,"blockedByViewer":true},"esperado":"not_found"},
+    {"nombre":"5b. lo bloqueé yo con su solicitud pasada a rechazada","ruta":"accept","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"declined_in","blockedByTarget":false,"blockedByViewer":true},"esperado":"not_found"},
+    {"nombre":"5b. lo bloqueé yo con su solicitud pasada a rechazada","ruta":"lookup","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"declined_in","blockedByTarget":false,"blockedByViewer":true},"esperado":"ok"},
+    {"nombre":"5c. lo bloqueé yo y él tiene lo social apagado","ruta":"lookup","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":false,"targetShare":false,"friendship":"none","blockedByTarget":false,"blockedByViewer":true},"esperado":"not_found"},
+    {"nombre":"5c. lo bloqueé yo y él tiene lo social apagado","ruta":"request","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":false,"targetShare":false,"friendship":"none","blockedByTarget":false,"blockedByViewer":true},"esperado":"not_found"},
+    {"nombre":"5d. amistad aceptada y lo bloqueé yo (la API no deja llegar: bloquear borra la amistad bajo el cerrojo de la pareja; defensa en profundidad)","ruta":"schedule","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"accepted","blockedByTarget":false,"blockedByViewer":true},"esperado":"not_found"},
+    {"nombre":"5d. amistad aceptada y lo bloqueé yo (la API no deja llegar: bloquear borra la amistad bajo el cerrojo de la pareja; defensa en profundidad)","ruta":"cups","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"accepted","blockedByTarget":false,"blockedByViewer":true},"esperado":"not_found"},
+
+    {"nombre":"6. bloqueo mutuo","ruta":"lookup","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"none","blockedByTarget":true,"blockedByViewer":true},"esperado":"not_found"},
+    {"nombre":"6. bloqueo mutuo","ruta":"request","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"none","blockedByTarget":true,"blockedByViewer":true},"esperado":"not_found"},
+    {"nombre":"6. bloqueo mutuo","ruta":"invite","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"none","blockedByTarget":true,"blockedByViewer":true},"esperado":"not_found"},
+    {"nombre":"6. bloqueo mutuo","ruta":"accept","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"none","blockedByTarget":true,"blockedByViewer":true},"esperado":"not_found"},
+    {"nombre":"6. bloqueo mutuo","ruta":"schedule","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"none","blockedByTarget":true,"blockedByViewer":true},"esperado":"not_found"},
+    {"nombre":"6. bloqueo mutuo","ruta":"cups","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"none","blockedByTarget":true,"blockedByViewer":true},"esperado":"not_found"},
+
+    {"nombre":"7. yo mismo","ruta":"lookup","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":true,"targetSocial":true,"targetShare":true,"friendship":"none","blockedByTarget":false,"blockedByViewer":false},"esperado":"self"},
+    {"nombre":"7. yo mismo","ruta":"request","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":true,"targetSocial":true,"targetShare":true,"friendship":"none","blockedByTarget":false,"blockedByViewer":false},"esperado":"self"},
+    {"nombre":"7. yo mismo","ruta":"invite","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":true,"targetSocial":true,"targetShare":true,"friendship":"none","blockedByTarget":false,"blockedByViewer":false},"esperado":"self"},
+    {"nombre":"7. yo mismo","ruta":"accept","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":true,"targetSocial":true,"targetShare":true,"friendship":"none","blockedByTarget":false,"blockedByViewer":false},"esperado":"not_found"},
+    {"nombre":"7. yo mismo","ruta":"schedule","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":true,"targetSocial":true,"targetShare":true,"friendship":"none","blockedByTarget":false,"blockedByViewer":false},"esperado":"not_found"},
+    {"nombre":"7. yo mismo","ruta":"cups","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":true,"targetSocial":true,"targetShare":true,"friendship":"none","blockedByTarget":false,"blockedByViewer":false},"esperado":"not_found"},
+
+    {"nombre":"8. amigo con lo social encendido y compartir apagado","ruta":"lookup","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":false,"friendship":"accepted","blockedByTarget":false,"blockedByViewer":false},"esperado":"ok"},
+    {"nombre":"8. amigo con lo social encendido y compartir apagado","ruta":"request","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":false,"friendship":"accepted","blockedByTarget":false,"blockedByViewer":false},"esperado":"ok"},
+    {"nombre":"8. amigo con lo social encendido y compartir apagado","ruta":"invite","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":false,"friendship":"accepted","blockedByTarget":false,"blockedByViewer":false},"esperado":"ok"},
+    {"nombre":"8. amigo con lo social encendido y compartir apagado","ruta":"accept","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":false,"friendship":"accepted","blockedByTarget":false,"blockedByViewer":false},"esperado":"not_found"},
+    {"nombre":"8. amigo con lo social encendido y compartir apagado","ruta":"schedule","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":false,"friendship":"accepted","blockedByTarget":false,"blockedByViewer":false},"esperado":"not_found"},
+    {"nombre":"8. amigo con lo social encendido y compartir apagado","ruta":"cups","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":false,"friendship":"accepted","blockedByTarget":false,"blockedByViewer":false},"esperado":"ok"},
+
+    {"nombre":"9. amigo con compartir encendido y lo social apagado","ruta":"lookup","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":false,"targetShare":true,"friendship":"accepted","blockedByTarget":false,"blockedByViewer":false},"esperado":"not_found"},
+    {"nombre":"9. amigo con compartir encendido y lo social apagado","ruta":"request","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":false,"targetShare":true,"friendship":"accepted","blockedByTarget":false,"blockedByViewer":false},"esperado":"not_found"},
+    {"nombre":"9. amigo con compartir encendido y lo social apagado","ruta":"invite","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":false,"targetShare":true,"friendship":"accepted","blockedByTarget":false,"blockedByViewer":false},"esperado":"not_found"},
+    {"nombre":"9. amigo con compartir encendido y lo social apagado","ruta":"schedule","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":false,"targetShare":true,"friendship":"accepted","blockedByTarget":false,"blockedByViewer":false},"esperado":"not_found"},
+    {"nombre":"9. amigo con compartir encendido y lo social apagado","ruta":"cups","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":false,"targetShare":true,"friendship":"accepted","blockedByTarget":false,"blockedByViewer":false},"esperado":"not_found"},
+
+    {"nombre":"10. amigo con lo social y compartir encendidos","ruta":"lookup","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"accepted","blockedByTarget":false,"blockedByViewer":false},"esperado":"ok"},
+    {"nombre":"10. amigo con lo social y compartir encendidos","ruta":"schedule","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"accepted","blockedByTarget":false,"blockedByViewer":false},"esperado":"ok"},
+    {"nombre":"10. amigo con lo social y compartir encendidos","ruta":"cups","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"accepted","blockedByTarget":false,"blockedByViewer":false},"esperado":"ok"},
+
+    {"nombre":"11. mi solicitud pendiente","ruta":"lookup","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"pending_out","blockedByTarget":false,"blockedByViewer":false},"esperado":"ok"},
+    {"nombre":"11. mi solicitud pendiente","ruta":"request","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"pending_out","blockedByTarget":false,"blockedByViewer":false},"esperado":"ok"},
+    {"nombre":"11. mi solicitud pendiente","ruta":"schedule","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"pending_out","blockedByTarget":false,"blockedByViewer":false},"esperado":"not_found"},
+    {"nombre":"11. mi solicitud pendiente","ruta":"cups","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"pending_out","blockedByTarget":false,"blockedByViewer":false},"esperado":"not_found"},
+    {"nombre":"11. su solicitud pendiente","ruta":"lookup","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"pending_in","blockedByTarget":false,"blockedByViewer":false},"esperado":"ok"},
+    {"nombre":"11. su solicitud pendiente","ruta":"request","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"pending_in","blockedByTarget":false,"blockedByViewer":false},"esperado":"ok"},
+    {"nombre":"11. su solicitud pendiente","ruta":"schedule","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"pending_in","blockedByTarget":false,"blockedByViewer":false},"esperado":"not_found"},
+    {"nombre":"11. su solicitud pendiente","ruta":"cups","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"pending_in","blockedByTarget":false,"blockedByViewer":false},"esperado":"not_found"},
+    {"nombre":"11. mi solicitud rechazada","ruta":"request","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"declined_out","blockedByTarget":false,"blockedByViewer":false},"esperado":"ok"},
+    {"nombre":"11. mi solicitud rechazada","ruta":"schedule","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"declined_out","blockedByTarget":false,"blockedByViewer":false},"esperado":"not_found"},
+    {"nombre":"11. mi solicitud rechazada","ruta":"cups","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"declined_out","blockedByTarget":false,"blockedByViewer":false},"esperado":"not_found"},
+    {"nombre":"11. su solicitud rechazada por mí","ruta":"schedule","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"declined_in","blockedByTarget":false,"blockedByViewer":false},"esperado":"not_found"},
+    {"nombre":"11. su solicitud rechazada por mí","ruta":"cups","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"declined_in","blockedByTarget":false,"blockedByViewer":false},"esperado":"not_found"},
+
+    {"nombre":"12. aceptar su solicitud pendiente","ruta":"accept","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":false,"friendship":"pending_in","blockedByTarget":false,"blockedByViewer":false},"esperado":"ok"},
+    {"nombre":"12. aceptar mi propia solicitud","ruta":"accept","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":false,"friendship":"pending_out","blockedByTarget":false,"blockedByViewer":false},"esperado":"not_found"},
+    {"nombre":"12. aceptar una solicitud que ya rechacé","ruta":"accept","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":false,"friendship":"declined_in","blockedByTarget":false,"blockedByViewer":false},"esperado":"not_found"},
+    {"nombre":"12. aceptar con mi solicitud rechazada","ruta":"accept","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":false,"friendship":"declined_out","blockedByTarget":false,"blockedByViewer":false},"esperado":"not_found"},
+    {"nombre":"12. aceptar sin relación","ruta":"accept","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":false,"friendship":"none","blockedByTarget":false,"blockedByViewer":false},"esperado":"not_found"},
+    {"nombre":"12. aceptar a quien ya es amigo (y comparte)","ruta":"accept","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":true,"friendship":"accepted","blockedByTarget":false,"blockedByViewer":false},"esperado":"not_found"},
+    {"nombre":"12. aceptar con el emisor apagado","ruta":"accept","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":false,"targetShare":false,"friendship":"pending_in","blockedByTarget":false,"blockedByViewer":false},"esperado":"not_found"},
+    {"nombre":"12. aceptar con el emisor que me bloqueó","ruta":"accept","hechos":{"viewerSocial":true,"targetExists":true,"isSelf":false,"targetSocial":true,"targetShare":false,"friendship":"pending_in","blockedByTarget":true,"blockedByViewer":false},"esperado":"not_found"}
+  ],
+  "clasificacion": [
+    {"nombre":"sin grupo","grupo":null,"esperado":"busy"},
+    {"nombre":"grupo borrado visible BUSY","grupo":{"vivo":false,"visible":true,"modo":"BUSY"},"esperado":"busy"},
+    {"nombre":"grupo borrado visible HIDDEN","grupo":{"vivo":false,"visible":true,"modo":"HIDDEN"},"esperado":"busy"},
+    {"nombre":"grupo borrado no visible BUSY","grupo":{"vivo":false,"visible":false,"modo":"BUSY"},"esperado":"busy"},
+    {"nombre":"grupo borrado no visible HIDDEN","grupo":{"vivo":false,"visible":false,"modo":"HIDDEN"},"esperado":"busy"},
+    {"nombre":"vivo y visible BUSY","grupo":{"vivo":true,"visible":true,"modo":"BUSY"},"esperado":"visible"},
+    {"nombre":"vivo y visible HIDDEN (el modo no importa)","grupo":{"vivo":true,"visible":true,"modo":"HIDDEN"},"esperado":"visible"},
+    {"nombre":"vivo no visible BUSY","grupo":{"vivo":true,"visible":false,"modo":"BUSY"},"esperado":"busy"},
+    {"nombre":"vivo no visible HIDDEN","grupo":{"vivo":true,"visible":false,"modo":"HIDDEN"},"esperado":"hidden"}
+  ],
+  "cuadrante": [
+    {
+      "nombre": "US3: grupo visible, uno ocupado, uno oculto y una tarea sin grupo",
+      "dia": "2026-12-16",
+      "grupos": [
+        {"clave":"g1","nombre":"Deporte","color":"#22C55E","visible":true,"modo":"BUSY"},
+        {"clave":"g2","nombre":"SECRETO-GRUPO-TRABAJO","color":"#B91C1C","visible":false,"modo":"BUSY"},
+        {"clave":"g3","nombre":"SECRETO-GRUPO-MEDICO","color":"#7C3AED","visible":false,"modo":"HIDDEN"}
+      ],
+      "tareas": [
+        {"clave":"t1","grupo":"g1","titulo":"Pádel","notas":"SECRETO-NOTA-1","fecha":"2026-12-16","hora":"18:00","duracion":90,"recurrencia":null},
+        {"clave":"t2","grupo":"g2","titulo":"SECRETO-TITULO-REUNION","notas":"SECRETO-NOTA-2","fecha":"2026-12-16","hora":"10:00","duracion":60,"recurrencia":null},
+        {"clave":"t3","grupo":"g3","titulo":"SECRETO-TITULO-CITA","notas":"SECRETO-NOTA-3","fecha":"2026-12-16","hora":"12:00","duracion":30,"recurrencia":null},
+        {"clave":"t4","grupo":null,"titulo":"SECRETO-TITULO-SIN-GRUPO","notas":null,"fecha":"2026-12-16","hora":"08:00","duracion":15,"recurrencia":null}
+      ],
+      "excepciones": [],
+      "esperado": [
+        {"masked":true,"title":"OCUPADO","date":"2026-12-16","startTime":"08:00","durationMinutes":15,"colorHex":"#9CA3AF"},
+        {"masked":true,"title":"OCUPADO","date":"2026-12-16","startTime":"10:00","durationMinutes":60,"colorHex":"#9CA3AF"},
+        {"masked":false,"title":"Pádel","date":"2026-12-16","startTime":"18:00","durationMinutes":90,"groupName":"Deporte","colorHex":"#22C55E"}
+      ],
+      "prohibido": ["SECRETO-NOTA-1","SECRETO-NOTA-2","SECRETO-NOTA-3","SECRETO-GRUPO-TRABAJO","SECRETO-GRUPO-MEDICO","SECRETO-TITULO-REUNION","SECRETO-TITULO-CITA","SECRETO-TITULO-SIN-GRUPO","#B91C1C","#7C3AED"]
+    },
+    {
+      "nombre": "ocupado sin duración",
+      "dia": "2026-12-16",
+      "grupos": [
+        {"clave":"g1","nombre":"SECRETO-GRUPO-OCUPADO","color":"#B91C1C","visible":false,"modo":"BUSY"}
+      ],
+      "tareas": [
+        {"clave":"t1","grupo":"g1","titulo":"SECRETO-TITULO-SIN-DURACION","notas":"SECRETO-NOTA-1","fecha":"2026-12-16","hora":"10:00","duracion":null,"recurrencia":null}
+      ],
+      "excepciones": [],
+      "esperado": [
+        {"masked":true,"title":"OCUPADO","date":"2026-12-16","startTime":"10:00","durationMinutes":null,"colorHex":"#9CA3AF"}
+      ],
+      "prohibido": ["SECRETO-GRUPO-OCUPADO","SECRETO-TITULO-SIN-DURACION","SECRETO-NOTA-1","#B91C1C"]
+    },
+    {
+      "nombre": "HIDDEN con hora no aparece",
+      "dia": "2026-12-16",
+      "grupos": [
+        {"clave":"g1","nombre":"SECRETO-GRUPO-OCULTO","color":"#7C3AED","visible":false,"modo":"HIDDEN"}
+      ],
+      "tareas": [
+        {"clave":"t1","grupo":"g1","titulo":"SECRETO-TITULO-OCULTO","notas":"SECRETO-NOTA-1","fecha":"2026-12-16","hora":"09:00","duracion":45,"recurrencia":null},
+        {"clave":"t2","grupo":"g1","titulo":"SECRETO-TITULO-OCULTO-DIARIO","notas":null,"fecha":null,"hora":"20:00","duracion":null,"recurrencia":{"tipo":"DAILY","dias":null,"desde":"2026-12-01","hasta":null}}
+      ],
+      "excepciones": [],
+      "esperado": [],
+      "prohibido": ["SECRETO-GRUPO-OCULTO","SECRETO-TITULO-OCULTO","SECRETO-TITULO-OCULTO-DIARIO","SECRETO-NOTA-1","#7C3AED"]
+    },
+    {
+      "nombre": "tarea sin hora y tarea sin fecha no salen",
+      "dia": "2026-12-16",
+      "grupos": [
+        {"clave":"g1","nombre":"Casa","color":"#F59E0B","visible":true,"modo":"BUSY"}
+      ],
+      "tareas": [
+        {"clave":"t1","grupo":"g1","titulo":"Comprar pan","notas":null,"fecha":"2026-12-16","hora":null,"duracion":null,"recurrencia":null},
+        {"clave":"t2","grupo":"g1","titulo":"Algún día","notas":null,"fecha":null,"hora":null,"duracion":null,"recurrencia":null},
+        {"clave":"t3","grupo":null,"titulo":"SECRETO-TITULO-SIN-HORA","notas":null,"fecha":"2026-12-16","hora":null,"duracion":null,"recurrencia":null},
+        {"clave":"t4","grupo":"g1","titulo":"Cocinar","notas":null,"fecha":"2026-12-16","hora":"13:30","duracion":60,"recurrencia":null}
+      ],
+      "excepciones": [],
+      "esperado": [
+        {"masked":false,"title":"Cocinar","date":"2026-12-16","startTime":"13:30","durationMinutes":60,"groupName":"Casa","colorHex":"#F59E0B"}
+      ],
+      "prohibido": ["Comprar pan","Algún día","SECRETO-TITULO-SIN-HORA"]
+    },
+    {
+      "nombre": "recurrente diaria con SKIP en el día y otra con MOVE a otra hora",
+      "dia": "2026-12-16",
+      "grupos": [
+        {"clave":"g1","nombre":"Rutina","color":"#0EA5E9","visible":true,"modo":"BUSY"}
+      ],
+      "tareas": [
+        {"clave":"t1","grupo":"g1","titulo":"Correr","notas":null,"fecha":null,"hora":"07:00","duracion":30,"recurrencia":{"tipo":"DAILY","dias":null,"desde":"2026-12-01","hasta":null}},
+        {"clave":"t2","grupo":"g1","titulo":"Leer","notas":"SECRETO-NOTA-1","fecha":null,"hora":"09:00","duracion":45,"recurrencia":{"tipo":"DAILY","dias":null,"desde":"2026-12-01","hasta":null}}
+      ],
+      "excepciones": [
+        {"tarea":"t1","fecha":"2026-12-16","tipo":"SKIP","nuevaFecha":null,"nuevaHora":null,"nuevaDuracion":null},
+        {"tarea":"t2","fecha":"2026-12-16","tipo":"MOVE","nuevaFecha":null,"nuevaHora":"20:00","nuevaDuracion":null}
+      ],
+      "esperado": [
+        {"masked":false,"title":"Leer","date":"2026-12-16","startTime":"20:00","durationMinutes":45,"groupName":"Rutina","colorHex":"#0EA5E9"}
+      ],
+      "prohibido": ["SECRETO-NOTA-1","Correr"]
+    },
+    {
+      "nombre": "MOVE desde otro día al día pedido (ocupado)",
+      "dia": "2026-12-16",
+      "grupos": [
+        {"clave":"g1","nombre":"SECRETO-GRUPO-CURSO","color":"#B91C1C","visible":false,"modo":"BUSY"}
+      ],
+      "tareas": [
+        {"clave":"t1","grupo":"g1","titulo":"SECRETO-TITULO-CURSO","notas":null,"fecha":null,"hora":"09:00","duracion":60,"recurrencia":{"tipo":"DAILY","dias":null,"desde":"2026-12-01","hasta":"2026-12-14"}}
+      ],
+      "excepciones": [
+        {"tarea":"t1","fecha":"2026-12-14","tipo":"MOVE","nuevaFecha":"2026-12-16","nuevaHora":"15:00","nuevaDuracion":null}
+      ],
+      "esperado": [
+        {"masked":true,"title":"OCUPADO","date":"2026-12-16","startTime":"15:00","durationMinutes":60,"colorHex":"#9CA3AF"}
+      ],
+      "prohibido": ["SECRETO-GRUPO-CURSO","SECRETO-TITULO-CURSO","#B91C1C"]
+    },
+    {
+      "nombre": "cruce de medianoche desde el día anterior",
+      "dia": "2026-12-16",
+      "grupos": [
+        {"clave":"g1","nombre":"Ocio","color":"#22C55E","visible":true,"modo":"BUSY"},
+        {"clave":"g2","nombre":"SECRETO-GRUPO-TURNO","color":"#B91C1C","visible":false,"modo":"BUSY"}
+      ],
+      "tareas": [
+        {"clave":"t1","grupo":"g1","titulo":"Concierto","notas":null,"fecha":"2026-12-15","hora":"23:00","duracion":120,"recurrencia":null},
+        {"clave":"t2","grupo":"g2","titulo":"SECRETO-TITULO-TURNO","notas":null,"fecha":"2026-12-15","hora":"22:00","duracion":180,"recurrencia":null},
+        {"clave":"t3","grupo":"g1","titulo":"Cena de ayer","notas":null,"fecha":"2026-12-15","hora":"21:00","duracion":60,"recurrencia":null}
+      ],
+      "excepciones": [],
+      "esperado": [
+        {"masked":true,"title":"OCUPADO","date":"2026-12-15","startTime":"22:00","durationMinutes":180,"colorHex":"#9CA3AF"},
+        {"masked":false,"title":"Concierto","date":"2026-12-15","startTime":"23:00","durationMinutes":120,"groupName":"Ocio","colorHex":"#22C55E"}
+      ],
+      "prohibido": ["SECRETO-GRUPO-TURNO","SECRETO-TITULO-TURNO","Cena de ayer","#B91C1C"]
+    },
+    {
+      "nombre": "grupo borrado con tareas que aún lo referencian (ocupado)",
+      "dia": "2026-12-16",
+      "grupos": [
+        {"clave":"g1","nombre":"SECRETO-GRUPO-BORRADO","color":"#7C3AED","visible":true,"modo":"HIDDEN","borrado":true}
+      ],
+      "tareas": [
+        {"clave":"t1","grupo":"g1","titulo":"SECRETO-TITULO-HUERFANA","notas":"SECRETO-NOTA-1","fecha":"2026-12-16","hora":"11:00","duracion":30,"recurrencia":null}
+      ],
+      "excepciones": [],
+      "esperado": [
+        {"masked":true,"title":"OCUPADO","date":"2026-12-16","startTime":"11:00","durationMinutes":30,"colorHex":"#9CA3AF"}
+      ],
+      "prohibido": ["SECRETO-GRUPO-BORRADO","SECRETO-TITULO-HUERFANA","SECRETO-NOTA-1","#7C3AED"]
+    },
+    {
+      "nombre": "ocupados a la misma hora: un bloque por tarea, nulos primero",
+      "dia": "2026-12-16",
+      "grupos": [
+        {"clave":"g1","nombre":"SECRETO-GRUPO-A","color":"#B91C1C","visible":false,"modo":"BUSY"},
+        {"clave":"g2","nombre":"Deporte","color":"#22C55E","visible":true,"modo":"BUSY"}
+      ],
+      "tareas": [
+        {"clave":"t1","grupo":"g1","titulo":"SECRETO-TITULO-A","notas":null,"fecha":"2026-12-16","hora":"10:00","duracion":60,"recurrencia":null},
+        {"clave":"t2","grupo":null,"titulo":"SECRETO-TITULO-B","notas":null,"fecha":"2026-12-16","hora":"10:00","duracion":60,"recurrencia":null},
+        {"clave":"t3","grupo":"g1","titulo":"SECRETO-TITULO-C","notas":null,"fecha":"2026-12-16","hora":"10:00","duracion":null,"recurrencia":null},
+        {"clave":"t4","grupo":"g2","titulo":"Pádel","notas":null,"fecha":"2026-12-16","hora":"10:00","duracion":60,"recurrencia":null}
+      ],
+      "excepciones": [],
+      "esperado": [
+        {"masked":true,"title":"OCUPADO","date":"2026-12-16","startTime":"10:00","durationMinutes":null,"colorHex":"#9CA3AF"},
+        {"masked":false,"title":"Pádel","date":"2026-12-16","startTime":"10:00","durationMinutes":60,"groupName":"Deporte","colorHex":"#22C55E"},
+        {"masked":true,"title":"OCUPADO","date":"2026-12-16","startTime":"10:00","durationMinutes":60,"colorHex":"#9CA3AF"},
+        {"masked":true,"title":"OCUPADO","date":"2026-12-16","startTime":"10:00","durationMinutes":60,"colorHex":"#9CA3AF"}
+      ],
+      "prohibido": ["SECRETO-GRUPO-A","SECRETO-TITULO-A","SECRETO-TITULO-B","SECRETO-TITULO-C","#B91C1C"]
+    }
+  ]
+}

@@ -7,6 +7,7 @@ import 'package:taskillo/shared/confirmar_salida.dart';
 import 'package:taskillo/shared/ui/app_icons.dart';
 
 import 'catalogo.dart';
+import 'group_friends_section.dart';
 import 'delete_group.dart';
 import 'groups_providers.dart';
 import 'groups_repository.dart';
@@ -225,6 +226,10 @@ class _GroupFormScreenState extends ConsumerState<GroupFormScreen> {
                 const SizedBox(height: 20),
                 _interruptorWidget(context),
                 if (editando) ...[
+                  const SizedBox(height: 20),
+                  GroupFriendsSection(groupId: widget.grupo!.id),
+                ],
+                if (editando) ...[
                   const SizedBox(height: 28),
                   OutlinedButton.icon(
                     key: const Key('grupo-borrar'),
@@ -374,6 +379,10 @@ class _GroupFormScreenState extends ConsumerState<GroupFormScreen> {
                           ],
                           const SizedBox(height: 20),
                           _interruptorWidget(context),
+                          if (widget.grupo != null) ...[
+                            const SizedBox(height: 20),
+                            GroupFriendsSection(groupId: widget.grupo!.id),
+                          ],
                         ],
                       ),
                     ),

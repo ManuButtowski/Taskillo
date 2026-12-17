@@ -39,6 +39,8 @@ describe('POST /auth/login', () => {
       username: 'ana',
       displayName: 'Nombre Visible',
       timezone: 'Europe/Madrid',
+      socialEnabled: false, // spec 008: solo los ve el propio usuario
+      shareSchedule: false,
     });
     expect(json.tokens.expiresIn).toBe(900);
 

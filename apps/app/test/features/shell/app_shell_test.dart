@@ -2,13 +2,16 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/core/fallo_de_red.dart';
 import 'package:taskillo/core/router.dart';
+import 'package:taskillo/data/generated/exports.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/features/shell/app_shell.dart';
+import 'package:taskillo/features/social/social_providers.dart';
 import 'package:taskillo/features/tasks/task_form.dart';
 import 'package:taskillo/shared/marca/taskillo_logo.dart';
 import 'package:taskillo/shared/ui/top_bar.dart';
@@ -46,6 +49,7 @@ void main() {
   Future<void> montarArmazon(
     WidgetTester tester, {
     required Size tamano,
+    List<Override> extra = const [],
   }) async {
     tester.view.physicalSize = tamano;
     tester.view.devicePixelRatio = 1;
@@ -82,6 +86,7 @@ void main() {
           connectivityChangesProvider.overrideWithValue(
             () => const Stream<List<ConnectivityResult>>.empty(),
           ),
+          ...extra,
         ],
         child: MaterialApp.router(routerConfig: router),
       ),
@@ -92,6 +97,52 @@ void main() {
   Future<void> desmontar(WidgetTester tester) async {
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
+  }
+
+  // Spec 008, T022.
+  for (final (tamano, nombre) in [
+    (const Size(400, 800), 'barra'),
+    (const Size(800, 800), 'raíl'),
+  ]) {
+    testWidgets(
+      'insignia de Social con las solicitudes recibidas ($nombre); apagado, '
+      'sin insignia',
+      (tester) async {
+        final lista = FriendsResponse(
+          friends: const [],
+          incoming: [
+            for (var i = 0; i < 3; i++)
+              IncomingRequest(
+                userId: 'u$i',
+                username: 'u$i',
+                displayName: 'U$i',
+                sentAt: DateTime.utc(2026, 12, 15),
+              ),
+          ],
+          outgoing: const [],
+        );
+        for (final encendido in [true, false]) {
+          await montarArmazon(
+            tester,
+            tamano: tamano,
+            extra: [
+              socialSessionProvider.overrideWithValue(
+                (userId: 'yo', enabled: encendido),
+              ),
+              friendsListSourceProvider.overrideWith(
+                (ref, _) async => SocialSnapshot.fresh(lista),
+              ),
+            ],
+          );
+          final insignia = tester.widget<Badge>(
+            find.byKey(const Key('nav-social-insignia')),
+          );
+          expect(insignia.isLabelVisible, encendido, reason: '$encendido');
+          if (encendido) expect(find.text('3'), findsOneWidget);
+          await desmontar(tester);
+        }
+      },
+    );
   }
 
   const nombres = ['Calendario', 'Cuadrante', 'Grupos', 'Social', 'Perfil'];

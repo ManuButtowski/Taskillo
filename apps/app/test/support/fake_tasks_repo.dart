@@ -292,6 +292,8 @@ class FakeTasksRepo implements TasksRepository {
 }
 
 LocalTaskGroup grupoDePrueba(String id, String nombre) => LocalTaskGroup(
+  isVisibleToFriends: false,
+  privateScheduleMode: 'BUSY',
   id: id,
   name: nombre,
   colorHex: '#2F6FEB',

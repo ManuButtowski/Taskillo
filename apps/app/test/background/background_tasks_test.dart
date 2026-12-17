@@ -493,6 +493,38 @@ void main() {
       await prefs.reload();
       expect(prefs.getString('gamificacion'), isNull);
     });
+
+    test('borra la copia social con el perfil (spec 008)', () async {
+      await sesion();
+      await prefs.setString(
+        'social_cache',
+        '{"version": 1, "ownerUserId": "u1"}',
+      );
+      almacen.value = null; // el cliente ya borró el token de la sesión perdida
+      final s = await abrir();
+      addTearDown(() => s.close(closeDb: false));
+
+      await s.endLostSession();
+
+      await prefs.reload();
+      expect(prefs.getString('social_cache'), isNull);
+    });
+
+    test('si entró una sesión nueva en el hueco, no borra su copia social', () async {
+      await sesion();
+      await prefs.setString(
+        'social_cache',
+        '{"version": 1, "ownerUserId": "u1"}',
+      );
+      final s = await abrir();
+      addTearDown(() => s.close(closeDb: false));
+      almacen.value = 'R2';
+
+      await s.endLostSession();
+
+      await prefs.reload();
+      expect(prefs.getString('social_cache'), isNotNull);
+    });
   });
 
   test('una tarea desconocida termina bien sin abrir la base', () async {

@@ -47,6 +47,9 @@ services:
       FCM_PROJECT_ID: ${FCM_PROJECT_ID:-}
       FCM_CLIENT_EMAIL: ${FCM_CLIENT_EMAIL:-}
       FCM_PRIVATE_KEY: ${FCM_PRIVATE_KEY:-}
+      # Social (spec 008): plazo de las copas del ranking y huellas de App Links (vacía = sin assetlinks.json).
+      RANKING_LATE_DAYS: ${RANKING_LATE_DAYS:-7}
+      ANDROID_APP_LINK_SHA256: ${ANDROID_APP_LINK_SHA256:-}
     ports:
       - "3000:3000"
 

@@ -22,6 +22,17 @@ class TaskGroups extends Table {
   BoolColumn get isVisibleInWidget =>
       boolean().withDefault(const Constant(true))();
 
+  /// Privacidad del grupo para los amigos (spec 008, research R5 y R15). Solo
+  /// la escribe el servidor (`pull` o la respuesta de `PATCH
+  /// /groups/{id}/privacy`); nunca viaja en el `push` del grupo.
+  BoolColumn get isVisibleToFriends =>
+      boolean().withDefault(const Constant(false))();
+
+  /// Cómo ven los amigos las tareas del grupo si no es visible: `BUSY`
+  /// (Ocupado) u `HIDDEN` (no aparecen).
+  TextColumn get privateScheduleMode =>
+      text().withDefault(const Constant('BUSY'))();
+
   /// Última versión conocida del servidor; null = nunca la devolvió.
   IntColumn get version => integer().nullable()();
   IntColumn get serverSeq => integer().nullable()();
@@ -258,9 +269,10 @@ class AppDatabase extends _$AppDatabase {
   /// 1: tablas iniciales. 2: `sync_state.generation`. 3: tareas, excepciones,
   /// completados y alarmas programadas. 4: `task_groups.is_visible_in_widget` y
   /// `cross_isolate_leases` (spec 006). 5: `task_completions.points_awarded` y
-  /// `cup_date` con su índice (spec 007).
+  /// `cup_date` con su índice (spec 007). 6: `task_groups.is_visible_to_friends`
+  /// y `private_schedule_mode` (spec 008).
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   /// La app y el segundo plano de Android comparten la base y pueden abrirla a
   /// la vez (al crearla y tras actualizar). Por eso la creación y la migración
@@ -308,6 +320,10 @@ class AppDatabase extends _$AppDatabase {
           await m.addColumn(taskCompletions, taskCompletions.cupDate);
         }
         await m.createIndex(idxTaskCompletionsCupDate);
+      }
+      if (from < 6) {
+        await m.addColumn(taskGroups, taskGroups.isVisibleToFriends);
+        await m.addColumn(taskGroups, taskGroups.privateScheduleMode);
       }
       // Drift la fija después, fuera de la transacción: tiene que confirmarse
       // junto con el esquema.

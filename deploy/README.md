@@ -82,6 +82,30 @@ publicado) -> PostgreSQL en Neon`. Todo con `deploy/docker-compose.prod.yml`. Lo
      queda inalcanzable: la API la valida contra el tope solo al guardarla. Su racha no podrá
      continuar hasta que la cambie. Avisa o súbelo de nuevo antes de bajarlo.
 
+   Social y privacidad (spec 008):
+
+   - **Orden de despliegue: la API antes que la app.** La app nueva (base local 6, sincronización
+     versión 5) espera `isVisibleToFriends` y `privateScheduleMode` en los grupos, `socialEnabled` y
+     `shareSchedule` en `/me` y las rutas sociales; una API antigua no los tiene. Una app antigua
+     con la API nueva sigue funcionando (no ve lo social).
+   - La migración `0007_social.sql` (la aplica `dist/migrate.js`, sin pasos manuales) añade
+     `users.social_enabled` y `share_schedule` (apagadas), `task_groups.is_visible_to_friends` y
+     `private_schedule_mode` (no visible, `BUSY`), `task_completions.received_on` (rellena las filas
+     existentes con el día de su primer alta en el servidor) y crea `friendships`, `user_blocks` y
+     `friend_invites`. Todo en una transacción: si falla, la base queda como estaba.
+   - `RANKING_LATE_DAYS` (de 0 a 60, 7 por defecto): una copa cuenta en los rankings entre amigos si
+     el servidor la recibió como mucho esos días después de su día. Se puede cambiar sin desplegar
+     código (se lee al arrancar).
+   - `ANDROID_APP_LINK_SHA256` (opcional): huellas SHA-256 del certificado con el que se firma el APK
+     de release (`AA:BB:…`, 32 pares; varias separadas por comas). Con ella, la API sirve
+     `/.well-known/assetlinks.json`, que necesitarán los App Links de Android (T028 de la 008, abierta: la
+     app aún no declara el filtro). Sin ella, esa ruta da 404 y los enlaces
+     de invitación se abren en el navegador (página genérica) y se pegan en la app. Se obtiene con
+     `keytool -list -v -keystore <keystore>` (línea `SHA256`). No es un secreto, pero va en el
+     `.env` del VPS.
+   - La página `/invitacion` y `/.well-known/assetlinks.json` salen por el mismo dominio de la API
+     (`PUBLIC_BASE_URL`); Caddy no necesita cambios.
+
    Variables opcionales de los avisos a Android (FCM): `FCM_PROJECT_ID`, `FCM_CLIENT_EMAIL` y
    `FCM_PRIVATE_KEY`. Son **secretos del `.env` del VPS** (no de GitHub Actions) y van las tres o
    ninguna: con solo una o dos la API no arranca; sin ninguna no envía avisos (registra

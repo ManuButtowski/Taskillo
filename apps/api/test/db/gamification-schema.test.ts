@@ -64,9 +64,10 @@ async function loadCase(sql: Sql, caso: CasoCopas, initial: 0 | 1, idFor: (id: s
   for (const [n, c] of caso.completados.entries()) {
     await sql`
       INSERT INTO task_completions (id, task_id, user_id, occurrence_date, completed_at, deleted_at,
-                                    cup_date, points_awarded)
+                                    cup_date, received_on, points_awarded)
       SELECT ${idFor(c.id)}, ${taskId}, ${userId}, ${occurrence(n)}, ${c.completedAt}::timestamptz,
              ${c.deleted ? sql`now()` : null},
+             (${c.completedAt}::timestamptz AT TIME ZONE u.timezone)::date,
              (${c.completedAt}::timestamptz AT TIME ZONE u.timezone)::date, ${initial}
       FROM users u WHERE u.id = ${userId}`;
   }
@@ -117,8 +118,8 @@ describe('migración 0006', () => {
       const userId = await insertUser(sql);
       const taskId = await insertTask(sql, userId);
       const insert = (n: number, points: number) => sql`
-        INSERT INTO task_completions (id, task_id, user_id, occurrence_date, completed_at, cup_date, points_awarded)
-        VALUES (${randomUUID()}, ${taskId}, ${userId}, ${occurrence(n)}, now(), '2026-12-15', ${points})`;
+        INSERT INTO task_completions (id, task_id, user_id, occurrence_date, completed_at, cup_date, received_on, points_awarded)
+        VALUES (${randomUUID()}, ${taskId}, ${userId}, ${occurrence(n)}, now(), '2026-12-15', '2026-12-15', ${points})`;
       await expectViolation(insert(1, 2), 'task_completions_points_chk');
       await expectViolation(insert(2, -1), 'task_completions_points_chk');
       await insert(3, 0);

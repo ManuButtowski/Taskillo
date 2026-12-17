@@ -39,14 +39,16 @@ class TaskExceptionRow {
       kind: ExceptionKind.fromJson(json["kind"]),
       newDate: json["newDate"] as String?,
       newStartTime: json["newStartTime"] as String?,
-      newDurationMinutes: json["newDurationMinutes"] as int?,
+      newDurationMinutes: json["newDurationMinutes"] == null
+          ? null
+          : _readJsonInteger(json["newDurationMinutes"]),
       createdAt: DateTime.parse(json["createdAt"] as String).toUtc(),
       updatedAt: DateTime.parse(json["updatedAt"] as String).toUtc(),
       deletedAt: json["deletedAt"] == null
           ? null
           : DateTime.parse(json["deletedAt"] as String).toUtc(),
-      version: json["version"] as int,
-      serverSeq: json["serverSeq"] as int,
+      version: _readJsonInteger(json["version"]),
+      serverSeq: _readJsonInteger(json["serverSeq"]),
       additionalProperties: {
         for (final entry in json.entries)
           if (!_knownKeys.contains(entry.key)) entry.key: entry.value,
@@ -111,4 +113,14 @@ class TaskExceptionRow {
     "version": this.version,
     "serverSeq": this.serverSeq,
   };
+}
+
+int _readJsonInteger(Object? value) {
+  if (value is int) {
+    return value;
+  }
+  if (value is double && value.isFinite && value == value.toInt()) {
+    return value.toInt();
+  }
+  throw FormatException('Expected a JSON integer.', value);
 }

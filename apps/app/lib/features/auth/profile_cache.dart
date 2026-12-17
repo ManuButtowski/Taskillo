@@ -27,7 +27,14 @@ class SharedPreferencesProfileCache implements ProfileCache {
     final texto = _prefs.getString(_clave);
     if (texto == null) return null;
     try {
-      return User.fromJson(jsonDecode(texto) as Map<String, Object?>);
+      // Una copia guardada antes de la spec 008 no lleva los ajustes sociales:
+      // se leen apagados (lo más privado) hasta el siguiente GET /me, en vez de
+      // descartar el perfil.
+      return User.fromJson({
+        'socialEnabled': false,
+        'shareSchedule': false,
+        ...jsonDecode(texto) as Map<String, Object?>,
+      });
     } on Object {
       // Copia corrupta: se descarta en lugar de bloquear el arranque.
       await _prefs.remove(_clave);

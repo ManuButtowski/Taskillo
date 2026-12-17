@@ -118,6 +118,8 @@ const taskGroupDef: SyncEntityDef<TaskGroupRowValue, TaskGroupInputValue, TaskGr
     icon: r.icon,
     sortOrder: r.sortOrder,
     isVisibleInWidget: r.isVisibleInWidget,
+    isVisibleToFriends: r.isVisibleToFriends,
+    privateScheduleMode: r.privateScheduleMode,
     createdAt: iso(r.createdAt),
     updatedAt: iso(r.updatedAt),
     deletedAt: isoOrNull(r.deletedAt),
@@ -126,6 +128,9 @@ const taskGroupDef: SyncEntityDef<TaskGroupRowValue, TaskGroupInputValue, TaskGr
   }),
   // `isVisibleInWidget` ausente o null no se escribe ni se compara (spec 006, R14): en un alta
   // vale el DEFAULT TRUE y en una edición se conserva el valor guardado.
+  // Spec 008 (research R5): `isVisibleToFriends` y `privateScheduleMode` NUNCA se escriben desde
+  // el push (ni están en TaskGroupInput): un dispositivo atrasado no puede volver a hacer visible
+  // un grupo. Solo los cambia PATCH /groups/{groupId}/privacy (guardia en group-privacy.test.ts).
   toValues: (i) => ({
     name: i.name,
     colorHex: i.colorHex,
@@ -309,8 +314,11 @@ const taskExceptionDef: SyncEntityDef<TaskExceptionRowValue, TaskExceptionInputV
 };
 
 type TaskCompletionDb = typeof taskCompletions.$inferSelect;
-/** Entrada del completado tras `normalize`: lleva el día de copas que calcula el servidor. */
-type NormalizedCompletion = TaskCompletionInputValue & { cupDate?: string };
+/**
+ * Entrada del completado tras `normalize`: lleva el día de copas y el día de recepción que calcula
+ * el servidor.
+ */
+type NormalizedCompletion = TaskCompletionInputValue & { cupDate?: string; receivedOn?: string };
 
 const taskCompletionDef: SyncEntityDef<TaskCompletionRowValue, NormalizedCompletion, TaskCompletionDb> = {
   name: 'taskCompletion',
@@ -332,13 +340,14 @@ const taskCompletionDef: SyncEntityDef<TaskCompletionRowValue, NormalizedComplet
     version: r.version,
     serverSeq: Number(r.serverSeq),
   }),
-  // `cupDate` sale de `normalize` (nunca del cliente: no está en TaskCompletionInput). La copa no
-  // se escribe aquí: la reparte cups_recompute_day.
+  // `cupDate` y `receivedOn` salen de `normalize` (nunca del cliente: no están en
+  // TaskCompletionInput). La copa no se escribe aquí: la reparte cups_recompute_day.
   toValues: (i) => ({
     taskId: i.taskId,
     occurrenceDate: i.occurrenceDate,
     completedAt: new Date(i.completedAt),
     cupDate: i.cupDate,
+    receivedOn: i.receivedOn,
   }),
   // Sin completedAt: completar dos veces la misma ocurrencia es `unchanged` y conserva la
   // primera hora (SC-005).
@@ -346,15 +355,25 @@ const taskCompletionDef: SyncEntityDef<TaskCompletionRowValue, NormalizedComplet
   // completedAt = min(completedAt, now()) con el reloj del servidor, en milisegundos como la API.
   // Spec 007 (research R2): en la misma consulta, el día de copas con la zona del perfil vigente al
   // aplicar el cambio. Solo se escribe en un alta o al revivir: un completado vivo es `unchanged`.
+  // Spec 008 (research R4, FR-019): en la misma consulta, el día de hoy (now() de la base) en esa
+  // zona: el día en que el servidor recibe el alta o el revivir. Nunca sale de la entrada del
+  // cliente (se construye el objeto sin copiar campos desconocidos de `input`).
   normalize: async (tx, userId, _id, input) => {
-    const [row] = await selectRows<{ at: string; cup_date: string }>(
+    const [row] = await selectRows<{ at: string; cup_date: string; received_on: string }>(
       tx,
       sql`SELECT to_char(c.at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at,
-                 to_char((c.at AT TIME ZONE u.timezone)::date, 'YYYY-MM-DD') AS cup_date
+                 to_char((c.at AT TIME ZONE u.timezone)::date, 'YYYY-MM-DD') AS cup_date,
+                 to_char((now() AT TIME ZONE u.timezone)::date, 'YYYY-MM-DD') AS received_on
           FROM (SELECT date_trunc('milliseconds', LEAST(${input.completedAt}::timestamptz, now())) AS at) c
           JOIN users u ON u.id = ${userId}`,
     );
-    return { ...input, completedAt: row!.at, cupDate: row!.cup_date };
+    return {
+      taskId: input.taskId,
+      occurrenceDate: input.occurrenceDate,
+      completedAt: row!.at,
+      cupDate: row!.cup_date,
+      receivedOn: row!.received_on,
+    };
   },
   validate: async (tx, userId, id, i) => {
     if (id.toLowerCase() !== completionId(i.taskId, i.occurrenceDate)) return NOT_DERIVED;

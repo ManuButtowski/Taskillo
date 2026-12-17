@@ -42,6 +42,38 @@ function operaciones() {
   return { doc, ops };
 }
 
+/** Rutas sociales de la spec 008 (contracts/api.md §3 a §6) ya montadas. */
+const SOCIAL_ROUTES = [
+  'POST /api/v1/social/lookup',
+  'GET /api/v1/friends',
+  'POST /api/v1/friends/requests',
+  'POST /api/v1/friends/requests/{userId}/accept',
+  'POST /api/v1/friends/requests/{userId}/decline',
+  'DELETE /api/v1/friends/{userId}',
+  'GET /api/v1/blocks',
+  'POST /api/v1/blocks',
+  'DELETE /api/v1/blocks/{userId}',
+  'POST /api/v1/invites',
+  'GET /api/v1/invites',
+  'DELETE /api/v1/invites/{inviteId}',
+  'POST /api/v1/invites/preview',
+  'POST /api/v1/invites/accept',
+  'GET /api/v1/friends/{userId}/schedule',
+  'GET /api/v1/friends/ranking',
+  'GET /api/v1/friends/{userId}/cups',
+];
+
+/** Las que pueden dar el 404 uniforme y el 403 social_disabled (contracts/api.md §0). */
+const SOCIAL_404 = [
+  'POST /api/v1/social/lookup',
+  'POST /api/v1/friends/requests',
+  'POST /api/v1/friends/requests/{userId}/accept',
+  'POST /api/v1/invites/preview',
+  'POST /api/v1/invites/accept',
+  'GET /api/v1/friends/{userId}/schedule',
+  'GET /api/v1/friends/{userId}/cups',
+];
+
 const esErrorComun = (r: any) => r?.content?.['application/json']?.schema?.$ref === '#/components/schemas/Error';
 
 describe('cobertura de contracts/api.md (T019)', () => {
@@ -49,6 +81,7 @@ describe('cobertura de contracts/api.md (T019)', () => {
     // Spec 002: rutas de specs/002-grupos-y-sincronizacion/contracts/api.md (van como encabezados).
     // Spec 006: rutas de specs/006-widget-y-notificacion/contracts/api.md.
     // Spec 007: rutas de specs/007-gamificacion/contracts/api.md (§2-3).
+    // Spec 008: rutas de specs/008-social-y-privacidad/contracts/api.md (§2 a §6).
     const esperadas = [
       ...rutasDeApiMd(),
       'GET /api/v1/sync/pull',
@@ -57,6 +90,8 @@ describe('cobertura de contracts/api.md (T019)', () => {
       'DELETE /api/v1/me/push-token',
       'GET /api/v1/me/gamification',
       'PUT /api/v1/me/gamification/streak-goal',
+      'PATCH /api/v1/groups/{groupId}/privacy',
+      ...SOCIAL_ROUTES,
     ].sort();
     expect(esperadas.length).toBeGreaterThanOrEqual(15);
     expect(Object.keys(operaciones().ops).sort()).toEqual(esperadas);
@@ -64,7 +99,7 @@ describe('cobertura de contracts/api.md (T019)', () => {
 
   it('401 con el esquema de error común (y WWW-Authenticate) en todas las rutas Bearer', () => {
     const bearer = Object.entries(operaciones().ops).filter(([, op]) => op.security);
-    expect(bearer.length).toBe(13);
+    expect(bearer.length).toBe(14 + SOCIAL_ROUTES.length);
     for (const [clave, op] of bearer) {
       expect(esErrorComun(op.responses['401']), clave).toBe(true);
       expect(op.responses['401'].headers?.['WWW-Authenticate'], clave).toBeDefined();
@@ -99,6 +134,15 @@ describe('cobertura de contracts/api.md (T019)', () => {
       'POST /api/v1/me/password',
       'PUT /api/v1/me/push-token',
       'PUT /api/v1/me/gamification/streak-goal',
+      'PATCH /api/v1/groups/{groupId}/privacy',
+      'POST /api/v1/social/lookup',
+      'POST /api/v1/friends/requests',
+      'POST /api/v1/blocks',
+      'POST /api/v1/invites/preview',
+      'POST /api/v1/invites/accept',
+      'GET /api/v1/friends/{userId}/schedule',
+      'GET /api/v1/friends/ranking',
+      'GET /api/v1/friends/{userId}/cups',
     ];
     for (const clave of con422) expect(esErrorComun(ops[clave].responses['422']), clave).toBe(true);
   });
@@ -114,10 +158,27 @@ describe('cobertura de contracts/api.md (T019)', () => {
       'POST /api/v1/me/password',
       'PUT /api/v1/me/push-token',
       'DELETE /api/v1/me/push-token',
+      'PATCH /api/v1/groups/{groupId}/privacy',
+      ...SOCIAL_ROUTES,
     ];
     for (const clave of limitadas) {
       expect(esErrorComun(ops[clave].responses['429']), clave).toBe(true);
       expect(ops[clave].responses['429'].headers?.['Retry-After'], clave).toBeDefined();
+    }
+  });
+
+  it('spec 008: 404 y 403 con el esquema de error en las rutas sociales con destino; las idempotentes solo 204', () => {
+    const { ops } = operaciones();
+    for (const clave of [...SOCIAL_404, 'PATCH /api/v1/groups/{groupId}/privacy']) {
+      expect(esErrorComun(ops[clave].responses['404']), clave).toBe(true);
+    }
+    for (const clave of SOCIAL_404) expect(esErrorComun(ops[clave].responses['403']), clave).toBe(true);
+    expect(Object.keys(ops['POST /api/v1/blocks'].responses).sort()).toEqual(['204', '401', '422', '429']);
+    expect(Object.keys(ops['POST /api/v1/invites'].responses).sort()).toEqual(['201', '401', '403', '409', '429']);
+    // Las páginas sin Bearer de las invitaciones no son API de la app: fuera del contrato.
+    expect(Object.keys(operaciones().doc.paths)).not.toContain('/invitacion');
+    for (const clave of ['POST /api/v1/friends/requests/{userId}/decline', 'DELETE /api/v1/friends/{userId}', 'DELETE /api/v1/blocks/{userId}', 'DELETE /api/v1/invites/{inviteId}']) {
+      expect(Object.keys(ops[clave].responses).sort(), clave).toEqual(['204', '401', '429']);
     }
   });
 

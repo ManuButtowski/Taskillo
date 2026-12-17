@@ -13,6 +13,9 @@ export const UserSchema = z
     username: z.string(),
     displayName: z.string(),
     timezone: z.string(),
+    // Spec 008 (research R5): solo los ve el propio usuario.
+    socialEnabled: z.boolean().openapi({ description: 'Lo social encendido: los amigos pueden encontrarte y verte. Por defecto false.' }),
+    shareSchedule: z.boolean().openapi({ description: 'Compartir el cuadrante con los amigos. Solo actúa con socialEnabled. Por defecto false.' }),
   })
   .openapi('User');
 

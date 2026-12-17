@@ -10,7 +10,7 @@ class UpdateStreakGoalRequest {
     if (json.keys.any((key) => !_knownKeys.contains(key))) {
       throw ArgumentError('Unexpected JSON property.');
     }
-    return UpdateStreakGoalRequest(goal: json["goal"] as int);
+    return UpdateStreakGoalRequest(goal: _readJsonInteger(json["goal"]));
   }
 
   /// Entre 1 y `dailyCupCap`.
@@ -19,4 +19,14 @@ class UpdateStreakGoalRequest {
   static const _knownKeys = <String>{"goal"};
 
   Map<String, Object?> toJson() => {"goal": this.goal};
+}
+
+int _readJsonInteger(Object? value) {
+  if (value is int) {
+    return value;
+  }
+  if (value is double && value.isFinite && value == value.toInt()) {
+    return value.toInt();
+  }
+  throw FormatException('Expected a JSON integer.', value);
 }

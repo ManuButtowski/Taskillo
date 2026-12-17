@@ -11,7 +11,7 @@ class Tokens {
   factory Tokens.fromJson(Map<String, Object?> json) => Tokens(
     accessToken: json["accessToken"] as String,
     refreshToken: json["refreshToken"] as String,
-    expiresIn: json["expiresIn"] as int,
+    expiresIn: _readJsonInteger(json["expiresIn"]),
     additionalProperties: {
       for (final entry in json.entries)
         if (!_knownKeys.contains(entry.key)) entry.key: entry.value,
@@ -39,4 +39,14 @@ class Tokens {
     "refreshToken": this.refreshToken,
     "expiresIn": this.expiresIn,
   };
+}
+
+int _readJsonInteger(Object? value) {
+  if (value is int) {
+    return value;
+  }
+  if (value is double && value.isFinite && value == value.toInt()) {
+    return value.toInt();
+  }
+  throw FormatException('Expected a JSON integer.', value);
 }

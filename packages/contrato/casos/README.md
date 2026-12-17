@@ -75,3 +75,31 @@ Lo leen:
 - API: `apps/api/test/cups/casos.test.ts` (forma: fechas que existen, metas ascendentes,
   `longest ≥ current`). La 008 lo usará contra su implementación TS.
 - App: `apps/app/test/domain/cups/streaks_test.dart`, contra `computeStreak`.
+
+## `privacidad.json` (spec 008)
+
+Qué puede ver un amigo (`specs/008-social-y-privacidad/research.md`, R2, R3 y R12;
+`contracts/casos-compartidos.md`). Tres secciones, con el `esperado` revisado a mano:
+
+- `acceso`: tabla de verdad de `decideAccess`. Cada caso lleva la `ruta` (`lookup`, `request`,
+  `invite`, `accept`, `schedule`, `cups`), los `hechos` (`viewerSocial`, `targetExists`, `isSelf`,
+  `targetSocial`, `targetShare`, `friendship` en `none | pending_out | pending_in | declined_out |
+  declined_in | accepted`, `blockedByTarget`, `blockedByViewer`) y el `esperado` (`ok`,
+  `not_found`, `social_disabled`, `self`, `blocked_by_you`). El número del principio del nombre
+  es el del caso mínimo de `casos-compartidos.md` (1 a 12) que cubre.
+- `clasificacion`: el grupo de una tarea (`null` = sin grupo; si no, `vivo`, `visible` y `modo`
+  `BUSY | HIDDEN`) → `visible | busy | hidden`. Una vez cada combinación.
+- `cuadrante`: el cuadrante de un amigo en un `dia`: sus `grupos` (`clave`, `nombre`, `color`
+  `#RRGGBB`, `visible`, `modo` y `borrado` opcional), `tareas` (`clave`, `grupo`, `titulo`, `notas`,
+  `fecha` o `recurrencia` `{tipo, dias, desde, hasta}`, `hora`, `duracion`), `excepciones` (`tarea`,
+  `fecha` de la ocurrencia, `tipo` `SKIP | MOVE`, `nuevaFecha`, `nuevaHora`, `nuevaDuracion`), el
+  `esperado` exacto salvo los `id` (en el orden de R3) y `prohibido`: cadenas que no pueden
+  aparecer en el cuerpo en bruto (además de las que el oráculo reúne de la base).
+
+Lo leen:
+
+- API: `apps/api/test/social/casos.test.ts` (forma y reglas generales de cada sección; el esquema
+  está en `apps/api/test/social/privacidad.ts`) y, desde el bloque 2 de la 008, los tests de
+  `decideAccess` (`acceso`), `classifyTask` (`clasificacion`) y el cuadrante (`cuadrante`).
+- App: `apps/app/test/domain/social/classify_test.dart` (`clasificacion`), contra `classifyTask`,
+  para que el resumen "Qué ven tus amigos de ti" diga lo mismo que el servidor.

@@ -4,7 +4,7 @@ import { eq, sql } from 'drizzle-orm';
 import type { AppContext } from '../app.js';
 import { requireAuth, type AuthVariables } from '../auth/middleware.js';
 import { changePassword } from '../auth/password-reset.js';
-import { canonicalTimezone } from '../auth/registration.js';
+import { canonicalTimezone, publicUserColumns } from '../auth/registration.js';
 import { users } from '../db/schema.js';
 import { errorBody, jsonError, validationHook } from '../lib/errors.js';
 import { LIMITS } from '../lib/rate-limit.js';
@@ -30,7 +30,7 @@ const patchMeRoute = createRoute({
   method: 'patch',
   path: '/me',
   tags: ['Perfil'],
-  summary: 'Cambia el nombre visible y/o la zona horaria',
+  summary: 'Cambia el nombre visible, la zona horaria o los ajustes sociales',
   security,
   request: {
     body: {
@@ -48,10 +48,18 @@ const patchMeRoute = createRoute({
                   return tz ?? v;
                 })
                 .optional(),
+              // Spec 008 (research R5): independientes; compartir solo actúa con lo social encendido.
+              socialEnabled: z.boolean().optional(),
+              shareSchedule: z.boolean().optional(),
             })
-            .refine((v) => v.displayName !== undefined || v.timezone !== undefined, {
-              message: 'Indica al menos displayName o timezone.',
-            })
+            .refine(
+              (v) =>
+                v.displayName !== undefined ||
+                v.timezone !== undefined ||
+                v.socialEnabled !== undefined ||
+                v.shareSchedule !== undefined,
+              { message: 'Indica al menos displayName, timezone, socialEnabled o shareSchedule.' },
+            )
             .openapi('UpdateMeRequest'),
         },
       },
@@ -61,7 +69,7 @@ const patchMeRoute = createRoute({
     200: { description: 'Usuario actualizado', content: { 'application/json': { schema: UserResponseSchema } } },
     401: unauthorized,
     422: errorResponse(
-      'validation_error: cuerpo vacío, nombre no válido (de 1 a 100 caracteres) o zona que no es un identificador IANA',
+      'validation_error: cuerpo vacío, nombre no válido (de 1 a 100 caracteres), zona que no es un identificador IANA o ajuste social que no es booleano',
     ),
   },
 });
@@ -129,13 +137,7 @@ export function meRoutes(ctx: AppContext) {
     }
   });
 
-  const columns = {
-    id: users.id,
-    email: users.email,
-    username: users.username,
-    displayName: users.displayName,
-    timezone: users.timezone,
-  };
+  const columns = publicUserColumns;
 
   r.openapi(getMeRoute, async (c) => {
     const [user] = await ctx.db.select(columns).from(users).where(eq(users.id, c.get('userId')));
@@ -145,12 +147,14 @@ export function meRoutes(ctx: AppContext) {
   });
 
   r.openapi(patchMeRoute, async (c) => {
-    const { displayName, timezone } = c.req.valid('json');
+    const { displayName, timezone, socialEnabled, shareSchedule } = c.req.valid('json');
     const [user] = await ctx.db
       .update(users)
       .set({
         ...(displayName !== undefined ? { displayName } : {}),
         ...(timezone !== undefined ? { timezone } : {}),
+        ...(socialEnabled !== undefined ? { socialEnabled } : {}),
+        ...(shareSchedule !== undefined ? { shareSchedule } : {}),
         updatedAt: sql`now()`,
       })
       .where(eq(users.id, c.get('userId')))

@@ -13,6 +13,7 @@ import 'package:taskillo/core/token_store.dart';
 import 'package:taskillo/alarms/alarm_providers.dart';
 import 'package:taskillo/data/generated/exports.dart';
 import 'package:taskillo/data/local/local_session.dart';
+import 'package:taskillo/features/social/social_providers.dart';
 import 'package:taskillo/features/stats/gamification_repository.dart';
 import 'package:taskillo/features/tasks/pending_deletions.dart';
 import 'package:taskillo/features/today_widget/today_providers.dart';
@@ -129,6 +130,7 @@ final authRepositoryProvider = Provider<AuthRepository>(
     // Perezoso: el repositorio de cuenta no necesita las preferencias hasta
     // borrar lo local.
     clearGamification: () => ref.read(gamificationRepositoryProvider).clear(),
+    clearSocial: () => ref.read(socialCacheProvider).clear(),
   ),
 );
 
@@ -295,16 +297,55 @@ class SessionController extends Notifier<SessionState> {
 
   /// Cambia el nombre visible; la pantalla principal lo refleja al instante.
   Future<void> cambiarNombre(String displayName) async {
+    final antes = state;
     final user = await _repo.updateDisplayName(displayName);
-    state = SessionActive(user);
+    if (_mismaSesion(antes, user)) state = SessionActive(user);
   }
 
   /// Cambia la zona horaria. Si falla, la sesión y la copia del perfil no
   /// cambian; si va bien, las alarmas se reprograman (`alarmZoneWatcherProvider`).
   Future<void> cambiarZonaHoraria(String timezone) async {
+    final antes = state;
     final user = await _repo.updateTimezone(timezone);
-    state = SessionActive(user);
+    if (_mismaSesion(antes, user)) state = SessionActive(user);
   }
+
+  /// Cambia lo social y compartir el cuadrante (spec 008). Si falla (sin red,
+  /// 422...) lanza [AuthException] y nada cambia en local; si va bien, la
+  /// sesión y la copia del perfil llevan la respuesta del servidor.
+  Future<void> cambiarAjustesSociales({
+    bool? socialEnabled,
+    bool? shareSchedule,
+  }) async {
+    final antes = state;
+    final user = await _repo.updateSocialSettings(
+      socialEnabled: socialEnabled,
+      shareSchedule: shareSchedule,
+    );
+    if (_mismaSesion(antes, user)) state = SessionActive(user);
+  }
+
+  /// Relee el perfil del servidor (al volver a primer plano): un cambio de
+  /// los ajustes hecho en otro dispositivo se ve aquí. Nunca lanza; sin
+  /// sesión no pide nada y un perfil de otra cuenta no se aplica.
+  Future<void> refrescarPerfil() async {
+    final antes = state;
+    if (antes is! SessionActive) return;
+    try {
+      final user = await _repo.fetchMe();
+      if (!_mismaSesion(antes, user) || !identical(state, antes)) return;
+      await ref.read(profileCacheProvider).write(user);
+      if (identical(state, antes)) state = SessionActive(user);
+    } catch (e) {
+      debugPrint('sesión: no se pudo refrescar el perfil (${e.runtimeType})');
+    }
+  }
+
+  bool _mismaSesion(SessionState antes, User user) =>
+      antes is SessionActive &&
+      antes.user.id == user.id &&
+      state is SessionActive &&
+      (state as SessionActive).user.id == user.id;
 
   /// Cierra la sesión en todos los dispositivos. Si no hay red, falla y la
   /// sesión local sigue abierta.
@@ -320,9 +361,14 @@ class SessionController extends Notifier<SessionState> {
   /// Se para la sincronización pero **no** se borra la base local: si vuelve a
   /// entrar el mismo usuario, la cola pendiente sube; si entra otro, se borra
   /// al fijar el dueño. Si la sesión ya se cerró a propósito, no hace nada.
+  ///
+  /// Tras cada espera se comprueba `ref.mounted`: si el contenedor se desechó
+  /// a mitad (cierre de la app, fin de un test), no se usa el Ref (QA de cierre
+  /// de la 008, hallazgo 7).
   Future<void> sesionCaducada() async {
     if (state is SessionAnonymous) return;
     await _consumirAvisoPerdida();
+    if (!ref.mounted) return;
     ref.read(syncSchedulerProvider).stop();
     // Tokens y perfil, lo primero: una tarea de segundo plano ya abierta relee
     // el perfil bajo los arrendamientos `alarms` y `today` y, sin él, no vuelve
@@ -332,6 +378,7 @@ class SessionController extends Notifier<SessionState> {
     } catch (e) {
       debugPrint('sesión: no se pudo borrar la sesión local (${e.runtimeType})');
     }
+    if (!ref.mounted) return;
     // Sin sesión no debe sonar nada: ni en Android (alarmas ya programadas del
     // sistema) ni en un PC compartido, donde saldrían títulos de la cuenta
     // anterior. Se cancelan las alarmas, se vacía `scheduled_alarms` y se para
@@ -343,17 +390,21 @@ class SessionController extends Notifier<SessionState> {
     } catch (e) {
       debugPrint('alarmas: no se pudieron cancelar al caducar (${e.runtimeType})');
     }
+    if (!ref.mounted) return;
     try {
       await ref.read(alarmRenewalProvider).cancel();
     } catch (e) {
       debugPrint('alarmas: no se pudo cancelar la renovación (${e.runtimeType})');
     }
+    if (!ref.mounted) return;
     // La base se conserva (mismo usuario: la cola sube al volver a entrar):
     // el borrado pendiente se escribe ahora, no se pierde ni se escribe luego
     // en la base de otra cuenta.
     await ref.read(pendingDeletionsProvider.notifier).confirmar();
+    if (!ref.mounted) return;
     // La base se conserva, pero sin sesión sus tareas no se enseñan fuera.
     await ref.read(todayPublisherProvider).publishSignedOut();
+    if (!ref.mounted) return;
     state = const SessionAnonymous(caducada: true);
   }
 
@@ -373,6 +424,17 @@ class SessionController extends Notifier<SessionState> {
     if (guardado == null && state is SessionActive) await sesionCaducada();
   }
 }
+
+/// Al volver a primer plano relee el perfil del servidor
+/// ([SessionController.refrescarPerfil]; spec 008: los ajustes de privacidad
+/// cambiados en otro dispositivo). Lo vigila `TaskilloApp`.
+final profileRefreshWatcherProvider = Provider<void>((ref) {
+  final observador = _AlVolver(
+    () => unawaited(ref.read(sessionProvider.notifier).refrescarPerfil()),
+  );
+  WidgetsBinding.instance.addObserver(observador);
+  ref.onDispose(() => WidgetsBinding.instance.removeObserver(observador));
+});
 
 /// Al volver a primer plano comprueba que la sesión guardada sigue
 /// ([SessionController.comprobarSesionGuardada]). Lo vigila `TaskilloApp`.

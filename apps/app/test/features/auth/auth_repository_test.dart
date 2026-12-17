@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:taskillo/core/api_client.dart';
@@ -414,5 +416,50 @@ void main() {
       await repo.revocarPendiente();
       expect(pendiente.value, 'R1');
     });
+  });
+
+  // Guardia (QA de cierre de la 008, hallazgo 6): un PATCH /me que vuelve
+  // después de borrar lo local (cerrar o perder la sesión) no reescribe el
+  // perfil en disco. Mismo patrón en el nombre, la zona y los ajustes sociales.
+  for (final (nombre, cambiar) in <(String, Future<Object?> Function())>[
+    ('nombre', () => repo.updateDisplayName('Ana B')),
+    ('zona horaria', () => repo.updateTimezone('Europe/Lisbon')),
+    ('ajustes sociales', () => repo.updateSocialSettings(shareSchedule: true)),
+  ]) {
+    test('$nombre: el PATCH que vuelve tras borrar lo local no escribe el perfil', () async {
+      final suelta = Completer<void>();
+      montar((o) async {
+        if (o.method == 'PATCH' && o.path.endsWith('/me')) {
+          await suelta.future;
+          return json(200, {
+            'user': {...userJson(), 'socialEnabled': true, 'shareSchedule': true},
+          });
+        }
+        return sesion();
+      });
+      await repo.login(email: 'ana@ejemplo.com', password: 'secreta123');
+
+      final enVuelo = cambiar();
+      await Future<void>.delayed(Duration.zero);
+      await repo.clearLocal();
+      expect(cache.user, isNull);
+
+      suelta.complete();
+      await enVuelo;
+
+      expect(cache.user, isNull, reason: 'perfil en disco tras borrar lo local');
+    });
+  }
+
+  test('sin borrar lo local, el PATCH sí actualiza la copia del perfil', () async {
+    montar((o) async {
+      if (o.method == 'PATCH') {
+        return json(200, {'user': {...userJson(), 'displayName': 'Ana B'}});
+      }
+      return sesion();
+    });
+    await repo.login(email: 'ana@ejemplo.com', password: 'secreta123');
+    await repo.updateDisplayName('Ana B');
+    expect(cache.user!.displayName, 'Ana B');
   });
 }

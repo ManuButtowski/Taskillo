@@ -2,6 +2,7 @@
 // La 003 añade entidades: un valor en SYNC_ENTITIES, un campo opcional en PushChange y PushResult
 // y un array en PullResponse (FR-012).
 import { z } from '@hono/zod-openapi';
+import { PRIVATE_SCHEDULE_MODES } from '../db/schema.js';
 
 export const SYNC_ENTITIES = ['taskGroup', 'task', 'taskException', 'taskCompletion'] as const;
 export const SyncEntity = z.enum(SYNC_ENTITIES).openapi('SyncEntity');
@@ -31,7 +32,7 @@ export const MIN_DATE = '2000-01-01';
 export const MAX_DATE = '2100-12-31';
 
 /** Fecha de calendario YYYY-MM-DD existente (rechaza 2026-02-30) entre MIN_DATE y MAX_DATE. */
-const DateOnly = z.string().refine(
+export const DateOnly = z.string().refine(
   (v) => {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
     if (!m) return false;
@@ -90,6 +91,12 @@ export const TaskGroupRow = z
     icon: z.string().nullable(),
     sortOrder: z.number().int(),
     isVisibleInWidget: z.boolean(),
+    // Spec 008 (research R5): solo de bajada. Los cambia PATCH /groups/{groupId}/privacy; el push
+    // los ignora aunque lleguen (no están en TaskGroupInput).
+    isVisibleToFriends: z.boolean().openapi({ description: 'Visible para los amigos (título, hora y grupo). Por defecto false.' }),
+    privateScheduleMode: z.enum(PRIVATE_SCHEDULE_MODES).openapi({
+      description: 'Si el grupo no es visible: BUSY = sus tareas salen como OCUPADO; HIDDEN = no salen. Por defecto BUSY.',
+    }),
     createdAt: IsoDateTime,
     updatedAt: IsoDateTime,
     deletedAt: IsoDateTime.nullable(),

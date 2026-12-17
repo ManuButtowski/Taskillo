@@ -1,7 +1,7 @@
 // Esquema y carga de la batería compartida de rachas (`packages/contrato/casos/rachas.json`,
-// specs/007-gamificacion/contracts/casos-compartidos.md; research R3 y R4). En esta spec solo la
-// lee el test de forma (`casos.test.ts`) y la app (`streaks_test.dart`); la 008 la usará contra su
-// implementación TS.
+// specs/007-gamificacion/contracts/casos-compartidos.md; research R3 y R4). La
+// leen el test de forma (`casos.test.ts`), la app (`streaks_test.dart`) y, desde la 008, la
+// implementación TS (`apps/api/src/cups/streaks.ts`, `streaks.test.ts`).
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';

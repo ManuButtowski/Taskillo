@@ -2,6 +2,7 @@ import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/core/router.dart';
+import 'package:taskillo/data/generated/exports.dart' show User;
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/domain/occurrences/engine.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
@@ -149,7 +150,7 @@ void main() {
     expect(find.byKey(const Key('grupo-form-nombre')), findsOneWidget);
     expect(find.byKey(const Key('nav-rail')).hitTestable(), findsNothing);
 
-    const grupo = LocalTaskGroup(
+    const grupo = LocalTaskGroup(isVisibleToFriends: false, privateScheduleMode: 'BUSY', 
       id: 'g1',
       name: 'Casa',
       colorHex: '#3B82F6',
@@ -538,5 +539,202 @@ void main() {
 
       enElCalendario(tester);
     });
+  });
+
+  // Spec 008, T020 (research R7): `/invitacion#<token>` guarda el token en
+  // memoria y abre la vista previa; sin sesión pasa por el inicio de sesión y
+  // la retoma una sola vez.
+  group('/invitacion', () {
+    const token = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJ012-_xy';
+    Map<String, Handler> servidor() => {
+      'GET /me/sessions': (o) async => json(200, {'sessions': []}),
+      'POST /auth/login': (o) async =>
+          json(200, {'user': userJson(), 'tokens': tokensJson('A1', 'R1')}),
+      'POST /invites/preview': (o) async => json(200, {
+        'inviter': {'username': 'bea', 'displayName': 'Bea Ruiz'},
+        'relation': 'none',
+      }),
+    };
+
+    Iterable<Object?> vistas(AppDePrueba app) => app.adapter
+        .to('/invites/preview')
+        .map((r) => (r.data as Map)['token']);
+
+    testWidgets('con sesión: abre Social y la vista previa con el token', (
+      tester,
+    ) async {
+      final app = await montarApp(
+        tester,
+        usuario: usuarioEjemplo(),
+        handler: rutas(servidor()),
+      );
+      await ir(app, tester, '/invitacion#$token');
+
+      expect(find.byKey(const Key('pantalla-social')), findsOneWidget);
+      expect(pestana(tester), 3);
+      expect(find.byKey(const Key('pantalla-calendario')), findsNothing);
+      expect(find.text('Bea Ruiz te invita a ser su amigo.'), findsOneWidget);
+      expect(vistas(app), [token]);
+    });
+
+    testWidgets('un enlace sin token válido no abre nada', (tester) async {
+      final app = await montarApp(
+        tester,
+        usuario: usuarioEjemplo(),
+        handler: rutas(servidor()),
+      );
+      await ir(app, tester, '/invitacion#corto');
+
+      expect(find.byKey(const Key('pantalla-social')), findsOneWidget);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(vistas(app), isEmpty);
+    });
+
+    testWidgets('sin sesión: pasa por el inicio de sesión y la retoma una vez', (
+      tester,
+    ) async {
+      final app = await montarApp(tester, handler: rutas(servidor()));
+      await ir(app, tester, '/invitacion#$token');
+
+      expect(find.byKey(const Key('login-correo')), findsOneWidget);
+      expect(vistas(app), isEmpty);
+
+      await escribir(tester, 'login-correo', 'ana@ejemplo.com');
+      await escribir(tester, 'login-clave', 'una-clave-larga-1');
+      await tocar(tester, find.byKey(const Key('login-enviar')));
+
+      expect(find.text('Bea Ruiz te invita a ser su amigo.'), findsOneWidget);
+      expect(vistas(app), [token]);
+
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      await ir(app, tester, '/perfil');
+      await ir(app, tester, '/social');
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(vistas(app), [token]);
+    });
+  });
+
+  // Spec 008, T021.
+  testWidgets('/perfil/privacidad y /perfil/privacidad/bloqueados cuelgan de '
+      'Perfil, con la barra y la flecha atrás', (tester) async {
+    final app = await montarApp(
+      tester,
+      usuario: usuarioEjemplo(),
+      handler: rutas({
+        'GET /me/sessions': (o) async => json(200, {'sessions': []}),
+        'GET /blocks': (o) async => json(200, {'blocked': <Object?>[]}),
+      }),
+    );
+    await ir(app, tester, '/perfil');
+    await tester.tap(find.byKey(const Key('perfil-privacidad')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('pantalla-privacidad')), findsOneWidget);
+    expect(find.byKey(const Key('nav-rail')), findsOneWidget);
+    expect(pestana(tester), 4);
+
+    await ir(app, tester, '/perfil/privacidad/bloqueados');
+    expect(find.byKey(const Key('pantalla-bloqueados')), findsOneWidget);
+    expect(find.text('No has bloqueado a nadie'), findsOneWidget);
+    expect(pestana(tester), 4);
+    expect(find.byKey(const Key('pantalla-calendario')), findsNothing);
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('pantalla-privacidad')), findsOneWidget);
+  });
+
+  // Spec 008, T023.
+  testWidgets('/social/anadir y /social/solicitudes cuelgan de Social, con la '
+      'barra y la flecha atrás', (tester) async {
+    final app = await montarApp(
+      tester,
+      usuario: User.fromJson({
+        ...usuarioEjemplo().toJson(),
+        'socialEnabled': true,
+      }),
+      handler: rutas({
+        'GET /friends': (o) async => json(200, {
+          'friends': <Object?>[],
+          'incoming': <Object?>[],
+          'outgoing': <Object?>[],
+        }),
+        'GET /invites': (o) async => json(200, {'invites': <Object?>[]}),
+      }),
+    );
+    await ir(app, tester, '/social/anadir');
+    expect(find.byKey(const Key('pantalla-anadir-amigo')), findsOneWidget);
+    expect(pestana(tester), 3);
+    expect(find.byKey(const Key('pantalla-calendario')), findsNothing);
+
+    await ir(app, tester, '/social/solicitudes');
+    expect(find.byKey(const Key('pantalla-solicitudes')), findsOneWidget);
+    expect(find.byKey(const Key('solicitudes-vacio')), findsOneWidget);
+    expect(pestana(tester), 3);
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('pantalla-social')), findsOneWidget);
+  });
+
+  // Spec 008, T024.
+  testWidgets('/social/amigos/:userId y su /cuadrante cuelgan de Social, con '
+      'la barra y la flecha atrás', (tester) async {
+    const ana = '00000000-0000-4000-8000-0000000000a1';
+    final app = await montarApp(
+      tester,
+      usuario: User.fromJson({
+        ...usuarioEjemplo().toJson(),
+        'socialEnabled': true,
+      }),
+      handler: rutas({
+        'GET /friends': (o) async => json(200, {
+          'friends': [
+            {
+              'userId': ana,
+              'username': 'ana',
+              'displayName': 'Ana',
+              'sharesSchedule': true,
+            },
+          ],
+          'incoming': <Object?>[],
+          'outgoing': <Object?>[],
+        }),
+        'GET /friends/$ana/cups': (o) async => json(200, {
+          'period': 'week',
+          'from': '2026-12-14',
+          'to': '2026-12-20',
+          'total': 0,
+          'groups': <Object?>[],
+          'others': 0,
+        }),
+        'GET /friends/$ana/schedule': (o) async => json(200, {
+          'date': o.queryParameters['date'],
+          'items': <Object?>[],
+        }),
+        'GET /friends/ranking': (o) async => json(200, {
+          'period': 'week',
+          'from': '2026-12-14',
+          'to': '2026-12-20',
+          'lateDays': 7,
+          'entries': <Object?>[],
+        }),
+      }),
+    );
+    await ir(app, tester, '/social/amigos/$ana');
+    expect(find.byKey(const Key('pantalla-amigo')), findsOneWidget);
+    expect(titulo('Amigo'), findsOneWidget);
+    expect(pestana(tester), 3);
+    expect(find.byKey(const Key('pantalla-calendario')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('detalle-ver-cuadrante')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('pantalla-cuadrante-amigo')), findsOneWidget);
+    expect(titulo('Cuadrante'), findsOneWidget);
+    expect(pestana(tester), 3);
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('pantalla-amigo')), findsOneWidget);
   });
 }

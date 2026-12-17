@@ -79,6 +79,7 @@ function insertCompletion(taskId: string, userId: string, fields: Fields = {}) {
     occurrence_date: '2027-01-04',
     completed_at: '2027-01-04T10:00:00Z',
     cup_date: '2027-01-04', // spec 007: NOT NULL
+    received_on: '2027-01-04', // spec 008: NOT NULL
     ...fields,
   };
   return sql`INSERT INTO task_completions ${sql(row)} RETURNING *`;

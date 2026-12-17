@@ -84,6 +84,22 @@ abstract final class AppIcons {
   static const IconData logout = Symbols.logout_rounded;
   static const IconData allDevices = Symbols.devices_rounded;
 
+  // Social y privacidad (spec 008).
+  static const IconData privacy = Symbols.shield_person_rounded;
+  static const IconData block = Symbols.block_rounded;
+  static const IconData visible = Symbols.visibility_rounded;
+  static const IconData hidden = Symbols.visibility_off_rounded;
+  static const IconData busy = Symbols.event_busy_rounded;
+  static const IconData addFriend = Symbols.person_add_rounded;
+  static const IconData requests = Symbols.move_to_inbox_rounded;
+  static const IconData link = Symbols.link_rounded;
+  static const IconData copy = Symbols.content_copy_rounded;
+  static const IconData paste = Symbols.content_paste_rounded;
+  static const IconData search = Symbols.search_rounded;
+  static const IconData refresh = Symbols.refresh_rounded;
+  static const IconData ranking = Symbols.leaderboard_rounded;
+  static const IconData friends = Symbols.group_rounded;
+
   // Estado vacío por defecto.
   static const IconData empty = Symbols.event_available_rounded;
 }

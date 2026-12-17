@@ -100,6 +100,8 @@ class _Repo implements TasksRepository {
 
 final _grupos = [
   const LocalTaskGroup(
+    isVisibleToFriends: false,
+    privateScheduleMode: 'BUSY',
     id: 'g1',
     name: 'Casa',
     colorHex: '#16A34A',

@@ -6,7 +6,7 @@ import { createRegisterToken, purgeExpiredRegisterTokens } from '../auth/email-t
 import { buildTokens } from '../auth/issue.js';
 import { hashPassword, verifyPassword } from '../auth/passwords.js';
 import { createSession, DeviceIdConflictError, familyOfRefreshToken, rotateRefreshToken } from '../auth/sessions.js';
-import { completeRegistration } from '../auth/registration.js';
+import { completeRegistration, publicUserColumns } from '../auth/registration.js';
 import { users } from '../db/schema.js';
 import { errorBody, validationHook } from '../lib/errors.js';
 import { startMinDuration } from '../lib/min-duration.js';
@@ -200,14 +200,7 @@ export function authRoutes(ctx: AppContext) {
   r.openapi(loginRoute, async (c) => {
     const { email, password, device } = c.req.valid('json');
     const [row] = await ctx.db
-      .select({
-        id: users.id,
-        email: users.email,
-        username: users.username,
-        displayName: users.displayName,
-        timezone: users.timezone,
-        passwordHash: users.passwordHash,
-      })
+      .select({ ...publicUserColumns, passwordHash: users.passwordHash })
       .from(users)
       .where(eq(users.email, email))
       .limit(1);

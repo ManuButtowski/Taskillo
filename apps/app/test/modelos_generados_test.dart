@@ -19,6 +19,8 @@ Map<String, Object?> _fila({
   'icon': icon,
   'sortOrder': sortOrder,
   'isVisibleInWidget': true,
+  'isVisibleToFriends': false,
+  'privateScheduleMode': 'BUSY',
   'createdAt': '2026-12-01T10:00:00.000Z',
   'updatedAt': '2026-12-01T10:00:00.000Z',
   'deletedAt': deletedAt,
@@ -46,10 +48,14 @@ void main() {
         'username': 'ana',
         'displayName': 'Ana',
         'timezone': 'Europe/Madrid',
+        'socialEnabled': false,
+        'shareSchedule': true,
       },
       'tokens': {'accessToken': 'a', 'refreshToken': 'r', 'expiresIn': 900},
     });
     expect(r.user.username, 'ana');
+    expect(r.user.socialEnabled, isFalse);
+    expect(r.user.shareSchedule, isTrue);
     expect(r.tokens.expiresIn, 900);
   });
 

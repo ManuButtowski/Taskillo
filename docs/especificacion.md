@@ -440,6 +440,8 @@ CREATE TABLE task_completions (
     comment          TEXT,                           -- Fase 4
     photo_key        TEXT,                           -- Fase 4, clave en R2
     published_at     TIMESTAMPTZ,                    -- Fase 4: NULL = no publicado en el timeline
+    received_on      DATE NOT NULL,                  -- spec 008: día (zona del perfil) en que el servidor
+                                                     -- aplicó el alta o el revivir (FR-019)
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     deleted_at  TIMESTAMPTZ,                         -- desmarcar = borrado lógico
@@ -449,19 +451,51 @@ CREATE TABLE task_completions (
 );
 CREATE INDEX idx_completions_user_date ON task_completions(user_id, occurrence_date DESC) WHERE deleted_at IS NULL;
 
--- 8. AMISTADES (Fase 4)
+-- 8. AMISTADES (Fase 4; como quedó en la spec 008, migración 0007)
+-- 'declined': el rechazo no se nota (el emisor sigue viendo "sin respuesta"). El bloqueo NO es
+-- un estado: va en user_blocks (unilateral y puede ser mutuo).
 CREATE TABLE friendships (
     id            UUID PRIMARY KEY,
     requester_id  UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     addressee_id  UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    status        VARCHAR(10) NOT NULL CHECK (status IN ('pending','accepted','blocked')),
+    status        VARCHAR(10) NOT NULL CHECK (status IN ('pending','accepted','declined')),
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    accepted_at   TIMESTAMPTZ,                      -- no nulo si y solo si 'accepted'
     CHECK (requester_id <> addressee_id)
 );
 -- Una sola relación por pareja, sin importar quién la pidió
-CREATE UNIQUE INDEX uq_friendship_pair
+CREATE UNIQUE INDEX uq_friendships_pair
     ON friendships (LEAST(requester_id, addressee_id), GREATEST(requester_id, addressee_id));
+CREATE INDEX idx_friendships_requester ON friendships(requester_id, status);
+CREATE INDEX idx_friendships_addressee ON friendships(addressee_id, status);
+
+-- 8b. BLOQUEOS (spec 008)
+CREATE TABLE user_blocks (
+    blocker_id  UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    blocked_id  UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (blocker_id, blocked_id),
+    CHECK (blocker_id <> blocked_id)
+);
+CREATE INDEX idx_user_blocks_blocked ON user_blocks(blocked_id);
+
+-- 8c. INVITACIONES POR ENLACE (spec 008): uso único, 7 días, como mucho 5 activas.
+-- Solo se guarda el hash SHA-256 del token; el token viaja en el fragmento (#) del enlace.
+CREATE TABLE friend_invites (
+    id          UUID PRIMARY KEY,
+    inviter_id  UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash  TEXT NOT NULL UNIQUE CHECK (token_hash ~ '^[0-9a-f]{64}$'),
+    expires_at  TIMESTAMPTZ NOT NULL,
+    revoked_at  TIMESTAMPTZ,
+    used_at     TIMESTAMPTZ,
+    used_by     UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CHECK (expires_at > created_at),
+    CHECK (used_by IS NULL OR used_at IS NOT NULL)
+);
+CREATE INDEX idx_friend_invites_inviter ON friend_invites(inviter_id)
+    WHERE revoked_at IS NULL AND used_at IS NULL;
 
 -- 9. ME GUSTA EN PUBLICACIONES (Fase 4)
 CREATE TABLE post_likes (
@@ -489,6 +523,7 @@ CREATE INDEX idx_completions_published ON task_completions(user_id, published_at
 
 - **Grupo del completado.** La v1.0 copiaba `group_id` en cada completado. Lo quito: el grupo se obtiene de la tarea. ✅ **DECIDIDO (2026-11-24):** si una tarea cambia de grupo, sus copas pasadas pasan al grupo nuevo.
 - **Racha.** (Spec 007) La racha no se guarda: se deriva al leer de los totales de copas por día y del historial de la meta diaria (tabla `streak_goals`), sin proceso diario. Los campos de racha y `daily_streak_goal` que aparecían en el bloque de `users` de la Fase 3 se han retirado de ese bloque: los sustituye ese historial.
+- **Lo social (spec 008).** `users.social_enabled`, `users.share_schedule`, `task_groups.is_visible_to_friends` y `task_groups.private_schedule_mode` no existían antes de la 008 (las crea la migración 0007, todas apagadas o `BUSY` por defecto). La privacidad de un grupo se cambia por `PATCH /groups/{id}/privacy` con red; el `push` de la sincronización ignora esos dos campos. Las tablas `friendships`, `user_blocks` y `friend_invites` no viajan por `/sync`: todo lo social va por rutas REST directas.
 - **Movimientos.** Una ocurrencia movida conserva su `occurrence_date` original en el completado, así el vínculo con la plantilla no se rompe.
 
 ### 5.3. Cálculo de ocurrencias
@@ -520,7 +555,7 @@ Cuando el usuario A pide el cuadrante del amigo B para la fecha D:
 
 1. Comprobar que existe amistad `accepted` entre A y B, y que B tiene `social_enabled` y `share_schedule` activos. Si no, `404` (no se revela si B existe).
 2. Calcular las ocurrencias de B en D (§5.3) y, para cada una con hora:
-   - Grupo visible → `{ title, start, duration, group_name, color_hex }`.
+   - Grupo visible → `{ id: <aleatorio por petición>, title, start, duration, group_name, color_hex, masked: false }` (spec 008: también con id aleatorio).
    - Grupo no visible y `BUSY` → `{ id: <aleatorio por petición>, title: "OCUPADO", start, duration, color_hex: "#9CA3AF", masked: true }`, sin `group_id`, `task_id` ni notas. `duration` es `null` si la tarea no tiene duración; el amigo ve entonces una marca "OCUPADO" a esa hora.
    - Grupo no visible y `HIDDEN` → no se incluye.
    - Tarea sin grupo → se trata como no visible y `BUSY`. ✅ **DECIDIDO 2026-11-24** (lo más privado por defecto).
@@ -528,6 +563,13 @@ Cuando el usuario A pide el cuadrante del amigo B para la fecha D:
 4. Las fotos de completados se sirven con URLs prefirmadas de corta duración, solo tras pasar este filtro.
 
 Los tests de QA comprueban el **cuerpo de la respuesta HTTP**, no la pantalla: una tarea `HIDDEN` no debe aparecer en ningún campo del JSON.
+
+**Cómo quedó en la spec 008** (research R2 a R4 de `specs/008-social-y-privacidad/`):
+
+- **404 uniforme.** Todas las rutas sobre otro usuario (buscar, solicitar, invitación, cuadrante, desglose) responden el mismo 404 con el mismo cuerpo y las mismas cabeceras para "no existe", "apagado", "bloqueado", "no es amigo" y "no comparte", tras el mismo suelo de tiempo; las escrituras sobre relaciones son idempotentes (204 siempre).
+- **Ids aleatorios en todos los elementos**, también en los visibles: ningún id del cuadrante de un amigo es un id real de la base. Los visibles llevan `title`, `groupName` y `colorHex`; los ocupados, `title: "OCUPADO"` y `colorHex: "#9CA3AF"`, sin grupo.
+- **Validación estricta de salida**: cada respuesta con datos de otra persona se valida con un esquema cerrado antes de enviarse; un campo de más es un 500, no una fuga.
+- **Ranking (FR-019)**: solo cuentan las copas con `received_on - cup_date <= RANKING_LATE_DAYS` (7 por defecto), para todos los miembros, incluido uno mismo; las estadísticas propias cuentan todas.
 
 ---
 

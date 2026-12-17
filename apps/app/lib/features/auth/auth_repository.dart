@@ -36,6 +36,7 @@ class AuthRepository {
     this._hayRed,
     this.pendingRevocation,
     this.clearGamification,
+    this.clearSocial,
   }) : _newDeviceId = newDeviceId ?? (() => const Uuid().v7());
 
   final Dio dio;
@@ -60,6 +61,10 @@ class AuthRepository {
   /// Borra la copia local de los ajustes de gamificación (spec 007), con el
   /// perfil al terminar la sesión. Sin ella (tests, otros motores), no se toca.
   final Future<void> Function()? clearGamification;
+
+  /// Borra la copia social (spec 008, research R6), con el perfil al terminar
+  /// la sesión. Sin ella (tests, otros motores), no se toca.
+  final Future<void> Function()? clearSocial;
 
   Future<void>? _revocando;
 
@@ -117,28 +122,68 @@ class AuthRepository {
     });
   }
 
+  /// Sube cada vez que se borra lo local ([clearLocal]): una respuesta que
+  /// llega después (un PATCH /me en vuelo al cerrar o perder la sesión) no
+  /// vuelve a escribir el perfil en disco (QA de cierre de la 008, hallazgo 6).
+  int _localEpoch = 0;
+
+  /// Escribe la copia del perfil si no se ha borrado lo local desde [epoch].
+  Future<void> _guardarPerfil(User user, int epoch) async {
+    if (epoch == _localEpoch) await cache.write(user);
+  }
+
   /// Cambia el nombre visible y actualiza la copia local del perfil.
   Future<User> updateDisplayName(String displayName) => _llamar(() async {
+        final epoch = _localEpoch;
         final r = await dio.patch<Map<String, Object?>>(
           '/me',
           data: UpdateMeRequest(displayName: displayName).toJson(),
         );
         final user = UserResponse.fromJson(r.data!).user;
-        await cache.write(user);
+        await _guardarPerfil(user, epoch);
         return user;
       });
 
   /// Cambia la zona horaria y actualiza la copia local del perfil, que es la
   /// que lee la renovación de alarmas en segundo plano (research R10).
   Future<User> updateTimezone(String timezone) => _llamar(() async {
+        final epoch = _localEpoch;
         final r = await dio.patch<Map<String, Object?>>(
           '/me',
           data: UpdateMeRequest(timezone: timezone).toJson(),
         );
         final user = UserResponse.fromJson(r.data!).user;
-        await cache.write(user);
+        await _guardarPerfil(user, epoch);
         return user;
       });
+
+  /// Cambia lo social y compartir el cuadrante (spec 008, research R12). La
+  /// copia del perfil solo cambia con la respuesta del servidor; si lo social
+  /// queda apagado, se borra también la copia social.
+  Future<User> updateSocialSettings({
+    bool? socialEnabled,
+    bool? shareSchedule,
+  }) => _llamar(() async {
+    final epoch = _localEpoch;
+    final r = await dio.patch<Map<String, Object?>>(
+      '/me',
+      data: UpdateMeRequest(
+        socialEnabled: socialEnabled,
+        shareSchedule: shareSchedule,
+      ).toJson(),
+    );
+    final user = UserResponse.fromJson(r.data!).user;
+    await _guardarPerfil(user, epoch);
+    if (!user.socialEnabled) await clearSocial?.call();
+    return user;
+  });
+
+  /// `GET /me`: el perfil del servidor (un cambio hecho en otro dispositivo).
+  /// No escribe nada: quien llama comprueba que sigue siendo la misma sesión.
+  Future<User> fetchMe() => _llamar(() async {
+    final r = await dio.get<Map<String, Object?>>('/me');
+    return UserResponse.fromJson(r.data!).user;
+  });
 
   /// Cambia la contraseña. El servidor cierra las demás sesiones; la de este
   /// dispositivo sigue abierta.
@@ -330,13 +375,15 @@ class AuthRepository {
     }
   }
 
-  /// Borra tokens, perfil cacheado, registro de avisos y copia de gamificación
-  /// (sin avisar al servidor).
+  /// Borra tokens, perfil cacheado, registro de avisos y copias de
+  /// gamificación y social (sin avisar al servidor).
   Future<void> clearLocal() async {
+    _localEpoch++;
     await tokens.clear();
     await cache.clear();
     await push.clear();
     await clearGamification?.call();
+    await clearSocial?.call();
   }
 
   /// Envía la petición con un UUIDv7 de dispositivo nuevo; ante

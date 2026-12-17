@@ -11,7 +11,7 @@ class StreakGoalPeriod {
   factory StreakGoalPeriod.fromJson(Map<String, Object?> json) =>
       StreakGoalPeriod(
         effectiveFrom: json["effectiveFrom"] as String,
-        goal: json["goal"] as int,
+        goal: _readJsonInteger(json["goal"]),
         additionalProperties: {
           for (final entry in json.entries)
             if (!_knownKeys.contains(entry.key)) entry.key: entry.value,
@@ -32,4 +32,14 @@ class StreakGoalPeriod {
     "effectiveFrom": this.effectiveFrom,
     "goal": this.goal,
   };
+}
+
+int _readJsonInteger(Object? value) {
+  if (value is int) {
+    return value;
+  }
+  if (value is double && value.isFinite && value == value.toInt()) {
+    return value.toInt();
+  }
+  throw FormatException('Expected a JSON integer.', value);
 }

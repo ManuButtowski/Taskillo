@@ -28,6 +28,8 @@ const app = createApp({
   limiter,
   pushSender,
   dailyCupCap: config.DAILY_CUP_CAP,
+  rankingLateDays: config.RANKING_LATE_DAYS,
+  androidAppLinkSha256: config.ANDROID_APP_LINK_SHA256,
 });
 
 const server = serve({ fetch: app.fetch, port: config.PORT }, (info) => {

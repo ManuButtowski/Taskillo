@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:taskillo/core/router.dart';
 import 'package:taskillo/core/theme.dart';
 import 'package:taskillo/data/generated/exports.dart' show User;
 import 'package:taskillo/data/local/database.dart';
@@ -47,6 +48,8 @@ const _largo =
     'Preparar la presentación trimestral con las cifras de ventas de todo el equipo';
 
 const _grupoLargo = LocalTaskGroup(
+  isVisibleToFriends: false,
+  privateScheduleMode: 'BUSY',
   id: 'largo',
   name: 'Proyectos personales de bricolaje y reformas',
   colorHex: '#0E7490',
@@ -257,7 +260,168 @@ User _usuarioLargo() => User.fromJson({
   'username': 'maria_fernandez_fuente',
   'displayName': 'María Fernández de la Fuente Rodríguez',
   'timezone': 'Europe/Madrid',
+  'socialEnabled': false,
+  'shareSchedule': false,
 });
+
+// --- Social (spec 008, T025) ------------------------------------------------
+
+const _amigoId = '00000000-0000-4000-8000-0000000000a1';
+
+/// 30 caracteres, el máximo de un nombre de usuario.
+const _usuarioSocial = 'maria_fernandez_de_la_fuente_r';
+
+/// 100 caracteres, el máximo de un nombre visible.
+const _nombreSocial =
+    'María Fernández de la Fuente Rodríguez, de Castilla y León, '
+    'ingeniera de caminos, canales y puertos.';
+
+Map<String, Object?> _persona(String id) => {
+  'userId': id,
+  'username': _usuarioSocial,
+  'displayName': _nombreSocial,
+};
+
+Future<AppDePrueba> _appSocial(WidgetTester tester) {
+  assert(_usuarioSocial.length == 30 && _nombreSocial.length == 100);
+  return _app(
+    tester,
+    usuario: User.fromJson({
+      ..._usuarioLargo().toJson(),
+      'socialEnabled': true,
+      'shareSchedule': true,
+    }),
+    rutasExtra: {
+      'GET /friends': (o) async => json(200, {
+        'friends': [
+          {..._persona(_amigoId), 'sharesSchedule': true},
+          {
+            ..._persona('00000000-0000-4000-8000-0000000000a2'),
+            'sharesSchedule': false,
+          },
+        ],
+        'incoming': [
+          {
+            ..._persona('00000000-0000-4000-8000-0000000000b1'),
+            'sentAt': '2026-12-08T09:00:00.000Z',
+          },
+        ],
+        'outgoing': [
+          {
+            'userId': '00000000-0000-4000-8000-0000000000c1',
+            'username': _usuarioSocial,
+            'sentAt': '2026-12-08T09:00:00.000Z',
+          },
+        ],
+      }),
+      'GET /friends/ranking': (o) async => json(200, {
+        'period': o.queryParameters['period'],
+        'from': '2026-12-07',
+        'to': '2026-12-13',
+        'lateDays': 7,
+        'entries': [
+          {
+            ..._persona(_amigoId),
+            'isMe': false,
+            'position': 1,
+            'cups': 120,
+            'currentStreak': 45,
+          },
+          {
+            'userId': 'u1',
+            'username': _usuarioLargo().username,
+            'displayName': _usuarioLargo().displayName,
+            'isMe': true,
+            'position': 2,
+            'cups': 99,
+            'currentStreak': 3,
+          },
+        ],
+      }),
+      'GET /friends/$_amigoId/cups': (o) async => json(200, {
+        'period': 'week',
+        'from': '2026-12-07',
+        'to': '2026-12-13',
+        'total': 120,
+        'groups': [
+          {'name': _grupoLargo.name, 'colorHex': '#0E7490', 'cups': 100},
+          {'name': 'Casa', 'colorHex': '#168F3F', 'cups': 10},
+        ],
+        'others': 10,
+      }),
+      'GET /friends/$_amigoId/schedule': (o) async => json(200, {
+        'date': o.queryParameters['date'],
+        'items': [
+          {
+            'id': 'v1',
+            'date': o.queryParameters['date'],
+            'startTime': '09:00',
+            'durationMinutes': 60,
+            'masked': false,
+            'title': _largo,
+            'groupName': _grupoLargo.name,
+            'colorHex': '#0E7490',
+          },
+          {
+            'id': 'o1',
+            'date': o.queryParameters['date'],
+            'startTime': '10:00',
+            'durationMinutes': 90,
+            'masked': true,
+            'title': 'OCUPADO',
+            'colorHex': '#9CA3AF',
+          },
+          {
+            'id': 'o2',
+            'date': o.queryParameters['date'],
+            'startTime': '12:30',
+            'durationMinutes': null,
+            'masked': true,
+            'title': 'OCUPADO',
+            'colorHex': '#9CA3AF',
+          },
+        ],
+      }),
+      'POST /social/lookup': (o) async => json(200, {
+        'user': {
+          'username': _usuarioSocial,
+          'displayName': _nombreSocial,
+          'relation': 'none',
+        },
+      }),
+      'POST /invites': (o) async => json(201, {
+        'invite': {
+          'id': 'inv1',
+          'url': 'https://taskillo.test/invitacion#AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcde',
+          'token': 'AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcde',
+          'expiresAt': '2026-12-16T09:00:00.000Z',
+        },
+      }),
+      'GET /invites': (o) async => json(200, {
+        'invites': [
+          {
+            'id': 'inv1',
+            'createdAt': '2026-12-09T09:00:00.000Z',
+            'expiresAt': '2026-12-16T09:00:00.000Z',
+          },
+        ],
+      }),
+      'GET /blocks': (o) async => json(200, {
+        'blocked': [
+          {
+            'userId': '00000000-0000-4000-8000-0000000000d1',
+            'username': _usuarioSocial,
+          },
+        ],
+      }),
+    },
+  );
+}
+
+Future<void> _ir(AppDePrueba a, WidgetTester tester, String ruta) async {
+  a.container.read(routerProvider).go(ruta);
+  await tester.pumpAndSettle();
+}
 
 const _pestanas = ['Calendario', 'Cuadrante', 'Grupos', 'Social', 'Perfil'];
 
@@ -709,9 +873,105 @@ void main() {
             )
             .first,
       );
-      await tocar(tester, interruptor);
+      // Centrado: con la entrada a Privacidad (spec 008), `tocar` lo alineaba
+      // arriba, bajo la barra, y el toque caía en otro sitio.
+      await Scrollable.ensureVisible(
+        tester.element(interruptor),
+        alignment: 0.5,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(interruptor);
+      await tester.pumpAndSettle();
+      // El aviso sale bajo el interruptor; con la entrada a Privacidad (spec
+      // 008) puede quedar fuera de la vista.
+      await tester.scrollUntilVisible(
+        find.textContaining('ajustes del sistema'),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('perfil-una-columna')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       expect(find.textContaining('ajustes del sistema'), findsOneWidget);
       await _comprobar(tester, 'Perfil, notificación denegada');
+    });
+
+    // Spec 008, T025: pantallas sociales con nombres de usuario de 30
+    // caracteres y nombres visibles de 100.
+    _enLosDosTemas('Social: ranking, amigos y solicitudes', (
+      tester,
+      brillo,
+    ) async {
+      final a = await _appSocial(tester);
+      await irAPestana(tester, 'Social');
+      expect(find.byKey(const Key('vista-ranking')), findsOneWidget);
+      await _comprobar(tester, 'Social, ranking');
+      await _alFinal(tester, find.byKey(const Key('vista-ranking')));
+      await _comprobar(tester, 'Social, ranking abajo');
+      await tocar(tester, find.text('Amigos'));
+      expect(find.byKey(const Key('vista-amigos')), findsOneWidget);
+      await _comprobar(tester, 'Social, amigos');
+      await _ir(a, tester, '/social/solicitudes');
+      await _comprobar(tester, 'Solicitudes');
+      await _alFinal(tester, find.byKey(const Key('pantalla-solicitudes')));
+      await _comprobar(tester, 'Solicitudes, abajo');
+    });
+
+    _enLosDosTemas('Social: añadir amigo', (tester, brillo) async {
+      final a = await _appSocial(tester);
+      await _ir(a, tester, '/social/anadir');
+      await escribir(tester, 'anadir-usuario', _usuarioSocial);
+      await tocar(tester, find.byKey(const Key('anadir-buscar')));
+      expect(find.byKey(const Key('anadir-resultado')), findsOneWidget);
+      await _comprobar(tester, 'Añadir amigo, resultado');
+      await tocar(tester, find.byKey(const Key('invitacion-crear')));
+      await _alFinal(tester, find.byKey(const Key('pantalla-anadir-amigo')));
+      await _comprobar(tester, 'Añadir amigo, abajo');
+    });
+
+    _enLosDosTemas('Social: detalle y cuadrante de un amigo', (
+      tester,
+      brillo,
+    ) async {
+      final a = await _appSocial(tester);
+      await _ir(a, tester, '/social/amigos/$_amigoId');
+      expect(find.byKey(const Key('pantalla-amigo')), findsOneWidget);
+      await _comprobar(tester, 'detalle del amigo');
+      await _alFinal(tester, find.byKey(const Key('pantalla-amigo')));
+      await _comprobar(tester, 'detalle del amigo, abajo');
+      await _ir(a, tester, '/social/amigos/$_amigoId/cuadrante');
+      expect(
+        find.byKey(const Key('cuadrante-amigo-bloque-o1')),
+        findsOneWidget,
+      );
+      await _comprobar(tester, 'cuadrante del amigo');
+    });
+
+    _enLosDosTemas('Privacidad y Bloqueados', (tester, brillo) async {
+      final a = await _appSocial(tester);
+      for (final g in [...gruposLamina, _grupoLargo]) {
+        await a.db
+            .into(a.db.taskGroups)
+            .insert(
+              TaskGroupsCompanion.insert(
+                id: g.id,
+                name: g.name,
+                colorHex: g.colorHex,
+                icon: Value(g.icon),
+                sortOrder: g.sortOrder,
+              ),
+            );
+      }
+      await _ir(a, tester, '/perfil/privacidad');
+      expect(find.byKey(const Key('pantalla-privacidad')), findsOneWidget);
+      await _comprobar(tester, 'Privacidad');
+      await _alFinal(tester, find.byKey(const Key('pantalla-privacidad')));
+      await _comprobar(tester, 'Privacidad, abajo');
+      await _ir(a, tester, '/perfil/privacidad/bloqueados');
+      expect(find.text('@$_usuarioSocial'), findsOneWidget);
+      await _comprobar(tester, 'Bloqueados');
     });
 
     _enLosDosTemas('inicio de sesión y registro', (tester, brillo) async {

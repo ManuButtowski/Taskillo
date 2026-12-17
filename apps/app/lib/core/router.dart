@@ -9,9 +9,15 @@ import 'package:taskillo/features/auth/register_screen.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/features/groups/group_form.dart';
 import 'package:taskillo/features/groups/groups_screen.dart';
+import 'package:taskillo/features/profile/privacy_screen.dart';
 import 'package:taskillo/features/profile/profile_screen.dart';
 import 'package:taskillo/features/schedule/calendar_screen.dart';
 import 'package:taskillo/features/schedule/day_screen.dart';
+import 'package:taskillo/features/social/invite_link.dart';
+import 'package:taskillo/features/social/add_friend_screen.dart';
+import 'package:taskillo/features/social/friend_detail_screen.dart';
+import 'package:taskillo/features/social/friend_schedule_screen.dart';
+import 'package:taskillo/features/social/requests_screen.dart';
 import 'package:taskillo/features/social/social_screen.dart';
 import 'package:taskillo/features/stats/stats_screen.dart';
 import 'package:taskillo/features/templates/templates_screen.dart';
@@ -37,6 +43,21 @@ final routerProvider = Provider<GoRouter>((ref) {
     refreshListenable: cambios,
     redirect: (context, state) {
       final sesion = ref.read(sessionProvider);
+      // Enlace de invitación (spec 008, research R7): el token del fragmento
+      // se guarda solo en memoria y la vista previa la abre el armazón con
+      // sesión (`PendingInviteListener`); sin sesión, tras iniciarla.
+      if (state.uri.path == '/invitacion') {
+        final token = parseInviteToken(
+          state.uri.fragment,
+          origin: inviteOrigin,
+        );
+        if (token != null) ref.read(pendingInviteProvider).hold(token);
+        return switch (sesion) {
+          SessionLoading() => '/cargando',
+          SessionAnonymous() => '/entrar',
+          SessionActive() => '/social',
+        };
+      }
       final ruta = state.matchedLocation;
       return switch (sesion) {
         SessionLoading() => ruta == '/cargando' ? null : '/cargando',
@@ -102,7 +123,33 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
           StatefulShellBranch(
             routes: [
-              GoRoute(path: '/social', builder: (_, _) => const SocialScreen()),
+              GoRoute(
+                path: '/social',
+                builder: (_, _) => const SocialScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'anadir',
+                    builder: (_, _) => const AddFriendScreen(),
+                  ),
+                  GoRoute(
+                    path: 'solicitudes',
+                    builder: (_, _) => const RequestsScreen(),
+                  ),
+                  GoRoute(
+                    path: 'amigos/:userId',
+                    builder: (_, s) =>
+                        FriendDetailScreen(userId: s.pathParameters['userId']!),
+                    routes: [
+                      GoRoute(
+                        path: 'cuadrante',
+                        builder: (_, s) => FriendScheduleScreen(
+                          userId: s.pathParameters['userId']!,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ],
           ),
           StatefulShellBranch(
@@ -115,6 +162,16 @@ final routerProvider = Provider<GoRouter>((ref) {
                     path: 'estadisticas',
                     builder: (_, _) => const StatsScreen(),
                   ),
+                  GoRoute(
+                    path: 'privacidad',
+                    builder: (_, _) => const PrivacyScreen(),
+                    routes: [
+                      GoRoute(
+                        path: 'bloqueados',
+                        builder: (_, _) => const BlockedUsersScreen(),
+                      ),
+                    ],
+                  ),
                 ],
               ),
             ],
@@ -123,6 +180,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       // Enlaces antiguos: el calendario es ahora la pantalla de inicio.
       GoRoute(path: '/calendario', redirect: (_, _) => '/'),
+      // La resuelve el redirect global; esta entrada solo evita la página de error.
+      GoRoute(path: '/invitacion', redirect: (_, _) => '/social'),
       GoRoute(path: '/cargando', builder: (_, _) => const LoadingScreen()),
       GoRoute(path: '/entrar', builder: (_, _) => const LoginScreen()),
       GoRoute(path: '/registro', builder: (_, _) => const RegisterScreen()),

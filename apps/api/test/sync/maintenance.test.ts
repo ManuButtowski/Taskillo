@@ -199,8 +199,8 @@ describe('spec 007: la purga no borra copas', () => {
     const id = randomUUID();
     const day = new Date(Date.UTC(2026, 0, 1) + ++occ * 86_400_000).toISOString().slice(0, 10);
     await main.client`
-      INSERT INTO task_completions (id, task_id, user_id, occurrence_date, completed_at, cup_date, points_awarded)
-      VALUES (${id}, ${taskId}, ${userId}, ${day}, now() - interval '200 days', ${day}, ${deletedDaysAgo === undefined ? 1 : 0})`;
+      INSERT INTO task_completions (id, task_id, user_id, occurrence_date, completed_at, cup_date, received_on, points_awarded)
+      VALUES (${id}, ${taskId}, ${userId}, ${day}, now() - interval '200 days', ${day}, ${day}, ${deletedDaysAgo === undefined ? 1 : 0})`;
     if (deletedDaysAgo !== undefined) {
       await main.client`UPDATE task_completions SET deleted_at = now() - make_interval(days => ${deletedDaysAgo})
                         WHERE id = ${id}`;
@@ -316,6 +316,35 @@ describe('purga de sesiones rotadas (P6)', () => {
   });
 });
 
+describe('spec 008: purga de invitaciones', () => {
+  async function invite(userId: string, set: string) {
+    const id = randomUUID();
+    const hash = randomUUID().replace(/-/g, '').padEnd(64, '0');
+    await main.client`INSERT INTO friend_invites (id, inviter_id, token_hash, created_at, expires_at)
+                      VALUES (${id}, ${userId}, ${hash}, now() - interval '100 days', now() + interval '1 day')`;
+    await main.client.unsafe(`UPDATE friend_invites SET ${set} WHERE id = '${id}'`);
+    return id;
+  }
+
+  it('borra las caducadas, usadas o revocadas hace más de 30 días y conserva el resto', async () => {
+    const u = await insertUser();
+    const other = await insertUser();
+    const keep = [
+      await invite(u, `expires_at = now() + interval '6 days'`),
+      await invite(u, `expires_at = now() - interval '29 days'`),
+      await invite(u, `revoked_at = now() - interval '29 days'`),
+      await invite(u, `used_at = now() - interval '29 days', used_by = '${other}'`),
+    ];
+    await invite(u, `expires_at = now() - interval '31 days'`);
+    await invite(u, `revoked_at = now() - interval '31 days'`);
+    await invite(u, `used_at = now() - interval '31 days', used_by = '${other}'`);
+    const result = await runSyncMaintenance(main.db);
+    expect(result.invites).toBe(3);
+    const left = (await main.client<{ id: string }[]>`SELECT id FROM friend_invites`).map((r) => r.id).sort();
+    expect(left).toEqual([...keep].sort());
+  });
+});
+
 describe('T020: el log no lleva datos de filas', () => {
   it('solo registra recuentos', async () => {
     const lines: string[] = [];
@@ -339,7 +368,9 @@ describe('T020: scheduleSyncMaintenance con reloj falso', () => {
 
   /** Base simulada: cada pasada llama a `execute` dos veces (sync_changes y dispositivos). */
   function fakeDb() {
-    let passes = 0;
+    let calls = 0;
+    // Llamadas directas a execute por pasada: sync_changes, dispositivos e invitaciones (spec 008).
+    const EXECUTES_PER_PASS = 3;
     const db = {
       transaction: async (fn: (tx: unknown) => Promise<unknown>) =>
         fn({ execute: async () => [{ n: 0, m: 0 }] }),
@@ -349,14 +380,14 @@ describe('T020: scheduleSyncMaintenance con reloj falso', () => {
       get(target, prop) {
         if (prop === 'execute') {
           return async () => {
-            passes += 0.5; // dos llamadas por pasada
+            calls++;
             return [{ n: 0 }];
           };
         }
         return target[prop as keyof typeof target];
       },
     });
-    return { db: dbCounting as unknown as Database['db'], passes: () => Math.round(passes) };
+    return { db: dbCounting as unknown as Database['db'], passes: () => Math.floor(calls / EXECUTES_PER_PASS) };
   }
 
   const silent: Logger = createLogger({ write: () => {} });

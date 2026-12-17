@@ -27,6 +27,16 @@ const envSchema = z
     // Spec 007: copas máximas por día y usuario (research R1). Cambiarlo no reescribe días pasados:
     // para eso, SELECT cups_recompute_all(<tope>) (deploy/README.md).
     DAILY_CUP_CAP: z.coerce.number().int().min(1).max(1000).default(20),
+    // Spec 008 (research R4, FR-019): una copa cuenta para los rankings entre amigos si el servidor
+    // la recibió como mucho estos días después de su día (received_on - cup_date).
+    RANKING_LATE_DAYS: z.coerce.number().int().min(0).max(60).default(7),
+    // Spec 008 (research R7): huellas SHA-256 del certificado de firma de la app Android, separadas por
+    // comas, para /.well-known/assetlinks.json (App Links de /invitacion). Sin ella, esa ruta da 404.
+    ANDROID_APP_LINK_SHA256: z
+      .string()
+      .transform((v) => v.split(',').map((f) => f.trim().toUpperCase()))
+      .pipe(z.array(z.string().regex(/^[0-9A-F]{2}(:[0-9A-F]{2}){31}$/, 'huella SHA-256 AA:BB:... (32 pares)')))
+      .optional(),
     JWT_SECRET: z.string().min(32),
     MAIL_DRIVER: z.enum(['smtp', 'resend']).default('smtp'),
     MAIL_FROM: z.string().min(1).default('Taskillo <no-reply@devkomp.es>'),
@@ -84,8 +94,9 @@ const envSchema = z
     message: 'obligatoria con MAIL_DRIVER=resend',
   });
 
-export type Config = Omit<z.infer<typeof envSchema>, 'PUBLIC_BASE_URL' | 'SMTP_REQUIRE_TLS'> & {
+export type Config = Omit<z.infer<typeof envSchema>, 'PUBLIC_BASE_URL' | 'SMTP_REQUIRE_TLS' | 'ANDROID_APP_LINK_SHA256'> & {
   PUBLIC_BASE_URL: string;
+  ANDROID_APP_LINK_SHA256: string[];
   SMTP_REQUIRE_TLS: boolean;
 };
 
@@ -111,6 +122,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   return {
     ...d,
     PUBLIC_BASE_URL: d.PUBLIC_BASE_URL ?? BASE_URL_LOCAL,
+    ANDROID_APP_LINK_SHA256: d.ANDROID_APP_LINK_SHA256 ?? [],
     SMTP_REQUIRE_TLS: d.SMTP_REQUIRE_TLS ?? d.NODE_ENV === 'production',
   };
 }
