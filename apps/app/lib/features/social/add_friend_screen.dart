@@ -131,7 +131,7 @@ class _AddFriendScreenState extends ConsumerState<AddFriendScreen> {
       final c = await _repo.createInvite();
       if (!mounted) return;
       setState(() => _creada = c);
-      ref.invalidate(invitesProvider);
+      ref.invalidate(invitesSourceProvider);
     } on SocialException catch (e) {
       if (mounted) setState(() => _errorInvitacion = e.message);
     } finally {
@@ -150,7 +150,7 @@ class _AddFriendScreenState extends ConsumerState<AddFriendScreen> {
       await _repo.revokeInvite(id);
       if (!mounted) return;
       if (_creada?.id == id) setState(() => _creada = null);
-      ref.invalidate(invitesProvider);
+      ref.invalidate(invitesSourceProvider);
     } on SocialException catch (e) {
       if (mounted) _aviso(e.message);
     } finally {

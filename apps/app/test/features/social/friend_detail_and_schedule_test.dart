@@ -112,13 +112,13 @@ void main() {
     currentDayProvider.overrideWith(HoyFijo.new),
     socialRepositoryProvider.overrideWithValue(repo),
     socialRefresherProvider.overrideWithValue(() => refrescos++),
-    friendsListProvider.overrideWith(
-      (ref) async => SocialSnapshot.fresh(
+    friendsListSourceProvider.overrideWith(
+      (ref, _) async => SocialSnapshot.fresh(
         amigos(friends: lista ?? [amigo(ana, 'Ana', comparte: true)]),
       ),
     ),
-    friendRankingProvider.overrideWith(
-      (ref, p) async => SocialSnapshot.fresh(
+    friendRankingSourceProvider.overrideWith(
+      (ref, _) async => SocialSnapshot.fresh(
         ranking([
           fila(ana, 'Ana', 1, 9, racha: 4),
           fila(yo, 'Manuel', 2, 3, esYo: true),

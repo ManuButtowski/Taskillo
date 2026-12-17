@@ -66,7 +66,7 @@ class FriendsView extends ConsumerWidget {
                   ? error.message
                   : 'Ha ocurrido un error inesperado. Inténtalo de nuevo.',
               actionLabel: 'Reintentar',
-              onAction: () => ref.invalidate(friendsListProvider),
+              onAction: () => ref.invalidate(friendsListSourceProvider),
             ),
           ],
           _ => [

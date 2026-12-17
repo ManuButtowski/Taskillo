@@ -109,7 +109,7 @@ void main() {
     socialRepositoryProvider.overrideWithValue(repo),
     socialRefresherProvider.overrideWithValue(() => refrescos++),
     inviteOriginProvider.overrideWithValue(Uri.parse('https://taskillo.test')),
-    friendsListProvider.overrideWith((ref) async {
+    friendsListSourceProvider.overrideWith((ref, _) async {
       final l = lista ?? amigos();
       return sinRed
           ? SocialSnapshot.stale(l, guardadoEl)

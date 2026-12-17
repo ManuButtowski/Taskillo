@@ -19,6 +19,7 @@ import 'package:taskillo/domain/occurrences/local_date.dart';
 import 'package:taskillo/features/auth/auth_providers.dart';
 import 'package:taskillo/features/social/social_cache.dart';
 import 'package:taskillo/features/social/social_providers.dart';
+import 'package:taskillo/features/social/social_navigation.dart';
 import 'package:taskillo/features/social/social_repository.dart';
 import 'package:taskillo/features/tasks/tasks_providers.dart';
 
@@ -181,7 +182,7 @@ void main() {
   // Guardia del cableado: el ranking pide el día de hoy en la zona del perfil
   // con el reloj de la app (un "hoy" fijo, en UTC o del reloj del dispositivo
   // no pasaría), y el ancla se mueve por periodos desde ahí.
-  // cableado: rankingAnchorProvider friendRankingProvider currentDayProvider
+  // cableado: rankingAnchorProvider friendRankingSourceProvider currentDayProvider
   group('ancla del ranking', () {
     test('pide la fecha de hoy en la zona del perfil', () async {
       final c = contenedor(
@@ -255,7 +256,7 @@ void main() {
 
   // Guardia del cableado: la copia que se lee y se escribe es la de la sesión
   // actual y lleva la fecha del reloj de la app.
-  // cableado: friendsListProvider socialSessionProvider socialCacheProvider
+  // cableado: friendsListSourceProvider socialSessionProvider socialCacheProvider
   group('copia de la sesión actual', () {
     test(
       'con red guarda la lista de la sesión con la fecha del reloj de la app',
@@ -293,7 +294,7 @@ void main() {
         hayRed = false;
         adapter.handler = sinRed();
 
-        c.invalidate(friendsListProvider);
+        c.invalidate(friendsListSourceProvider);
         final r = await valor(c, friendsListProvider);
 
         expect(r.stale, isTrue);
@@ -346,6 +347,104 @@ void main() {
     );
   });
 
+  // Guardia (QA de cierre 008, hallazgo 1): al salir de la sesión o cambiar de
+  // cuenta sin reiniciar la app, nada de lo social de la cuenta anterior queda
+  // a la vista, ni mientras la nueva carga ni si su petición falla (Riverpod
+  // conserva el valor anterior en AsyncLoading y AsyncError). Mirar solo el
+  // estado final tras cargar no lo detecta.
+  // cableado: selectedFriendProvider
+  group('cambio de cuenta sin reiniciar la app', () {
+    late String cuenta;
+
+    ProviderContainer montar() {
+      cuenta = 'u1';
+      return contenedor(
+        servidor({
+          '/friends/ranking': (o) => cuenta == 'u1'
+              ? _ranking('week', '2031-02-24', '2031-03-02', cups: 9)
+              : json(500, errorJson('internal_error')),
+          '/friends': (o) => cuenta == 'u1'
+              ? _amigos(['bea_de_u1'], entrantes: 3)
+              : json(500, errorJson('internal_error')),
+        }),
+      );
+    }
+
+    /// Nada de lo social de u1 a la vista en [momento].
+    void sinNadaDeU1(ProviderContainer c, String momento) {
+      final lista = c.read(friendsListProvider);
+      final rk = c.read(friendRankingProvider(RankingPeriod.week));
+      expect(lista.value, isNull, reason: 'lista $momento: $lista');
+      expect(rk.value, isNull, reason: 'ranking $momento: $rk');
+      expect(c.read(incomingRequestsCountProvider), 0, reason: momento);
+    }
+
+    test(
+      'tras salir, mientras la nueva carga y si su petición falla',
+      () async {
+        final c = montar();
+        c.listen(friendsListProvider, (_, _) {});
+        c.listen(incomingRequestsCountProvider, (_, _) {});
+        c.listen(friendRankingProvider(RankingPeriod.week), (_, _) {});
+        await valor(c, friendsListProvider);
+        await valor(c, friendRankingProvider(RankingPeriod.week));
+        expect(c.read(incomingRequestsCountProvider), 3);
+
+        final s = c.read(sessionProvider.notifier) as _Sesion;
+        s.salir();
+        await Future<void>.delayed(Duration.zero);
+        sinNadaDeU1(c, 'sin sesión');
+
+        // La cuenta nueva espera a la red…
+        cuenta = 'u2';
+        final retenida = Completer<void>();
+        final previo = adapter.handler;
+        adapter.handler = (o) async {
+          await retenida.future;
+          return previo(o);
+        };
+        s.cambiar(_usuario('u2'));
+        await Future<void>.delayed(Duration.zero);
+        sinNadaDeU1(c, 'u2 cargando');
+
+        // …y la red falla.
+        retenida.complete();
+        await expectLater(valor(c, friendsListProvider), throwsA(anything));
+        await expectLater(
+          valor(c, friendRankingProvider(RankingPeriod.week)),
+          throwsA(anything),
+        );
+        sinNadaDeU1(c, 'u2 tras el fallo');
+      },
+    );
+
+    test('el amigo abierto en la columna derecha no pasa a otra cuenta', () {
+      final c = montar();
+      c.read(selectedFriendProvider.notifier).select(_amigo);
+      final s = c.read(sessionProvider.notifier) as _Sesion;
+      s.salir();
+      expect(c.read(selectedFriendProvider), isNull);
+      c.read(selectedFriendProvider.notifier).select(_amigo);
+      s.cambiar(_usuario('u2'));
+      expect(c.read(selectedFriendProvider), isNull);
+    });
+
+    test('cambio directo de cuenta, sin pasar por anónima', () async {
+      final c = montar();
+      c.listen(friendsListProvider, (_, _) {});
+      c.listen(friendRankingProvider(RankingPeriod.week), (_, _) {});
+      await valor(c, friendsListProvider);
+      await valor(c, friendRankingProvider(RankingPeriod.week));
+
+      cuenta = 'u2';
+      (c.read(sessionProvider.notifier) as _Sesion).cambiar(_usuario('u2'));
+      await Future<void>.delayed(Duration.zero);
+      sinNadaDeU1(c, 'u2 cargando');
+      await expectLater(valor(c, friendsListProvider), throwsA(anything));
+      sinNadaDeU1(c, 'u2 tras el fallo');
+    });
+  });
+
   group('ranking y copia', () {
     test(
       'sin red se ve el del periodo actual, caducado; uno anterior no',
@@ -360,7 +459,7 @@ void main() {
         hayRed = false;
         adapter.handler = sinRed();
 
-        c.invalidate(friendRankingProvider(RankingPeriod.month));
+        c.invalidate(friendRankingSourceProvider);
         final r = await valor(c, friendRankingProvider(RankingPeriod.month));
         expect((r.stale, r.data.entries.single.cups), (true, 7));
 
@@ -398,7 +497,7 @@ void main() {
       expect(copia(), isNotNull);
 
       adapter.handler = (o) async => json(403, errorJson('social_disabled'));
-      c.invalidate(friendRankingProvider(RankingPeriod.week));
+      c.invalidate(friendRankingSourceProvider);
       await expectLater(
         valor(c, friendRankingProvider(RankingPeriod.week)),
         throwsA(isA<SocialException>()),

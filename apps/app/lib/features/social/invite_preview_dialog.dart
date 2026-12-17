@@ -56,7 +56,7 @@ class _InvitePreviewDialogState extends ConsumerState<InvitePreviewDialog> {
       final amigo = await ref
           .read(socialRepositoryProvider)
           .acceptInvite(widget.token);
-      ref.invalidate(friendsListProvider);
+      ref.invalidate(friendsListSourceProvider);
       if (mounted) Navigator.of(context).pop(amigo);
     } on SocialException catch (e) {
       if (mounted) {

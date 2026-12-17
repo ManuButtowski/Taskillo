@@ -180,7 +180,7 @@ void main() {
         'currentDayProvider', // en la clase de su Notifier
         'statsMonthAnchorProvider',
         'rankingAnchorProvider', // spec 008: hoy en la zona del perfil
-        'friendsListProvider', // spec 008: la sesión de la copia social
+        'friendRankingSourceProvider', // spec 008: hoy y la sesión del ranking
       ]),
     );
   });

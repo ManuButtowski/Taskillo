@@ -241,7 +241,7 @@ class _BlockedUsersScreenState extends ConsumerState<BlockedUsersScreen> {
     setState(() => _enCurso.add(userId));
     try {
       await ref.read(socialRepositoryProvider).unblock(userId);
-      ref.invalidate(blocksProvider);
+      ref.invalidate(blocksSourceProvider);
     } on SocialException catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -298,7 +298,7 @@ class _BlockedUsersScreenState extends ConsumerState<BlockedUsersScreen> {
                       ? error.message
                       : 'Ha ocurrido un error inesperado. Inténtalo de nuevo.',
                   actionLabel: 'Reintentar',
-                  onAction: () => ref.invalidate(blocksProvider),
+                  onAction: () => ref.invalidate(blocksSourceProvider),
                 ),
               ),
               _ => const Center(child: CircularProgressIndicator()),

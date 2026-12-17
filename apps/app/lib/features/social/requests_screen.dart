@@ -189,7 +189,7 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen> {
                       ? error.message
                       : 'Ha ocurrido un error inesperado. Inténtalo de nuevo.',
                   actionLabel: 'Reintentar',
-                  onAction: () => ref.invalidate(friendsListProvider),
+                  onAction: () => ref.invalidate(friendsListSourceProvider),
                 ),
               ),
               _ => const Center(child: CircularProgressIndicator()),

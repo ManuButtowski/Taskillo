@@ -1,5 +1,8 @@
 // Pestaña Social (spec 008, T022; research R9): apagado, Ranking y Amigos, sin red, amplio e
 // insignia de solicitudes.
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -23,13 +26,14 @@ void main() {
   }) => [
     sesionSocial(enabled: enabled),
     socialRefresherProvider.overrideWithValue(() => refrescos++),
-    friendsListProvider.overrideWith((ref) async {
+    friendsListSourceProvider.overrideWith((ref, _) async {
       final l = lista ?? amigos();
       return sinRed
           ? SocialSnapshot.stale(l, guardadoEl)
           : SocialSnapshot.fresh(l);
     }),
-    friendRankingProvider.overrideWith((ref, p) async {
+    friendRankingSourceProvider.overrideWith((ref, k) async {
+      final p = k.period;
       if (errorRanking != null) throw errorRanking;
       final r =
           (clasificacion ??
@@ -294,4 +298,76 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('social-sin-amigo')), findsOneWidget);
   });
+
+  // Guardia (QA de cierre 008, hallazgo 1): al cambiar de cuenta sin reiniciar
+  // la app, la pantalla no enseña nada de la anterior ni mientras la nueva
+  // carga ni si su petición falla.
+  testWidgets('cambio de cuenta: nada de la anterior, cargando ni con error', (
+    tester,
+  ) async {
+    final quien = NotifierProvider<_Quien, String>(_Quien.new);
+    final retenida = Completer<void>();
+    Future<T> deU2<T>() async {
+      await retenida.future;
+      throw const SocialException('internal_error', 'Error del servidor.');
+    }
+
+    await montarSocial(
+      tester,
+      const SocialScreen(),
+      overrides: [
+        socialSessionProvider.overrideWith(
+          (ref) => (userId: ref.watch(quien), enabled: true),
+        ),
+        socialRefresherProvider.overrideWithValue(() {}),
+        friendsListSourceProvider.overrideWith(
+          (ref, owner) async => owner == 'u1'
+              ? SocialSnapshot.fresh(
+                  amigos(
+                    friends: [amigo(ana, 'Bea DeU1')],
+                    incoming: [recibida(beto, 'Ezequiel DeU1')],
+                  ),
+                )
+              : deU2(),
+        ),
+        friendRankingSourceProvider.overrideWith(
+          (ref, k) async => k.owner == 'u1'
+              ? SocialSnapshot.fresh(
+                  ranking([
+                    fila(ana, 'Bea DeU1', 1, 9),
+                    fila(yo, 'Yo DeU1', 2, 3, esYo: true),
+                  ]),
+                )
+              : deU2(),
+        ),
+      ],
+    );
+    expect(find.textContaining('DeU1'), findsWidgets);
+    await tester.tap(find.text('Amigos'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('DeU1'), findsWidgets);
+
+    final c = ProviderScope.containerOf(
+      tester.element(find.byType(SocialScreen)),
+    );
+    c.read(quien.notifier).set('u2');
+    await tester.pump();
+    expect(find.textContaining('DeU1'), findsNothing, reason: 'cargando');
+    expect(find.text('Tú'), findsNothing);
+
+    retenida.complete();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('DeU1'), findsNothing, reason: 'con error');
+    await tester.tap(find.text('Ranking'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('DeU1'), findsNothing, reason: 'ranking');
+    expect(find.text('Tú'), findsNothing);
+  });
+}
+
+class _Quien extends Notifier<String> {
+  @override
+  String build() => 'u1';
+
+  void set(String v) => state = v;
 }

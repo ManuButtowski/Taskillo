@@ -308,7 +308,8 @@ cambia **solo** con `PATCH /groups/{id}/privacy` (con red; el `push` ignora esos
 rutas `/social`, `/social/anadir`, `/social/solicitudes`, `/social/amigos/:userId` (+ `/cuadrante`),
 `/perfil/privacidad` (+ `/bloqueados`) e `/invitacion`. La copia local (`social_cache` en
 `shared_preferences`: amigos y el ranking actual, 7 días) se borra al cerrar o perder la sesión y al apagar lo
-social; el detalle, el cuadrante y las invitaciones nunca se guardan. Invitaciones: `<origen de la API>/invitacion#<token>`
+social; el detalle, el cuadrante y las invitaciones nunca se guardan. En memoria, cada dato social sale de una fuente `…SourceProvider` con el usuario en la clave y
+las vistas leen el provider público, que solo mira la de la sesión actual: para refrescar se invalida la fuente. Invitaciones: `<origen de la API>/invitacion#<token>`
 (el token va en el fragmento, solo se guarda su hash y nunca se escribe en logs); uso único, 7 días, 5 activas.
 App Links de Android (T028): de momento solo el servidor (`/.well-known/assetlinks.json` con
 `ANDROID_APP_LINK_SHA256`); la app aún no los declara (abierta hasta que haya dominio de producción; ver

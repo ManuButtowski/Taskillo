@@ -129,8 +129,8 @@ void main() {
               socialSessionProvider.overrideWithValue(
                 (userId: 'yo', enabled: encendido),
               ),
-              friendsListProvider.overrideWith(
-                (ref) async => SocialSnapshot.fresh(lista),
+              friendsListSourceProvider.overrideWith(
+                (ref, _) async => SocialSnapshot.fresh(lista),
               ),
             ],
           );

@@ -147,7 +147,7 @@ class _FriendScheduleScreenState extends ConsumerState<FriendScheduleScreen> {
             key: const Key('cuadrante-amigo-actualizar'),
             tooltip: 'Actualizar',
             icon: const Icon(AppIcons.refresh),
-            onPressed: () => ref.invalidate(friendScheduleProvider(consulta)),
+            onPressed: () => ref.invalidate(friendScheduleSourceProvider),
           ),
         ],
       ),
@@ -227,7 +227,7 @@ class _FriendScheduleScreenState extends ConsumerState<FriendScheduleScreen> {
                                 'nuevo.',
                       actionLabel: 'Actualizar',
                       onAction: () =>
-                          ref.invalidate(friendScheduleProvider(consulta)),
+                          ref.invalidate(friendScheduleSourceProvider),
                     ),
                   ),
                 ),

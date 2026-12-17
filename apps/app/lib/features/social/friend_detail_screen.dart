@@ -230,7 +230,7 @@ class _FriendDetailViewState extends ConsumerState<FriendDetailView> {
               actionLabel: _noEncontrado(error) ? 'Volver' : 'Reintentar',
               onAction: _noEncontrado(error)
                   ? widget.onClosed
-                  : () => ref.invalidate(friendCupsProvider),
+                  : () => ref.invalidate(friendCupsSourceProvider),
             ),
           ],
           _ => [

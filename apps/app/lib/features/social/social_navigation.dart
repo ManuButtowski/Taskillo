@@ -6,15 +6,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/core/breakpoints.dart';
+import 'package:taskillo/features/social/social_providers.dart';
 
-/// Amigo abierto en la columna derecha (amplio). `null` = ninguno.
+/// Amigo abierto en la columna derecha (amplio). `null` = ninguno. Vuelve a
+/// `null` al salir de la sesión o cambiar de cuenta (no pasa a otra cuenta).
 final selectedFriendProvider = NotifierProvider<SelectedFriend, String?>(
   SelectedFriend.new,
 );
 
 class SelectedFriend extends Notifier<String?> {
   @override
-  String? build() => null;
+  String? build() {
+    ref.watch(socialSessionProvider.select((s) => s?.userId));
+    return null;
+  }
 
   void select(String? userId) => state = userId;
 }

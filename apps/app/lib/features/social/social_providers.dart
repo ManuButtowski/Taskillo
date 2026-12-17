@@ -11,10 +11,17 @@
 //   `AuthRepository.clearLocal` y en `endLostSession`).
 // - Se refresca al abrir Social (`socialRefresherProvider`) y al volver a primer plano
 //   (`socialRefreshWatcherProvider`).
+// - Dueño en la clave (QA de cierre, hallazgo 1): cada dato de la red sale de una fuente
+//   `…SourceProvider` autoDispose cuya clave lleva el usuario de la sesión, y las vistas leen el
+//   provider público, que solo mira la fuente de la sesión actual. Al salir o cambiar de cuenta la
+//   fuente anterior se queda sin oyentes y se desecha: la cuenta nueva empieza sin valor (ni
+//   cargando ni con error enseña datos de otra) y no queda nada de la anterior en memoria. Para
+//   refrescar se invalida la fuente, no el provider público.
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:taskillo/core/fallo_de_red.dart';
 import 'package:taskillo/data/generated/exports.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
@@ -86,31 +93,54 @@ Future<void> _siApagado(Ref ref, SocialException e) async {
   }
 }
 
+/// Estado de la fuente del usuario de la sesión actual; sin sesión, el error
+/// de sesión sin valor. Nunca mira la fuente de otro usuario.
+AsyncValue<T> _deLaSesion<T>(
+  Ref ref,
+  ProviderListenable<AsyncValue<T>> Function(String owner) source,
+) {
+  final owner = ref.watch(socialSessionProvider.select((s) => s?.userId));
+  if (owner == null) return AsyncError<T>(_sinSesion, StackTrace.empty);
+  return ref.watch(source(owner));
+}
+
+/// Sesión actual si es la de [owner]; si no, la fuente ya no vale.
+SocialSession _sesionDe(Ref ref, String owner) {
+  final session = ref.watch(socialSessionProvider);
+  if (session == null || session.userId != owner) throw _sinSesion;
+  return session;
+}
+
 // --- Lista de amigos ---------------------------------------------------------
 
-final friendsListProvider = FutureProvider<SocialSnapshot<FriendsResponse>>((
-  ref,
-) async {
-  final session = ref.watch(socialSessionProvider);
-  final cache = ref.watch(socialCacheProvider);
-  final repo = ref.watch(socialRepositoryProvider);
-  if (session == null) throw _sinSesion;
-  final epoch = cache.epoch;
-  try {
-    final data = await repo.friends();
-    if (session.enabled) {
-      await cache.saveFriends(session.userId, data, epoch: epoch);
-    }
-    return SocialSnapshot.fresh(data);
-  } on SocialException catch (e) {
-    if (e.offline && session.enabled) {
-      final c = cache.readFriends(session.userId);
-      if (c != null) return SocialSnapshot.stale(c.data, c.savedAt);
-    }
-    await _siApagado(ref, e);
-    rethrow;
-  }
-}, retry: _noRetry);
+/// Lista de amigos de la sesión actual (vistas e insignia).
+final friendsListProvider =
+    Provider<AsyncValue<SocialSnapshot<FriendsResponse>>>(
+      (ref) => _deLaSesion(ref, friendsListSourceProvider.call),
+    );
+
+/// Fuente de la lista de [owner]; se invalida para refrescar.
+final friendsListSourceProvider = FutureProvider.autoDispose
+    .family<SocialSnapshot<FriendsResponse>, String>((ref, owner) async {
+      final session = _sesionDe(ref, owner);
+      final cache = ref.watch(socialCacheProvider);
+      final repo = ref.watch(socialRepositoryProvider);
+      final epoch = cache.epoch;
+      try {
+        final data = await repo.friends();
+        if (session.enabled) {
+          await cache.saveFriends(session.userId, data, epoch: epoch);
+        }
+        return SocialSnapshot.fresh(data);
+      } on SocialException catch (e) {
+        if (e.offline && session.enabled) {
+          final c = cache.readFriends(session.userId);
+          if (c != null) return SocialSnapshot.stale(c.data, c.savedAt);
+        }
+        await _siApagado(ref, e);
+        rethrow;
+      }
+    }, retry: _noRetry);
 
 /// Solicitudes recibidas pendientes (insignia de la pestaña Social).
 final incomingRequestsCountProvider = Provider<int>(
@@ -168,17 +198,26 @@ final rankingAnchorProvider = Provider.family<LocalDate, RankingPeriod>(
   ),
 );
 
+/// Ranking del periodo [RankingPeriod] para la sesión actual.
 final friendRankingProvider =
-    FutureProvider.family<SocialSnapshot<FriendRanking>, RankingPeriod>((
-      ref,
-      period,
-    ) async {
-      final session = ref.watch(socialSessionProvider);
+    Provider.family<AsyncValue<SocialSnapshot<FriendRanking>>, RankingPeriod>(
+      (ref, period) => _deLaSesion(
+        ref,
+        (owner) => friendRankingSourceProvider((owner: owner, period: period)),
+      ),
+    );
+
+typedef FriendRankingKey = ({String owner, RankingPeriod period});
+
+/// Fuente del ranking de un dueño y periodo; se invalida para refrescar.
+final friendRankingSourceProvider = FutureProvider.autoDispose
+    .family<SocialSnapshot<FriendRanking>, FriendRankingKey>((ref, k) async {
+      final period = k.period;
+      final session = _sesionDe(ref, k.owner);
       final today = ref.watch(currentDayProvider);
       final anchor = ref.watch(rankingAnchorProvider(period));
       final cache = ref.watch(socialCacheProvider);
       final repo = ref.watch(socialRepositoryProvider);
-      if (session == null) throw _sinSesion;
       if (!session.enabled) throw _socialApagado;
       final epoch = cache.epoch;
       try {
@@ -209,9 +248,22 @@ typedef FriendCupsQuery = ({
   LocalDate date,
 });
 
-/// Desglose de copas de un amigo. Nunca se guarda.
-final friendCupsProvider = FutureProvider.autoDispose
-    .family<FriendCups, FriendCupsQuery>((ref, q) async {
+/// Desglose de copas de un amigo para la sesión actual. Nunca se guarda.
+final friendCupsProvider = Provider.autoDispose
+    .family<AsyncValue<FriendCups>, FriendCupsQuery>(
+      (ref, q) => _deLaSesion(
+        ref,
+        (owner) => friendCupsSourceProvider((owner: owner, query: q)),
+      ),
+    );
+
+final friendCupsSourceProvider = FutureProvider.autoDispose
+    .family<FriendCups, ({String owner, FriendCupsQuery query})>((
+      ref,
+      k,
+    ) async {
+      _sesionDe(ref, k.owner);
+      final q = k.query;
       try {
         return await ref
             .watch(socialRepositoryProvider)
@@ -224,9 +276,22 @@ final friendCupsProvider = FutureProvider.autoDispose
 
 typedef FriendScheduleQuery = ({String userId, LocalDate date});
 
-/// Cuadrante de un amigo en su día. Nunca se guarda.
-final friendScheduleProvider = FutureProvider.autoDispose
-    .family<FriendScheduleResponse, FriendScheduleQuery>((ref, q) async {
+/// Cuadrante de un amigo en su día para la sesión actual. Nunca se guarda.
+final friendScheduleProvider = Provider.autoDispose
+    .family<AsyncValue<FriendScheduleResponse>, FriendScheduleQuery>(
+      (ref, q) => _deLaSesion(
+        ref,
+        (owner) => friendScheduleSourceProvider((owner: owner, query: q)),
+      ),
+    );
+
+final friendScheduleSourceProvider = FutureProvider.autoDispose
+    .family<
+      FriendScheduleResponse,
+      ({String owner, FriendScheduleQuery query})
+    >((ref, k) async {
+      _sesionDe(ref, k.owner);
+      final q = k.query;
       try {
         return await ref
             .watch(socialRepositoryProvider)
@@ -237,17 +302,27 @@ final friendScheduleProvider = FutureProvider.autoDispose
       }
     }, retry: _noRetry);
 
-/// Invitaciones activas (sin token).
-final invitesProvider = FutureProvider.autoDispose<List<ActiveInvite>>(
-  (ref) => ref.watch(socialRepositoryProvider).invites(),
-  retry: _noRetry,
+/// Invitaciones activas (sin token) de la sesión actual.
+final invitesProvider = Provider.autoDispose<AsyncValue<List<ActiveInvite>>>(
+  (ref) => _deLaSesion(ref, invitesSourceProvider.call),
 );
 
-/// Personas bloqueadas.
-final blocksProvider = FutureProvider.autoDispose<List<BlockedUser>>(
-  (ref) => ref.watch(socialRepositoryProvider).blocks(),
-  retry: _noRetry,
+final invitesSourceProvider = FutureProvider.autoDispose
+    .family<List<ActiveInvite>, String>((ref, owner) {
+      _sesionDe(ref, owner);
+      return ref.watch(socialRepositoryProvider).invites();
+    }, retry: _noRetry);
+
+/// Personas bloqueadas por la sesión actual.
+final blocksProvider = Provider.autoDispose<AsyncValue<List<BlockedUser>>>(
+  (ref) => _deLaSesion(ref, blocksSourceProvider.call),
 );
+
+final blocksSourceProvider = FutureProvider.autoDispose
+    .family<List<BlockedUser>, String>((ref, owner) {
+      _sesionDe(ref, owner);
+      return ref.watch(socialRepositoryProvider).blocks();
+    }, retry: _noRetry);
 
 // --- Borrado y refresco ------------------------------------------------------
 
@@ -265,8 +340,8 @@ final socialCacheGuardProvider = Provider<void>((ref) {
 /// Vuelve a pedir la lista y los rankings (al abrir Social).
 final socialRefresherProvider = Provider<void Function()>(
   (ref) => () {
-    ref.invalidate(friendsListProvider);
-    ref.invalidate(friendRankingProvider);
+    ref.invalidate(friendsListSourceProvider);
+    ref.invalidate(friendRankingSourceProvider);
   },
 );
 

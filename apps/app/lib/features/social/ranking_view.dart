@@ -93,7 +93,7 @@ class RankingView extends ConsumerWidget {
                   ? error.message
                   : 'Ha ocurrido un error inesperado. Inténtalo de nuevo.',
               actionLabel: 'Reintentar',
-              onAction: () => ref.invalidate(friendRankingProvider(periodo)),
+              onAction: () => ref.invalidate(friendRankingSourceProvider),
             ),
           ],
           _ => [
