@@ -11,9 +11,18 @@ const kRetryAfterMaximo = Duration(minutes: 5);
 /// o no trae una cabecera válida con una espera positiva: entonces se mantiene
 /// el comportamiento de siempre (esperar al siguiente disparador).
 ///
-/// [ahora] solo se usa con la forma de fecha. Nunca mira el cuerpo.
-Duration? esperaDeRetryAfter(Object error, DateTime ahora) {
-  if (error is! DioException || error.response?.statusCode != 429) return null;
+/// [ahora] solo se usa con la forma de fecha. Nunca mira el cuerpo. [estados]:
+/// los códigos HTTP en los que se lee la cabecera (la subida de fotos de la
+/// spec 009 también la lee en un `503`).
+Duration? esperaDeRetryAfter(
+  Object error,
+  DateTime ahora, {
+  Set<int> estados = const {429},
+}) {
+  if (error is! DioException ||
+      !estados.contains(error.response?.statusCode)) {
+    return null;
+  }
   final valor = error.response?.headers.value('retry-after')?.trim();
   if (valor == null || valor.isEmpty) return null;
   Duration? espera;

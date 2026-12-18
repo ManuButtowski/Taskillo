@@ -490,6 +490,30 @@ void main() {
       });
     });
 
+    // QA del bloque 1, leve 2, y del bloque 3, hallazgo 3: el comentario se
+    // normaliza antes de enviarlo (si no, el servidor rechazaría el completado).
+    test('el comentario pegado con CRLF y controles sale normalizado', () async {
+      final t = await repo.create(const TaskValues(title: 'Llamar'));
+      await repo.complete(
+        t.id,
+        comment: '  Uno\r\nDos\u202e\t ',
+        publish: true,
+      );
+      expect(_json((await _cola(db)).last)['comment'], 'Uno\nDos');
+      expect((await unico()).comment, 'Uno\nDos');
+    });
+
+    test('un comentario sin nada visible no viaja', () async {
+      final t = await repo.create(const TaskValues(title: 'Llamar'));
+      await repo.complete(t.id, comment: ' \u200b \r\n');
+      expect(_json((await _cola(db)).last).keys.toSet(), {
+        'taskId',
+        'occurrenceDate',
+        'completedAt',
+      });
+      expect((await unico()).comment, isNull);
+    });
+
     test('desmarcar borra la foto pendiente del completado y solo esa',
         () async {
       await _sembrarLunesYJueves(db, 't1');

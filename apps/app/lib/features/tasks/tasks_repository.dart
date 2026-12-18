@@ -14,6 +14,7 @@ import '../../data/local/database.dart';
 import '../../domain/clock_time.dart';
 import '../../domain/cups/cups.dart';
 import '../../domain/ids.dart';
+import '../../domain/social/comment_text.dart';
 import '../../domain/occurrences/engine.dart';
 import '../../domain/occurrences/local_date.dart';
 import '../../sync/outbox.dart';
@@ -476,7 +477,12 @@ class TasksRepository {
         taskId,
         fecha,
         completedAtMs: _now().millisecondsSinceEpoch,
-        comment: comment,
+        // Lo que el servidor acepta: un comentario rechazado haría rechazar
+        // el completado entero (QA de los bloques 1 y 3 de la 009).
+        comment: normalizeOutgoingComment(
+          comment,
+          maxLength: kCompletionCommentMax,
+        ),
         publish: publish,
       );
       return true;
