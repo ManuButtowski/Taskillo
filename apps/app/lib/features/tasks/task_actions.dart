@@ -131,6 +131,22 @@ class TaskActions {
     );
   }
 
+  /// Aviso del diálogo de alcance si partir [t] desde [d] retiraría
+  /// publicaciones (spec 009, T033); `null` si no se mueve nada social o no se
+  /// puede leer la base (no impide editar).
+  Future<String?> avisoAlPartir(LocalTask t, LocalDate d) async {
+    try {
+      return await repo.movesSocialCompletions(t, d)
+          ? kSplitSocialWarning
+          : null;
+    } on Object catch (e) {
+      debugPrint(
+        'partir: no se pudo comprobar lo publicado (${e.runtimeType})',
+      );
+      return null;
+    }
+  }
+
   /// Abre el formulario de edición. En una recurrente pregunta antes el alcance
   /// (solo esta / esta y las siguientes); el formulario nunca edita su patrón en sitio.
   Future<void> editar(LocalTask t, Occurrence? ocurrencia) async {
@@ -139,11 +155,16 @@ class TaskActions {
       return;
     }
     if (ocurrencia == null) return;
+    final aviso = ocurrencia.occurrenceDate.compareTo(hoy()) >= 0
+        ? await avisoAlPartir(t, ocurrencia.occurrenceDate)
+        : null;
+    if (!context.mounted) return;
     final peticion = await pedirAlcanceDeEdicion(
       context,
       tarea: t,
       ocurrencia: ocurrencia,
       hoy: hoy(),
+      avisoSiguientes: aviso,
     );
     if (peticion != null && context.mounted) {
       context.push('/tareas/editar', extra: peticion);
@@ -198,11 +219,17 @@ class TaskActions {
     if (o.task.recurrenceType == null) {
       return writeStartTime(o, minuto, null, dia: destino);
     }
+    final permiteSiguientes =
+        !otroDia && o.occurrence.occurrenceDate.compareTo(hoy()) >= 0;
+    final aviso = permiteSiguientes
+        ? await avisoAlPartir(o.task, o.occurrence.occurrenceDate)
+        : null;
+    if (!context.mounted) return;
     final alcance = await showEditScopeDialog(
       context,
       tarea: o.task,
-      permiteSiguientes:
-          !otroDia && o.occurrence.occurrenceDate.compareTo(hoy()) >= 0,
+      avisoSiguientes: aviso,
+      permiteSiguientes: permiteSiguientes,
       titulo: '¿A cuáles asignar la hora?',
       sinSiguientes: otroDia
           ? 'Al cambiarla de día solo se mueve esta. Para cambiar el día de las '

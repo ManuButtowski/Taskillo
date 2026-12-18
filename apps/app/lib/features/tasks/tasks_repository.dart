@@ -288,10 +288,10 @@ class TasksRepository {
 
   /// Id y grupo de cada tarea viva, de solo lectura (recuento "N tareas" de
   /// Grupos, T026). Emite al suscribirse y con cada cambio de la tabla.
-  Stream<List<({String id, String? groupId})>> watchTaskGroups() =>
-      _db.select(_db.tasks).watch().map(
-        (filas) => [for (final t in filas) (id: t.id, groupId: t.groupId)],
-      );
+  Stream<List<({String id, String? groupId})>> watchTaskGroups() => _db
+      .select(_db.tasks)
+      .watch()
+      .map((filas) => [for (final t in filas) (id: t.id, groupId: t.groupId)]);
 
   /// Ids de las tareas vivas del grupo.
   Future<List<String>> idsOfGroup(String groupId) async {
@@ -339,6 +339,11 @@ class TasksRepository {
   ///   [d]; sus completados con fecha ≥ [d] pasan a la nueva.
   /// - Excepciones de la original con fecha ≥ [d]: se borran; con
   ///   [carryFutureExceptions] se copian a la nueva (R6-b).
+  /// - Completados que pasan a la nueva (spec 009, T033): lo privado viaja
+  ///   (el comentario en el alta y la foto pendiente, reasignada al id nuevo)
+  ///   y lo público se retira: nunca `publish`; la publicación, sus me gusta y
+  ///   comentarios y la foto ya subida los quita el servidor al borrar el
+  ///   completado antiguo. El diálogo avisa antes (`movedSocialCompletions`).
   Future<String> splitFrom(
     LocalTask task,
     LocalDate d,
@@ -429,10 +434,24 @@ class TasksRepository {
                 ..orderBy([(c) => OrderingTerm.asc(c.occurrenceDate)]))
               .get();
       for (final c in completados) {
+        final fecha = LocalDate.parse(c.occurrenceDate);
         await _writeCompletion(
           nuevaId,
-          LocalDate.parse(c.occurrenceDate),
+          fecha,
           completedAtMs: c.completedAt,
+          comment: normalizeOutgoingComment(
+            c.comment,
+            maxLength: kCompletionCommentMax,
+          ),
+        );
+        // La foto pendiente pasa al completado nuevo antes de borrar el
+        // antiguo (que borraría la suya); conserva su createdAt.
+        await (_db.update(
+          _db.pendingPhotos,
+        )..where((x) => x.completionId.equals(c.id))).write(
+          PendingPhotosCompanion(
+            completionId: Value(completionId(nuevaId, fecha)),
+          ),
         );
         await _deleteCompletion(c);
       }
@@ -440,6 +459,30 @@ class TasksRepository {
     });
     onLocalChange();
     return id;
+  }
+
+  /// ¿Partir [task] desde [d] con [splitFrom] movería algún completado
+  /// publicado, con intención de publicar o con foto subida? (spec 009, T033:
+  /// el diálogo avisa de que eso se retira). Partir en su sitio (`d` = inicio)
+  /// no mueve nada.
+  Future<bool> movesSocialCompletions(LocalTask task, LocalDate d) async {
+    if (task.recurrenceStartDate == null ||
+        LocalDate.parse(task.recurrenceStartDate!) == d) {
+      return false;
+    }
+    final fila =
+        await (_db.select(_db.taskCompletions)
+              ..where(
+                (c) =>
+                    c.taskId.equals(task.id) &
+                    c.occurrenceDate.isBiggerOrEqualValue(d.toString()) &
+                    (c.publishedAt.isNotNull() |
+                        c.publishPending.equals(true) |
+                        c.hasPhoto.equals(true)),
+              )
+              ..limit(1))
+            .getSingleOrNull();
+    return fila != null;
   }
 
   // ---------------------------------------------------------------------------
@@ -775,7 +818,9 @@ class TasksRepository {
             occurrenceDate: occurrenceDate.toString(),
             completedAt: completedAtMs,
             pointsAwarded: const Value(null),
-            cupDate: Value(localCupDate(completedAt, knownTimeZone(_timeZone())).toString()),
+            cupDate: Value(
+              localCupDate(completedAt, knownTimeZone(_timeZone())).toString(),
+            ),
             comment: Value(comment),
             publishPending: Value(publish),
           ),

@@ -352,6 +352,45 @@ void main() {
       expect(repo.movidos, isEmpty);
     });
 
+    // Spec 009, T033: asignar la hora a "esta y las siguientes" parte la
+    // recurrente; con publicaciones que se mueven, avisa antes.
+    pruebaDeVista('con publicaciones que se mueven, "esta y las siguientes" '
+        'avisa antes de partir', (tester) async {
+      final (repo, _) = await montar(
+        tester,
+        (r) => r
+          ..anadir('d', 'Regar', diaria: true)
+          ..mueveSocial = true,
+      );
+      await tocarChip(tester, 'd');
+      await elegirAlcance(tester, EditScope.estaYSiguientes);
+      expect(
+        find.byKey(const Key('alcance-aviso-publicaciones')),
+        findsOneWidget,
+      );
+      expect(repo.divididos, isEmpty);
+      await tester.tap(find.byKey(const Key('alcance-continuar')));
+      await tester.pumpAndSettle();
+      expect(repo.divididos.single.desde, hoy);
+    });
+
+    pruebaDeVista('con publicaciones que se mueven, "solo esta" no enseña el '
+        'aviso', (tester) async {
+      final (repo, _) = await montar(
+        tester,
+        (r) => r
+          ..anadir('d', 'Regar', diaria: true)
+          ..mueveSocial = true,
+      );
+      await tocarChip(tester, 'd');
+      await elegirAlcance(tester, EditScope.soloEsta);
+      expect(
+        find.byKey(const Key('alcance-aviso-publicaciones')),
+        findsNothing,
+      );
+      expect(repo.movidos, hasLength(1));
+    });
+
     pruebaDeVista('en el pasado no se ofrece "esta y las siguientes"', (
       tester,
     ) async {

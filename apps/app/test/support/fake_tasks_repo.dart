@@ -38,6 +38,11 @@ class FakeTasksRepo implements TasksRepository {
       <({String id, LocalDate fecha, LocalDate destino, int? hora})>[];
   final divididos = <({String id, LocalDate desde, TaskValues valores})>[];
 
+  /// Lo que contesta `movesSocialCompletions` (aviso al partir, T033), y con
+  /// qué se preguntó.
+  bool mueveSocial = false;
+  final preguntasSociales = <({String id, LocalDate desde})>[];
+
   /// Valores con los que se llamó a `update`, por id.
   final actualizados = <String, TaskValues>{};
 
@@ -284,6 +289,12 @@ class FakeTasksRepo implements TasksRepository {
     divididos.add((id: task.id, desde: d, valores: values));
     _cambio();
     return task.id;
+  }
+
+  @override
+  Future<bool> movesSocialCompletions(LocalTask task, LocalDate d) async {
+    preguntasSociales.add((id: task.id, desde: d));
+    return mueveSocial;
   }
 
   @override
