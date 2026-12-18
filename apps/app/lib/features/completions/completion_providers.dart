@@ -38,7 +38,9 @@ final pendingPhotoUploaderProvider = Provider<PendingPhotoUploader>(
 );
 
 /// Avisos del completado social para la interfaz (foto descartada, "no se
-/// publicó"). Solo en memoria; se vacían al cambiar de sesión.
+/// publicó"). Solo en memoria; se vacían al cambiar de sesión, y cada alta
+/// dice de qué cuenta es (T031): una pasada en vuelo que termina tras cambiar
+/// de cuenta no deja sus avisos en la sesión nueva.
 final completionNoticesProvider =
     NotifierProvider<CompletionNotices, List<String>>(CompletionNotices.new);
 
@@ -53,12 +55,16 @@ class CompletionNotices extends Notifier<List<String>> {
   static String? _userOf(SessionState s) =>
       s is SessionActive ? s.user.id : null;
 
-  void addAll(Iterable<String> notices) {
+  /// Añade [notices] de la cuenta [owner]; si la sesión actual no es la suya
+  /// (u otra, o ninguna), los descarta.
+  void addAll(String owner, Iterable<String> notices) {
     if (notices.isEmpty) return;
+    if (_userOf(ref.read(sessionProvider)) != owner) return;
     state = [...state, ...notices];
   }
 
   /// Quita el primero (ya enseñado).
+  // sesión: no añade datos de cuenta (solo quita uno de los ya enseñados)
   void dismissFirst() {
     if (state.isNotEmpty) state = state.sublist(1);
   }
@@ -74,7 +80,13 @@ String notPublishedText(String taskTitle) =>
 /// intenciones se apuntan al crear el vigilante y al empezar cada ciclo (antes
 /// de que llegue la respuesta del `push`). Residuo: un ciclo de segundo plano de
 /// Android con la app cerrada no avisa de "no se publicó".
+///
+/// Ligado a la cuenta de la sesión (T031): al cambiar de cuenta (o salir) se
+/// desecha, y una pasada en vuelo ya no publica avisos ni consume los de las
+/// fotos (salen en una pasada posterior de su cuenta).
 final completionSyncWatcherProvider = Provider<void>((ref) {
+  final owner = ref.watch(sessionProvider.select(CompletionNotices._userOf));
+  if (owner == null) return;
   final engine = ref.watch(syncEngineProvider);
   final db = ref.watch(appDatabaseProvider);
   final watched = <String>{};
@@ -107,12 +119,21 @@ final completionSyncWatcherProvider = Provider<void>((ref) {
     return texts;
   }
 
+  // ¿Sigue la sesión de [owner] y este vigilante vivo?
+  bool sameSession() =>
+      !disposed &&
+      CompletionNotices._userOf(ref.read(sessionProvider)) == owner;
+
   Future<void> afterSync() async {
+    // El dueño se fijó al crear el vigilante, antes de cualquier espera.
     final texts = await notPublished();
-    await ref.read(pendingPhotoUploaderProvider).uploadDue();
-    final photos = await ref.read(pendingPhotoUploaderProvider).takeNotices();
-    if (disposed) return;
-    ref.read(completionNoticesProvider.notifier).addAll([
+    if (!sameSession()) return;
+    final uploader = ref.read(pendingPhotoUploaderProvider);
+    await uploader.uploadDue();
+    if (!sameSession()) return;
+    final photos = await uploader.takeNotices();
+    if (!sameSession()) return;
+    ref.read(completionNoticesProvider.notifier).addAll(owner, [
       ...texts,
       ...photos.map((n) => n.message),
     ]);

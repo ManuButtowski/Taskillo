@@ -2,6 +2,8 @@
 // inyectado: se suben cuando el completado ya está en el servidor; 429/503/sin red → se reintenta
 // respetando Retry-After; 422/413/404 → se descarta con aviso; más de 7 días → se descarta con aviso
 // (un aviso por foto). Guardia: nunca se suben sin sesión ni con la sesión de otra cuenta.
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
@@ -56,9 +58,14 @@ void main() {
 
   test('guardar sustituye la anterior del mismo completado', () async {
     await fotos.save(completadoId, Uint8List.fromList([1]));
-    await db.update(db.pendingPhotos).write(
-      const PendingPhotosCompanion(attempts: Value(3), failure: Value('gone')),
-    );
+    await db
+        .update(db.pendingPhotos)
+        .write(
+          const PendingPhotosCompanion(
+            attempts: Value(3),
+            failure: Value('gone'),
+          ),
+        );
     ahora = ahora.add(const Duration(hours: 1));
     await fotos.save(completadoId, webp);
     final f = (await pendiente())!;
@@ -79,17 +86,17 @@ void main() {
   });
 
   test('espera al alta del completado en el servidor', () async {
-    await db.update(db.taskCompletions).write(
-      const TaskCompletionsCompanion(version: Value(null)),
-    );
+    await db
+        .update(db.taskCompletions)
+        .write(const TaskCompletionsCompanion(version: Value(null)));
     await fotos.save(completadoId, webp);
     await fotos.uploadDue();
     expect(subidas(), isEmpty);
     expect((await pendiente())!.attempts, 0);
 
-    await db.update(db.taskCompletions).write(
-      const TaskCompletionsCompanion(version: Value(1)),
-    );
+    await db
+        .update(db.taskCompletions)
+        .write(const TaskCompletionsCompanion(version: Value(1)));
     await fotos.uploadDue();
     expect(subidas(), hasLength(1));
     expect(await pendiente(), isNull);
@@ -214,6 +221,57 @@ void main() {
       await fotos.uploadDue();
       expect(adapter.requests, isEmpty);
       expect((await fotos.takeNotices()).single.failure, 'gone');
+    });
+  });
+
+  // Spec 009, T031 (QA del bloque 4, hallazgo 2): una subida colgada no puede
+  // dejar la pasada esperando para siempre (y con ella la siguiente). La subida
+  // lleva sendTimeout de 90 s y receiveTimeout de 30 s; un tiempo agotado es
+  // "sin red": la foto queda pendiente para otro intento.
+  group('subida colgada (T031)', () {
+    // Adaptador que respeta el tiempo: si la petición lo trae, lo da por
+    // agotado; si no, no contesta nunca.
+    void colgar() {
+      adapter.handler = (o) async {
+        if (o.sendTimeout != null) {
+          throw DioException(
+            requestOptions: o,
+            type: DioExceptionType.sendTimeout,
+          );
+        }
+        return Completer<ResponseBody>().future;
+      };
+    }
+
+    test(
+      'la subida lleva sendTimeout de 90 s y receiveTimeout de 30 s',
+      () async {
+        await fotos.save(completadoId, webp);
+        await fotos.uploadDue();
+        final r = subidas().single;
+        expect(
+          (r.sendTimeout, r.receiveTimeout),
+          (const Duration(seconds: 90), const Duration(seconds: 30)),
+        );
+      },
+    );
+
+    test('con el tiempo agotado queda pendiente con nextAttemptAt y la '
+        'siguiente pasada no espera a la anterior', () async {
+      colgar();
+      await fotos.save(completadoId, webp);
+      await fotos.uploadDue().timeout(const Duration(seconds: 5));
+      final f = (await pendiente())!;
+      expect(f.attempts, 1);
+      expect(f.nextAttemptAt, isNotNull);
+      expect(f.nextAttemptAt! > ahora.millisecondsSinceEpoch, isTrue);
+
+      ahora = DateTime.fromMillisecondsSinceEpoch(
+        f.nextAttemptAt!,
+        isUtc: true,
+      );
+      await fotos.uploadDue().timeout(const Duration(seconds: 5));
+      expect((await pendiente())!.attempts, 2);
     });
   });
 }

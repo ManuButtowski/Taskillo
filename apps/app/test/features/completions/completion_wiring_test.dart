@@ -3,6 +3,7 @@
 // sincronización lanza la subida de las fotos pendientes tras un ciclo con éxito, el aviso "no se
 // publicó", que los avisos no pasan de una sesión a otra y que el reloj llega al repositorio y a la
 // subida (marca `cableado:` de test/core/cableado_test.dart).
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show HttpDate;
 
@@ -32,6 +33,7 @@ class _Sesion extends SessionController {
   SessionState build() => SessionActive(user);
 
   void cambiar(User u) => state = SessionActive(u);
+  void salir() => state = const SessionAnonymous();
 }
 
 User _usuario(String id) => User.fromJson({...userJson(), 'id': id});
@@ -243,9 +245,107 @@ void main() {
     expect(c.read(completionNoticesProvider), isEmpty);
   });
 
+  // Spec 009, T031 (QA del bloque 4, hallazgo 2, repetido del hallazgo 6 de
+  // la 008): una pasada en vuelo que termina tras cambiar de cuenta no deja
+  // sus avisos en la sesión nueva.
+  group('avisos con dueño (T031)', () {
+    late Completer<ResponseBody> subida;
+
+    Future<ProviderContainer> preparar() async {
+      await db
+          .update(db.taskCompletions)
+          .write(
+            const TaskCompletionsCompanion(
+              version: Value(null),
+              publishPending: Value(true),
+            ),
+          );
+      await db
+          .into(db.syncOutbox)
+          .insert(
+            SyncOutboxCompanion.insert(
+              changeId: 'cambio-c',
+              entity: 'taskCompletion',
+              rowId: completadoId,
+              op: 'upsert',
+              payload: Value(
+                jsonEncode({
+                  'taskId': tareaId,
+                  'occurrenceDate': '2026-12-17',
+                  'completedAt': '2026-12-17T07:00:00.000Z',
+                  'publish': true,
+                }),
+              ),
+              createdAt: 1,
+            ),
+          );
+      subida = Completer<ResponseBody>();
+      final c = contenedor((o) async {
+        if (o.path.endsWith('/sync/push')) {
+          final cambio = (_cuerpo(o)['changes']! as List).single as Map;
+          return json(200, {
+            'results': [
+              {
+                'changeId': cambio['changeId'],
+                'status': 'applied',
+                'taskCompletion': filaServidor(version: 1),
+              },
+            ],
+          });
+        }
+        if (o.path.endsWith('/photo')) return subida.future;
+        return json(404, errorJson('not_found'));
+      });
+      await c.read(pendingPhotoUploaderProvider).save(completadoId, webp);
+      return c;
+    }
+
+    test('el aviso de u1 no sale en la sesión de u2', () async {
+      final c = await preparar();
+      c.read(syncSchedulerProvider).requestSync();
+      await pumpEventQueue(times: 200);
+      expect(subidas(), hasLength(1), reason: 'la subida está en vuelo');
+
+      (c.read(sessionProvider.notifier) as _Sesion).cambiar(_usuario('u2'));
+      expect(c.read(completionNoticesProvider), isEmpty);
+
+      subida.complete(json(404, errorJson('not_found')));
+      await pumpEventQueue(times: 200);
+      expect(c.read(completionNoticesProvider), isEmpty);
+    });
+
+    test(
+      'tampoco tras salir y volver a entrar con u1 (es otra sesión)',
+      () async {
+        final c = await preparar();
+        c.read(syncSchedulerProvider).requestSync();
+        await pumpEventQueue(times: 200);
+
+        final sesion = c.read(sessionProvider.notifier) as _Sesion;
+        sesion.salir();
+        sesion.cambiar(_usuario('u1'));
+        subida.complete(json(404, errorJson('not_found')));
+        await pumpEventQueue(times: 200);
+        expect(c.read(completionNoticesProvider), isEmpty);
+      },
+    );
+
+    test('addAll con otro dueño o sin sesión no añade nada', () async {
+      final c = contenedor((o) async => json(404, errorJson('not_found')));
+      final avisos = c.read(completionNoticesProvider.notifier);
+      avisos.addAll('u2', ['de otra cuenta']);
+      expect(c.read(completionNoticesProvider), isEmpty);
+      avisos.addAll('u1', ['de u1']);
+      expect(c.read(completionNoticesProvider), ['de u1']);
+      (c.read(sessionProvider.notifier) as _Sesion).salir();
+      c.read(completionNoticesProvider.notifier).addAll('u1', ['sin sesión']);
+      expect(c.read(completionNoticesProvider), isEmpty);
+    });
+  });
+
   test('los avisos no pasan a otra sesión', () async {
     final c = contenedor((o) async => json(404, errorJson('not_found')));
-    c.read(completionNoticesProvider.notifier).addAll(['aviso de u1']);
+    c.read(completionNoticesProvider.notifier).addAll('u1', ['aviso de u1']);
     expect(c.read(completionNoticesProvider), ['aviso de u1']);
     (c.read(sessionProvider.notifier) as _Sesion).cambiar(_usuario('u2'));
     expect(c.read(completionNoticesProvider), isEmpty);

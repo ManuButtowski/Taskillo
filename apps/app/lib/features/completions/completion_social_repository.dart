@@ -81,6 +81,12 @@ String completionSocialErrorText(AuthException e) {
 /// Dueño y generación de la base local al pedir.
 typedef _Epoch = ({String userId, String generation});
 
+/// Tiempo máximo para enviar la foto (`PUT …/photo`).
+const kPhotoSendTimeout = Duration(seconds: 90);
+
+/// Tiempo máximo esperando la respuesta de la subida.
+const kPhotoReceiveTimeout = Duration(seconds: 30);
+
 class CompletionSocialRepository {
   CompletionSocialRepository({
     required this._dio,
@@ -135,7 +141,13 @@ class CompletionSocialRepository {
     () => _dio.put<Object?>(
       _ruta(completionId, 'photo'),
       data: webp,
-      options: Options(contentType: 'image/webp'),
+      // Tiempos propios de la subida (T031), no del cliente global: una subida
+      // colgada no deja la pasada esperando. Agotados = "sin red" (reintentar).
+      options: Options(
+        contentType: 'image/webp',
+        sendTimeout: kPhotoSendTimeout,
+        receiveTimeout: kPhotoReceiveTimeout,
+      ),
     ),
   );
 
@@ -148,12 +160,17 @@ class CompletionSocialRepository {
   /// URL firmada (300 s) de la foto de mi completado. No escribe nada.
   Future<PhotoUrl> photoUrl(String completionId) async {
     await _epochFor(completionId);
-    final r = await _send(() => _dio.get<Object?>(_ruta(completionId, 'photo')));
+    final r = await _send(
+      () => _dio.get<Object?>(_ruta(completionId, 'photo')),
+    );
     try {
       return PhotoUrl.fromJson(r.data! as Map<String, Object?>);
     } on Object catch (e) {
       debugPrint('completado: respuesta ilegible (${e.runtimeType})');
-      throw CompletionSocialException('unknown', textoDeError(const AuthException('unknown', '')));
+      throw CompletionSocialException(
+        'unknown',
+        textoDeError(const AuthException('unknown', '')),
+      );
     }
   }
 
@@ -230,12 +247,13 @@ class CompletionSocialRepository {
   Future<void> _writeIfSameEpoch(_Epoch epoch, TaskCompletionRow row) =>
       _db.transaction(() async {
         if (await _currentEpoch() != epoch) return;
-        final pending = await (_db.select(_db.syncOutbox)..where(
-              (o) =>
-                  o.entity.equals(_adapter.entity.value) &
-                  o.rowId.equals(row.id),
-            ))
-            .get();
+        final pending =
+            await (_db.select(_db.syncOutbox)..where(
+                  (o) =>
+                      o.entity.equals(_adapter.entity.value) &
+                      o.rowId.equals(row.id),
+                ))
+                .get();
         if (pending.isNotEmpty) return;
         final local = await (_db.select(
           _db.taskCompletions,

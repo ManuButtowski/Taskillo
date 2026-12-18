@@ -440,11 +440,13 @@ class CommentDrafts extends Notifier<Map<String, CommentDraft>> {
   CommentDraft draftOf(String postId) =>
       state[postId] ?? CommentDraft(text: '', clientId: _uuid.v7());
 
+  // sesión: no añade datos de cuenta (lo escribe la interfaz de la sesión actual, sin esperas)
   void setText(String postId, String text) {
     final d = draftOf(postId);
     state = {...state, postId: CommentDraft(text: text, clientId: d.clientId)};
   }
 
+  // sesión: no añade datos de cuenta (solo quita un borrador)
   void clear(String postId) {
     state = {...state}..remove(postId);
   }
@@ -463,5 +465,6 @@ class SelectedPost extends Notifier<String?> {
     return null;
   }
 
+  // sesión: no añade datos de cuenta (elección síncrona desde la interfaz de la sesión actual)
   void select(String? postId) => state = postId;
 }
