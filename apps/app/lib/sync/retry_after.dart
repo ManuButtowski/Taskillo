@@ -6,8 +6,12 @@ import 'package:dio/dio.dart';
 /// exagerada (o un reloj descuadrado) no deja la sincronización parada horas.
 const kRetryAfterMaximo = Duration(minutes: 5);
 
+/// Tope para la subida de fotos (spec 009, T032): la ventana de la cuota
+/// diaria; el servidor nunca pide más.
+const kPhotoRetryAfterMaximo = Duration(hours: 24);
+
 /// Espera que pide una respuesta `429` con `Retry-After` (segundos enteros o
-/// fecha HTTP), acotada a [kRetryAfterMaximo]. `null` si el error no es un 429
+/// fecha HTTP), acotada a [maximo] ([kRetryAfterMaximo] por defecto). `null` si el error no es un 429
 /// o no trae una cabecera válida con una espera positiva: entonces se mantiene
 /// el comportamiento de siempre (esperar al siguiente disparador).
 ///
@@ -18,9 +22,9 @@ Duration? esperaDeRetryAfter(
   Object error,
   DateTime ahora, {
   Set<int> estados = const {429},
+  Duration maximo = kRetryAfterMaximo,
 }) {
-  if (error is! DioException ||
-      !estados.contains(error.response?.statusCode)) {
+  if (error is! DioException || !estados.contains(error.response?.statusCode)) {
     return null;
   }
   final valor = error.response?.headers.value('retry-after')?.trim();
@@ -30,9 +34,7 @@ Duration? esperaDeRetryAfter(
   // valor numérico por encima del tope se queda en el tope.
   final segundos = BigInt.tryParse(valor);
   if (segundos != null) {
-    if (segundos > BigInt.from(kRetryAfterMaximo.inSeconds)) {
-      return kRetryAfterMaximo;
-    }
+    if (segundos > BigInt.from(maximo.inSeconds)) return maximo;
     espera = Duration(seconds: segundos.toInt());
   } else {
     try {
@@ -42,5 +44,5 @@ Duration? esperaDeRetryAfter(
     }
   }
   if (espera <= Duration.zero) return null;
-  return espera > kRetryAfterMaximo ? kRetryAfterMaximo : espera;
+  return espera > maximo ? maximo : espera;
 }

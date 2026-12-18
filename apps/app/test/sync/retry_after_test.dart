@@ -78,4 +78,38 @@ void main() {
     expect(esperaDeRetryAfter(_error(503, retryAfter: '30'), ahora), isNull);
     expect(esperaDeRetryAfter(StateError('x'), ahora), isNull);
   });
+
+  // Spec 009, T032: la sincronización sigue topada en 5 min; la subida de
+  // fotos pasa su propio máximo.
+  test('con otro máximo (fotos: 24 h)', () {
+    expect(
+      esperaDeRetryAfter(_error(429, retryAfter: '3600'), ahora),
+      kRetryAfterMaximo,
+    );
+    expect(
+      esperaDeRetryAfter(
+        _error(429, retryAfter: '3600'),
+        ahora,
+        maximo: kPhotoRetryAfterMaximo,
+      ),
+      const Duration(hours: 1),
+    );
+    expect(
+      esperaDeRetryAfter(
+        _error(429, retryAfter: '200000'),
+        ahora,
+        maximo: kPhotoRetryAfterMaximo,
+      ),
+      const Duration(hours: 24),
+    );
+    final f = HttpDate.format(ahora.add(const Duration(days: 3)));
+    expect(
+      esperaDeRetryAfter(
+        _error(429, retryAfter: f),
+        ahora,
+        maximo: kPhotoRetryAfterMaximo,
+      ),
+      const Duration(hours: 24),
+    );
+  });
 }

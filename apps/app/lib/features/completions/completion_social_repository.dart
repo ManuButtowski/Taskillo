@@ -239,7 +239,12 @@ class CompletionSocialRepository {
         api.code,
         completionSocialErrorText(api),
         status: api.status,
-        retryAfter: esperaDeRetryAfter(e, _now(), estados: const {429, 503}),
+        retryAfter: esperaDeRetryAfter(
+          e,
+          _now(),
+          estados: const {429, 503},
+          maximo: kPhotoRetryAfterMaximo,
+        ),
       );
     }
   }

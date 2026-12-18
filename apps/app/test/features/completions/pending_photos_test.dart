@@ -3,6 +3,7 @@
 // respetando Retry-After; 422/413/404 → se descarta con aviso; más de 7 días → se descarta con aviso
 // (un aviso por foto). Guardia: nunca se suben sin sesión ni con la sesión de otra cuenta.
 import 'dart:async';
+import 'dart:io' show HttpDate;
 
 import 'package:dio/dio.dart';
 import 'package:drift/drift.dart' hide isNull, isNotNull;
@@ -149,6 +150,64 @@ void main() {
       await fotos.uploadDue();
       expect(subidas(), hasLength(2));
       expect(await pendiente(), isNull);
+    });
+
+    // Spec 009, T032 (QA del bloque 4, hallazgo 3): la cuota de fotos pide
+    // esperar hasta 24 h; la subida no la recorta a los 5 min de la
+    // sincronización.
+    group('Retry-After de la cuota (T032)', () {
+      void cuota(String retryAfter) {
+        adapter.handler = (o) async => ResponseBody.fromString(
+          '{"error":{"code":"photo_quota","message":"x"}}',
+          429,
+          headers: {
+            Headers.contentTypeHeader: ['application/json'],
+            'retry-after': [retryAfter],
+          },
+        );
+      }
+
+      Future<int?> siguiente() async {
+        await fotos.save(completadoId, webp);
+        await fotos.uploadDue();
+        return (await pendiente())!.nextAttemptAt;
+      }
+
+      test('3600 s → dentro de 1 h', () async {
+        cuota('3600');
+        expect(
+          await siguiente(),
+          ahora.add(const Duration(hours: 1)).millisecondsSinceEpoch,
+        );
+      });
+
+      test('fecha HTTP a 6 h → dentro de 6 h', () async {
+        cuota(HttpDate.format(ahora.add(const Duration(hours: 6))));
+        expect(
+          await siguiente(),
+          ahora.add(const Duration(hours: 6)).millisecondsSinceEpoch,
+        );
+      });
+
+      test('200000 s → tope de 24 h', () async {
+        cuota('200000');
+        expect(
+          await siguiente(),
+          ahora.add(const Duration(hours: 24)).millisecondsSinceEpoch,
+        );
+      });
+
+      test(
+        '503 sin cabecera → la espera creciente de siempre (1 min)',
+        () async {
+          adapter.handler = (o) async =>
+              json(503, errorJson('photos_unavailable'));
+          expect(
+            await siguiente(),
+            ahora.add(const Duration(minutes: 1)).millisecondsSinceEpoch,
+          );
+        },
+      );
     });
 
     test('503 sin Retry-After: reintenta más tarde, sin aviso', () async {
