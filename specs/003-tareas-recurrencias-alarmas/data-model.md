@@ -391,6 +391,10 @@ que tiene un `delete` pendiente sin enviar.
 
 El resto de la tabla de la 002 no cambia (completar y desmarcar sin enviar no sube nada).
 
+> **Sustituida en la 009 (T030, 2026-12-18):** el `delete` pendiente ya no se fusiona; el `upsert` entra
+> como entrada nueva detrás de él. Ver `specs/009-timeline-y-fotos/data-model.md` ("Cola") y
+> `.claude/informes/009-timeline-y-fotos/decisiones.md`.
+
 ### Registro del motor (`lib/sync/sync_entities.dart`)
 
 Adaptadores `TaskAdapter`, `TaskExceptionAdapter` y `TaskCompletionAdapter`, como

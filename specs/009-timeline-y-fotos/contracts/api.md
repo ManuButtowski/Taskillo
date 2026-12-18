@@ -228,4 +228,5 @@ Bloquear al autor: `POST /blocks { "userId": author.userId }` de la 008.
 | formato no admitido | "No se puede usar esta imagen. Prueba con otra." |
 | confirmar retirar | "Se retirará del timeline y se borrarán sus me gusta, comentarios y la foto." |
 | confirmar desmarcar publicado | "Desmarcarla retira la publicación y borra sus me gusta, comentarios, el comentario y la foto." |
+| partir con publicaciones (diálogo "Esta y las siguientes", T033) | "Lo que hayas publicado de los días que cambian se retirará del timeline, con sus me gusta, comentarios y foto. Tu comentario se conserva y podrás volver a publicarlo desde el historial." |
 | vacío del timeline | "Aquí verás lo que completan tus amigos cuando lo publiquen. Para publicar, marca «Publicar en el timeline» al completar una tarea de un grupo visible." + "Añadir amigos" |

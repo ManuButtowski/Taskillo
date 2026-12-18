@@ -39,8 +39,10 @@ conteos de `likeCount` y `commentCount` (mismo hecho aplicado a un me gusta) y e
 
 ### `publicar` (nuevo; lo leen la API y la app)
 
-`{ "nombre", "tarea": { "viva": bool }, "grupo": null | { "vivo": bool, "visible": bool }, "esperado":
-bool }`. Casos: sin grupo; grupo borrado (visible o no); vivo no visible; vivo visible; tarea borrada.
+`{ "nombre", "tarea": { "viva": bool }, "grupo": null | { "vivo": bool, "visible": bool }, "autorSocial"?:
+bool, "esperado": bool }` (`autorSocial` ausente = `true`; añadido el 2026-12-18, T035). Casos: sin grupo; grupo
+borrado (visible o no); vivo no visible; vivo visible; tarea borrada; lo social apagado con grupo vivo y visible
+(`true`) y sin grupo (`false`): lo social del autor no cambia la regla (duda 11).
 La API lo usa en el `push` (`publish`) y en `PUT …/publication`; la app, en `canOfferPublish` (casilla de la
 ficha y botón Publicar del historial).
 

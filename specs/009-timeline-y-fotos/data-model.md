@@ -300,7 +300,23 @@ y el siguiente `pull` baja todo desde 0.
 - completar desde la ficha: `taskId`, `occurrenceDate`, `completedAt` y, si los hay, `comment` y
   `publish: true`;
 - completar desde la lista, el widget, la notificación o cualquier otro sitio: **solo** `taskId`,
-  `occurrenceDate`, `completedAt` (guardia de claves exactas).
+  `occurrenceDate`, `completedAt` (guardia de claves exactas);
+- al partir una recurrente ("Esta y las siguientes"), el alta de cada completado que pasa a la tarea nueva:
+  `taskId`, `occurrenceDate`, `completedAt` y, si lo había, `comment`; **nunca** `publish`. Su foto pendiente
+  se reasigna al id nuevo (T033).
+
+**Cola (corrección del bloque 4, T030; sustituye la regla de compactación de la 003):** un `delete` pendiente
+**nunca** se fusiona con un `upsert` posterior de la misma fila, en ninguna entidad: el `upsert` entra como
+entrada nueva detrás del `delete` y los dos viajan en orden. Motivo: desde la 009 el borrado de un completado
+tiene efectos en el servidor (retira la publicación, borra me gusta, comentarios y foto) que el revivir no
+deshace, y el servidor solo aplica `comment`/`publish` al revivir. El resto de la tabla de la 002 no cambia
+(un `upsert` nunca enviado seguido de un `delete` sigue sin subir nada).
+
+**Avisos en memoria (T031):** `completionNoticesProvider` solo admite avisos con el dueño (`addAll(owner, …)`)
+de la sesión actual; el vigilante de sincronización depende del usuario de la sesión.
+
+**Subida de fotos pendientes (T032):** respeta el `Retry-After` del `429`/`503` hasta 24 h
+(`kPhotoRetryAfterMaximo`); la sincronización sigue topada en 5 min.
 
 ### Estado en memoria (sin disco)
 
