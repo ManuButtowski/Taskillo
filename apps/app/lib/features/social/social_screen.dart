@@ -1,10 +1,13 @@
 // Pestaña Social (spec 008, T022; research R9).
 //
-// Con lo social apagado: explicación y botón a Privacidad. Encendido: Ranking / Amigos. En
-// amplio, la lista a la izquierda y el detalle del amigo a la derecha. Se refresca al abrirse.
+// Con lo social apagado: explicación y botón a Privacidad. Encendido: Timeline · Ranking ·
+// Amigos (spec 009, T019: el timeline es el primero y el elegido por defecto). En amplio, la lista a
+// la izquierda y, a la derecha, el detalle del amigo o de la publicación. Se refresca al abrirse.
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:taskillo/features/timeline/timeline_providers.dart';
+import 'package:taskillo/features/timeline/timeline_view.dart';
 import 'package:taskillo/core/breakpoints.dart';
 import 'package:taskillo/features/social/friend_detail_screen.dart';
 import 'package:taskillo/features/social/friends_view.dart';
@@ -17,7 +20,7 @@ import 'package:taskillo/shared/ui/top_bar.dart';
 import 'package:taskillo/sync/offline_notice.dart';
 import 'package:taskillo/sync/sync_indicator.dart';
 
-enum SocialSegment { ranking, friends }
+enum SocialSegment { timeline, ranking, friends }
 
 /// Segmento elegido (se conserva al cambiar de pestaña).
 final socialSegmentProvider =
@@ -27,7 +30,7 @@ final socialSegmentProvider =
 
 class SocialSegmentChoice extends Notifier<SocialSegment> {
   @override
-  SocialSegment build() => SocialSegment.ranking;
+  SocialSegment build() => SocialSegment.timeline;
 
   void set(SocialSegment s) => state = s;
 }
@@ -93,6 +96,11 @@ class _Lista extends ConsumerWidget {
             showSelectedIcon: false,
             segments: const [
               ButtonSegment(
+                value: SocialSegment.timeline,
+                icon: Icon(AppIcons.timeline),
+                label: Text('Timeline'),
+              ),
+              ButtonSegment(
                 value: SocialSegment.ranking,
                 icon: Icon(AppIcons.ranking),
                 label: Text('Ranking'),
@@ -109,9 +117,11 @@ class _Lista extends ConsumerWidget {
           ),
         ),
         Expanded(
-          child: segmento == SocialSegment.ranking
-              ? const RankingView()
-              : const FriendsView(),
+          child: switch (segmento) {
+            SocialSegment.timeline => const TimelineView(),
+            SocialSegment.ranking => const RankingView(),
+            SocialSegment.friends => const FriendsView(),
+          },
         ),
       ],
     );
@@ -124,6 +134,8 @@ class _Amplio extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final elegido = ref.watch(selectedFriendProvider);
+    final segmento = ref.watch(socialSegmentProvider);
+    final publicacion = ref.watch(selectedPostProvider);
     return Row(
       key: const Key('social-amplio'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -131,7 +143,20 @@ class _Amplio extends ConsumerWidget {
         const SizedBox(width: 440, child: _Lista()),
         const VerticalDivider(width: 1),
         Expanded(
-          child: elegido == null
+          child: segmento == SocialSegment.timeline
+              ? (publicacion == null
+                    ? const Center(
+                        child: EmptyState(
+                          key: Key('social-sin-publicacion'),
+                          title: 'Elige una publicación',
+                          message:
+                              'Toca una publicación para ver sus comentarios y '
+                              'escribir el tuyo.',
+                          icon: AppIcons.timeline,
+                        ),
+                      )
+                    : SelectedPostPanel(postId: publicacion))
+              : elegido == null
               ? const Center(
                   child: EmptyState(
                     key: Key('social-sin-amigo'),

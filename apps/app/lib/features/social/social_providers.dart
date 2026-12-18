@@ -22,6 +22,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
+import 'package:taskillo/features/timeline/timeline_providers.dart';
 import 'package:taskillo/core/fallo_de_red.dart';
 import 'package:taskillo/data/generated/exports.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
@@ -342,6 +343,8 @@ final socialRefresherProvider = Provider<void Function()>(
   (ref) => () {
     ref.invalidate(friendsListSourceProvider);
     ref.invalidate(friendRankingSourceProvider);
+    // El timeline (spec 009, T019): al abrir Social y al volver a primer plano.
+    ref.invalidate(timelineSourceProvider);
   },
 );
 

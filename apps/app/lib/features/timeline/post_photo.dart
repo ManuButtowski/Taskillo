@@ -38,10 +38,14 @@ class SignedPhoto extends StatelessWidget {
     this.onRetry,
     this.semanticLabel = 'Foto',
     this.image,
+    this.onError,
   });
 
   final String url;
   final VoidCallback? onRetry;
+
+  /// Se llama al pintar el fallo (sin datos del error: llevaría la URL).
+  final VoidCallback? onError;
   final String semanticLabel;
 
   /// Imagen ya resuelta (tests y láminas); si no, [postPhotoImage] de [url].
@@ -58,6 +62,7 @@ class SignedPhoto extends StatelessWidget {
       }
     }
     final fallo = PhotoFailure(onRetry: onRetry);
+    if (proveedor == null) onError?.call();
     return ClipRRect(
       borderRadius: BorderRadius.circular(12),
       child: AspectRatio(
@@ -83,7 +88,10 @@ class SignedPhoto extends StatelessWidget {
                         ),
                       ),
                 // Obligatorio: sin él, el fallo se informa con la URL firmada.
-                errorBuilder: (_, _, _) => fallo,
+                errorBuilder: (_, _, _) {
+                  onError?.call();
+                  return fallo;
+                },
               ),
       ),
     );
@@ -128,4 +136,61 @@ class PhotoFailure extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Foto de una publicación del timeline: si no carga (p. ej. la URL firmada
+/// caducó), avisa una vez con [onFailed] para renovarla, y "Reintentar" la
+/// vuelve a pedir (renovando también la URL).
+class PostPhoto extends StatefulWidget {
+  const PostPhoto({
+    super.key,
+    required this.url,
+    required this.onFailed,
+    this.image,
+  });
+
+  final String url;
+
+  /// Pide la publicación otra vez para renovar la URL (una vez por URL: lo
+  /// controla la fuente, T034).
+  final VoidCallback onFailed;
+
+  /// Imagen ya resuelta (tests y láminas).
+  final ImageProvider? image;
+
+  @override
+  State<PostPhoto> createState() => _PostPhotoState();
+}
+
+class _PostPhotoState extends State<PostPhoto> {
+  var _intento = 0;
+  String? _avisada;
+
+  void _fallo() {
+    if (_avisada == widget.url) return;
+    _avisada = widget.url;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.onFailed();
+    });
+  }
+
+  void _reintentar() {
+    _avisada = null;
+    widget.onFailed();
+    try {
+      PaintingBinding.instance.imageCache.evict(postPhotoImage(widget.url));
+    } on ArgumentError {
+      // URL no admitida: no hay nada en la caché.
+    }
+    setState(() => _intento++);
+  }
+
+  @override
+  Widget build(BuildContext context) => SignedPhoto(
+    key: ValueKey((widget.url, _intento)),
+    url: widget.url,
+    image: widget.image,
+    onRetry: _reintentar,
+    onError: _fallo,
+  );
 }
