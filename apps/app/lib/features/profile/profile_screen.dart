@@ -341,6 +341,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           const CupsCard(),
           _separador(),
           _accesoPrivacidad(),
+          _accesoHistorial(),
           _separador(),
           ..._seccionNombre(),
           if (user != null) ...[
@@ -384,7 +385,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   ],
                   _tarjeta(const CupsCard()),
                   const SizedBox(height: 16),
-                  _tarjeta(_accesoPrivacidad()),
+                  _tarjeta(
+                    Column(children: [_accesoPrivacidad(), _accesoHistorial()]),
+                  ),
                   const SizedBox(height: 16),
                   _tarjeta(
                     Column(
@@ -463,6 +466,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     subtitle: const Text('Amigos, cuadrante compartido y bloqueados'),
     trailing: const Icon(AppIcons.next),
     onTap: () => context.push('/perfil/privacidad'),
+  );
+
+  /// Entrada al historial de completados (spec 009, T018).
+  Widget _accesoHistorial() => ListTile(
+    key: const Key('perfil-historial'),
+    contentPadding: EdgeInsets.zero,
+    leading: const Icon(AppIcons.history),
+    title: const Text('Historial de completados'),
+    subtitle: const Text('Comentarios, fotos y lo que has publicado'),
+    trailing: const Icon(AppIcons.next),
+    onTap: () => context.push('/perfil/historial'),
   );
 
   Widget _tarjeta(Widget hijo) => Card(

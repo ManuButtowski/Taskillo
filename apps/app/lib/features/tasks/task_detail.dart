@@ -15,6 +15,7 @@ import 'package:taskillo/domain/social/publish_rule.dart';
 import 'package:taskillo/features/completions/completion_composer.dart';
 import 'package:taskillo/features/completions/completion_done_section.dart';
 import 'package:taskillo/features/completions/completion_marks.dart';
+import 'package:taskillo/features/completions/completion_sheet.dart';
 import 'package:taskillo/features/schedule/schedule_providers.dart';
 import 'package:taskillo/shared/ui/app_icons.dart';
 import 'package:taskillo/shared/ui/empty_state.dart';
@@ -656,8 +657,18 @@ class TaskDetailContent extends ConsumerWidget {
                   ),
                 },
               ),
-            if (completado != null)
+            if (completado != null) ...[
               CompletionDoneSection(completion: completado),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  key: const Key('detalle-opciones-completado'),
+                  onPressed: () => showCompletionSheet(context, completado.id),
+                  icon: const Icon(AppIcons.more),
+                  label: const Text('Publicar, comentario y foto'),
+                ),
+              ),
+            ],
             const SizedBox(height: 16),
             if (target.done)
               SizedBox(

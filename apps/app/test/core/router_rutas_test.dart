@@ -134,6 +134,32 @@ void main() {
     expect(pestana(tester), 4);
   });
 
+  testWidgets('/perfil/historial cuelga de Perfil, con la barra y la flecha atrás',
+      (tester) async {
+    final app = await montar(tester);
+    await ir(app, tester, '/perfil/historial');
+    expect(find.byKey(const Key('pantalla-historial')), findsOneWidget);
+    expect(titulo('Historial de completados'), findsOneWidget);
+    expect(pestana(tester), 4);
+    expect(find.byType(BackButton), findsOneWidget);
+    expect(find.byKey(const Key('historial-vacio')), findsOneWidget);
+    expect(find.byKey(const Key('pantalla-calendario')), findsNothing);
+    expect(find.byKey(const Key('pantalla-estadisticas')), findsNothing);
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(titulo('Perfil'), findsOneWidget);
+    expect(find.byKey(const Key('pantalla-historial')), findsNothing);
+  });
+
+  testWidgets('sin sesión, /perfil/historial redirige al login (privacidad)',
+      (tester) async {
+    final app = await montarApp(tester);
+    await ir(app, tester, '/perfil/historial');
+    expect(find.byKey(const Key('login-correo')), findsOneWidget);
+    expect(find.byKey(const Key('pantalla-historial')), findsNothing);
+  });
+
   testWidgets('/calendario redirige al Calendario de inicio', (tester) async {
     final app = await montar(tester);
     await ir(app, tester, '/perfil');

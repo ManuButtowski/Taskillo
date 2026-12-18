@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:taskillo/features/completions/completion_notices_listener.dart';
 import 'package:taskillo/features/social/invite_preview_dialog.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -68,49 +69,51 @@ class AppShell extends StatelessWidget {
     final conRail = windowClassOf(context) != WindowClass.compact;
     // Una invitación abierta por enlace se enseña aquí, ya con sesión.
     return PendingInviteListener(
-      child: Scaffold(
-        body: Row(
-          children: [
-            if (conRail)
-              NavigationRail(
-                key: const Key('nav-rail'),
-                selectedIndex: actual,
-                onDestinationSelected: _ir,
-                labelType: NavigationRailLabelType.all,
-                leading: const Padding(
-                  padding: EdgeInsets.only(top: 8, bottom: 16),
-                  child: TaskilloLogo(key: Key('nav-rail-logo'), size: 40),
-                ),
-                destinations: [
-                  for (final d in _destinos)
-                    NavigationRailDestination(
-                      icon: _IconoDestino(d.icono),
-                      selectedIcon: _IconoDestino(d.icono, relleno: true),
-                      label: Text(d.titulo),
-                    ),
-                ],
-              ),
-            Expanded(child: navigationShell),
-          ],
-        ),
-        bottomNavigationBar: conRail
-            ? null
-            : MediaQuery.withClampedTextScaling(
-                maxScaleFactor: _escalaDeEtiquetas(context),
-                child: NavigationBar(
-                  key: const Key('nav-bar'),
+      child: CompletionNoticesListener(
+        child: Scaffold(
+          body: Row(
+            children: [
+              if (conRail)
+                NavigationRail(
+                  key: const Key('nav-rail'),
                   selectedIndex: actual,
                   onDestinationSelected: _ir,
+                  labelType: NavigationRailLabelType.all,
+                  leading: const Padding(
+                    padding: EdgeInsets.only(top: 8, bottom: 16),
+                    child: TaskilloLogo(key: Key('nav-rail-logo'), size: 40),
+                  ),
                   destinations: [
                     for (final d in _destinos)
-                      NavigationDestination(
+                      NavigationRailDestination(
                         icon: _IconoDestino(d.icono),
                         selectedIcon: _IconoDestino(d.icono, relleno: true),
-                        label: d.titulo,
+                        label: Text(d.titulo),
                       ),
                   ],
                 ),
-              ),
+              Expanded(child: navigationShell),
+            ],
+          ),
+          bottomNavigationBar: conRail
+              ? null
+              : MediaQuery.withClampedTextScaling(
+                  maxScaleFactor: _escalaDeEtiquetas(context),
+                  child: NavigationBar(
+                    key: const Key('nav-bar'),
+                    selectedIndex: actual,
+                    onDestinationSelected: _ir,
+                    destinations: [
+                      for (final d in _destinos)
+                        NavigationDestination(
+                          icon: _IconoDestino(d.icono),
+                          selectedIcon: _IconoDestino(d.icono, relleno: true),
+                          label: d.titulo,
+                        ),
+                    ],
+                  ),
+                ),
+        ),
       ),
     );
   }
