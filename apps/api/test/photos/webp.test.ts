@@ -71,8 +71,11 @@ describe('casos compartidos de fotos.json', () => {
         return;
       }
       if (!r.ok) throw new Error(`${caso.fichero} rechazada`);
-      expect(r.width).toBe(1);
-      expect(r.height).toBe(1);
+      // Las del script son de 1 × 1; la del compresor de la app (T014) sale de un JPEG de 1200 × 900
+      // con orientación 6, ya girado.
+      const [ancho, alto] = caso.fichero === 'app-comprimida.webp' ? [900, 1200] : [1, 1];
+      expect(r.width).toBe(ancho);
+      expect(r.height).toBe(alto);
       expect(nombres(r.bytes)).toEqual(caso.trozosTrasSanear);
       const texto = Buffer.from(r.bytes).toString('latin1');
       for (const p of caso.prohibido ?? []) expect(texto, p).not.toContain(p);

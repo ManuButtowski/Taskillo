@@ -47,3 +47,19 @@ NULL` el planificador usa `task_completions_post_id_key` y los dos casos fallan.
 no existe, id del completado, retirada, oculta por mí, no es mi amigo, me ha bloqueado, grupo no visible y
 mal formado) la mayor diferencia entre medianas o p90 es 0,6 % (objetivo ±10 %), igual que en las rutas de
 la 008.
+
+## Compresión de la foto (T014, `apps/app/benchmark/foto_main.dart`)
+
+`flutter run -d <dispositivo> --profile -t benchmark/foto_main.dart`, cinco pasadas por entrada (JPEG
+generado en memoria). `compressPhoto`: decodificación y reducción a 1600 px con el códec del motor y WebP con
+pérdida de `image` 4.13.1 en un aislado. Medido el 2026-12-18.
+
+| Entrada | Windows (PC de desarrollo, 12 núcleos) | Emulador Android (`Taskillo_Pixel`, x86_64, 4 núcleos) | Salida |
+| :--- | :--- | :--- | :--- |
+| Foto sintética 4000×3000 (degradado con grano) | mediana 370 ms, peor 392 ms | mediana 754 ms, peor 813 ms | 1600×1200, ~56 KB |
+| Foto sintética 3000×4000 | mediana 364 ms, peor 385 ms | mediana 708 ms, peor 729 ms | 1200×1600, ~56 KB |
+| Ruido puro 4000×3000 (peor caso) | mediana 1708 ms, peor 1724 ms | mediana 1906 ms, peor 1961 ms | 1600×1200, 278 052 / 278 556 B (calidad 40) |
+
+Una foto normal tarda menos de un segundo y no bloquea la interfaz (la codificación va en un aislado). El ruido
+puro apura el tope de 280 000 bytes con calidad 40 a 1600 px: no hizo falta bajar a 1280. Un móvil real de
+gama media debería estar cerca del emulador; no se midió en un dispositivo físico.

@@ -38,7 +38,7 @@ externo). Detalle y alternativas en `specs/009-timeline-y-fotos/research.md` (R0
 
 | Paquete | Lado | Licencia | Coste | Motivo |
 | :--- | :--- | :--- | :--- | :--- |
-| `image_picker` | app | BSD-3 (flutter.dev) | 0 € | Galería en Android y Windows, cámara en Android, conversión de HEIC en Android |
+| `image_picker` 1.2.4 | app | BSD-3 (flutter.dev); `image_picker_android` e `image_picker_ios` incluyen además código Apache-2.0 (según pub.dev, comprobado el 2026-12-18 en T014) | 0 € | Galería en Android y Windows, cámara en Android, conversión de HEIC en Android. Trae sus implementaciones por plataforma y `cross_file`, `file_selector_*` y `flutter_plugin_android_lifecycle`, todas de flutter.dev con licencia BSD-3. No añade permisos de Android (guardia `apps/app/test/features/completions/photo_permissions_test.dart`); compila en Windows y Android (T014) |
 | `image` 4.13.1 | app | MIT | 0 € | Codificador WebP en Dart puro. Ya estaba en `pubspec.lock` (transitiva de `flutter_launcher_icons`); pasa a directa |
 
 Ninguna con coste ni riesgo de coste: no requieren la aprobación del principio IV, pero se anotan aquí.
