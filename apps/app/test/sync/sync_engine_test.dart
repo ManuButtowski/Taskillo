@@ -629,13 +629,17 @@ void main() {
         ],
       });
       final avisos = <SyncRejection>[];
+      final duenos = <String>[];
       await SyncEngine(
         db: db,
         outbox: outbox,
         dio: dio,
         log: logs.add,
         nowMs: () => reloj,
-        onRejected: avisos.add,
+        onRejected: (owner, r) {
+          duenos.add(owner);
+          avisos.add(r);
+        },
         lease: CrossIsolateLease.none,
       ).sync();
 
@@ -643,6 +647,7 @@ void main() {
       expect(avisos.single.entity, SyncEntity.taskGroup);
       expect(avisos.single.label, 'Secreto');
       expect(avisos.single.code, 'validation_error');
+      expect(duenos, ['u1'], reason: 'el aviso dice de qué cuenta es');
       expect(logs.join(), isNot(contains('Secreto')));
       expect(g.id, isNotEmpty);
     });

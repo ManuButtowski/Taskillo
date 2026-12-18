@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme.dart';
 import '../../shared/ui/app_icons.dart';
+import '../auth/auth_providers.dart';
 import 'gamification_repository.dart';
 import 'stats_format.dart';
 import 'stats_providers.dart';
@@ -26,7 +27,11 @@ class _CupsCardState extends ConsumerState<CupsCard> {
     // Los ajustes (meta y tope) al día al entrar; los providers no se tocan
     // mientras se construye el árbol.
     SchedulerBinding.instance.addPostFrameCallback((_) {
-      if (mounted) ref.read(gamificationSettingsProvider.notifier).refresh();
+      if (!mounted) return;
+      final yo = sessionUserIdOf(ref.read(sessionProvider));
+      if (yo != null) {
+        ref.read(gamificationSettingsProvider.notifier).refresh(yo);
+      }
     });
   }
 

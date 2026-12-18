@@ -32,10 +32,10 @@ class _Ajustes extends GamificationSettingsController {
       GamificationSettings(dailyCupCap: tope, streakGoals: metas);
 
   @override
-  Future<void> refresh() async {}
+  Future<void> refresh(String owner) async {}
 
   @override
-  Future<void> updateStreakGoal(int goal) async {
+  Future<void> updateStreakGoal(String owner, int goal) async {
     await Future<void>.delayed(const Duration(milliseconds: 10));
     if (error != null) throw error!;
     guardadas.add(goal);

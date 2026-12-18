@@ -10,6 +10,7 @@ import '../../domain/cups/streaks.dart';
 import '../../shared/ui/app_icons.dart';
 import '../../shared/ui/app_notice.dart';
 import '../auth/auth_repository.dart';
+import '../auth/auth_providers.dart';
 import 'gamification_repository.dart';
 import 'stats_format.dart';
 import 'stats_providers.dart';
@@ -175,7 +176,10 @@ class _StreakGoalDialogState extends ConsumerState<StreakGoalDialog> {
     try {
       await ref
           .read(gamificationSettingsProvider.notifier)
-          .updateStreakGoal(_meta);
+          .updateStreakGoal(
+            sessionUserIdOf(ref.read(sessionProvider)) ?? '',
+            _meta,
+          );
       if (mounted) Navigator.of(context).pop(true);
     } on AuthException catch (e) {
       if (!mounted) return;

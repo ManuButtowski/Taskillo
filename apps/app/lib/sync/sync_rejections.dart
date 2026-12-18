@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/generated/models/sync_entity.dart';
+import '../features/auth/auth_providers.dart';
 
 /// Máximo de rechazos que se guardan en memoria (research.md R8).
 const kMaxSyncRejections = 20;
@@ -65,9 +66,11 @@ class SyncRejectionsNotifier extends Notifier<List<SyncRejection>> {
   @override
   List<SyncRejection> build() => const [];
 
-  /// Añade un rechazo; al pasar de [kMaxSyncRejections] descarta los más
-  /// antiguos.
-  void add(SyncRejection r) {
+  /// Añade un rechazo de la cuenta [owner]; al pasar de [kMaxSyncRejections]
+  /// descarta los más antiguos. Si la sesión ya no es de [owner] (o no hay),
+  /// no se guarda: lleva títulos de tareas de esa cuenta.
+  void add(String owner, SyncRejection r) {
+    if (sessionUserIdOf(ref.read(sessionProvider)) != owner) return;
     final l = [...state, r];
     state = l.length > kMaxSyncRejections
         ? l.sublist(l.length - kMaxSyncRejections)
@@ -75,6 +78,7 @@ class SyncRejectionsNotifier extends Notifier<List<SyncRejection>> {
   }
 
   /// "Entendido": vacía la lista.
+  // sesión: no añade datos de cuenta (vacía la lista)
   void clear() => state = const [];
 }
 
