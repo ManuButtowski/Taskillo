@@ -12,6 +12,22 @@ describe('contrato OpenAPI', () => {
     expect(versionado).toBe(serializeOpenApi(buildOpenApiDocument()));
   });
 
+  // Spec 009, T016: una referencia anulable sale como `allOf: [$ref, {type: [object, null]}]`, y
+  // swagger_parser la lee como obligatoria y NO nula (TimelinePost.photo: la app no podía leer una
+  // publicación sin foto). Las propiedades anulables que son objetos van en línea.
+  it('ninguna propiedad combina allOf, anyOf u oneOf con null (el modelo de Dart la leería no nula)', () => {
+    const doc = buildOpenApiDocument() as { components?: { schemas?: Record<string, { properties?: Record<string, unknown> }> } };
+    const malas: string[] = [];
+    for (const [nombre, esquema] of Object.entries(doc.components?.schemas ?? {})) {
+      for (const [prop, valor] of Object.entries(esquema.properties ?? {})) {
+        const v = valor as Record<string, unknown>;
+        const partes = [v.allOf, v.anyOf, v.oneOf].flatMap((x) => (Array.isArray(x) ? x : []));
+        if (partes.some((x) => JSON.stringify(x).includes('"null"'))) malas.push(`${nombre}.${prop}`);
+      }
+    }
+    expect(malas).toEqual([]);
+  });
+
   it('documenta GET /health', () => {
     const doc = buildOpenApiDocument();
     expect(doc.openapi).toBe('3.1.0');

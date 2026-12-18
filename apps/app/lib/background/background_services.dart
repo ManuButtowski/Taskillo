@@ -22,6 +22,7 @@ import '../features/auth/stored_session.dart';
 import '../features/social/social_cache.dart' show kSocialCacheKey;
 import '../features/stats/gamification_repository.dart' show kGamificationKey;
 import '../features/tasks/tasks_repository.dart';
+import '../features/timeline/image_caches.dart';
 import '../features/today_widget/today_publisher.dart';
 import '../features/today_widget/today_surface.dart';
 import '../push/push_registration.dart';
@@ -204,6 +205,9 @@ class BackgroundServices {
     } on Object catch (e) {
       debugPrint('segundo plano: no se pudo borrar la sesión (${e.runtimeType})');
     }
+    // Fotos del timeline (spec 009): si este motor pinta (la app), su caché de
+    // imágenes; en un aislado de segundo plano no hay nada que vaciar.
+    clearImageCaches();
     try {
       await alarms.cancelAll();
     } on Object catch (e) {

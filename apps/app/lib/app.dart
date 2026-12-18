@@ -8,6 +8,7 @@ import 'core/theme_mode.dart';
 import 'data/local/db_change_signal.dart';
 import 'features/auth/auth_providers.dart';
 import 'features/social/social_providers.dart';
+import 'features/timeline/image_cache_guard.dart';
 import 'features/stats/gamification_repository.dart';
 import 'features/today_widget/today_providers.dart';
 import 'features/today_widget/widget_launch.dart';
@@ -31,6 +32,9 @@ class TaskilloApp extends ConsumerWidget {
     // Lo social: la copia se borra al salir o al apagarlo y se refresca al
     // volver a primer plano (spec 008).
     ref.watch(socialCacheGuardProvider);
+    // Fotos del timeline (spec 009): la caché de imágenes se vacía al cambiar
+    // de cuenta o salir de la sesión.
+    ref.watch(imageCacheSessionGuardProvider);
     // Ajustes de privacidad cambiados en otro dispositivo (spec 008).
     ref.watch(profileRefreshWatcherProvider);
     ref.watch(socialRefreshWatcherProvider);

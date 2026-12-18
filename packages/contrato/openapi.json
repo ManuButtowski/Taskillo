@@ -2091,17 +2091,27 @@
             ]
           },
           "photo": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/PhotoUrl"
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "url": {
+                "type": "string",
+                "format": "uri",
+                "description": "URL de lectura firmada; sirve la foto hasta expiresAt."
               },
-              {
-                "type": [
-                  "object",
-                  "null"
-                ]
+              "expiresAt": {
+                "type": "string",
+                "format": "date-time"
               }
-            ]
+            },
+            "required": [
+              "url",
+              "expiresAt"
+            ],
+            "additionalProperties": false,
+            "description": "Foto (URL firmada); null sin foto o con las fotos desactivadas."
           },
           "likeCount": {
             "type": "integer",

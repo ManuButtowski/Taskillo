@@ -20,6 +20,8 @@ class TimelinePost {
     required this.completedOn,
     required this.publishedAt,
     required this.comment,
+
+    /// Foto (URL firmada); null sin foto o con las fotos desactivadas.
     required this.photo,
     required this.likeCount,
     required this.likedByMe,
@@ -40,6 +42,9 @@ class TimelinePost {
     if (!json.containsKey("comment")) {
       throw ArgumentError("Missing required property: comment");
     }
+    if (!json.containsKey("photo")) {
+      throw ArgumentError("Missing required property: photo");
+    }
     return TimelinePost(
       postId: json["postId"] as String,
       author: PostAuthor.fromJson(json["author"] as Map<String, Object?>),
@@ -50,7 +55,9 @@ class TimelinePost {
       completedOn: json["completedOn"] as String,
       publishedAt: DateTime.parse(json["publishedAt"] as String).toUtc(),
       comment: json["comment"] as String?,
-      photo: TimelinePostPhoto.fromJson(json["photo"] as Map<String, Object?>),
+      photo: json["photo"] == null
+          ? null
+          : TimelinePostPhoto.fromJson(json["photo"] as Map<String, Object?>),
       likeCount: _readJsonInteger(json["likeCount"]),
       likedByMe: json["likedByMe"] as bool,
       commentCount: _readJsonInteger(json["commentCount"]),
@@ -79,7 +86,8 @@ class TimelinePost {
 
   final String? comment;
 
-  final TimelinePostPhoto photo;
+  /// Foto (URL firmada); null sin foto o con las fotos desactivadas.
+  final TimelinePostPhoto? photo;
 
   final int likeCount;
 
@@ -116,7 +124,7 @@ class TimelinePost {
     "completedOn": this.completedOn,
     "publishedAt": this.publishedAt.toUtc().toIso8601String(),
     "comment": this.comment,
-    "photo": this.photo.toJson(),
+    "photo": this.photo?.toJson(),
     "likeCount": this.likeCount,
     "likedByMe": this.likedByMe,
     "commentCount": this.commentCount,

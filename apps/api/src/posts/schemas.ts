@@ -8,12 +8,12 @@ import { z } from '@hono/zod-openapi';
 const isoDateTime = z.string().openapi({ format: 'date-time' });
 const uuid = z.string().openapi({ format: 'uuid' });
 
-export const PhotoUrl = z
-  .strictObject({
-    url: z.string().openapi({ format: 'uri', description: 'URL de lectura firmada; sirve la foto hasta expiresAt.' }),
-    expiresAt: isoDateTime,
-  })
-  .openapi('PhotoUrl');
+const photoUrlShape = {
+  url: z.string().openapi({ format: 'uri', description: 'URL de lectura firmada; sirve la foto hasta expiresAt.' }),
+  expiresAt: isoDateTime,
+};
+
+export const PhotoUrl = z.strictObject(photoUrlShape).openapi('PhotoUrl');
 export type PhotoUrlOut = z.infer<typeof PhotoUrl>;
 
 export const PostAuthor = z
@@ -33,7 +33,9 @@ export const TimelinePost = z
     completedOn: z.string().openapi({ format: 'date', description: 'Día de copas del autor (cup_date).' }),
     publishedAt: isoDateTime,
     comment: z.string().nullable(),
-    photo: PhotoUrl.nullable(),
+    // En línea y no como referencia a PhotoUrl: con `allOf` + null el generador de Dart lo leía como
+    // obligatorio y no nulo (bloque 4, T016). Mismo JSON en el cable.
+    photo: z.strictObject(photoUrlShape).nullable().openapi({ description: 'Foto (URL firmada); null sin foto o con las fotos desactivadas.' }),
     likeCount: z.number().int().min(0),
     likedByMe: z.boolean(),
     commentCount: z.number().int().min(0),
