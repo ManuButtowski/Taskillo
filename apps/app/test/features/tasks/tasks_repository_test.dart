@@ -180,7 +180,10 @@ void main() {
       final colaAntes = (await _cola(db)).length;
 
       final l = await repo.watchRecurring().first;
-      expect(l.map((x) => x.task.title), unorderedEquals(['Gimnasio', 'Repaso']));
+      expect(
+        l.map((x) => x.task.title),
+        unorderedEquals(['Gimnasio', 'Repaso']),
+      );
       final g = l.firstWhere((x) => x.task.id == r.id);
       expect(g.completions.map((c) => c.occurrenceDate), [hoy]);
       expect(g.exceptions.map((e) => e.occurrenceDate), [hoy.addDays(1)]);
@@ -190,10 +193,7 @@ void main() {
       expect(await _cola(db), hasLength(colaAntes));
 
       await repo.delete(otra.id);
-      expect(
-        (await repo.watchRecurring().first).map((x) => x.task.id),
-        [r.id],
-      );
+      expect((await repo.watchRecurring().first).map((x) => x.task.id), [r.id]);
     });
 
     test('recurrente semanal: días ordenados y sin repetir en la fila y en la cola', () async {
@@ -355,6 +355,103 @@ void main() {
       },
     );
 
+    // Spec 009, T030 (QA del bloque 4, hallazgo 1): desmarcar un completado
+    // publicado y volver a completarlo sin red deja `[delete, upsert]`: el
+    // borrado retira la publicación en el servidor; fusionado, no la retiraba.
+    group('desmarcar y volver a completar sin red (T030)', () {
+      final lunes = LocalDate(2027, 3, 8);
+      Future<void> sembrarPublicado() => db
+          .into(db.taskCompletions)
+          .insert(
+            TaskCompletionsCompanion.insert(
+              id: completionId('t1', lunes),
+              taskId: 't1',
+              occurrenceDate: lunes.toString(),
+              completedAt: 1000,
+              version: const Value(4),
+              comment: const Value('Hecho'),
+              publishedAt: const Value(2000),
+              postId: const Value('00000000-0000-4000-8000-0000000000a1'),
+              hasPhoto: const Value(true),
+            ),
+          );
+
+      test(
+        'desde la lista: [delete, upsert] con change_id distintos',
+        () async {
+          await _sembrarLunesYJueves(db, 't1');
+          await sembrarPublicado();
+          await repo.uncomplete('t1', occurrenceDate: lunes);
+          await repo.complete('t1', occurrenceDate: lunes);
+
+          final cola = await _cola(db);
+          final id = completionId('t1', lunes);
+          expect(cola.map(_resumen), [
+            'taskCompletion:delete:$id',
+            'taskCompletion:upsert:$id',
+          ]);
+          expect(cola[0].baseVersion, 4);
+          expect(cola[1].baseVersion, isNull);
+          expect(cola[1].changeId, isNot(cola[0].changeId));
+          expect(_json(cola[1]).keys, {
+            'taskId',
+            'occurrenceDate',
+            'completedAt',
+          });
+        },
+      );
+
+      test('desde la ficha con comentario y casilla: [delete, upsert{comment, '
+          'publish}]', () async {
+        await _sembrarLunesYJueves(db, 't1');
+        await sembrarPublicado();
+        await repo.uncomplete('t1', occurrenceDate: lunes);
+        await repo.complete(
+          't1',
+          occurrenceDate: lunes,
+          comment: 'Otro',
+          publish: true,
+        );
+
+        final cola = await _cola(db);
+        expect(cola.map((e) => e.op), ['delete', 'upsert']);
+        expect(_json(cola[1]), {
+          'taskId': 't1',
+          'occurrenceDate': '2027-03-08',
+          'completedAt': '2027-03-10T09:30:00.000Z',
+          'comment': 'Otro',
+          'publish': true,
+        });
+      });
+
+      test('desmarcar → completar → desmarcar: solo [delete]', () async {
+        await _sembrarLunesYJueves(db, 't1');
+        await sembrarPublicado();
+        await repo.uncomplete('t1', occurrenceDate: lunes);
+        await repo.complete('t1', occurrenceDate: lunes);
+        await repo.uncomplete('t1', occurrenceDate: lunes);
+
+        final e = (await _cola(db)).single;
+        expect((e.op, e.baseVersion), ('delete', 4));
+      });
+
+      test('excepción SKIP subida: deshacer y volver a saltar sin red → '
+          '[delete, upsert]', () async {
+        await _sembrarLunesYJueves(db, 't1');
+        await _sembrarExcepcion(db, 't1', lunes);
+        await repo.restoreOccurrence('t1', lunes);
+        await repo.skip('t1', lunes);
+
+        final cola = await _cola(db);
+        final id = exceptionId('t1', lunes);
+        expect(cola.map(_resumen), [
+          'taskException:delete:$id',
+          'taskException:upsert:$id',
+        ]);
+        expect(cola[1].changeId, isNot(cola[0].changeId));
+      });
+    });
+
     test('completar y desmarcar sin enviar no deja nada en la cola', () async {
       await _sembrarLunesYJueves(db, 't1');
       final lunes = LocalDate(2027, 3, 8);
@@ -419,19 +516,22 @@ void main() {
     Future<LocalTaskCompletion> unico() =>
         db.select(db.taskCompletions).getSingle();
 
-    test('desde la lista: exactamente taskId, occurrenceDate y completedAt, sin '
-        'intención de publicar', () async {
-      final t = await repo.create(const TaskValues(title: 'Llamar'));
-      await repo.complete(t.id);
-      final entrada = (await _cola(db)).last;
-      expect(_json(entrada).keys.toList()..sort(), [
-        'completedAt',
-        'occurrenceDate',
-        'taskId',
-      ]);
-      final c = await unico();
-      expect((c.comment, c.publishPending, c.hasPhoto), (null, false, false));
-    });
+    test(
+      'desde la lista: exactamente taskId, occurrenceDate y completedAt, sin '
+      'intención de publicar',
+      () async {
+        final t = await repo.create(const TaskValues(title: 'Llamar'));
+        await repo.complete(t.id);
+        final entrada = (await _cola(db)).last;
+        expect(_json(entrada).keys.toList()..sort(), [
+          'completedAt',
+          'occurrenceDate',
+          'taskId',
+        ]);
+        final c = await unico();
+        expect((c.comment, c.publishPending, c.hasPhoto), (null, false, false));
+      },
+    );
 
     test('desde la ficha con comentario y publicar: los manda y guarda la '
         'intención', () async {
@@ -450,29 +550,37 @@ void main() {
       expect(cambios, greaterThan(0));
     });
 
-    test('desde la ficha sin publicar ni comentario: solo las tres claves',
-        () async {
-      final t = await repo.create(const TaskValues(title: 'Llamar'));
-      await repo.complete(t.id, comment: null, publish: false);
-      expect(_json((await _cola(db)).last).keys.toSet(), {
-        'taskId',
-        'occurrenceDate',
-        'completedAt',
-      });
-      expect((await unico()).publishPending, isFalse);
-    });
+    test(
+      'desde la ficha sin publicar ni comentario: solo las tres claves',
+      () async {
+        final t = await repo.create(const TaskValues(title: 'Llamar'));
+        await repo.complete(t.id, comment: null, publish: false);
+        expect(_json((await _cola(db)).last).keys.toSet(), {
+          'taskId',
+          'occurrenceDate',
+          'completedAt',
+        });
+        expect((await unico()).publishPending, isFalse);
+      },
+    );
 
-    test('con comentario y sin publicar: manda el comentario y no publish',
-        () async {
-      await _sembrarLunesYJueves(db, 't1');
-      await repo.complete('t1', occurrenceDate: hoy.addDays(1), comment: 'Ok');
-      expect(_json((await _cola(db)).last), {
-        'taskId': 't1',
-        'occurrenceDate': '2027-03-11',
-        'completedAt': '2027-03-10T09:30:00.000Z',
-        'comment': 'Ok',
-      });
-    });
+    test(
+      'con comentario y sin publicar: manda el comentario y no publish',
+      () async {
+        await _sembrarLunesYJueves(db, 't1');
+        await repo.complete(
+          't1',
+          occurrenceDate: hoy.addDays(1),
+          comment: 'Ok',
+        );
+        expect(_json((await _cola(db)).last), {
+          'taskId': 't1',
+          'occurrenceDate': '2027-03-11',
+          'completedAt': '2027-03-10T09:30:00.000Z',
+          'comment': 'Ok',
+        });
+      },
+    );
 
     test('splitFrom pasa el completado sin la parte social', () async {
       await _sembrarLunesYJueves(db, 't1');
@@ -482,26 +590,31 @@ void main() {
       await repo.splitFrom(original, d, TaskValues.fromLocal(original));
       final c = await unico();
       expect((c.comment, c.publishPending), (null, false));
-      expect(_json((await _cola(db)).where((e) => e.op == 'upsert' &&
-          e.entity == 'taskCompletion').last).keys.toSet(), {
-        'taskId',
-        'occurrenceDate',
-        'completedAt',
-      });
+      expect(
+        _json(
+          (await _cola(db))
+              .where((e) => e.op == 'upsert' && e.entity == 'taskCompletion')
+              .last,
+        ).keys.toSet(),
+        {'taskId', 'occurrenceDate', 'completedAt'},
+      );
     });
 
     // QA del bloque 1, leve 2, y del bloque 3, hallazgo 3: el comentario se
     // normaliza antes de enviarlo (si no, el servidor rechazaría el completado).
-    test('el comentario pegado con CRLF y controles sale normalizado', () async {
-      final t = await repo.create(const TaskValues(title: 'Llamar'));
-      await repo.complete(
-        t.id,
-        comment: '  Uno\r\nDos\u202e\t ',
-        publish: true,
-      );
-      expect(_json((await _cola(db)).last)['comment'], 'Uno\nDos');
-      expect((await unico()).comment, 'Uno\nDos');
-    });
+    test(
+      'el comentario pegado con CRLF y controles sale normalizado',
+      () async {
+        final t = await repo.create(const TaskValues(title: 'Llamar'));
+        await repo.complete(
+          t.id,
+          comment: '  Uno\r\nDos\u202e\t ',
+          publish: true,
+        );
+        expect(_json((await _cola(db)).last)['comment'], 'Uno\nDos');
+        expect((await unico()).comment, 'Uno\nDos');
+      },
+    );
 
     test('un comentario sin nada visible no viaja', () async {
       final t = await repo.create(const TaskValues(title: 'Llamar'));
@@ -514,30 +627,32 @@ void main() {
       expect((await unico()).comment, isNull);
     });
 
-    test('desmarcar borra la foto pendiente del completado y solo esa',
-        () async {
-      await _sembrarLunesYJueves(db, 't1');
-      final jueves = hoy.addDays(1);
-      final lunes = LocalDate(2027, 3, 15);
-      await repo.complete('t1', occurrenceDate: jueves);
-      await repo.complete('t1', occurrenceDate: lunes);
-      for (final d in [jueves, lunes]) {
-        await db
-            .into(db.pendingPhotos)
-            .insert(
-              PendingPhotosCompanion.insert(
-                completionId: completionId('t1', d),
-                bytes: Uint8List.fromList([1]),
-                createdAt: 1,
-              ),
-            );
-      }
+    test(
+      'desmarcar borra la foto pendiente del completado y solo esa',
+      () async {
+        await _sembrarLunesYJueves(db, 't1');
+        final jueves = hoy.addDays(1);
+        final lunes = LocalDate(2027, 3, 15);
+        await repo.complete('t1', occurrenceDate: jueves);
+        await repo.complete('t1', occurrenceDate: lunes);
+        for (final d in [jueves, lunes]) {
+          await db
+              .into(db.pendingPhotos)
+              .insert(
+                PendingPhotosCompanion.insert(
+                  completionId: completionId('t1', d),
+                  bytes: Uint8List.fromList([1]),
+                  createdAt: 1,
+                ),
+              );
+        }
 
-      await repo.uncomplete('t1', occurrenceDate: jueves);
+        await repo.uncomplete('t1', occurrenceDate: jueves);
 
-      final fotos = await db.select(db.pendingPhotos).get();
-      expect(fotos.map((f) => f.completionId), [completionId('t1', lunes)]);
-    });
+        final fotos = await db.select(db.pendingPhotos).get();
+        expect(fotos.map((f) => f.completionId), [completionId('t1', lunes)]);
+      },
+    );
 
     test('desmarcar una no recurrente borra la foto pendiente', () async {
       final t = await repo.create(const TaskValues(title: 'Llamar'));

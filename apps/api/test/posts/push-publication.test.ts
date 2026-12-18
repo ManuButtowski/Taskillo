@@ -8,6 +8,9 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { v7 as uuidv7 } from 'uuid';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Database } from '../../src/db/client.js';
+import { createLogger } from '../../src/lib/logger.js';
+import { PhotoCollector } from '../../src/photos/gc.js';
+import { MemoryPhotoStorage } from '../../src/photos/memory-storage.js';
 import { canPublish } from '../../src/posts/publish-rule.js';
 import { completionId } from '../../src/sync/ids.js';
 import { registerAccount, type Account } from '../support/accounts.js';
@@ -16,6 +19,7 @@ import { setupTestDb, truncateAll } from '../support/db.js';
 import { bearer, getJson, postJson } from '../support/http.js';
 import { privacidad } from '../social/privacidad.js';
 import { textos } from './textos.js';
+import { fotos, leerFoto } from '../photos/fotos.js';
 
 const ARGON = '$argon2id$v=19$m=19456,t=2,p=1$c2FsdA$aGFzaA';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -418,6 +422,124 @@ describe('desmarcar y revivir', () => {
     await sql`UPDATE task_groups SET is_visible_to_friends = false WHERE id = ${group}`;
     const r = await pushOne(complete(task, 1, { comment: 'Otra vez', publish: true }));
     expect(r.taskCompletion).toMatchObject({ comment: 'Otra vez', publishedAt: null, postId: null, deletedAt: null });
+  });
+});
+
+// Spec 009, T030 (QA del bloque 4, hallazgo 1; decisiones.md 2026-12-18): la app ya no fusiona un
+// borrado pendiente con un alta posterior de la misma fila; los dos llegan en el mismo push, en orden.
+// La API los aplica uno tras otro en la misma transacción (cada cambio relee la fila): el delete retira la
+// publicación (disparador) y el upsert revive con un postId nuevo. Sin cambios en la API: este test lo fija.
+describe('[delete, upsert] del mismo completado en un solo push (T030)', () => {
+  const SIMPLE = leerFoto(fotos.casos.find((c) => c.fichero === 'simple-vp8.webp')!);
+
+  interface Escenario {
+    statuses: string[];
+    oldPostId: string;
+    row: CompletionRow;
+    social: { likes: number; comments: number; hidden: number };
+    photoKey: string | null;
+    oldKeyStored: boolean;
+    receivedFresh: boolean;
+    dayCups: number;
+    points: number;
+    changes: unknown[];
+  }
+
+  /** Completado publicado con foto, me gusta, comentario y ocultación; luego desmarcar y volver a completar. */
+  async function escenario(modo: 'uno' | 'dos', publish: boolean): Promise<Escenario> {
+    await truncateAll(sql);
+    const storage = new MemoryPhotoStorage();
+    const collector = new PhotoCollector(db.db, storage, createLogger({ write: () => {} }));
+    t = buildTestApp({ db, photoStorage: storage, photoCollector: collector });
+    ana = await registerAccount(t, `ana${++counter}@example.com`);
+    const task = await publishableTask();
+    // Otros completados del mismo día, para que las copas del día signifiquen algo.
+    for (const n of [2, 3]) await pushOne(complete(task, n));
+    const first = (await pushOne(complete(task, 1, { comment: 'Hecho', publish: true }))).taskCompletion!;
+    const res = await t.app.request(`/api/v1/me/completions/${first.id}/photo`, {
+      method: 'PUT',
+      headers: { ...bearer(ana.accessToken), 'content-type': 'image/webp' },
+      body: SIMPLE,
+    });
+    expect(res.status, await res.clone().text()).toBe(200);
+    await collector.idle();
+    const oldKey = (await dbRow(first.id))!.photo_key!;
+    const other = await otherUser();
+    await sql`INSERT INTO post_likes (post_id, user_id) VALUES (${first.postId}, ${other})`;
+    await sql`INSERT INTO post_comments (client_id, post_id, user_id, body) VALUES (${uuidv7()}, ${first.postId}, ${other}, 'Bien')`;
+    await sql`INSERT INTO hidden_posts (user_id, post_id) VALUES (${other}, ${first.postId})`;
+    // Un received_on antiguo: tras revivir debe ser el de hoy.
+    await sql`UPDATE task_completions SET received_on = received_on - 3 WHERE id = ${first.id}`;
+    const version = (await dbRow(first.id))!.version;
+
+    const changes = [
+      del('taskCompletion', first.id, version),
+      complete(task, 1, { comment: 'Otro', ...(publish ? { publish: true } : {}) }),
+    ];
+    const statuses: string[] = [];
+    let row: CompletionRow;
+    if (modo === 'uno') {
+      const { results } = await push(changes);
+      statuses.push(...results.map((x) => x.status));
+      row = results[1]!.taskCompletion!;
+    } else {
+      for (const c of changes) statuses.push((await pushOne(c)).status);
+      row = (await pull()).rows.find((x) => x.id === first.id)!;
+    }
+    await collector.idle();
+
+    const [rec] = await sql<{ fresh: boolean }[]>`
+      SELECT c.received_on = (SELECT received_on FROM task_completions WHERE id = ${cid(task, 2)}) AS fresh
+      FROM task_completions c WHERE c.id = ${first.id}`;
+    const [cups] = await sql<{ total: number }[]>`
+      SELECT coalesce(sum(points_awarded), 0)::int AS total FROM task_completions
+      WHERE user_id = ${ana.userId} AND deleted_at IS NULL`;
+    return {
+      statuses,
+      oldPostId: first.postId!,
+      row,
+      social: await socialOf(first.postId!),
+      photoKey: (await dbRow(first.id))!.photo_key,
+      oldKeyStored: storage.has(oldKey),
+      receivedFresh: rec!.fresh,
+      dayCups: cups!.total,
+      points: (await dbRow(first.id))!.points_awarded,
+      changes,
+    };
+  }
+
+  it('con publish: delete aplicado y revivir publicado con otro postId; lo anterior desaparece', async () => {
+    const e = await escenario('uno', true);
+    expect(e.statuses).toEqual(['applied', 'conflict']);
+    expect(e.row).toMatchObject({ comment: 'Otro', deletedAt: null, hasPhoto: false });
+    expect(e.row.postId).toMatch(UUID);
+    expect(e.row.postId).not.toBe(e.oldPostId);
+    expect(e.social).toEqual({ likes: 0, comments: 0, hidden: 0 });
+    expect(e.photoKey).toBeNull();
+    expect(e.oldKeyStored, 'el objeto anterior se recoge en la pasada inmediata').toBe(false);
+    expect(e.receivedFresh, 'received_on de hoy').toBe(true);
+
+    // Las copas, como hacerlo en dos push separados.
+    const dos = await escenario('dos', true);
+    expect(dos.statuses).toEqual(['applied', 'conflict']);
+    expect({ cups: e.dayCups, points: e.points }).toEqual({ cups: dos.dayCups, points: dos.points });
+  });
+
+  it('sin publish: revive sin publicar y con el comentario nuevo', async () => {
+    const e = await escenario('uno', false);
+    expect(e.statuses).toEqual(['applied', 'conflict']);
+    expect(e.row).toMatchObject({ comment: 'Otro', publishedAt: null, postId: null, deletedAt: null });
+    expect(e.social).toEqual({ likes: 0, comments: 0, hidden: 0 });
+  });
+
+  it('idempotencia: repetir el mismo push (mismos changeId) → duplicate en los dos y nada cambia', async () => {
+    const e = await escenario('uno', true);
+    const antes = await dbRow(e.row.id);
+    const { results } = await push(e.changes);
+    expect(results.map((x) => x.status)).toEqual(['duplicate', 'duplicate']);
+    const despues = await dbRow(e.row.id);
+    expect({ version: despues!.version, postId: despues!.post_id }).toEqual({ version: antes!.version, postId: antes!.post_id });
+    expect(despues!.post_id).toBe(e.row.postId);
   });
 });
 

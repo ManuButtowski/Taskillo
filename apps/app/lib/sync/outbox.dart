@@ -21,9 +21,12 @@ import '../data/local/database.dart';
 /// inmutable: su `changeId` pudo llegar al servidor y un cambio con el mismo
 /// `changeId` se tomaría por duplicado.
 ///
-/// Un `upsert` sobre un `P` con `op = delete` solo se compacta en las
-/// entidades con política `revive` ([_reviveEntities]); en las `tombstone`
-/// (grupos y tareas) se añade otra entrada.
+/// Un `upsert` solo se compacta sobre un `P` con `op = upsert`. Sobre un
+/// `delete` pendiente se añade **otra entrada** detrás, en todas las entidades
+/// (spec 009, `decisiones.md` 2026-12-18, que sustituye la regla de la 003 de
+/// pasar el `delete` a `upsert` en las entidades `revive`): el borrado tiene
+/// efectos en el servidor que el alta no repite (retirar la publicación de un
+/// completado, recalcular las copas del día), y los dos viajan en orden.
 class Outbox {
   Outbox(this._db, {String Function()? newChangeId, int Function()? nowMs})
     : _newChangeId = newChangeId ?? (() => const Uuid().v7()),
@@ -45,12 +48,8 @@ class Outbox {
     final p = await _lastUnsent(entity, rowId);
     final json = jsonEncode(payload);
 
-    if (p != null &&
-        (p.op == SyncOp.upsert.value || _reviveEntities.contains(entity))) {
-      // Conserva seq, change_id y base_version. En las entidades `revive`
-      // un `delete` sin enviar pasa a `upsert` (data-model.md, "Cola"): el
-      // servidor revive la fila con el mismo id, así que no enviar el
-      // `delete` da el mismo resultado.
+    if (p != null && p.op == SyncOp.upsert.value) {
+      // Conserva seq, change_id y base_version.
       await (_db.update(
         _db.syncOutbox,
       )..where((o) => o.seq.equals(p.seq))).write(
@@ -62,8 +61,9 @@ class Outbox {
       return;
     }
 
-    // Sin P, o P es un `delete` pendiente de una entidad `tombstone`: el
-    // borrado es definitivo en el servidor y no se resucita; se añade otra.
+    // Sin P, o P es un `delete` pendiente: se añade otra entrada detrás (en
+    // las `tombstone` el servidor no resucita la fila; en las `revive`, la
+    // revive tras aplicar el borrado).
     await _insert(
       entity: entity,
       rowId: rowId,
@@ -230,10 +230,6 @@ class Outbox {
         ),
       );
 }
-
-/// Entidades con política `revive` en el servidor (decisiones de la 003): un
-/// `upsert` sobre una fila borrada la revive con el mismo id.
-const _reviveEntities = {SyncEntity.taskException, SyncEntity.taskCompletion};
 
 final outboxProvider = Provider<Outbox>(
   (ref) => Outbox(ref.watch(appDatabaseProvider)),

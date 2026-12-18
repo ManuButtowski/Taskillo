@@ -89,52 +89,142 @@ void main() {
   Iterable<RequestOptions> subidas() =>
       adapter.requests.where((r) => r.path.endsWith('/photo'));
 
-  test('el planificador real lanza la subida tras un ciclo con éxito', () async {
-    final c = contenedor(
-      (o) async => json(200, {'taskCompletion': filaServidor(hasPhoto: true)}),
-    );
-    await c.read(pendingPhotoUploaderProvider).save(completadoId, webp);
+  test(
+    'el planificador real lanza la subida tras un ciclo con éxito',
+    () async {
+      final c = contenedor(
+        (o) async =>
+            json(200, {'taskCompletion': filaServidor(hasPhoto: true)}),
+      );
+      await c.read(pendingPhotoUploaderProvider).save(completadoId, webp);
 
-    c.read(syncSchedulerProvider).requestSync();
-    await pumpEventQueue(times: 200);
+      c.read(syncSchedulerProvider).requestSync();
+      await pumpEventQueue(times: 200);
 
-    expect(subidas(), hasLength(1));
-    expect(subidas().single.data, webp);
-    expect(await db.select(db.pendingPhotos).get(), isEmpty);
-    expect((await completado(db)).hasPhoto, isTrue);
-  });
+      expect(subidas(), hasLength(1));
+      expect(subidas().single.data, webp);
+      expect(await db.select(db.pendingPhotos).get(), isEmpty);
+      expect((await completado(db)).hasPhoto, isTrue);
+    },
+  );
 
-  test('una intención de publicar que vuelve sin publicar deja el aviso', () async {
-    await db.update(db.taskCompletions).write(
-      const TaskCompletionsCompanion(
-        version: Value(null),
-        publishPending: Value(true),
-      ),
-    );
-    await db.into(db.syncOutbox).insert(
-      SyncOutboxCompanion.insert(
-        changeId: 'cambio-c',
-        entity: 'taskCompletion',
-        rowId: completadoId,
-        op: 'upsert',
-        payload: Value(jsonEncode({
+  test(
+    'una intención de publicar que vuelve sin publicar deja el aviso',
+    () async {
+      await db
+          .update(db.taskCompletions)
+          .write(
+            const TaskCompletionsCompanion(
+              version: Value(null),
+              publishPending: Value(true),
+            ),
+          );
+      await db
+          .into(db.syncOutbox)
+          .insert(
+            SyncOutboxCompanion.insert(
+              changeId: 'cambio-c',
+              entity: 'taskCompletion',
+              rowId: completadoId,
+              op: 'upsert',
+              payload: Value(
+                jsonEncode({
+                  'taskId': tareaId,
+                  'occurrenceDate': '2026-12-17',
+                  'completedAt': '2026-12-17T07:00:00.000Z',
+                  'publish': true,
+                }),
+              ),
+              createdAt: 1,
+            ),
+          );
+      final c = contenedor((o) async {
+        if (o.path.endsWith('/sync/push')) {
+          final cambio = (_cuerpo(o)['changes']! as List).single as Map;
+          return json(200, {
+            'results': [
+              {
+                'changeId': cambio['changeId'],
+                'status': 'applied',
+                'taskCompletion': filaServidor(version: 1),
+              },
+            ],
+          });
+        }
+        return json(404, errorJson('not_found'));
+      });
+
+      c.read(syncSchedulerProvider).requestSync();
+      await pumpEventQueue(times: 200);
+
+      expect(c.read(completionNoticesProvider), [
+        '«Correr» no se publicó: su grupo ya no es visible para tus amigos.',
+      ]);
+      expect((await completado(db)).publishPending, isFalse);
+    },
+  );
+
+  // Spec 009, T030: desmarcar y volver a completar con la casilla sin red deja
+  // `[delete, upsert{publish}]`; la fila vuelve publicada con un `postId`
+  // nuevo y no sale el aviso "no se publicó".
+  test('[delete, upsert] que vuelve publicado no deja el aviso', () async {
+    await db
+        .update(db.taskCompletions)
+        .write(
+          const TaskCompletionsCompanion(
+            version: Value(null),
+            publishPending: Value(true),
+          ),
+        );
+    for (final (i, op, payload) in [
+      (1, 'delete', null),
+      (
+        2,
+        'upsert',
+        jsonEncode({
           'taskId': tareaId,
           'occurrenceDate': '2026-12-17',
           'completedAt': '2026-12-17T07:00:00.000Z',
           'publish': true,
-        })),
-        createdAt: 1,
+        }),
       ),
-    );
+    ]) {
+      await db
+          .into(db.syncOutbox)
+          .insert(
+            SyncOutboxCompanion.insert(
+              changeId: 'cambio-$i',
+              entity: 'taskCompletion',
+              rowId: completadoId,
+              op: op,
+              baseVersion: Value(op == 'delete' ? 4 : null),
+              payload: Value(payload),
+              createdAt: i,
+            ),
+          );
+    }
     final c = contenedor((o) async {
       if (o.path.endsWith('/sync/push')) {
-        final cambio = (_cuerpo(o)['changes']! as List).single as Map;
+        final cs = (_cuerpo(o)['changes']! as List).cast<Map>();
+        expect(cs.map((x) => x['op']), ['delete', 'upsert']);
         return json(200, {
           'results': [
             {
-              'changeId': cambio['changeId'],
+              'changeId': cs[0]['changeId'],
               'status': 'applied',
-              'taskCompletion': filaServidor(version: 1),
+              'taskCompletion': {
+                ...filaServidor(version: 5),
+                'deletedAt': '2026-12-17T08:00:00.000Z',
+              },
+            },
+            {
+              'changeId': cs[1]['changeId'],
+              'status': 'conflict',
+              'taskCompletion': filaServidor(
+                version: 6,
+                publishedAt: '2026-12-17T08:00:01.000Z',
+                postId: '0193a0a0-0000-4000-8000-0000000000b2',
+              ),
             },
           ],
         });
@@ -145,10 +235,12 @@ void main() {
     c.read(syncSchedulerProvider).requestSync();
     await pumpEventQueue(times: 200);
 
-    expect(c.read(completionNoticesProvider), [
-      '«Correr» no se publicó: su grupo ya no es visible para tus amigos.',
-    ]);
-    expect((await completado(db)).publishPending, isFalse);
+    final fila = await completado(db);
+    expect(
+      (fila.postId, fila.publishPending, fila.version),
+      ('0193a0a0-0000-4000-8000-0000000000b2', false, 6),
+    );
+    expect(c.read(completionNoticesProvider), isEmpty);
   });
 
   test('los avisos no pasan a otra sesión', () async {
@@ -176,28 +268,31 @@ void main() {
   });
 
   // cableado: completionSocialRepositoryProvider
-  test('el repositorio usa el reloj de la app para un Retry-After con fecha', () async {
-    final c = contenedor(
-      (o) async => ResponseBody.fromString(
-        '{"error":{"code":"photo_quota","message":"x"}}',
-        429,
-        headers: {
-          Headers.contentTypeHeader: ['application/json'],
-          'retry-after': [
-            HttpDate.format(ahora.add(const Duration(seconds: 200))),
-          ],
-        },
-      ),
-    );
-    final subida = c.read(pendingPhotoUploaderProvider);
-    await subida.save(completadoId, webp);
-    // La subida pasa por este repositorio (el de la app, con su reloj).
-    expect(c.read(completionSocialRepositoryProvider), isNotNull);
-    await subida.uploadDue();
-    final f = await db.select(db.pendingPhotos).getSingle();
-    expect(
-      f.nextAttemptAt,
-      ahora.add(const Duration(seconds: 200)).millisecondsSinceEpoch,
-    );
-  });
+  test(
+    'el repositorio usa el reloj de la app para un Retry-After con fecha',
+    () async {
+      final c = contenedor(
+        (o) async => ResponseBody.fromString(
+          '{"error":{"code":"photo_quota","message":"x"}}',
+          429,
+          headers: {
+            Headers.contentTypeHeader: ['application/json'],
+            'retry-after': [
+              HttpDate.format(ahora.add(const Duration(seconds: 200))),
+            ],
+          },
+        ),
+      );
+      final subida = c.read(pendingPhotoUploaderProvider);
+      await subida.save(completadoId, webp);
+      // La subida pasa por este repositorio (el de la app, con su reloj).
+      expect(c.read(completionSocialRepositoryProvider), isNotNull);
+      await subida.uploadDue();
+      final f = await db.select(db.pendingPhotos).getSingle();
+      expect(
+        f.nextAttemptAt,
+        ahora.add(const Duration(seconds: 200)).millisecondsSinceEpoch,
+      );
+    },
+  );
 }
