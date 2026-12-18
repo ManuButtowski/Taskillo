@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
@@ -228,13 +229,33 @@ class FakeTasksRepo implements TasksRepository {
     _cambio();
   }
 
+  /// Lo que la ficha pasó a `complete` (spec 009, T017), en orden.
+  final completadosConExtras =
+      <({String taskId, String? comment, bool publish, Uint8List? photo})>[];
+
+  /// Tareas cuyo desmarcado perdería algo social (`uncompleteLosesSocial`).
+  final pierdenSocial = <String>{};
+
+  @override
+  Future<bool> uncompleteLosesSocial(
+    String taskId, {
+    LocalDate? occurrenceDate,
+  }) async => pierdenSocial.contains(taskId);
+
   @override
   Future<void> complete(
     String taskId, {
     LocalDate? occurrenceDate,
     String? comment,
     bool publish = false,
+    Uint8List? photo,
   }) async {
+    completadosConExtras.add((
+      taskId: taskId,
+      comment: comment,
+      publish: publish,
+      photo: photo,
+    ));
     completados.add(
       EngineCompletion(
         taskId: taskId,

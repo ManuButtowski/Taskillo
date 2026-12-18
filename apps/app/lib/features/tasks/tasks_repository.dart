@@ -494,14 +494,17 @@ class TasksRepository {
   /// completado lleva su `scheduledDate` o, si es "Sin fecha", la de hoy; si
   /// ya tiene alguno, no hace nada.
   ///
-  /// [comment] y [publish] solo los usa la ficha (spec 009, data-model.md
-  /// "Base local drift v7"): sin ellos, el `push` lleva exactamente
-  /// `taskId`, `occurrenceDate` y `completedAt`.
+  /// [comment], [publish] y [photo] solo los usa la ficha (spec 009,
+  /// data-model.md "Base local drift v7"): sin ellos, el `push` lleva
+  /// exactamente `taskId`, `occurrenceDate` y `completedAt`. [photo] (WebP ya
+  /// comprimido) queda como foto pendiente del completado, en la misma
+  /// transacción; nunca viaja en el `push`.
   Future<void> complete(
     String taskId, {
     LocalDate? occurrenceDate,
     String? comment,
     bool publish = false,
+    Uint8List? photo,
   }) async {
     final escrito = await _db.transaction(() async {
       final t = engineTaskOf(await _requireTask(taskId));
@@ -528,9 +531,49 @@ class TasksRepository {
         ),
         publish: publish,
       );
+      if (photo != null) {
+        await _db
+            .into(_db.pendingPhotos)
+            .insertOnConflictUpdate(
+              PendingPhotosCompanion.insert(
+                completionId: completionId(taskId, fecha),
+                bytes: photo,
+                createdAt: _now().millisecondsSinceEpoch,
+              ),
+            );
+      }
       return true;
     });
     if (escrito) onLocalChange();
+  }
+
+  /// ¿Desmarcar perdería algo social? (spec 009, T017): un completado
+  /// publicado, con intención de publicar, con foto subida o con foto
+  /// pendiente. Misma selección que [uncomplete].
+  Future<bool> uncompleteLosesSocial(
+    String taskId, {
+    LocalDate? occurrenceDate,
+  }) async {
+    final t = engineTaskOf(await _requireTask(taskId));
+    final List<LocalTaskCompletion> filas;
+    if (t.recurrenceType == null) {
+      filas = await _completionsOf(taskId).get();
+    } else {
+      if (occurrenceDate == null) return false;
+      final c = await _completionById(completionId(taskId, occurrenceDate))
+          .getSingleOrNull();
+      filas = [?c];
+    }
+    for (final c in filas) {
+      if (c.publishedAt != null || c.publishPending || c.hasPhoto) return true;
+      final foto =
+          await (_db.selectOnly(_db.pendingPhotos)
+                ..addColumns([_db.pendingPhotos.completionId])
+                ..where(_db.pendingPhotos.completionId.equals(c.id)))
+              .getSingleOrNull();
+      if (foto != null) return true;
+    }
+    return false;
   }
 
   /// Desmarca. En una recurrente borra el completado de [occurrenceDate]; en

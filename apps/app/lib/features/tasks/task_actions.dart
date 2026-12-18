@@ -1,5 +1,6 @@
 // Acciones sobre tareas compartidas por las vistas (Hoy, Sin fecha, Cuadrante): completar,
 // saltar, borrar y editar. Vienen de la pantalla de Tareas provisional de la 003 (retirada en la 004).
+import 'package:flutter/foundation.dart' show Uint8List;
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,6 +10,7 @@ import 'package:taskillo/domain/occurrences/engine.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
 
 import 'edit_scope_dialog.dart';
+import 'uncomplete_dialog.dart';
 import 'pending_deletions.dart';
 import 'task_tile.dart';
 import 'tasks_providers.dart';
@@ -84,14 +86,39 @@ class TaskActions {
 
   /// Completa o desmarca una tarea de "Sin fecha" ([ocurrencia] nula) o una
   /// ocurrencia de una recurrente; las puntuales con fecha usan su propia fecha.
+  ///
+  /// Desmarcar un completado publicado, con intención de publicar o con foto
+  /// pide confirmación con lo que se perderá (spec 009, T017; §6).
   Future<void> alternarHecha(
     LocalTask t, {
     required bool hecha,
     LocalDate? ocurrencia,
+  }) => escribir(() async {
+    if (!hecha) return repo.complete(t.id, occurrenceDate: ocurrencia);
+    if (await repo.uncompleteLosesSocial(t.id, occurrenceDate: ocurrencia)) {
+      if (!context.mounted || !await confirmarDesmarcar(context, t.title)) {
+        return;
+      }
+    }
+    await repo.uncomplete(t.id, occurrenceDate: ocurrencia);
+  });
+
+  /// Completa desde la ficha con comentario, foto y "Publicar en el timeline"
+  /// (spec 009, T017). Sin extras es igual que [alternarHecha].
+  Future<void> completarDesdeLaFicha(
+    LocalTask t, {
+    LocalDate? ocurrencia,
+    String? comentario,
+    bool publicar = false,
+    Uint8List? foto,
   }) => escribir(
-    () => hecha
-        ? repo.uncomplete(t.id, occurrenceDate: ocurrencia)
-        : repo.complete(t.id, occurrenceDate: ocurrencia),
+    () => repo.complete(
+      t.id,
+      occurrenceDate: ocurrencia,
+      comment: comentario,
+      publish: publicar,
+      photo: foto,
+    ),
   );
 
   /// Salta una ocurrencia con "Deshacer".

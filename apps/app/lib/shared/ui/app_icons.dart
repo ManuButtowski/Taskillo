@@ -100,6 +100,17 @@ abstract final class AppIcons {
   static const IconData ranking = Symbols.leaderboard_rounded;
   static const IconData friends = Symbols.group_rounded;
 
+  // Timeline y fotos (spec 009): publicado, publicación pendiente, foto,
+  // cámara, comentarios, me gusta e historial.
+  static const IconData published = Symbols.dynamic_feed_rounded;
+  static const IconData publishPending = Symbols.schedule_send_rounded;
+  static const IconData photo = Symbols.photo_rounded;
+  static const IconData camera = Symbols.photo_camera_rounded;
+  static const IconData comment = Symbols.mode_comment_rounded;
+  static const IconData like = Symbols.favorite_rounded;
+  static const IconData history = Symbols.history_rounded;
+  static const IconData timeline = Symbols.dynamic_feed_rounded;
+
   // Estado vacío por defecto.
   static const IconData empty = Symbols.event_available_rounded;
 }
