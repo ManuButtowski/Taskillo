@@ -17,6 +17,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:taskillo/core/fallo_de_red.dart';
 import 'package:taskillo/data/generated/exports.dart';
+import 'package:taskillo/domain/social/comment_text.dart';
 import 'package:taskillo/features/auth/auth_providers.dart';
 import 'package:taskillo/features/social/social_repository.dart';
 import 'package:taskillo/features/timeline/timeline_repository.dart';
@@ -121,8 +122,12 @@ class TimelineSource extends AsyncNotifier<TimelineFeed> {
 
   final String owner;
 
-  /// Publicaciones cuya URL de foto ya se renovó una vez.
-  final _renewed = <String>{};
+  /// URLs de foto ya renovadas (una renovación por URL, no por publicación:
+  /// T034; una URL nueva que caduca se renueva otra vez, sin bucles).
+  final _renewedUrls = <String>{};
+
+  /// Publicaciones con un me gusta en vuelo: los toques siguientes se ignoran.
+  final _likeInFlight = <String>{};
 
   TimelineRepository get _repo => ref.read(timelineRepositoryProvider);
 
@@ -160,8 +165,18 @@ class TimelineSource extends AsyncNotifier<TimelineFeed> {
 
   /// Me gusta optimista; se corrige con la respuesta o se deshace si falla.
   Future<void> toggleLike(String postId) async {
+    if (_likeInFlight.contains(postId)) return;
     final before = _find(postId);
     if (before == null) return;
+    _likeInFlight.add(postId);
+    try {
+      await _toggleLike(postId, before);
+    } finally {
+      _likeInFlight.remove(postId);
+    }
+  }
+
+  Future<void> _toggleLike(String postId, TimelinePost before) async {
     final want = !before.likedByMe;
     _replace(
       _withLike(before, liked: want, count: before.likeCount + (want ? 1 : -1)),
@@ -189,9 +204,11 @@ class TimelineSource extends AsyncNotifier<TimelineFeed> {
     }
   }
 
-  /// La URL de la foto caducó: se pide la publicación otra vez, una sola vez.
+  /// La URL de la foto caducó: se pide la publicación otra vez (una vez por
+  /// URL).
   Future<void> renewPhoto(String postId) async {
-    if (!_renewed.add(postId)) return;
+    final url = _find(postId)?.photo?.url;
+    if (url == null || !_renewedUrls.add(url)) return;
     try {
       final fresh = await _repo.post(postId);
       if (ref.mounted) _replace(fresh);
@@ -260,7 +277,8 @@ class PostSource extends AsyncNotifier<TimelinePost> {
   PostSource(this.key);
 
   final PostKey key;
-  bool _renewed = false;
+  final _renewedUrls = <String>{};
+  bool _likeInFlight = false;
 
   TimelineRepository get _repo => ref.read(timelineRepositoryProvider);
 
@@ -270,34 +288,44 @@ class PostSource extends AsyncNotifier<TimelinePost> {
     return ref.watch(timelineRepositoryProvider).post(key.postId);
   }
 
+  /// Me gusta optimista; los toques con una petición en vuelo se ignoran.
+  /// Tras la espera se mira `ref.mounted` antes de leer `state` (T034).
   Future<void> toggleLike() async {
+    if (_likeInFlight) return;
     final before = state.value;
     if (before == null) return;
+    _likeInFlight = true;
     final want = !before.likedByMe;
     state = AsyncData(
       _withLike(before, liked: want, count: before.likeCount + (want ? 1 : -1)),
     );
+    final repo = _repo;
     try {
-      final r = await _repo.setLike(key.postId, liked: want);
+      final r = await repo.setLike(key.postId, liked: want);
+      if (!ref.mounted) return;
       final now = state.value;
-      if (ref.mounted && now != null) {
+      if (now != null) {
         state = AsyncData(_withLike(now, liked: r.liked, count: r.likeCount));
       }
     } catch (_) {
-      final now = state.value;
-      if (ref.mounted && now != null) {
-        state = AsyncData(
-          _withLike(now, liked: before.likedByMe, count: before.likeCount),
-        );
+      if (ref.mounted) {
+        final now = state.value;
+        if (now != null) {
+          state = AsyncData(
+            _withLike(now, liked: before.likedByMe, count: before.likeCount),
+          );
+        }
       }
       rethrow;
+    } finally {
+      _likeInFlight = false;
     }
   }
 
-  /// Renueva la URL caducada de la foto, una sola vez.
+  /// Renueva la URL caducada de la foto, una vez por URL.
   Future<void> renewPhoto() async {
-    if (_renewed) return;
-    _renewed = true;
+    final url = state.value?.photo?.url;
+    if (url == null || !_renewedUrls.add(url)) return;
     final fresh = await _repo.post(key.postId);
     if (ref.mounted) state = AsyncData(fresh);
   }
@@ -377,7 +405,7 @@ class PostCommentsSource extends AsyncNotifier<CommentsFeed> {
   /// Publica el borrador de [key]. Si falla, el borrador se conserva.
   Future<void> send() async {
     final drafts = ref.read(commentDraftsProvider.notifier);
-    final draft = drafts.draftOf(key.postId);
+    final draft = drafts.beginAttempt(key.postId);
     final comment = await _repo.addComment(
       key.postId,
       clientId: draft.clientId,
@@ -399,8 +427,9 @@ class PostCommentsSource extends AsyncNotifier<CommentsFeed> {
 
   Future<void> delete(String commentId) async {
     await _repo.deleteComment(key.postId, commentId);
+    if (!ref.mounted) return;
     final feed = state.value;
-    if (!ref.mounted || feed == null) return;
+    if (feed == null) return;
     state = AsyncData(
       CommentsFeed(
         items: feed.items.where((c) => c.commentId != commentId).toList(),
@@ -413,13 +442,22 @@ class PostCommentsSource extends AsyncNotifier<CommentsFeed> {
 // --- Borradores y publicación elegida (memoria) ------------------------------
 
 /// Borrador de un comentario: el texto y la clave de idempotencia del alta
-/// (UUIDv7, una por borrador; se reenvía igual si el primer intento falla).
+/// (UUIDv7). La clave se reutiliza en los reintentos del **mismo texto
+/// normalizado**; si el texto cambia tras un intento, se toma otra (T034), y
+/// tras enviarlo bien el borrador empieza de cero.
 @immutable
 class CommentDraft {
-  const CommentDraft({required this.text, required this.clientId});
+  const CommentDraft({
+    required this.text,
+    required this.clientId,
+    this.attemptedBody,
+  });
 
   final String text;
   final String clientId;
+
+  /// Texto normalizado del último intento con [clientId] (null sin intentos).
+  final String? attemptedBody;
 }
 
 final commentDraftsProvider =
@@ -443,7 +481,30 @@ class CommentDrafts extends Notifier<Map<String, CommentDraft>> {
   // sesión: no añade datos de cuenta (lo escribe la interfaz de la sesión actual, sin esperas)
   void setText(String postId, String text) {
     final d = draftOf(postId);
-    state = {...state, postId: CommentDraft(text: text, clientId: d.clientId)};
+    state = {
+      ...state,
+      postId: CommentDraft(
+        text: text,
+        clientId: d.clientId,
+        attemptedBody: d.attemptedBody,
+      ),
+    };
+  }
+
+  /// Borrador para enviar ahora, con la clave que toca: la misma si el texto
+  /// normalizado es el del intento anterior; otra si cambió.
+  // sesión: no añade datos de cuenta (lo llama send antes de su primera espera)
+  CommentDraft beginAttempt(String postId) {
+    final d = draftOf(postId);
+    final body = normalizeOutgoingComment(d.text, maxLength: kPostCommentMax);
+    final changed = d.attemptedBody != null && d.attemptedBody != body;
+    final next = CommentDraft(
+      text: d.text,
+      clientId: changed ? _uuid.v7() : d.clientId,
+      attemptedBody: body,
+    );
+    state = {...state, postId: next};
+    return next;
   }
 
   // sesión: no añade datos de cuenta (solo quita un borrador)

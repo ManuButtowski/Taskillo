@@ -55,6 +55,15 @@ Future<Uint8List> compressPhoto(Uint8List input) async {
   return result;
 }
 
+/// Tamaño de [width]×[height] con el lado largo en [longSide], proporcional y
+/// con un mínimo de 1 px en cada lado.
+(int, int) fitLongSide(int width, int height, int longSide) {
+  if (width >= height) {
+    return (longSide, max(1, (height * longSide / width).round()));
+  }
+  return (max(1, (width * longSide / height).round()), longSide);
+}
+
 /// Píxeles RGB sin alfa, ya orientados y con el lado largo en
 /// [kPhotoLongSide] como mucho.
 class _Pixels {
@@ -75,19 +84,22 @@ Future<_Pixels> _decode(Uint8List input) async {
     final buffer = await ui.ImmutableBuffer.fromUint8List(input);
     codec = await ui.instantiateImageCodecWithSize(
       buffer,
-      // Con un solo lado, el motor conserva la proporción.
+      // Los dos lados, con un mínimo de 1 px (T034): con un solo lado, una
+      // imagen muy alargada (20000×10) se quedaba en 0 px de alto.
       getTargetSize: (width, height) {
         if (max(width, height) <= kPhotoLongSide) return ui.TargetImageSize();
-        return width >= height
-            ? ui.TargetImageSize(width: kPhotoLongSide)
-            : ui.TargetImageSize(height: kPhotoLongSide);
+        final (w, h) = fitLongSide(width, height, kPhotoLongSide);
+        return ui.TargetImageSize(width: w, height: h);
       },
     );
     image = (await codec.getNextFrame()).image;
     // Premultiplicado: componer sobre blanco es sumar lo que falta de alfa.
     final data = await image.toByteData();
     if (data == null) throw StateError('sin píxeles');
-    final rgba = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+    final rgba = data.buffer.asUint8List(
+      data.offsetInBytes,
+      data.lengthInBytes,
+    );
     final rgb = Uint8List(image.width * image.height * 3);
     for (var i = 0, j = 0; i < rgba.length; i += 4, j += 3) {
       final transparent = 255 - rgba[i + 3];
@@ -118,12 +130,13 @@ Uint8List? _encode(_Pixels pixels) {
   final long = max(original.width, original.height);
   for (final side in _sides) {
     if (side < long || side == _sides.first) {
+      final (w, h) = fitLongSide(original.width, original.height, side);
       final im = side >= long
           ? original
           : img.copyResize(
               original,
-              width: original.width >= original.height ? side : null,
-              height: original.width >= original.height ? null : side,
+              width: w,
+              height: h,
               interpolation: img.Interpolation.average,
             );
       for (final quality in _qualities) {

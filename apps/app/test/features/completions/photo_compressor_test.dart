@@ -67,38 +67,41 @@ void _opaca(img.Image im) {
 }
 
 void main() {
-  testWidgets('JPEG con EXIF de GPS y orientación 6: WebP simple sin metadatos, '
-      'girado y con el lado largo en 1600', (tester) async {
-    final jpeg = _jpegConExif(2400, 1200);
-    final webp = (await tester.runAsync(() => compressPhoto(jpeg)))!;
+  testWidgets(
+    'JPEG con EXIF de GPS y orientación 6: WebP simple sin metadatos, '
+    'girado y con el lado largo en 1600',
+    (tester) async {
+      final jpeg = _jpegConExif(2400, 1200);
+      final webp = (await tester.runAsync(() => compressPhoto(jpeg)))!;
 
-    expect(webp.length, lessThan(kPhotoMaxBytes));
-    expect(kPhotoMaxBytes, 280000);
-    expect(_trozos(webp), ['VP8 ']);
-    final texto = latin1.decode(webp);
-    for (final prohibido in [
-      'EXIF',
-      'Exif',
-      'XMP ',
-      'ICCP',
-      'SECRETO-CAMARA',
-      'SECRETO-MODELO',
-    ]) {
-      expect(texto.contains(prohibido), isFalse, reason: prohibido);
-    }
+      expect(webp.length, lessThan(kPhotoMaxBytes));
+      expect(kPhotoMaxBytes, 280000);
+      expect(_trozos(webp), ['VP8 ']);
+      final texto = latin1.decode(webp);
+      for (final prohibido in [
+        'EXIF',
+        'Exif',
+        'XMP ',
+        'ICCP',
+        'SECRETO-CAMARA',
+        'SECRETO-MODELO',
+      ]) {
+        expect(texto.contains(prohibido), isFalse, reason: prohibido);
+      }
 
-    final im = _decodificar(webp);
-    // Girada: 1200×2400 con el lado largo reducido a 1600.
-    expect((im.width, im.height), (800, 1600));
-    _opaca(im);
-    // La mitad izquierda (roja) queda arriba tras girar 90° a la derecha.
-    final arriba = im.getPixel(400, 200);
-    final abajo = im.getPixel(400, 1400);
-    expect(arriba.r, greaterThan(150), reason: 'arriba es rojo: $arriba');
-    expect(arriba.b, lessThan(100));
-    expect(abajo.b, greaterThan(150), reason: 'abajo es azul: $abajo');
-    expect(abajo.r, lessThan(100));
-  });
+      final im = _decodificar(webp);
+      // Girada: 1200×2400 con el lado largo reducido a 1600.
+      expect((im.width, im.height), (800, 1600));
+      _opaca(im);
+      // La mitad izquierda (roja) queda arriba tras girar 90° a la derecha.
+      final arriba = im.getPixel(400, 200);
+      final abajo = im.getPixel(400, 1400);
+      expect(arriba.r, greaterThan(150), reason: 'arriba es rojo: $arriba');
+      expect(arriba.b, lessThan(100));
+      expect(abajo.b, greaterThan(150), reason: 'abajo es azul: $abajo');
+      expect(abajo.r, lessThan(100));
+    },
+  );
 
   testWidgets('una imagen pequeña no se agranda', (tester) async {
     final im = img.Image(width: 300, height: 200);
@@ -108,6 +111,34 @@ void main() {
     ))!;
     final salida = _decodificar(webp);
     expect((salida.width, salida.height), (300, 200));
+  });
+
+  // Spec 009, T034 (punto 5): el destino se calcula con los dos lados y un
+  // mínimo de 1 px; una imagen muy alargada no se queda en 0 px.
+  for (final (ancho, alto, esperado) in [
+    (20000, 10, (1600, 1)),
+    (10, 20000, (1, 1600)),
+  ]) {
+    testWidgets('$ancho×$alto → ${esperado.$1}×${esperado.$2}, WebP simple', (
+      tester,
+    ) async {
+      final im = img.Image(width: ancho, height: alto);
+      img.fill(im, color: img.ColorRgb8(200, 30, 30));
+      final webp = (await tester.runAsync(
+        () => compressPhoto(img.encodePng(im)),
+      ))!;
+      expect(_trozos(webp), ['VP8 ']);
+      final salida = _decodificar(webp);
+      expect((salida.width, salida.height), esperado);
+    });
+  }
+
+  test('fitLongSide: proporcional y con un mínimo de 1 px', () {
+    expect(fitLongSide(20000, 10, 1600), (1600, 1));
+    expect(fitLongSide(40000, 10, 1600), (1600, 1)); // 0,4 px sin el mínimo
+    expect(fitLongSide(10, 20000, 1600), (1, 1600));
+    expect(fitLongSide(2400, 1200, 1600), (1600, 800));
+    expect(fitLongSide(1200, 2400, 1280), (640, 1280));
   });
 
   testWidgets('PNG con transparencia: sin alfa, sobre blanco', (tester) async {
