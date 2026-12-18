@@ -12,20 +12,38 @@ describe('contrato OpenAPI', () => {
     expect(versionado).toBe(serializeOpenApi(buildOpenApiDocument()));
   });
 
-  // Spec 009, T016: una referencia anulable sale como `allOf: [$ref, {type: [object, null]}]`, y
-  // swagger_parser la lee como obligatoria y NO nula (TimelinePost.photo: la app no podía leer una
-  // publicación sin foto). Las propiedades anulables que son objetos van en línea.
-  it('ninguna propiedad combina allOf, anyOf u oneOf con null (el modelo de Dart la leería no nula)', () => {
-    const doc = buildOpenApiDocument() as { components?: { schemas?: Record<string, { properties?: Record<string, unknown> }> } };
-    const malas: string[] = [];
-    for (const [nombre, esquema] of Object.entries(doc.components?.schemas ?? {})) {
-      for (const [prop, valor] of Object.entries(esquema.properties ?? {})) {
-        const v = valor as Record<string, unknown>;
-        const partes = [v.allOf, v.anyOf, v.oneOf].flatMap((x) => (Array.isArray(x) ? x : []));
-        if (partes.some((x) => JSON.stringify(x).includes('"null"'))) malas.push(`${nombre}.${prop}`);
-      }
-    }
-    expect(malas).toEqual([]);
+  // Spec 009, T016 y T035: una referencia anulable sale como `allOf: [$ref, {type: [object, null]}]` (o con
+  // anyOf/oneOf), y swagger_parser la lee como obligatoria y NO nula (TimelinePost.photo: la app no podía leer
+  // una publicación sin foto). Se recorre el documento entero (components y paths, propiedades anidadas,
+  // items, composiciones y additionalProperties); los objetos anulables van en línea.
+  it('ninguna parte del documento combina allOf, anyOf u oneOf con null (el modelo de Dart la leería no nula)', () => {
+    expect(nullableCompositions(buildOpenApiDocument())).toEqual([]);
+  });
+
+  it('el guardia encuentra una referencia anulable anidada (items de un array en línea y objeto en línea)', () => {
+    const anulable = { allOf: [{ $ref: '#/components/schemas/PhotoUrl' }, { type: ['object', 'null'] }] };
+    const doc = {
+      components: {
+        schemas: {
+          A: { type: 'object', properties: { lista: { type: 'array', items: anulable } } },
+          B: { type: 'object', properties: { dentro: { type: 'object', properties: { foto: anulable } } } },
+          C: { type: 'object', additionalProperties: { anyOf: [{ $ref: '#/x' }, { type: 'null' }] } },
+        },
+      },
+      paths: {
+        '/x': { get: { responses: { '200': { content: { 'application/json': { schema: { oneOf: [{ $ref: '#/y' }, { type: 'null' }] } } } } } } },
+      },
+    };
+    expect(nullableCompositions(doc).sort()).toEqual(
+      [
+        'components.schemas.A.properties.lista.items',
+        'components.schemas.B.properties.dentro.properties.foto',
+        'components.schemas.C.additionalProperties',
+        'paths./x.get.responses.200.content.application/json.schema',
+      ].sort(),
+    );
+    // Sin null en la composición, no cuenta.
+    expect(nullableCompositions({ components: { schemas: { D: { allOf: [{ $ref: '#/z' }, { description: 'x' }] } } } })).toEqual([]);
   });
 
   it('documenta GET /health', () => {
@@ -246,3 +264,19 @@ describe('cobertura de contracts/api.md (T019)', () => {
     expect(ops['GET /api/v1/auth/reset-password'].responses['400'].content['text/html']).toBeDefined();
   });
 });
+
+/** Rutas del documento donde un allOf, anyOf u oneOf incluye `null` (recorre todo el árbol). */
+function nullableCompositions(node: unknown, path: string[] = []): string[] {
+  if (Array.isArray(node)) return node.flatMap((x, i) => nullableCompositions(x, [...path, String(i)]));
+  if (node === null || typeof node !== 'object') return [];
+  const o = node as Record<string, unknown>;
+  const found: string[] = [];
+  const parts = [o.allOf, o.anyOf, o.oneOf].flatMap((x) => (Array.isArray(x) ? x : []));
+  if (parts.some((x) => JSON.stringify(x).includes('"null"'))) found.push(path.join('.'));
+  for (const [k, v] of Object.entries(o)) {
+    // Dentro de la composición ya marcada no se vuelve a contar.
+    if ((k === 'allOf' || k === 'anyOf' || k === 'oneOf') && found.length > 0 && found.at(-1) === path.join('.')) continue;
+    found.push(...nullableCompositions(v, [...path, k]));
+  }
+  return found;
+}

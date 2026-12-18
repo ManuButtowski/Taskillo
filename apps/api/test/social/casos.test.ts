@@ -191,11 +191,24 @@ describe('privacidad.json → publicar (spec 009)', () => {
   const casos = privacidad.publicar;
 
   it('cubre con la tarea viva una vez cada combinación (sin grupo, vivo × visible), y la tarea borrada', () => {
-    const vivas = casos.filter((c) => c.tarea.viva).map((c) => (c.grupo === null ? 'null' : `${c.grupo.vivo}|${c.grupo.visible}`));
+    const vivas = casos
+      .filter((c) => c.tarea.viva && c.autorSocial !== false)
+      .map((c) => (c.grupo === null ? 'null' : `${c.grupo.vivo}|${c.grupo.visible}`));
     expect([...vivas].sort()).toEqual(['null', 'false|false', 'false|true', 'true|false', 'true|true'].sort());
     expect(casos.some((c) => !c.tarea.viva && c.grupo?.vivo === true && c.grupo.visible)).toBe(true);
     const nombres = casos.map((c) => c.nombre);
     expect(new Set(nombres).size).toBe(nombres.length);
+  });
+
+  // T035 (decisión 11): lo social del autor no cambia la regla; los dos casos con autorSocial: false lo fijan.
+  it('autorSocial: false con grupo vivo y visible (true) y sin grupo (false)', () => {
+    const apagados = casos.filter((c) => c.autorSocial === false);
+    expect(apagados.map((c) => [c.grupo === null ? 'null' : `${c.grupo.vivo}|${c.grupo.visible}`, c.esperado]).sort()).toEqual(
+      [
+        ['null', false],
+        ['true|true', true],
+      ].sort(),
+    );
   });
 
   it('solo se publica con la tarea viva y un grupo vivo y visible', () => {

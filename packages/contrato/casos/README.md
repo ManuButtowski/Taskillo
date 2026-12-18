@@ -119,7 +119,10 @@ Lo leen:
   al dueño de la publicación); `esperado`: `visible | oculto`. La amistad con el dueño no es un hecho:
   el caso "de un tercero sin bloqueos" se monta en la base como amigo y como ex amigo del dueño.
 - `publicar` (nuevo): `tarea.viva` y el `grupo` (`null` = sin grupo; si no, `vivo` y `visible`) →
-  `esperado` (`true` si se ofrece la casilla y el servidor publica).
+  `esperado` (`true` si se ofrece la casilla y el servidor publica). Campo opcional `autorSocial`
+  (lo social de quien publica; ausente = `true`): la regla **no** lo mira (decisión 11, se puede
+  publicar con lo social apagado y nadie lo ve hasta encenderlo); los casos con `false` lo fijan. El
+  test del `push` monta cada caso con `users.social_enabled` según este campo (T035).
 
 Lo leen:
 

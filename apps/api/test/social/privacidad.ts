@@ -82,6 +82,8 @@ const CasoComentario = z.strictObject({
 /** Si se ofrece o se aplica publicar según la tarea y su grupo (spec 009, research R2). */
 const CasoPublicar = z.strictObject({
   nombre: z.string().min(1),
+  /** Lo social del autor (ausente = encendido). La regla no lo mira (decisión 11): está para fijarlo. */
+  autorSocial: z.boolean().optional(),
   tarea: z.strictObject({ viva: z.boolean() }),
   grupo: z.strictObject({ vivo: z.boolean(), visible: z.boolean() }).nullable(),
   esperado: z.boolean(),

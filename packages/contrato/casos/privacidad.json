@@ -331,6 +331,8 @@
     {"nombre":"grupo vivo y no visible","tarea":{"viva":true},"grupo":{"vivo":true,"visible":false},"esperado":false},
     {"nombre":"grupo vivo y visible","tarea":{"viva":true},"grupo":{"vivo":true,"visible":true},"esperado":true},
     {"nombre":"tarea borrada con grupo vivo y visible","tarea":{"viva":false},"grupo":{"vivo":true,"visible":true},"esperado":false},
-    {"nombre":"tarea borrada sin grupo","tarea":{"viva":false},"grupo":null,"esperado":false}
+    {"nombre":"tarea borrada sin grupo","tarea":{"viva":false},"grupo":null,"esperado":false},
+    {"nombre":"lo social apagado con grupo vivo y visible","autorSocial":false,"tarea":{"viva":true},"grupo":{"vivo":true,"visible":true},"esperado":true},
+    {"nombre":"lo social apagado sin grupo","autorSocial":false,"tarea":{"viva":true},"grupo":null,"esperado":false}
   ]
 }

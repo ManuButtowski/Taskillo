@@ -20,6 +20,13 @@ void main() {
     expect(casos.map((c) => c['esperado']).toSet(), {true, false});
   });
 
+  // T035: la regla no recibe lo social del autor (decisión 11): con lo social
+  // apagado se publica igual. Los casos con `autorSocial: false` lo fijan.
+  test('hay casos con lo social del autor apagado, de los dos resultados', () {
+    final apagados = casos.where((c) => c['autorSocial'] == false);
+    expect(apagados.map((c) => c['esperado']).toSet(), {true, false});
+  });
+
   for (final caso in casos) {
     test(caso['nombre']! as String, () {
       final tarea = caso['tarea']! as Map<String, Object?>;

@@ -232,6 +232,8 @@ describe('alta con comentario y publish', () => {
   it('privacidad.json → publicar: cada caso, montado de verdad, publica o se guarda sin publicar', async () => {
     let n = 0;
     for (const caso of privacidad.publicar) {
+      // Lo social de quien publica, como dice el caso (ausente = encendido; T035).
+      await sql`UPDATE users SET social_enabled = ${caso.autorSocial ?? true} WHERE id = ${ana.userId}`;
       const groupId = caso.grupo === null ? null : await seedGroup({ visible: caso.grupo.visible, deleted: !caso.grupo.vivo });
       const task = await seedTask(groupId);
       if (!caso.tarea.viva) expect((await pushOne(del('task', task))).status).toBe('applied');
