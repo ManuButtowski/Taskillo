@@ -117,7 +117,7 @@ final RegExp _numeros = RegExp(r'\d{1,2}');
 
 // Listas y tramos de días de la semana.
 final RegExp _separadorLista = RegExp(
-  r'^\s*(?:,\s*y|,|y|e)\s*(?:(?:el|los|cada|todos\s+los)\s+)?$',
+  r'^\s*(?:(?:,\s*y|,|y|e)\s*)?(?:(?:el|los|cada|todos\s+los)\s+)?$',
 );
 final RegExp _separadorTramo = RegExp(r'^\s+(?:a|hasta)\s+$');
 final RegExp _separadorEntre = RegExp(r'^\s+y\s+$');

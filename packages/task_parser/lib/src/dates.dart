@@ -80,10 +80,13 @@ const _fin = r'(?![a-z0-9])';
 final RegExp _wdRe = RegExp('(?<![a-z0-9])($_wd)(s?)(?![a-z0-9])');
 final RegExp _articulo = RegExp(r'(?<![a-z0-9])el\s+$');
 final RegExp _pluralAntes = RegExp(r'(?:los|cada|todos\s+los)\s+$');
+// Los días de una lista van separados por coma, «y» o solo por espacio
+// («lunes miércoles y viernes»).
+const _sepLista = r'(?:\s*(?:,|y|e)\s*|\s+)';
 final RegExp _listaSigue = RegExp(
-  '\\s*(?:,|y|e)\\s*(?:el\\s+|los\\s+)?$_wd(?![a-z0-9])',
+  '$_sepLista(?:el\\s+|los\\s+)?$_wd(?![a-z0-9])',
 );
-final RegExp _listaAntes = RegExp('$_wd\\s*(?:,|y|e)\\s*(?:el\\s+|los\\s+)?\$');
+final RegExp _listaAntes = RegExp('$_wd$_sepLista(?:el\\s+|los\\s+)?\$');
 final RegExp _rangoAntes = RegExp(r'(?<![a-z0-9])(?:de|desde|entre)\s+$');
 final RegExp _rangoSigue = RegExp('\\s+(?:a|hasta|y)\\s+$_wd(?![a-z0-9])');
 final RegExp _finDeRango = RegExp(
