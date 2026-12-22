@@ -4,13 +4,16 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:taskillo/core/api_client.dart';
 import 'package:taskillo/core/cross_isolate_lease.dart';
 import 'package:taskillo/core/token_store.dart';
+import 'package:taskillo/data/generated/models/user.dart';
 import 'package:taskillo/domain/cups/streaks.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
+import 'package:taskillo/features/auth/auth_providers.dart';
 import 'package:taskillo/features/auth/auth_repository.dart';
 import 'package:taskillo/features/stats/gamification_repository.dart';
 
@@ -22,6 +25,39 @@ Map<String, Object> _cuerpo(int tope, List<(String, int)> metas) => {
     for (final (desde, meta) in metas) {'effectiveFrom': desde, 'goal': meta},
   ],
 };
+
+/// Repositorio que no responde hasta que se completa [enVuelo] (sin época:
+/// solo el controlador puede descartar la respuesta).
+class _RepoLento extends GamificationRepository {
+  _RepoLento(SharedPreferences prefs) : super(dio: Dio(), prefs: prefs);
+
+  final enVuelo = Completer<void>();
+  static const respuesta = GamificationSettings(
+    dailyCupCap: 9,
+    streakGoals: [],
+  );
+
+  @override
+  Future<GamificationSettings> refresh() async {
+    await enVuelo.future;
+    return respuesta;
+  }
+
+  @override
+  Future<GamificationSettings> updateStreakGoal(int goal) async {
+    await enVuelo.future;
+    return respuesta;
+  }
+}
+
+class _Sesion extends SessionController {
+  @override
+  SessionState build() => SessionActive(_usuario('u1'));
+
+  void cambiar(String id) => state = SessionActive(_usuario(id));
+}
+
+User _usuario(String id) => User.fromJson({...userJson(), 'id': id});
 
 void main() {
   late SharedPreferences prefs;
@@ -247,5 +283,59 @@ void main() {
     await refresco;
 
     expect(repo.readLocal().streakGoals.single.goal, 3);
+  });
+
+  group('el controlador descarta lo de otra cuenta (spec 009, T031)', () {
+    late ProviderContainer c;
+    late _RepoLento lento;
+
+    setUp(() {
+      lento = _RepoLento(prefs);
+      c = ProviderContainer(
+        overrides: [
+          sessionProvider.overrideWith(_Sesion.new),
+          gamificationRepositoryProvider.overrideWithValue(lento),
+          tokenStoreProvider.overrideWithValue(
+            TokenStore(MemoryRefreshStorage('R1')),
+          ),
+        ],
+      );
+      addTearDown(c.dispose);
+      c.listen(gamificationSettingsProvider, (_, _) {});
+    });
+
+    test(
+      'si la sesión cambia de cuenta mientras refresca, no se aplica',
+      () async {
+        final refresco = c
+            .read(gamificationSettingsProvider.notifier)
+            .refresh('u1');
+        await pumpEventQueue();
+        (c.read(sessionProvider.notifier) as _Sesion).cambiar('u2');
+        lento.enVuelo.complete();
+        await refresco;
+        expect(c.read(gamificationSettingsProvider).dailyCupCap, isNot(9));
+      },
+    );
+
+    test('ni mientras guarda la meta', () async {
+      final guardado = c
+          .read(gamificationSettingsProvider.notifier)
+          .updateStreakGoal('u1', 4);
+      await pumpEventQueue();
+      (c.read(sessionProvider.notifier) as _Sesion).cambiar('u2');
+      lento.enVuelo.complete();
+      await guardado;
+      expect(c.read(gamificationSettingsProvider).dailyCupCap, isNot(9));
+    });
+
+    test('con la misma cuenta, sí', () async {
+      final refresco = c
+          .read(gamificationSettingsProvider.notifier)
+          .refresh('u1');
+      lento.enVuelo.complete();
+      await refresco;
+      expect(c.read(gamificationSettingsProvider).dailyCupCap, 9);
+    });
   });
 }

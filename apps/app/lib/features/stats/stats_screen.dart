@@ -19,6 +19,7 @@ import '../../sync/sync_indicator.dart';
 import '../../shared/ui/top_bar.dart';
 import '../tasks/pending_deletions.dart' show visibleGroupsProvider;
 import 'cup_bar_chart.dart';
+import '../auth/auth_providers.dart';
 import 'gamification_repository.dart';
 import 'group_ranking.dart';
 import 'stats_providers.dart';
@@ -51,7 +52,10 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
       ref.read(statsRankingPeriodProvider.notifier).set(StatsPeriod.allTime);
       ref.invalidate(statsMonthAnchorProvider);
       ref.invalidate(statsYearAnchorProvider);
-      ref.read(gamificationSettingsProvider.notifier).refresh();
+      final yo = sessionUserIdOf(ref.read(sessionProvider));
+      if (yo != null) {
+        ref.read(gamificationSettingsProvider.notifier).refresh(yo);
+      }
     });
   }
 

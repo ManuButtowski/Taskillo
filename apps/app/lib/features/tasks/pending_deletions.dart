@@ -94,6 +94,9 @@ class PendingDeletions extends Notifier<BorradosOcultos>
   /// Oculta [grupos] y [tareas] y escribe con [escribir] al vencer la
   /// ventana. Si había otro borrado pendiente, lo escribe antes (y espera a
   /// que termine).
+  // Oculta ids que el usuario acaba de borrar antes del primer `await`;
+  // `descartar` los olvida al cambiar de cuenta.
+  // sesión: no añade datos de cuenta (solo ids de un borrado en curso)
   Future<Object> programar({
     Set<String> grupos = const {},
     Set<String> tareas = const {},
@@ -125,6 +128,7 @@ class PendingDeletions extends Notifier<BorradosOcultos>
   /// [programar]) y lo vuelve a mostrar. No escribe nada. Si ese borrado ya se
   /// escribió, o hay otro pendiente, no hace nada.
   /// Devuelve `false` si ya no se podía deshacer (para que la interfaz lo diga).
+  // sesión: no añade datos de cuenta (vuelve a mostrar lo oculto)
   bool deshacer(Object token) {
     final p = _actual;
     if (p == null || !identical(p, token)) return false;
@@ -166,6 +170,7 @@ class PendingDeletions extends Notifier<BorradosOcultos>
   /// Cancela lo pendiente **sin escribirlo**, espera a lo que ya se estuviera
   /// escribiendo y olvida todo lo oculto. Para cuando la base local va a
   /// vaciarse o a cambiar de dueño.
+  // sesión: no añade datos de cuenta (lo olvida todo)
   Future<void> descartar() async {
     _actual?.temporizador?.cancel();
     _actual = null;

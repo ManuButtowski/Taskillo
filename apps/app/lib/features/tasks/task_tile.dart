@@ -5,6 +5,7 @@ import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/domain/clock_time.dart';
 import 'package:taskillo/domain/occurrences/engine.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
+import 'package:taskillo/features/completions/completion_marks.dart';
 import 'package:taskillo/features/tasks/cup_marks.dart';
 import 'package:taskillo/shared/ui/app_icons.dart';
 import 'package:taskillo/shared/ui/group_chip.dart';
@@ -127,6 +128,15 @@ class TaskTile extends ConsumerStatefulWidget {
     final sinSubir = ref.watch(
       pendingTaskIdsProvider.select((s) => s.value?.contains(task.id) ?? false),
     );
+    // Publicado o pendiente de publicar (spec 009, FR-004).
+    final publicacion = done
+        ? ref.watch(
+            completionIndexProvider.select((s) {
+              final c = s.value?.forOccurrence(task, occurrence);
+              return c == null ? PublishState.none : publishStateOf(c);
+            }),
+          )
+        : PublishState.none;
     final atenuado = esquema.onSurfaceVariant;
     final secundario = tema.textTheme.bodySmall!.copyWith(color: atenuado);
     final recurrente = task.recurrenceType != null;
@@ -161,7 +171,9 @@ class TaskTile extends ConsumerStatefulWidget {
     final detalles = <Widget>[
       if (o != null) Text(textoDeHorario(o), style: secundario),
       for (final n in _notas) Text(n, style: secundario),
-      if (done && (copa?.cup ?? false)) CupBadge(provisional: copa!.provisional),
+      if (done && (copa?.cup ?? false))
+        CupBadge(provisional: copa!.provisional),
+      if (publicacion != PublishState.none) PublishBadge(state: publicacion),
       if (grupo != null || showNoGroup)
         grupo == null
             ? Text('Sin grupo', style: secundario)
@@ -317,6 +329,41 @@ class CupBadge extends StatelessWidget {
           const SizedBox(width: 2),
           Text(
             'pendiente',
+            style: Theme.of(context).textTheme.labelMedium!
+                .copyWith(color: color),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Marca de publicado o de publicación pendiente (spec 009, FR-004).
+class PublishBadge extends StatelessWidget {
+  const PublishBadge({super.key, required this.state});
+
+  final PublishState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final esquema = Theme.of(context).colorScheme;
+    final publicado = state == PublishState.published;
+    final color = publicado ? esquema.primary : esquema.onSurfaceVariant;
+    return Semantics(
+      label: publicado ? 'Publicado en el timeline' : 'Publicación pendiente',
+      excludeSemantics: true,
+      child: Row(
+        key: Key('publicacion-${state.name}'),
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            publicado ? AppIcons.published : AppIcons.publishPending,
+            size: 16,
+            color: color,
+          ),
+          const SizedBox(width: 2),
+          Text(
+            publicado ? 'publicado' : 'por publicar',
             style: Theme.of(context).textTheme.labelMedium!
                 .copyWith(color: color),
           ),

@@ -12,6 +12,40 @@ describe('contrato OpenAPI', () => {
     expect(versionado).toBe(serializeOpenApi(buildOpenApiDocument()));
   });
 
+  // Spec 009, T016 y T035: una referencia anulable sale como `allOf: [$ref, {type: [object, null]}]` (o con
+  // anyOf/oneOf), y swagger_parser la lee como obligatoria y NO nula (TimelinePost.photo: la app no podía leer
+  // una publicación sin foto). Se recorre el documento entero (components y paths, propiedades anidadas,
+  // items, composiciones y additionalProperties); los objetos anulables van en línea.
+  it('ninguna parte del documento combina allOf, anyOf u oneOf con null (el modelo de Dart la leería no nula)', () => {
+    expect(nullableCompositions(buildOpenApiDocument())).toEqual([]);
+  });
+
+  it('el guardia encuentra una referencia anulable anidada (items de un array en línea y objeto en línea)', () => {
+    const anulable = { allOf: [{ $ref: '#/components/schemas/PhotoUrl' }, { type: ['object', 'null'] }] };
+    const doc = {
+      components: {
+        schemas: {
+          A: { type: 'object', properties: { lista: { type: 'array', items: anulable } } },
+          B: { type: 'object', properties: { dentro: { type: 'object', properties: { foto: anulable } } } },
+          C: { type: 'object', additionalProperties: { anyOf: [{ $ref: '#/x' }, { type: 'null' }] } },
+        },
+      },
+      paths: {
+        '/x': { get: { responses: { '200': { content: { 'application/json': { schema: { oneOf: [{ $ref: '#/y' }, { type: 'null' }] } } } } } } },
+      },
+    };
+    expect(nullableCompositions(doc).sort()).toEqual(
+      [
+        'components.schemas.A.properties.lista.items',
+        'components.schemas.B.properties.dentro.properties.foto',
+        'components.schemas.C.additionalProperties',
+        'paths./x.get.responses.200.content.application/json.schema',
+      ].sort(),
+    );
+    // Sin null en la composición, no cuenta.
+    expect(nullableCompositions({ components: { schemas: { D: { allOf: [{ $ref: '#/z' }, { description: 'x' }] } } } })).toEqual([]);
+  });
+
   it('documenta GET /health', () => {
     const doc = buildOpenApiDocument();
     expect(doc.openapi).toBe('3.1.0');
@@ -63,6 +97,30 @@ const SOCIAL_ROUTES = [
   'GET /api/v1/friends/{userId}/cups',
 ];
 
+/** Rutas de mi completado de la spec 009 (contracts/api.md §2). */
+const COMPLETION_ROUTES = [
+  'PUT /api/v1/me/completions/{completionId}/publication',
+  'DELETE /api/v1/me/completions/{completionId}/publication',
+  'PUT /api/v1/me/completions/{completionId}/comment',
+  'PUT /api/v1/me/completions/{completionId}/photo',
+  'DELETE /api/v1/me/completions/{completionId}/photo',
+  'GET /api/v1/me/completions/{completionId}/photo',
+];
+
+/** Rutas de las publicaciones de la spec 009 (contracts/api.md §3 y §4). */
+const POST_ROUTES = [
+  'GET /api/v1/timeline',
+  'GET /api/v1/posts/{postId}',
+  'PUT /api/v1/posts/{postId}/like',
+  'DELETE /api/v1/posts/{postId}/like',
+  'GET /api/v1/posts/{postId}/comments',
+  'POST /api/v1/posts/{postId}/comments',
+  'DELETE /api/v1/posts/{postId}/comments/{commentId}',
+  'POST /api/v1/posts/{postId}/hide',
+];
+/** Las de publicaciones con destino (404 uniforme); todas las de POST_ROUTES dan 403 social_disabled. */
+const POST_404 = POST_ROUTES.filter((r) => r.includes('{postId}'));
+
 /** Las que pueden dar el 404 uniforme y el 403 social_disabled (contracts/api.md §0). */
 const SOCIAL_404 = [
   'POST /api/v1/social/lookup',
@@ -82,6 +140,7 @@ describe('cobertura de contracts/api.md (T019)', () => {
     // Spec 006: rutas de specs/006-widget-y-notificacion/contracts/api.md.
     // Spec 007: rutas de specs/007-gamificacion/contracts/api.md (§2-3).
     // Spec 008: rutas de specs/008-social-y-privacidad/contracts/api.md (§2 a §6).
+    // Spec 009: rutas de specs/009-timeline-y-fotos/contracts/api.md (§2 a §4).
     const esperadas = [
       ...rutasDeApiMd(),
       'GET /api/v1/sync/pull',
@@ -92,6 +151,8 @@ describe('cobertura de contracts/api.md (T019)', () => {
       'PUT /api/v1/me/gamification/streak-goal',
       'PATCH /api/v1/groups/{groupId}/privacy',
       ...SOCIAL_ROUTES,
+      ...COMPLETION_ROUTES,
+      ...POST_ROUTES,
     ].sort();
     expect(esperadas.length).toBeGreaterThanOrEqual(15);
     expect(Object.keys(operaciones().ops).sort()).toEqual(esperadas);
@@ -99,7 +160,7 @@ describe('cobertura de contracts/api.md (T019)', () => {
 
   it('401 con el esquema de error común (y WWW-Authenticate) en todas las rutas Bearer', () => {
     const bearer = Object.entries(operaciones().ops).filter(([, op]) => op.security);
-    expect(bearer.length).toBe(14 + SOCIAL_ROUTES.length);
+    expect(bearer.length).toBe(14 + SOCIAL_ROUTES.length + COMPLETION_ROUTES.length + POST_ROUTES.length);
     for (const [clave, op] of bearer) {
       expect(esErrorComun(op.responses['401']), clave).toBe(true);
       expect(op.responses['401'].headers?.['WWW-Authenticate'], clave).toBeDefined();
@@ -113,12 +174,13 @@ describe('cobertura de contracts/api.md (T019)', () => {
     expect(esErrorComun(ops['DELETE /api/v1/me/sessions/{deviceId}'].responses['404'])).toBe(true);
   });
 
-  it('503 service_unavailable solo en POST /auth/refresh (T027b) y POST /sync/push (T007): el resto no lo emite', () => {
+  it('503 service_unavailable solo en POST /auth/refresh (T027b) y POST /sync/push (T007), y 503 photos_unavailable al subir una foto (spec 009)', () => {
     const { ops } = operaciones();
     expect(esErrorComun(ops['POST /api/v1/auth/refresh'].responses['503'])).toBe(true);
     const con503 = Object.entries(ops).filter(([, op]) => op.responses['503']).map(([k]) => k);
     expect(esErrorComun(ops['POST /api/v1/sync/push'].responses['503'])).toBe(true);
-    expect(con503).toEqual(['POST /api/v1/auth/refresh', 'POST /api/v1/sync/push']);
+    expect(esErrorComun(ops['PUT /api/v1/me/completions/{completionId}/photo'].responses['503'])).toBe(true);
+    expect(con503.sort()).toEqual(['POST /api/v1/auth/refresh', 'POST /api/v1/sync/push', 'PUT /api/v1/me/completions/{completionId}/photo'].sort());
   });
 
   it('422 con el esquema de error en toda ruta con cuerpo o parámetros validados', () => {
@@ -143,6 +205,8 @@ describe('cobertura de contracts/api.md (T019)', () => {
       'GET /api/v1/friends/{userId}/schedule',
       'GET /api/v1/friends/ranking',
       'GET /api/v1/friends/{userId}/cups',
+      'PUT /api/v1/me/completions/{completionId}/comment',
+      'PUT /api/v1/me/completions/{completionId}/photo',
     ];
     for (const clave of con422) expect(esErrorComun(ops[clave].responses['422']), clave).toBe(true);
   });
@@ -160,6 +224,8 @@ describe('cobertura de contracts/api.md (T019)', () => {
       'DELETE /api/v1/me/push-token',
       'PATCH /api/v1/groups/{groupId}/privacy',
       ...SOCIAL_ROUTES,
+      ...COMPLETION_ROUTES,
+      ...POST_ROUTES,
     ];
     for (const clave of limitadas) {
       expect(esErrorComun(ops[clave].responses['429']), clave).toBe(true);
@@ -173,6 +239,9 @@ describe('cobertura de contracts/api.md (T019)', () => {
       expect(esErrorComun(ops[clave].responses['404']), clave).toBe(true);
     }
     for (const clave of SOCIAL_404) expect(esErrorComun(ops[clave].responses['403']), clave).toBe(true);
+    // Spec 009: publicaciones.
+    for (const clave of POST_404) expect(esErrorComun(ops[clave].responses['404']), clave).toBe(true);
+    for (const clave of POST_ROUTES) expect(esErrorComun(ops[clave].responses['403']), clave).toBe(true);
     expect(Object.keys(ops['POST /api/v1/blocks'].responses).sort()).toEqual(['204', '401', '422', '429']);
     expect(Object.keys(ops['POST /api/v1/invites'].responses).sort()).toEqual(['201', '401', '403', '409', '429']);
     // Las páginas sin Bearer de las invitaciones no son API de la app: fuera del contrato.
@@ -195,3 +264,19 @@ describe('cobertura de contracts/api.md (T019)', () => {
     expect(ops['GET /api/v1/auth/reset-password'].responses['400'].content['text/html']).toBeDefined();
   });
 });
+
+/** Rutas del documento donde un allOf, anyOf u oneOf incluye `null` (recorre todo el árbol). */
+function nullableCompositions(node: unknown, path: string[] = []): string[] {
+  if (Array.isArray(node)) return node.flatMap((x, i) => nullableCompositions(x, [...path, String(i)]));
+  if (node === null || typeof node !== 'object') return [];
+  const o = node as Record<string, unknown>;
+  const found: string[] = [];
+  const parts = [o.allOf, o.anyOf, o.oneOf].flatMap((x) => (Array.isArray(x) ? x : []));
+  if (parts.some((x) => JSON.stringify(x).includes('"null"'))) found.push(path.join('.'));
+  for (const [k, v] of Object.entries(o)) {
+    // Dentro de la composición ya marcada no se vuelve a contar.
+    if ((k === 'allOf' || k === 'anyOf' || k === 'oneOf') && found.length > 0 && found.at(-1) === path.join('.')) continue;
+    found.push(...nullableCompositions(v, [...path, k]));
+  }
+  return found;
+}

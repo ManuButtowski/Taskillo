@@ -19,6 +19,7 @@ import 'package:taskillo/data/generated/exports.dart' show User;
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/domain/occurrences/engine.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
+import 'package:taskillo/features/completions/completion_marks.dart';
 import 'package:taskillo/features/groups/groups_providers.dart';
 import 'package:taskillo/features/schedule/calendar_screen.dart';
 import 'package:taskillo/features/schedule/day_screen.dart';
@@ -262,6 +263,7 @@ User _usuarioLargo() => User.fromJson({
   'timezone': 'Europe/Madrid',
   'socialEnabled': false,
   'shareSchedule': false,
+  'photosEnabled': false,
 });
 
 // --- Social (spec 008, T025) ------------------------------------------------
@@ -282,7 +284,10 @@ Map<String, Object?> _persona(String id) => {
   'displayName': _nombreSocial,
 };
 
-Future<AppDePrueba> _appSocial(WidgetTester tester) {
+Future<AppDePrueba> _appSocial(
+  WidgetTester tester, {
+  Map<String, Handler> extra = const {},
+}) {
   assert(_usuarioSocial.length == 30 && _nombreSocial.length == 100);
   return _app(
     tester,
@@ -414,9 +419,80 @@ Future<AppDePrueba> _appSocial(WidgetTester tester) {
           },
         ],
       }),
+      ..._rutasTimeline,
+      ...extra,
     },
   );
 }
+
+// --- Timeline y fotos (spec 009, T021) ---------------------------------------
+
+/// Un texto de [n] caracteres con palabras (para títulos de 200 y comentarios
+/// de 500).
+String _texto(int n) {
+  const frase =
+      'Repasar con calma las cuentas de la comunidad de vecinos y anotarlo todo. ';
+  return (frase * (n ~/ frase.length + 1)).substring(0, n).trimRight().padRight(
+    n,
+    'a',
+  );
+}
+
+final _titulo200 = _texto(200);
+final _comentario200 = _texto(200);
+final _comentario500 = _texto(500);
+
+const _postId = '00000000-0000-4000-8000-0000000000f1';
+
+Map<String, Object?> _publicacion(String id, {bool mia = false}) => {
+  'postId': id,
+  'author': _persona(_amigoId),
+  'taskTitle': _titulo200,
+  'groupName': _grupoLargo.name,
+  'colorHex': '#0E7490',
+  'completedAt': '2026-12-09T08:42:10.123Z',
+  'completedOn': '2026-12-09',
+  'publishedAt': '2026-12-09T08:42:12.000Z',
+  'comment': _comentario200,
+  'photo': null,
+  'likeCount': 1234,
+  'likedByMe': true,
+  'commentCount': 2,
+  'isMine': mia,
+};
+
+Map<String, Handler> get _rutasTimeline => {
+  'GET /timeline': (o) async => json(200, {
+    'items': [
+      if (o.queryParameters['cursor'] == null) ...[
+        _publicacion(_postId),
+        _publicacion('00000000-0000-4000-8000-0000000000f2', mia: true),
+      ],
+    ],
+    // Una segunda página vacía: el final de la lista.
+    'nextCursor': o.queryParameters['cursor'] == null ? 'c2' : null,
+  }),
+  'GET /posts/$_postId': (o) async => json(200, {
+    'post': _publicacion(_postId),
+  }),
+  'GET /posts/$_postId/comments': (o) async => json(200, {
+    'items': [
+      for (final (id, mio) in [('k1', false), ('k2', true)])
+        {
+          'commentId': id,
+          'author': {
+            'username': _usuarioSocial,
+            'displayName': _nombreSocial,
+            'isMe': mio,
+          },
+          'body': _comentario500,
+          'createdAt': '2026-12-09T09:00:00.000Z',
+          'canDelete': mio,
+        },
+    ],
+    'nextCursor': null,
+  }),
+};
 
 Future<void> _ir(AppDePrueba a, WidgetTester tester, String ruta) async {
   a.container.read(routerProvider).go(ruta);
@@ -547,6 +623,8 @@ void main() {
             completedAt: a(hora),
             pointsAwarded: copa,
             cupDate: '2026-12-09',
+            hasPhoto: false,
+            publishPending: false,
           );
       await _vista(
         tester,
@@ -906,6 +984,7 @@ void main() {
     ) async {
       final a = await _appSocial(tester);
       await irAPestana(tester, 'Social');
+      await tocar(tester, find.text('Ranking'));
       expect(find.byKey(const Key('vista-ranking')), findsOneWidget);
       await _comprobar(tester, 'Social, ranking');
       await _alFinal(tester, find.byKey(const Key('vista-ranking')));
@@ -972,6 +1051,186 @@ void main() {
       await _ir(a, tester, '/perfil/privacidad/bloqueados');
       expect(find.text('@$_usuarioSocial'), findsOneWidget);
       await _comprobar(tester, 'Bloqueados');
+    });
+
+    _enLosDosTemas('Social: timeline y detalle de una publicación', (
+      tester,
+      brillo,
+    ) async {
+      final a = await _appSocial(tester);
+      await irAPestana(tester, 'Social');
+      expect(find.byKey(const Key('post-$_postId')), findsOneWidget);
+      await _comprobar(tester, 'timeline');
+      await _alFinal(tester, find.byKey(const Key('timeline')));
+      await _comprobar(tester, 'timeline, abajo');
+      await _ir(a, tester, '/social/publicaciones/$_postId');
+      expect(find.byKey(const Key('pantalla-publicacion')), findsOneWidget);
+      await _comprobar(tester, 'detalle de la publicación');
+      await _alFinal(tester, find.byKey(const Key('publicacion-lista')));
+      expect(find.byKey(const Key('comentario-borrar-k2')), findsOneWidget);
+      await _comprobar(tester, 'detalle de la publicación, abajo');
+    });
+
+    _enLosDosTemas('Social: timeline vacío y sin conexión', (
+      tester,
+      brillo,
+    ) async {
+      await _appSocial(
+        tester,
+        extra: {
+          'GET /timeline': (o) async =>
+              json(200, {'items': <Object?>[], 'nextCursor': null}),
+        },
+      );
+      await irAPestana(tester, 'Social');
+      expect(find.byKey(const Key('timeline-vacio')), findsOneWidget);
+      await _comprobar(tester, 'timeline vacío');
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+
+      await _appSocial(
+        tester,
+        extra: {
+          'GET /timeline': (o) async => throw DioException.connectionError(
+            requestOptions: o,
+            reason: 'sin red',
+          ),
+        },
+      );
+      await irAPestana(tester, 'Social');
+      expect(find.byKey(const Key('timeline-sin-red')), findsOneWidget);
+      await _comprobar(tester, 'timeline sin conexión');
+    });
+
+    _enLosDosTemas('historial de completados y hoja del completado', (
+      tester,
+      brillo,
+    ) async {
+      final a = await _appSocial(tester);
+      final db = a.db;
+      await db
+          .into(db.taskGroups)
+          .insert(
+            TaskGroupsCompanion.insert(
+              id: _grupoLargo.id,
+              name: _grupoLargo.name,
+              colorHex: _grupoLargo.colorHex,
+              icon: Value(_grupoLargo.icon),
+              sortOrder: 0,
+              isVisibleToFriends: const Value(true),
+              version: const Value(1),
+            ),
+          );
+      await db
+          .into(db.tasks)
+          .insert(
+            TasksCompanion.insert(
+              id: 't1',
+              title: _titulo200,
+              groupId: Value(_grupoLargo.id),
+              scheduledDate: const Value('2026-12-09'),
+              version: const Value(1),
+            ),
+          );
+      for (final (id, hora, publicada) in [
+        ('h1', 9, true),
+        ('h2', 8, false),
+      ]) {
+        await db
+            .into(db.taskCompletions)
+            .insert(
+              TaskCompletionsCompanion.insert(
+                id: id,
+                taskId: 't1',
+                occurrenceDate: '2026-12-09',
+                completedAt: DateTime.utc(
+                  2026,
+                  12,
+                  9,
+                  hora,
+                ).millisecondsSinceEpoch,
+                version: const Value(1),
+                comment: Value(_comentario200),
+                publishedAt: Value(publicada ? 1 : null),
+                postId: Value(publicada ? _postId : null),
+                pointsAwarded: const Value(1),
+              ),
+            );
+      }
+      await _ir(a, tester, '/perfil/historial');
+      expect(find.byKey(const Key('historial-h1')), findsOneWidget);
+      await _comprobar(tester, 'historial');
+      await tocar(tester, find.byKey(const Key('historial-h1')));
+      expect(find.byKey(const Key('hoja-completado')), findsOneWidget);
+      await _comprobar(tester, 'hoja del completado');
+    });
+
+    _enLosDosTemas('ficha: completar con comentario y la sección del completado', (
+      tester,
+      brillo,
+    ) async {
+      final hecho = LocalTaskCompletion(
+        id: 'c-l1',
+        taskId: 'l1',
+        occurrenceDate: '2026-12-09',
+        completedAt: DateTime.utc(2026, 12, 9, 9).millisecondsSinceEpoch,
+        comment: _comentario200,
+        publishedAt: 1,
+        postId: _postId,
+        hasPhoto: false,
+        publishPending: false,
+      );
+      await _vista(
+        tester,
+        brillo,
+        const CalendarScreen(),
+        preparar: (r) {
+          _datos(r);
+          r.completados.add(
+            EngineCompletion(taskId: 'l1', occurrenceDate: hoyLamina),
+          );
+        },
+        overrides: [
+          socialFlagsProvider.overrideWithValue((
+            socialEnabled: true,
+            photosEnabled: true,
+          )),
+          completionIndexProvider.overrideWith(
+            (_) => Stream.value(CompletionIndex([hecho])),
+          ),
+        ],
+      );
+      // Sin completar: el compositor con "Publicar", comentario y foto.
+      final pendiente = find.byKey(const ValueKey('fila-l3-2026-12-09'));
+      await tester.ensureVisible(pendiente);
+      await tester.pumpAndSettle();
+      await tester.tap(pendiente);
+      await tester.pumpAndSettle();
+      final extras = find.byKey(const Key('completar-extras'));
+      if (extras.evaluate().isNotEmpty) {
+        await tester.ensureVisible(extras);
+        await tester.pumpAndSettle();
+        await tester.tap(extras);
+        await tester.pumpAndSettle();
+      }
+      // Sin desplazar: desplazada, el título queda cortado bajo el asa de la
+      // hoja y la pauta de contraste mide el asa y el fondo (blanco y gris),
+      // no el título. Los desbordamientos se ven igual en toda la hoja.
+      await _comprobar(tester, 'ficha: completar con extras');
+      await tester.tap(find.byKey(const Key('detalle-cerrar')));
+      await tester.pumpAndSettle();
+
+      final fila = find.byKey(const ValueKey('fila-l1-2026-12-09'));
+      await tester.ensureVisible(fila);
+      await tester.pumpAndSettle();
+      await tester.tap(fila);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('detalle-publicacion-published')), findsOneWidget);
+      await tester.ensureVisible(
+        find.byKey(const Key('detalle-publicacion-published')),
+      );
+      await tester.pumpAndSettle();
+      await _comprobar(tester, 'ficha: sección del completado');
     });
 
     _enLosDosTemas('inicio de sesión y registro', (tester, brillo) async {

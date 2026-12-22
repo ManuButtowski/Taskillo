@@ -155,8 +155,9 @@ describe('migración 0001: objetos', () => {
   });
 
   // Las columnas de privacidad del grupo llegan con la spec 008 (migración 0007;
-  // test/db/social-schema.test.ts). Las de FR-014 (timeline y fotos) siguen fuera (principio VI).
-  it('las columnas de privacidad del grupo están solo en task_groups; las de FR-014 siguen sin existir', async () => {
+  // test/db/social-schema.test.ts). Las de FR-014 (timeline y fotos) llegan con la spec 009 (migración
+  // 0008; test/db/timeline-schema.test.ts), solo en task_completions.
+  it('las columnas de privacidad del grupo están solo en task_groups; las de FR-014, solo en task_completions', async () => {
     const cols = await sql`SELECT table_name || '.' || column_name AS col FROM information_schema.columns
                            WHERE table_schema = 'public'
                              AND column_name IN ('is_visible_to_friends', 'private_schedule_mode')
@@ -164,8 +165,17 @@ describe('migración 0001: objetos', () => {
     expect(cols.map((c) => c.col)).toEqual(['task_groups.is_visible_to_friends', 'task_groups.private_schedule_mode']);
     const social = await sql`SELECT table_name || '.' || column_name AS col FROM information_schema.columns
                              WHERE table_schema = 'public'
-                               AND column_name IN ('comment', 'photo_key', 'published_at')`;
-    expect(social).toEqual([]);
+                               AND column_name IN ('comment', 'photo_key', 'published_at', 'post_id')
+                             ORDER BY 1`;
+    expect(social.map((c) => c.col)).toEqual([
+      'hidden_posts.post_id',
+      'post_comments.post_id',
+      'post_likes.post_id',
+      'task_completions.comment',
+      'task_completions.photo_key',
+      'task_completions.post_id',
+      'task_completions.published_at',
+    ]);
   });
 });
 

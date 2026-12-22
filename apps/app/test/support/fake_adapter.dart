@@ -68,6 +68,7 @@ Map<String, Object> userJson() => {
       'timezone': 'Europe/Madrid',
       'socialEnabled': false,
       'shareSchedule': false,
+      'photosEnabled': false,
     };
 
 class MemoryRefreshStorage implements RefreshTokenStorage {

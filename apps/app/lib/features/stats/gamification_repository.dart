@@ -203,34 +203,44 @@ class GamificationSettingsController extends Notifier<GamificationSettings> {
     return repo.readLocal();
   }
 
-  /// Refresca desde el servidor si hay sesión. Nunca lanza: sin red o con
-  /// error se sigue con la copia.
-  Future<void> refresh() async {
+  /// `true` si el provider sigue vivo y la sesión es de [owner].
+  bool _esDe(String owner) =>
+      ref.mounted && sessionUserIdOf(ref.read(sessionProvider)) == owner;
+
+  /// Refresca desde el servidor si hay sesión de [owner]. Nunca lanza: sin red
+  /// o con error se sigue con la copia. Si la sesión cambia mientras tanto, la
+  /// respuesta no se aplica (spec 009, T031).
+  Future<void> refresh(String owner) async {
+    if (!_esDe(owner)) return;
     try {
       // Sin sesión no se pide nada (sin token, el servidor diría 401).
       if (await ref.read(tokenStoreProvider).refreshToken() == null) return;
       final s = await ref.read(gamificationRepositoryProvider).refresh();
-      if (ref.mounted) state = s;
+      if (_esDe(owner)) state = s;
     } catch (e) {
       debugPrint('gamificación: no se pudo refrescar (${e.runtimeType})');
     }
   }
 
-  /// Guarda la meta diaria (rige desde mañana). Lanza [AuthException] sin red
-  /// o con error; la pantalla lo traduce con `textoDeError` y nada cambia.
-  Future<void> updateStreakGoal(int goal) async {
+  /// Guarda la meta diaria (rige desde mañana) de [owner]. Lanza
+  /// [AuthException] sin red o con error; la pantalla lo traduce con
+  /// `textoDeError` y nada cambia. Sin sesión de [owner] no hace nada.
+  Future<void> updateStreakGoal(String owner, int goal) async {
+    if (!_esDe(owner)) return;
     final s = await ref
         .read(gamificationRepositoryProvider)
         .updateStreakGoal(goal);
-    if (ref.mounted) state = s;
+    if (_esDe(owner)) state = s;
   }
 }
 
 /// Refresca los ajustes al volver a primer plano. Lo vigila `TaskilloApp`.
 final gamificationRefreshWatcherProvider = Provider<void>((ref) {
-  final observador = _AlVolver(
-    () => unawaited(ref.read(gamificationSettingsProvider.notifier).refresh()),
-  );
+  final observador = _AlVolver(() {
+    final yo = sessionUserIdOf(ref.read(sessionProvider));
+    if (yo == null) return;
+    unawaited(ref.read(gamificationSettingsProvider.notifier).refresh(yo));
+  });
   WidgetsBinding.instance.addObserver(observador);
   ref.onDispose(() => WidgetsBinding.instance.removeObserver(observador));
 });

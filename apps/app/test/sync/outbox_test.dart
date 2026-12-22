@@ -286,7 +286,11 @@ void main() {
     });
   });
 
-  group('upsert sobre P.op = delete (entidades revive, data-model.md)', () {
+  // Spec 009, T030 (QA del bloque 4, hallazgo 1; decisiones.md 2026-12-18): un
+  // `delete` pendiente nunca se fusiona con un `upsert` posterior de la misma
+  // fila, en ninguna entidad. Fusionarlos ocultaba al servidor un efecto del
+  // borrado (retirar la publicación, recalcular las copas del día).
+  group('upsert sobre P.op = delete: entrada aparte, en orden', () {
     const c = SyncEntity.taskCompletion;
     const x = SyncEntity.taskException;
 
@@ -296,35 +300,70 @@ void main() {
       'completedAt': at,
     };
 
-    test(
-      'completar → desmarcar → completar sin enviar (fila del servidor): '
-      'una sola entrada upsert con base_version, change_id y seq de P',
-      () async {
-        await outbox.enqueueUpsert(
-          entity: c,
-          rowId: 'k',
-          localVersion: 3,
-          payload: completado('2026-12-07T10:00:00.000Z'),
-        );
-        final antes = (await _cola(db)).single;
-        await outbox.enqueueDelete(entity: c, rowId: 'k', localVersion: 3);
-        expect((await _cola(db)).single.op, 'delete');
+    test('completar → desmarcar → completar sin enviar (fila del servidor): '
+        '[delete, upsert] con change_id distintos', () async {
+      await outbox.enqueueUpsert(
+        entity: c,
+        rowId: 'k',
+        localVersion: 3,
+        payload: completado('2026-12-07T10:00:00.000Z'),
+      );
+      final antes = (await _cola(db)).single;
+      await outbox.enqueueDelete(entity: c, rowId: 'k', localVersion: 3);
+      expect((await _cola(db)).single.op, 'delete');
 
-        await outbox.enqueueUpsert(
-          entity: c,
-          rowId: 'k',
-          localVersion: null,
-          payload: completado('2026-12-07T11:00:00.000Z'),
-        );
+      await outbox.enqueueUpsert(
+        entity: c,
+        rowId: 'k',
+        localVersion: null,
+        payload: completado('2026-12-07T11:00:00.000Z'),
+      );
 
-        final e = (await _cola(db)).single;
-        expect(e.op, 'upsert');
-        expect(e.seq, antes.seq);
-        expect(e.changeId, antes.changeId);
-        expect(e.baseVersion, 3);
-        expect(_payload(e), completado('2026-12-07T11:00:00.000Z'));
-      },
-    );
+      final cola = await _cola(db);
+      expect(cola.map((e) => e.op), ['delete', 'upsert']);
+      expect(cola[0].seq, antes.seq);
+      expect(cola[0].baseVersion, 3);
+      expect(cola[0].payload, isNull);
+      expect(cola[1].changeId, isNot(cola[0].changeId));
+      expect(cola[1].baseVersion, isNull);
+      expect(_payload(cola[1]), completado('2026-12-07T11:00:00.000Z'));
+    });
+
+    test('desmarcar → completar → desmarcar sin enviar: solo [delete] (el '
+        'upsert nunca enviado se quita)', () async {
+      await outbox.enqueueDelete(entity: c, rowId: 'k', localVersion: 4);
+      await outbox.enqueueUpsert(
+        entity: c,
+        rowId: 'k',
+        localVersion: null,
+        payload: completado('2026-12-07T11:00:00.000Z'),
+      );
+      await outbox.enqueueDelete(entity: c, rowId: 'k', localVersion: null);
+
+      final e = (await _cola(db)).single;
+      expect((e.op, e.baseVersion, e.payload), ('delete', 4, null));
+    });
+
+    test('desmarcar → completar → completar sin enviar: el segundo upsert '
+        'se compacta sobre el primero', () async {
+      await outbox.enqueueDelete(entity: c, rowId: 'k', localVersion: 4);
+      await outbox.enqueueUpsert(
+        entity: c,
+        rowId: 'k',
+        localVersion: null,
+        payload: completado('2026-12-07T11:00:00.000Z'),
+      );
+      await outbox.enqueueUpsert(
+        entity: c,
+        rowId: 'k',
+        localVersion: null,
+        payload: completado('2026-12-07T12:00:00.000Z'),
+      );
+
+      final cola = await _cola(db);
+      expect(cola.map((e) => e.op), ['delete', 'upsert']);
+      expect(_payload(cola[1]), completado('2026-12-07T12:00:00.000Z'));
+    });
 
     test('completar → desmarcar → completar sin enviar (fila nueva): una '
         'sola entrada upsert', () async {
@@ -361,7 +400,7 @@ void main() {
     });
 
     test('desmarcar (delete) sin enviar y volver a completar sobre una fila '
-        'del servidor: el delete pasa a upsert', () async {
+        'del servidor: el delete se queda y el upsert va detrás', () async {
       await outbox.enqueueDelete(entity: c, rowId: 'k', localVersion: 5);
       final antes = (await _cola(db)).single;
 
@@ -372,10 +411,12 @@ void main() {
         payload: completado('2026-12-07T11:00:00.000Z'),
       );
 
-      final e = (await _cola(db)).single;
-      expect(e.op, 'upsert');
-      expect(e.changeId, antes.changeId);
-      expect(e.baseVersion, 5);
+      final cola = await _cola(db);
+      expect(cola.map((e) => e.op), ['delete', 'upsert']);
+      expect(cola[0].changeId, antes.changeId);
+      expect(cola[0].baseVersion, 5);
+      expect(cola[1].changeId, isNot(antes.changeId));
+      expect(cola[1].baseVersion, isNull);
     });
 
     test(
@@ -401,7 +442,7 @@ void main() {
     );
 
     test('upsert enviado, después desmarcar y completar sin enviar: queda la '
-        'enviada y una sola entrada upsert nueva', () async {
+        'enviada, el delete y el upsert nuevo, en orden', () async {
       await outbox.enqueueUpsert(
         entity: c,
         rowId: 'k',
@@ -418,14 +459,14 @@ void main() {
       );
 
       final cola = await _cola(db);
-      expect(cola.map((e) => e.op), ['upsert', 'upsert']);
+      expect(cola.map((e) => e.op), ['upsert', 'delete', 'upsert']);
       expect(cola[0].attempts, 1);
       expect(_payload(cola[0]), completado('2026-12-07T10:00:00.000Z'));
-      expect(_payload(cola[1]), completado('2026-12-07T11:00:00.000Z'));
+      expect(_payload(cola[2]), completado('2026-12-07T11:00:00.000Z'));
     });
 
-    test('saltar → deshacer → saltar una excepción sin enviar: una sola '
-        'entrada upsert', () async {
+    test('saltar → deshacer → saltar una excepción subida, sin enviar: '
+        '[delete, upsert]', () async {
       const skip = {
         'taskId': 't1',
         'occurrenceDate': '2026-12-10',
@@ -448,9 +489,11 @@ void main() {
         payload: skip,
       );
 
-      final e = (await _cola(db)).single;
-      expect(e.op, 'upsert');
-      expect(e.baseVersion, 2);
+      final cola = await _cola(db);
+      expect(cola.map((e) => e.op), ['delete', 'upsert']);
+      expect(cola[0].baseVersion, 2);
+      expect(cola[1].baseVersion, isNull);
+      expect(cola[1].changeId, isNot(cola[0].changeId));
     });
 
     test(

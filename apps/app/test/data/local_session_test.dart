@@ -157,7 +157,6 @@ void main() {
   test('de la versión 4 a la 5 de sincronización (spec 008): reinicia el '
       'cursor para volver a descargar los grupos con su privacidad, sin tocar '
       'la cola', () async {
-    expect(kSyncSchemaVersion, 5);
     await db
         .into(db.syncState)
         .insert(
@@ -181,7 +180,67 @@ void main() {
       ('cambio-con-cola', 'con-cola'),
     ]);
     final s = await _estado(db);
-    expect((s.ownerUserId, s.cursor, s.schemaVersion), ('u1', 0, 5));
+    expect((s.ownerUserId, s.cursor, s.schemaVersion), ('u1', 0, kSyncSchemaVersion));
+    expect(s.generation, isNot('g-antes'));
+  });
+
+  test('de la versión 5 a la 6 de sincronización (spec 009): reinicia el '
+      'cursor para volver a descargar los completados con su parte social, sin '
+      'tocar la cola ni las fotos pendientes', () async {
+    expect(kSyncSchemaVersion, 6);
+    await db
+        .into(db.syncState)
+        .insert(
+          SyncStateCompanion.insert(
+            id: const Value(1),
+            ownerUserId: const Value('u1'),
+            cursor: const Value(99),
+            schemaVersion: 5,
+            generation: const Value('g-antes'),
+          ),
+        );
+    for (final id in ['c-cola', 'c-sin-cola']) {
+      await db
+          .into(db.taskCompletions)
+          .insert(
+            TaskCompletionsCompanion.insert(
+              id: id,
+              taskId: 't',
+              occurrenceDate: '2026-12-01',
+              completedAt: 1,
+            ),
+          );
+      await db
+          .into(db.pendingPhotos)
+          .insert(
+            PendingPhotosCompanion.insert(
+              completionId: id,
+              bytes: Uint8List.fromList([1]),
+              createdAt: 1,
+            ),
+          );
+    }
+    await db
+        .into(db.syncOutbox)
+        .insert(
+          SyncOutboxCompanion.insert(
+            changeId: 'cambio-c',
+            entity: 'taskCompletion',
+            rowId: 'c-cola',
+            op: 'upsert',
+            createdAt: 1,
+          ),
+        );
+
+    await LocalSession(db).ensureOwner('u1');
+
+    final completados = await db.select(db.taskCompletions).get();
+    expect(completados.map((c) => c.id), ['c-cola']);
+    expect((await db.select(db.syncOutbox).getSingle()).changeId, 'cambio-c');
+    final fotos = await db.select(db.pendingPhotos).get();
+    expect(fotos.map((f) => f.completionId).toSet(), {'c-cola', 'c-sin-cola'});
+    final s = await _estado(db);
+    expect((s.ownerUserId, s.cursor, s.schemaVersion), ('u1', 0, 6));
     expect(s.generation, isNot('g-antes'));
   });
 
@@ -306,12 +365,25 @@ void main() {
       expect(await db.select(db.scheduledAlarms).get(), hasLength(1));
     });
 
+    Future<void> fotoPendiente(String completionId) => db
+        .into(db.pendingPhotos)
+        .insert(
+          PendingPhotosCompanion.insert(
+            completionId: completionId,
+            bytes: Uint8List.fromList([1, 2]),
+            createdAt: 1,
+          ),
+        );
+
     test('wipeAll vacía también las cuatro tablas nuevas', () async {
       final sesion = LocalSession(db);
       await sesion.ensureOwner('u1');
       await filas('a');
       await alarma('t-a');
+      await fotoPendiente('c-a');
       await sesion.wipeAll();
+
+      expect(await db.select(db.pendingPhotos).get(), isEmpty);
 
       expect(await db.select(db.tasks).get(), isEmpty);
       expect(await db.select(db.taskExceptions).get(), isEmpty);
@@ -319,12 +391,16 @@ void main() {
       expect(await db.select(db.scheduledAlarms).get(), isEmpty);
     });
 
-    test('otro dueño vacía las tablas nuevas', () async {
+    // Guardia (spec 009, T013): las fotos de una cuenta no se suben con otra.
+    test('otro dueño vacía las tablas nuevas y las fotos pendientes', () async {
       final sesion = LocalSession(db);
       await sesion.ensureOwner('u1');
       await filas('a');
       await alarma('t-a');
+      await fotoPendiente('c-a');
       await sesion.ensureOwner('u2');
+
+      expect(await db.select(db.pendingPhotos).get(), isEmpty);
 
       expect(await db.select(db.tasks).get(), isEmpty);
       expect(await db.select(db.taskExceptions).get(), isEmpty);

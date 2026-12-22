@@ -134,6 +134,32 @@ void main() {
     expect(pestana(tester), 4);
   });
 
+  testWidgets('/perfil/historial cuelga de Perfil, con la barra y la flecha atrás',
+      (tester) async {
+    final app = await montar(tester);
+    await ir(app, tester, '/perfil/historial');
+    expect(find.byKey(const Key('pantalla-historial')), findsOneWidget);
+    expect(titulo('Historial de completados'), findsOneWidget);
+    expect(pestana(tester), 4);
+    expect(find.byType(BackButton), findsOneWidget);
+    expect(find.byKey(const Key('historial-vacio')), findsOneWidget);
+    expect(find.byKey(const Key('pantalla-calendario')), findsNothing);
+    expect(find.byKey(const Key('pantalla-estadisticas')), findsNothing);
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(titulo('Perfil'), findsOneWidget);
+    expect(find.byKey(const Key('pantalla-historial')), findsNothing);
+  });
+
+  testWidgets('sin sesión, /perfil/historial redirige al login (privacidad)',
+      (tester) async {
+    final app = await montarApp(tester);
+    await ir(app, tester, '/perfil/historial');
+    expect(find.byKey(const Key('login-correo')), findsOneWidget);
+    expect(find.byKey(const Key('pantalla-historial')), findsNothing);
+  });
+
   testWidgets('/calendario redirige al Calendario de inicio', (tester) async {
     final app = await montar(tester);
     await ir(app, tester, '/perfil');
@@ -675,6 +701,70 @@ void main() {
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('pantalla-social')), findsOneWidget);
+  });
+
+  // Spec 009, T020.
+  testWidgets('/social/publicaciones/:postId cuelga de Social, con la barra y '
+      'la flecha atrás', (tester) async {
+    const post = '00000000-0000-4000-8000-0000000000f1';
+    final publicacion = {
+      'postId': post,
+      'author': {
+        'userId': '00000000-0000-4000-8000-0000000000a1',
+        'username': 'ana',
+        'displayName': 'Ana',
+      },
+      'taskTitle': 'Salir a correr',
+      'groupName': null,
+      'colorHex': null,
+      'completedAt': '2026-12-17T07:42:10.123Z',
+      'completedOn': '2026-12-17',
+      'publishedAt': '2026-12-17T07:42:12.000Z',
+      'comment': null,
+      'photo': null,
+      'likeCount': 0,
+      'likedByMe': false,
+      'commentCount': 0,
+      'isMine': false,
+    };
+    final app = await montarApp(
+      tester,
+      usuario: User.fromJson({
+        ...usuarioEjemplo().toJson(),
+        'socialEnabled': true,
+      }),
+      handler: rutas({
+        'GET /timeline': (o) async => json(200, {
+          'items': [publicacion],
+          'nextCursor': null,
+        }),
+        'GET /posts/$post': (o) async => json(200, {'post': publicacion}),
+        'GET /posts/$post/comments': (o) async =>
+            json(200, {'items': <Object?>[], 'nextCursor': null}),
+        'GET /friends': (o) async => json(200, {
+          'friends': <Object?>[],
+          'incoming': <Object?>[],
+          'outgoing': <Object?>[],
+        }),
+        'GET /friends/ranking': (o) async => json(200, {
+          'period': 'week',
+          'from': '2026-12-14',
+          'to': '2026-12-20',
+          'lateDays': 7,
+          'entries': <Object?>[],
+        }),
+      }),
+    );
+    await ir(app, tester, '/social/publicaciones/$post');
+    expect(find.byKey(const Key('pantalla-publicacion')), findsOneWidget);
+    expect(titulo('Publicación'), findsOneWidget);
+    expect(
+      find.textContaining('Salir a correr', findRichText: true),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('comentarios-vacio')), findsOneWidget);
+    expect(pestana(tester), 3);
+    expect(find.byKey(const Key('pantalla-calendario')), findsNothing);
   });
 
   // Spec 008, T024.

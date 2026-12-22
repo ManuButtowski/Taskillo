@@ -231,6 +231,10 @@ Map<String, Object?> filaCompletado(
   int version = 1,
   int seq = 1,
   bool deleted = false,
+  String? comment,
+  String? publishedAt,
+  String? postId,
+  bool hasPhoto = false,
 }) => {
   'id': id,
   'taskId': taskId,
@@ -238,6 +242,11 @@ Map<String, Object?> filaCompletado(
   'completedAt': completedAt,
   'pointsAwarded': pointsAwarded,
   'cupDate': cupDate,
+  // Spec 009: la parte social que el pull siempre trae.
+  'comment': comment,
+  'publishedAt': publishedAt,
+  'postId': postId,
+  'hasPhoto': hasPhoto,
   'createdAt': '2026-11-27T09:00:00.000Z',
   'updatedAt': '2026-11-27T10:00:00.000Z',
   'deletedAt': deleted ? '2026-11-27T11:00:00.000Z' : null,
@@ -620,13 +629,17 @@ void main() {
         ],
       });
       final avisos = <SyncRejection>[];
+      final duenos = <String>[];
       await SyncEngine(
         db: db,
         outbox: outbox,
         dio: dio,
         log: logs.add,
         nowMs: () => reloj,
-        onRejected: avisos.add,
+        onRejected: (owner, r) {
+          duenos.add(owner);
+          avisos.add(r);
+        },
         lease: CrossIsolateLease.none,
       ).sync();
 
@@ -634,6 +647,7 @@ void main() {
       expect(avisos.single.entity, SyncEntity.taskGroup);
       expect(avisos.single.label, 'Secreto');
       expect(avisos.single.code, 'validation_error');
+      expect(duenos, ['u1'], reason: 'el aviso dice de qué cuenta es');
       expect(logs.join(), isNot(contains('Secreto')));
       expect(g.id, isNotEmpty);
     });
@@ -2002,6 +2016,262 @@ void main() {
       final c1 = (await completado('c1'))!;
       expect((c1.pointsAwarded, c1.version, c1.serverSeq), (0, 3, 91));
       expect((await leerEstado()).cursor, 91);
+    });
+  });
+
+  group('parte social del completado (spec 009, T013)', () {
+    Future<LocalTaskCompletion> completado(String id) => (db.select(
+      db.taskCompletions,
+    )..where((t) => t.id.equals(id))).getSingle();
+
+    (String?, int?, String?, bool, bool) social(LocalTaskCompletion c) =>
+        (c.comment, c.publishedAt, c.postId, c.hasPhoto, c.publishPending);
+
+    test('el pull guarda los cuatro campos del servidor y apaga la intención '
+        'de publicar', () async {
+      await db
+          .into(db.taskCompletions)
+          .insert(
+            TaskCompletionsCompanion.insert(
+              id: 'c1',
+              taskId: 't1',
+              occurrenceDate: '2026-12-07',
+              completedAt: 1,
+              comment: const Value('local'),
+              publishPending: const Value(true),
+              version: const Value(1),
+            ),
+          );
+      servidor.onPull = (since, _) async => json(
+        200,
+        paginaDe(
+          cursor: 50,
+          completions: [
+            filaCompletado(
+              'c1',
+              version: 2,
+              seq: 41,
+              comment: 'Por fin',
+              publishedAt: '2026-12-07T17:10:01.000Z',
+              postId: '0193a0a0-0000-4000-8000-000000000001',
+              hasPhoto: true,
+            ),
+            filaCompletado('c2', seq: 42),
+          ],
+        ),
+      );
+
+      await motor().sync();
+
+      expect(social(await completado('c1')), (
+        'Por fin',
+        DateTime.utc(2026, 12, 7, 17, 10, 1).millisecondsSinceEpoch,
+        '0193a0a0-0000-4000-8000-000000000001',
+        true,
+        false,
+      ));
+      expect(social(await completado('c2')), (null, null, null, false, false));
+    });
+
+    test('el resultado del push apaga la intención de publicar aunque el '
+        'servidor no publique', () async {
+      await db
+          .into(db.taskCompletions)
+          .insert(
+            TaskCompletionsCompanion.insert(
+              id: 'c1',
+              taskId: 't1',
+              occurrenceDate: '2026-12-07',
+              completedAt: 1,
+              comment: const Value('Hecho'),
+              publishPending: const Value(true),
+            ),
+          );
+      await outbox.enqueueUpsert(
+        entity: SyncEntity.taskCompletion,
+        rowId: 'c1',
+        localVersion: null,
+        payload: const {
+          'taskId': 't1',
+          'occurrenceDate': '2026-12-07',
+          'completedAt': '2026-12-07T17:10:00.000Z',
+          'comment': 'Hecho',
+          'publish': true,
+        },
+      );
+      servidor.onPush = (body, _) async => json(200, {
+        'results': [
+          {
+            'changeId': cambios(body).single['changeId'],
+            'status': 'applied',
+            'taskCompletion': filaCompletado('c1', seq: 90, comment: 'Hecho'),
+          },
+        ],
+      });
+
+      await motor().sync();
+
+      expect(social(await completado('c1')), (
+        'Hecho',
+        null,
+        null,
+        false,
+        false,
+      ));
+    });
+  });
+
+  // Spec 009, T030 (QA del bloque 4, hallazgo 1): desmarcar un completado
+  // publicado y volver a completarlo sin red deja `[delete, upsert]` en la
+  // cola. El resultado del `delete` no toca la fila local (sigue la entrada del
+  // `upsert`); el del `upsert` la deja viva con el `postId` nuevo.
+  group('[delete, upsert] del mismo completado (T030)', () {
+    const nuevo = '0193a0a0-0000-4000-8000-0000000000b2';
+
+    Future<void> preparar({int otras = 0}) async {
+      for (var i = 0; i < otras; i++) {
+        await outbox.enqueueUpsert(
+          entity: SyncEntity.taskGroup,
+          rowId: 'g$i',
+          localVersion: null,
+          payload: {
+            'name': 'G$i',
+            'colorHex': '#3B82F6',
+            'icon': null,
+            'sortOrder': i,
+          },
+        );
+      }
+      await db
+          .into(db.taskCompletions)
+          .insert(
+            TaskCompletionsCompanion.insert(
+              id: 'c1',
+              taskId: 't1',
+              occurrenceDate: '2026-12-07',
+              completedAt: 1,
+              comment: const Value('Otro'),
+              publishPending: const Value(true),
+            ),
+          );
+      await outbox.enqueueDelete(
+        entity: SyncEntity.taskCompletion,
+        rowId: 'c1',
+        localVersion: 4,
+      );
+      await outbox.enqueueUpsert(
+        entity: SyncEntity.taskCompletion,
+        rowId: 'c1',
+        localVersion: null,
+        payload: const {
+          'taskId': 't1',
+          'occurrenceDate': '2026-12-07',
+          'completedAt': '2026-12-07T18:00:00.000Z',
+          'comment': 'Otro',
+          'publish': true,
+        },
+      );
+    }
+
+    Map<String, Object?> resultadoDe(Map<String, Object?> c) {
+      final changeId = c['changeId'];
+      if (c['entity'] == 'taskGroup') {
+        return {
+          'changeId': changeId,
+          'status': 'applied',
+          'taskGroup': fila(c['id'] as String, seq: 10),
+        };
+      }
+      if (c['op'] == 'delete') {
+        return {
+          'changeId': changeId,
+          'status': 'applied',
+          'taskCompletion': filaCompletado(
+            'c1',
+            version: 5,
+            seq: 200,
+            deleted: true,
+          ),
+        };
+      }
+      return {
+        'changeId': changeId,
+        'status': 'conflict',
+        'taskCompletion': filaCompletado(
+          'c1',
+          version: 6,
+          seq: 201,
+          completedAt: '2026-12-07T18:00:00.000Z',
+          comment: 'Otro',
+          publishedAt: '2026-12-07T18:00:01.000Z',
+          postId: nuevo,
+        ),
+      };
+    }
+
+    for (final (nombre, otras) in [
+      ('en un lote', 0),
+      ('partida entre dos lotes', SyncEngine.pushBatchSize - 1),
+    ]) {
+      test(nombre, () async {
+        await preparar(otras: otras);
+        final lotes = <List<String>>[];
+        servidor.onPush = (body, _) async {
+          final c = cambios(body);
+          lotes.add([
+            for (final x in c)
+              if (x['entity'] == 'taskCompletion') '${x['op']}',
+          ]);
+          return json(200, {
+            'results': [for (final x in c) resultadoDe(x)],
+          });
+        };
+
+        await motor().sync();
+
+        expect(lotes.where((l) => l.isNotEmpty).expand((l) => l), [
+          'delete',
+          'upsert',
+        ]);
+        if (otras > 0) expect(lotes, hasLength(2));
+        final c = await (db.select(
+          db.taskCompletions,
+        )..where((t) => t.id.equals('c1'))).getSingle();
+        expect(
+          (c.version, c.postId, c.publishPending, c.comment),
+          (6, nuevo, false, 'Otro'),
+        );
+        expect(await cola(), isEmpty);
+      });
+    }
+
+    test('si el lote se corta tras el delete, la fila local sigue viva y '
+        'pendiente', () async {
+      await preparar(otras: SyncEngine.pushBatchSize - 1);
+      var n = 0;
+      servidor.onPush = (body, _) async {
+        n++;
+        if (n == 2) {
+          return json(500, {
+            'error': {'code': 'internal_error', 'message': 'x'},
+          });
+        }
+        return json(200, {
+          'results': [for (final x in cambios(body)) resultadoDe(x)],
+        });
+      };
+
+      await expectLater(motor().sync(), throwsA(anything));
+
+      final c = await (db.select(
+        db.taskCompletions,
+      )..where((t) => t.id.equals('c1'))).getSingleOrNull();
+      expect(
+        c,
+        isNotNull,
+        reason: 'el resultado del delete no borra la fila: sigue el upsert',
+      );
+      expect(c!.publishPending, isTrue);
     });
   });
 

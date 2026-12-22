@@ -9,10 +9,14 @@ import { requestLogger, type Logger } from './lib/logger.js';
 import { defaultTiming, type Timing } from './lib/min-duration.js';
 import { SlidingWindowLimiter } from './lib/rate-limit.js';
 import type { Mailer } from './mail/mailer.js';
+import { PhotoCollector } from './photos/gc.js';
+import type { PhotoStorage } from './photos/storage.js';
 import { noopPushNotifier, SyncNotifier, type PushNotifier } from './push/notifier.js';
 import { NoopPushSender, type PushSender } from './push/sender.js';
 import { dbTargetStore } from './push/targets.js';
 import { authRoutes } from './routes/auth.js';
+import { completionRoutes } from './routes/completions.js';
+import { postRoutes } from './routes/posts.js';
 import { gamificationRoutes } from './routes/gamification.js';
 import { health } from './routes/health.js';
 import { meRoutes } from './routes/me.js';
@@ -57,6 +61,10 @@ export interface AppDeps {
   rankingLateDays?: number;
   /** Huellas SHA-256 del certificado de la app para App Links (`ANDROID_APP_LINK_SHA256`, spec 008); vacío = sin assetlinks.json. */
   androidAppLinkSha256?: string[];
+  /** Almacenamiento de fotos (spec 009); sin él (o `null`), fotos desactivadas. */
+  photoStorage?: PhotoStorage | null;
+  /** Recolección de fotos (spec 009); por defecto una sobre `db` y `photoStorage`; `null` = sin pasadas inmediatas. */
+  photoCollector?: PhotoCollector | null;
 }
 
 /** Dependencias ya resueltas que reciben los módulos de rutas. */
@@ -77,6 +85,10 @@ export interface AppContext {
   dailyCupCap: number;
   /** Plazo de FR-019: una copa cuenta para amigos si received_on - cup_date <= rankingLateDays (spec 008). */
   rankingLateDays: number;
+  /** Almacenamiento de fotos (spec 009); `null` = fotos desactivadas (sin R2_*). */
+  photoStorage: PhotoStorage | null;
+  /** Pasada inmediata de la recolección tras un cambio que puede dejar fotos sin referencia (spec 009). */
+  photoCollector: PhotoCollector | null;
 }
 
 function unavailable<T extends object>(name: string): T {
@@ -101,6 +113,13 @@ export function createApp(deps: AppDeps) {
     pushTimeouts: { ...DEFAULT_PUSH_TIMEOUTS, ...deps.syncPush },
     dailyCupCap: deps.dailyCupCap ?? DEFAULT_DAILY_CUP_CAP,
     rankingLateDays: deps.rankingLateDays ?? DEFAULT_RANKING_LATE_DAYS,
+    photoStorage: deps.photoStorage ?? null,
+    photoCollector:
+      deps.photoCollector !== undefined
+        ? deps.photoCollector
+        : deps.db && deps.photoStorage
+          ? new PhotoCollector(deps.db.db, deps.photoStorage, deps.logger)
+          : null,
     // Uno por app: la agrupación de avisos (10 s por dispositivo) vive en su memoria.
     syncNotifier:
       deps.syncNotifier ??
@@ -120,7 +139,8 @@ export function createApp(deps: AppDeps) {
     bearerFormat: 'JWT',
   });
   app.use(requestLogger(deps.logger));
-  // 64 KB para todo salvo push, que monta su propio tope de 2 MB (routes/sync.ts).
+  // 64 KB para todo salvo push (su propio tope de 2 MB, routes/sync.ts) y la subida de la foto de un
+  // completado (300 000 bytes, routes/completions.ts).
   app.use(limitBody(MAX_BODY_BYTES, deps.logger, true));
   app.route('/', health);
   app.route('/api/v1', authRoutes(ctx));
@@ -133,6 +153,8 @@ export function createApp(deps: AppDeps) {
   app.route('/api/v1', groupPrivacyRoutes(ctx));
   app.route('/api/v1', socialRoutes(ctx));
   app.route('/api/v1', inviteRoutes(ctx));
+  app.route('/api/v1', completionRoutes(ctx));
+  app.route('/api/v1', postRoutes(ctx));
   app.route('/', invitePageRoutes({ androidAppLinkSha256: deps.androidAppLinkSha256 ?? [] }));
   app.onError((err, c) => {
     // Errores del propio cliente (JSON mal formado, tipo de contenido): su estado, sin log de error.

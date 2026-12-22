@@ -227,10 +227,14 @@ void main() {
 
     final c = await db.select(db.taskCompletions).getSingle();
     expect((c.pointsAwarded, c.cupDate), (null, '2027-01-09'));
+    // Guardia de la spec 009 (T013): el widget y la notificación nunca
+    // publican ni comentan; exactamente las tres claves de siempre.
+    expect((c.comment, c.publishPending), (null, false));
     final entrada = await db.select(db.syncOutbox).getSingle();
     expect(
-      (jsonDecode(entrada.payload!) as Map<String, Object?>).keys.toSet(),
-      {'taskId', 'occurrenceDate', 'completedAt'},
+      (jsonDecode(entrada.payload!) as Map<String, Object?>).keys.toList()
+        ..sort(),
+      ['completedAt', 'occurrenceDate', 'taskId'],
     );
   });
 

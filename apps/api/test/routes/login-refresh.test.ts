@@ -41,6 +41,7 @@ describe('POST /auth/login', () => {
       timezone: 'Europe/Madrid',
       socialEnabled: false, // spec 008: solo los ve el propio usuario
       shareSchedule: false,
+      photosEnabled: false,
     });
     expect(json.tokens.expiresIn).toBe(900);
 

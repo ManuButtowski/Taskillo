@@ -161,11 +161,13 @@ class StatsMonthAnchor extends Notifier<YearMonth> {
     return (year: hoy.year, month: hoy.month);
   }
 
+  // sesión: no añade datos de cuenta (mueve el mes visible)
   void previous() => state = state.month == 1
       ? (year: state.year - 1, month: 12)
       : (year: state.year, month: state.month - 1);
 
   /// Sin pasar del mes actual.
+  // sesión: no añade datos de cuenta (mueve el mes visible)
   void next() {
     final siguiente = state.month == 12
         ? (year: state.year + 1, month: 1)
@@ -187,9 +189,11 @@ class StatsYearAnchor extends Notifier<int> {
   @override
   int build() => ref.watch(statsTodayProvider).year;
 
+  // sesión: no añade datos de cuenta (mueve el año visible)
   void previous() => state = state - 1;
 
   /// Sin pasar del año actual.
+  // sesión: no añade datos de cuenta (mueve el año visible)
   void next() {
     if (state < ref.read(statsTodayProvider).year) state = state + 1;
   }

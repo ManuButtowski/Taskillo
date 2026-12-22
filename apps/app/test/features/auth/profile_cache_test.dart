@@ -32,6 +32,25 @@ void main() {
     expect(user.shareSchedule, isFalse);
   });
 
+  test('una copia anterior a la spec 009 se lee con photosEnabled apagado', () async {
+    SharedPreferences.setMockInitialValues({
+      clave: jsonEncode({
+        'id': 'u1',
+        'email': 'ana@ejemplo.com',
+        'username': 'ana',
+        'displayName': 'Ana',
+        'timezone': 'Europe/Madrid',
+        'socialEnabled': true,
+        'shareSchedule': true,
+      }),
+    });
+    final cache = SharedPreferencesProfileCache(await SharedPreferences.getInstance());
+    final user = await cache.read();
+    expect(user, isNotNull);
+    expect(user!.socialEnabled, isTrue);
+    expect(user.photosEnabled, isFalse);
+  });
+
   test('los valores guardados mandan sobre los de por defecto (ida y vuelta)', () async {
     SharedPreferences.setMockInitialValues({});
     final cache = SharedPreferencesProfileCache(await SharedPreferences.getInstance());
@@ -43,6 +62,7 @@ void main() {
       'timezone': 'Europe/Madrid',
       'socialEnabled': true,
       'shareSchedule': true,
+      'photosEnabled': false,
     }));
     final user = await cache.read();
     expect(user!.socialEnabled, isTrue);

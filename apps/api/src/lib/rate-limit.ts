@@ -5,6 +5,7 @@ import { jsonError } from './errors.js';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
 
 export interface Limit {
   max: number;
@@ -46,6 +47,17 @@ export const LIMITS = {
   socialWrite: { max: 30, windowMs: MINUTE },
   /** Lista, cuadrante, ranking, desglose, bloqueados e invitaciones. */
   socialRead: { max: 60, windowMs: MINUTE },
+  /** Spec 009 (research R10), por user_id: publicar, retirar, comentario, quitar la foto y URL de mi foto. */
+  completionSocial: { max: 30, windowMs: MINUTE },
+  /** Spec 009: subir una foto (frena reintentos en bucle; la cuota de 20 en 24 h va en la base). */
+  photoUpload: { max: 10, windowMs: MINUTE },
+  /** Spec 009 (research R10): timeline, detalle de una publicación y sus comentarios. */
+  timelineRead: { max: 120, windowMs: MINUTE },
+  /** Spec 009: dar y quitar me gusta. */
+  postLike: { max: 60, windowMs: MINUTE },
+  /** Spec 009: escribir comentarios (por minuto y por día). */
+  postComment: { max: 10, windowMs: MINUTE },
+  postCommentDay: { max: 200, windowMs: DAY },
 } as const satisfies Record<string, Limit>;
 
 export type Clock = () => number;
@@ -164,6 +176,8 @@ export interface RateLimitRule {
   limit: Limit;
   /** Valor a limitar (IP, correo...). `null` = no aplica a esta petición. */
   key: (c: Context) => string | null | Promise<string | null>;
+  /** Texto del 429 (por defecto, el genérico). */
+  message?: string;
 }
 
 /** Middleware que aplica una o varias reglas; la primera que se supera devuelve 429 con Retry-After. */
@@ -175,7 +189,7 @@ export function rateLimit(limiter: SlidingWindowLimiter, rules: RateLimitRule[])
       const result = limiter.hit(`${rule.name}:${value}`, rule.limit);
       if (!result.allowed) {
         c.header('Retry-After', String(result.retryAfterSeconds));
-        return jsonError(c, 429, 'rate_limited', 'Demasiados intentos. Inténtalo de nuevo más tarde.');
+        return jsonError(c, 429, 'rate_limited', rule.message ?? 'Demasiados intentos. Inténtalo de nuevo más tarde.');
       }
     }
     await next();

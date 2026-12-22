@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
@@ -37,6 +38,11 @@ class FakeTasksRepo implements TasksRepository {
   final movidos =
       <({String id, LocalDate fecha, LocalDate destino, int? hora})>[];
   final divididos = <({String id, LocalDate desde, TaskValues valores})>[];
+
+  /// Lo que contesta `movesSocialCompletions` (aviso al partir, T033), y con
+  /// qué se preguntó.
+  bool mueveSocial = false;
+  final preguntasSociales = <({String id, LocalDate desde})>[];
 
   /// Valores con los que se llamó a `update`, por id.
   final actualizados = <String, TaskValues>{};
@@ -223,8 +229,33 @@ class FakeTasksRepo implements TasksRepository {
     _cambio();
   }
 
+  /// Lo que la ficha pasó a `complete` (spec 009, T017), en orden.
+  final completadosConExtras =
+      <({String taskId, String? comment, bool publish, Uint8List? photo})>[];
+
+  /// Tareas cuyo desmarcado perdería algo social (`uncompleteLosesSocial`).
+  final pierdenSocial = <String>{};
+
   @override
-  Future<void> complete(String taskId, {LocalDate? occurrenceDate}) async {
+  Future<bool> uncompleteLosesSocial(
+    String taskId, {
+    LocalDate? occurrenceDate,
+  }) async => pierdenSocial.contains(taskId);
+
+  @override
+  Future<void> complete(
+    String taskId, {
+    LocalDate? occurrenceDate,
+    String? comment,
+    bool publish = false,
+    Uint8List? photo,
+  }) async {
+    completadosConExtras.add((
+      taskId: taskId,
+      comment: comment,
+      publish: publish,
+      photo: photo,
+    ));
     completados.add(
       EngineCompletion(
         taskId: taskId,
@@ -279,6 +310,12 @@ class FakeTasksRepo implements TasksRepository {
     divididos.add((id: task.id, desde: d, valores: values));
     _cambio();
     return task.id;
+  }
+
+  @override
+  Future<bool> movesSocialCompletions(LocalTask task, LocalDate d) async {
+    preguntasSociales.add((id: task.id, desde: d));
+    return mueveSocial;
   }
 
   @override

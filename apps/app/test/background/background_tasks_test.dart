@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:isolate';
 import 'dart:ui' show IsolateNameServer;
 
 import 'package:dio/dio.dart';
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
+import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
@@ -450,6 +452,24 @@ void main() {
       expect(alCancelar, [false]);
       expect(alPublicar, [false]);
       expect(superficie.ultima['state'], 'signedOut');
+    });
+
+    // Spec 009, T016: con la app viva en el mismo motor, las fotos del
+    // timeline no se quedan en la caché de imágenes.
+    test('vacía la caché de imágenes', () async {
+      await sesion();
+      almacen.value = null;
+      final cache = PaintingBinding.instance.imageCache;
+      cache.putIfAbsent(
+        'foto-perdida',
+        () => OneFrameImageStreamCompleter(Completer<ImageInfo>().future),
+      );
+      final s = await abrir();
+      addTearDown(() => s.close(closeDb: false));
+
+      await s.endLostSession();
+
+      expect(cache.containsKey('foto-perdida'), isFalse);
     });
 
     test('si entró una sesión nueva en el hueco, no borra su token ni su perfil', () async {

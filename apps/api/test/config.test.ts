@@ -277,3 +277,77 @@ describe('loadConfig: FCM (spec 006, T004)', () => {
     for (const value of Object.values(fcm)) expect(msg).not.toContain(value);
   });
 });
+
+describe('loadConfig: R2 (spec 009, T004)', () => {
+  // Valores de mentira con la forma de los de R2 (nunca los reales).
+  const r2 = {
+    R2_ACCOUNT_ID: '0123456789abcdef0123456789abcdef',
+    R2_ACCESS_KEY_ID: 'fedcba9876543210fedcba9876543210',
+    R2_SECRET_ACCESS_KEY: 'a1'.repeat(32),
+    R2_BUCKET: 'taskillo-assets',
+  };
+  const names = Object.keys(r2) as (keyof typeof r2)[];
+
+  it('ninguna (o todas vacías): fotos desactivadas, la configuración carga', () => {
+    for (const env of [base, { ...base, R2_ACCOUNT_ID: '', R2_ACCESS_KEY_ID: '', R2_SECRET_ACCESS_KEY: '', R2_BUCKET: '' }]) {
+      const c = loadConfig(env);
+      for (const n of names) expect(c[n]).toBeUndefined();
+    }
+  });
+
+  it('las cuatro: se cargan tal cual', () => {
+    const c = loadConfig({ ...base, ...r2 });
+    for (const n of names) expect(c[n]).toBe(r2[n]);
+  });
+
+  it('de una a tres: error que nombra las que faltan, sin ningún valor', () => {
+    for (let mask = 1; mask < 15; mask++) {
+      const present = names.filter((_, i) => mask & (1 << i));
+      const missing = names.filter((n) => !present.includes(n));
+      const env = { ...base, ...Object.fromEntries(present.map((n) => [n, r2[n]])) };
+      let msg = '';
+      try {
+        loadConfig(env);
+      } catch (e) {
+        msg = (e as Error).message;
+      }
+      expect(msg, present.join(',')).toMatch(/las cuatro variables R2_\*/);
+      for (const n of missing) expect(msg).toContain(`${n}: `);
+      for (const n of present) expect(msg).not.toContain(`${n}: `);
+      for (const v of Object.values(r2)) expect(msg).not.toContain(v);
+    }
+  });
+
+  it('formatos: id de cuenta de 32 hexadecimales, claves sin espacios, nombre de bucket de S3; sin valores en el error', () => {
+    const bad: Array<[keyof typeof r2, string]> = [
+      ['R2_ACCOUNT_ID', 'abc'],
+      ['R2_ACCOUNT_ID', 'g'.repeat(32)],
+      ['R2_ACCOUNT_ID', 'https://cuenta.r2.cloudflarestorage.com'],
+      ['R2_ACCESS_KEY_ID', 'con espacio dentro de la clave'],
+      ['R2_ACCESS_KEY_ID', 'corta'],
+      ['R2_SECRET_ACCESS_KEY', 'con espacio dentro del secreto 0123456789'],
+      ['R2_SECRET_ACCESS_KEY', 'corto'],
+      ['R2_BUCKET', 'Mayusculas'],
+      ['R2_BUCKET', 'ab'],
+      ['R2_BUCKET', 'con_guion_bajo'],
+      ['R2_BUCKET', 'con/barra'],
+      ['R2_BUCKET', '-empieza-con-guion'],
+    ];
+    for (const [name, value] of bad) {
+      let msg = '';
+      try {
+        loadConfig({ ...base, ...r2, [name]: value });
+      } catch (e) {
+        msg = (e as Error).message;
+      }
+      expect(msg, `${name}=${value}`).toContain(`${name}: `);
+      expect(msg).not.toContain(value);
+      for (const v of Object.values(r2)) expect(msg).not.toContain(v);
+    }
+  });
+
+  it('.env.example declara las cuatro vacías', () => {
+    const ejemplo = readFileSync(new URL('../../../.env.example', import.meta.url), 'utf8');
+    for (const n of names) expect(ejemplo).toMatch(new RegExp(`^${n}=$`, 'm'));
+  });
+});

@@ -46,6 +46,8 @@ LocalTaskCompletion _hecha(String taskId, String fecha) => LocalTaskCompletion(
   taskId: taskId,
   occurrenceDate: fecha,
   completedAt: 0,
+  hasPhoto: false,
+  publishPending: false,
 );
 
 LocalTaskException _saltada(String taskId, String fecha) => LocalTaskException(

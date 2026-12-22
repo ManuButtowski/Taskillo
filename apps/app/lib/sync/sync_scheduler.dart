@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/fallo_de_red.dart';
 import '../features/auth/auth_providers.dart';
+import '../features/completions/completion_providers.dart';
 import 'sync_engine.dart';
 
 /// Periodo del sondeo mientras la ventana está visible (research.md R10: 25 s
@@ -161,8 +162,13 @@ class _LifecycleBridge with WidgetsBindingObserver {
 final syncSchedulerProvider = Provider<SyncScheduler>((ref) {
   final bridge = _LifecycleBridge();
   final scheduler = SyncScheduler(
-    // Lectura perezosa: el motor (base, dio) solo se crea al sincronizar.
-    requestSync: () => ref.read(syncEngineProvider).requestSync(),
+    // Lectura perezosa: el motor (base, dio) solo se crea al sincronizar. El
+    // vigilante del completado social (spec 009) se crea con el primer ciclo:
+    // tras cada uno con éxito sube las fotos pendientes y avisa.
+    requestSync: () {
+      ref.read(completionSyncWatcherProvider);
+      ref.read(syncEngineProvider).requestSync();
+    },
     onRedRecuperada: () =>
         unawaited(ref.read(authRepositoryProvider).revocarPendiente()),
     connectivity: ref.read(connectivityChangesProvider),

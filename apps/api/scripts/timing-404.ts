@@ -6,6 +6,9 @@
 // debe dar el 404 uniforme: no existe, lo social apagado, me ha bloqueado y (en las rutas de datos de
 // un amigo) no es mi amigo. Escribe una línea `TIMING|<ruta>|<caso>|mediana=…|p90=…` por caso y una
 // `TIMING|<ruta>|spread|…` con la diferencia relativa máxima entre casos (objetivo: ±10 %).
+// Spec 009 (T011, quickstart H.1): también las rutas con `{postId}` (detalle, me gusta, comentarios y
+// ocultar) con: no existe, el id del completado, retirada, oculta por mí, no es mi amigo, me ha
+// bloqueado, grupo no visible e id mal formado.
 import { createHash, randomUUID } from 'node:crypto';
 import { SlidingWindowLimiter } from '../src/lib/rate-limit.js';
 import { registerAccount } from '../test/support/accounts.js';
@@ -65,12 +68,62 @@ try {
 
   const today = new Date().toISOString().slice(0, 10);
   const json = (body: unknown) => ({ method: 'POST', headers: { ...auth, 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  const routes: { name: string; cases: string[]; send: (x: Target) => Response | Promise<Response> }[] = [
+  const userRoutes: { name: string; cases: string[]; send: (x: Target) => Response | Promise<Response> }[] = [
     { name: 'POST /social/lookup', cases: ['no_existe', 'apagado', 'bloqueado'], send: (x) => t.app.request('/api/v1/social/lookup', json({ username: x.username })) },
     { name: 'POST /invites/preview', cases: ['no_existe', 'apagado', 'bloqueado'], send: (x) => t.app.request('/api/v1/invites/preview', json({ token: x.token })) },
     { name: 'GET /friends/{id}/schedule', cases: ['no_existe', 'apagado', 'bloqueado', 'no_amigo'], send: (x) => t.app.request(`/api/v1/friends/${x.id}/schedule?date=${today}`, { headers: auth }) },
     { name: 'GET /friends/{id}/cups', cases: ['no_existe', 'apagado', 'bloqueado', 'no_amigo'], send: (x) => t.app.request(`/api/v1/friends/${x.id}/cups?period=week&date=${today}`, { headers: auth }) },
   ];
+  const routes: { name: string; cases: string[]; send: (c: string) => Response | Promise<Response> }[] = userRoutes.map((r) => ({
+    ...r,
+    send: (c: string) => r.send(cases[c]!),
+  }));
+
+  // Publicaciones de un amigo (el autor de "bloqueado" me bloquea; el de "no_amigo" no es mi amigo).
+  async function post(author: Target, opts: { groupVisible?: boolean; retired?: boolean } = {}) {
+    const groupId = randomUUID();
+    await sql`INSERT INTO task_groups (id, user_id, name, is_visible_to_friends) VALUES (${groupId}, ${author.id}, 'Grupo', ${opts.groupVisible ?? true})`;
+    const taskId = randomUUID();
+    await sql`INSERT INTO tasks (id, user_id, group_id, title) VALUES (${taskId}, ${author.id}, ${groupId}, 'Tarea')`;
+    const completionId = randomUUID();
+    const postId = randomUUID();
+    const day = new Date(Date.UTC(2021, 0, 1) + ++n * 86_400_000).toISOString().slice(0, 10);
+    await sql`INSERT INTO task_completions (id, task_id, user_id, occurrence_date, completed_at, cup_date, received_on, published_at, post_id)
+              VALUES (${completionId}, ${taskId}, ${author.id}, ${day}, now(), ${day}, ${day},
+                      ${opts.retired ? null : sql`date_trunc('milliseconds', now())`}, ${opts.retired ? null : postId})`;
+    return { postId, completionId };
+  }
+  const friend = await target(true, { friend: true });
+  const hidden = await post(friend);
+  await sql`INSERT INTO hidden_posts (user_id, post_id) VALUES (${viewer.userId}, ${hidden.postId})`;
+  const postCases: Record<string, string> = {
+    no_existe: randomUUID(),
+    id_completado: (await post(friend)).completionId,
+    retirada: (await post(friend, { retired: true })).postId,
+    oculta: hidden.postId,
+    no_amigo: (await post(cases.no_amigo!)).postId,
+    bloqueado: (await post(cases.bloqueado!)).postId,
+    grupo_oculto: (await post(friend, { groupVisible: false })).postId,
+    mal_formado: 'no-es-un-uuid',
+  };
+  const postNames = Object.keys(postCases);
+  const method = (m: string, body?: unknown) => ({
+    method: m,
+    headers: body === undefined ? auth : { ...auth, 'content-type': 'application/json' },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  for (const [name, path, init] of [
+    ['GET /posts/{id}', '', () => ({ headers: auth })],
+    ['PUT /posts/{id}/like', '/like', () => method('PUT')],
+    ['GET /posts/{id}/comments', '/comments', () => ({ headers: auth })],
+    ['POST /posts/{id}/comments', '/comments', () => method('POST', { clientId: randomUUID(), body: 'Hola' })],
+    ['DELETE /posts/{id}/comments/{c}', `/comments/${randomUUID()}`, () => method('DELETE')],
+    ['POST /posts/{id}/hide', '/hide', () => method('POST')],
+  ] as const) {
+    // Ocultar la que ya oculté es 204 (idempotente): ese caso no entra en ocultar.
+    const names = name === 'POST /posts/{id}/hide' ? postNames.filter((c) => c !== 'oculta') : postNames;
+    routes.push({ name, cases: names, send: (c) => t.app.request(`/api/v1/posts/${postCases[c]}${path}`, init()) });
+  }
 
   const pct = (xs: number[], p: number) => {
     const s = [...xs].sort((a, b) => a - b);
@@ -79,11 +132,11 @@ try {
   let worst = 0;
   for (const r of routes) {
     const times: Record<string, number[]> = Object.fromEntries(r.cases.map((c) => [c, []]));
-    for (let i = 0; i < 3; i++) for (const c of r.cases) await (await r.send(cases[c]!)).text();
+    for (let i = 0; i < 3; i++) for (const c of r.cases) await (await r.send(c)).text();
     for (let i = 0; i < N; i++) {
       for (const c of i % 2 === 0 ? r.cases : [...r.cases].reverse()) {
         const t0 = performance.now();
-        const res = await r.send(cases[c]!);
+        const res = await r.send(c);
         const body = await res.text();
         times[c]!.push(performance.now() - t0);
         if (res.status !== 404 || body !== NOT_FOUND) throw new Error(`${r.name} ${c}: ${res.status} (no es el 404 uniforme)`);

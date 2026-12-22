@@ -180,7 +180,10 @@ void main() {
       final colaAntes = (await _cola(db)).length;
 
       final l = await repo.watchRecurring().first;
-      expect(l.map((x) => x.task.title), unorderedEquals(['Gimnasio', 'Repaso']));
+      expect(
+        l.map((x) => x.task.title),
+        unorderedEquals(['Gimnasio', 'Repaso']),
+      );
       final g = l.firstWhere((x) => x.task.id == r.id);
       expect(g.completions.map((c) => c.occurrenceDate), [hoy]);
       expect(g.exceptions.map((e) => e.occurrenceDate), [hoy.addDays(1)]);
@@ -190,10 +193,7 @@ void main() {
       expect(await _cola(db), hasLength(colaAntes));
 
       await repo.delete(otra.id);
-      expect(
-        (await repo.watchRecurring().first).map((x) => x.task.id),
-        [r.id],
-      );
+      expect((await repo.watchRecurring().first).map((x) => x.task.id), [r.id]);
     });
 
     test('recurrente semanal: días ordenados y sin repetir en la fila y en la cola', () async {
@@ -355,6 +355,103 @@ void main() {
       },
     );
 
+    // Spec 009, T030 (QA del bloque 4, hallazgo 1): desmarcar un completado
+    // publicado y volver a completarlo sin red deja `[delete, upsert]`: el
+    // borrado retira la publicación en el servidor; fusionado, no la retiraba.
+    group('desmarcar y volver a completar sin red (T030)', () {
+      final lunes = LocalDate(2027, 3, 8);
+      Future<void> sembrarPublicado() => db
+          .into(db.taskCompletions)
+          .insert(
+            TaskCompletionsCompanion.insert(
+              id: completionId('t1', lunes),
+              taskId: 't1',
+              occurrenceDate: lunes.toString(),
+              completedAt: 1000,
+              version: const Value(4),
+              comment: const Value('Hecho'),
+              publishedAt: const Value(2000),
+              postId: const Value('00000000-0000-4000-8000-0000000000a1'),
+              hasPhoto: const Value(true),
+            ),
+          );
+
+      test(
+        'desde la lista: [delete, upsert] con change_id distintos',
+        () async {
+          await _sembrarLunesYJueves(db, 't1');
+          await sembrarPublicado();
+          await repo.uncomplete('t1', occurrenceDate: lunes);
+          await repo.complete('t1', occurrenceDate: lunes);
+
+          final cola = await _cola(db);
+          final id = completionId('t1', lunes);
+          expect(cola.map(_resumen), [
+            'taskCompletion:delete:$id',
+            'taskCompletion:upsert:$id',
+          ]);
+          expect(cola[0].baseVersion, 4);
+          expect(cola[1].baseVersion, isNull);
+          expect(cola[1].changeId, isNot(cola[0].changeId));
+          expect(_json(cola[1]).keys, {
+            'taskId',
+            'occurrenceDate',
+            'completedAt',
+          });
+        },
+      );
+
+      test('desde la ficha con comentario y casilla: [delete, upsert{comment, '
+          'publish}]', () async {
+        await _sembrarLunesYJueves(db, 't1');
+        await sembrarPublicado();
+        await repo.uncomplete('t1', occurrenceDate: lunes);
+        await repo.complete(
+          't1',
+          occurrenceDate: lunes,
+          comment: 'Otro',
+          publish: true,
+        );
+
+        final cola = await _cola(db);
+        expect(cola.map((e) => e.op), ['delete', 'upsert']);
+        expect(_json(cola[1]), {
+          'taskId': 't1',
+          'occurrenceDate': '2027-03-08',
+          'completedAt': '2027-03-10T09:30:00.000Z',
+          'comment': 'Otro',
+          'publish': true,
+        });
+      });
+
+      test('desmarcar → completar → desmarcar: solo [delete]', () async {
+        await _sembrarLunesYJueves(db, 't1');
+        await sembrarPublicado();
+        await repo.uncomplete('t1', occurrenceDate: lunes);
+        await repo.complete('t1', occurrenceDate: lunes);
+        await repo.uncomplete('t1', occurrenceDate: lunes);
+
+        final e = (await _cola(db)).single;
+        expect((e.op, e.baseVersion), ('delete', 4));
+      });
+
+      test('excepción SKIP subida: deshacer y volver a saltar sin red → '
+          '[delete, upsert]', () async {
+        await _sembrarLunesYJueves(db, 't1');
+        await _sembrarExcepcion(db, 't1', lunes);
+        await repo.restoreOccurrence('t1', lunes);
+        await repo.skip('t1', lunes);
+
+        final cola = await _cola(db);
+        final id = exceptionId('t1', lunes);
+        expect(cola.map(_resumen), [
+          'taskException:delete:$id',
+          'taskException:upsert:$id',
+        ]);
+        expect(cola[1].changeId, isNot(cola[0].changeId));
+      });
+    });
+
     test('completar y desmarcar sin enviar no deja nada en la cola', () async {
       await _sembrarLunesYJueves(db, 't1');
       final lunes = LocalDate(2027, 3, 8);
@@ -409,6 +506,329 @@ void main() {
         'taskCompletion:delete',
       ]);
       expect((await repo.watchUndated().first).single.done, isFalse);
+    });
+  });
+
+  // Spec 009, T013 (data-model.md "Base local drift v7"). Guardia: solo la
+  // ficha manda `comment` y `publish`; completar desde cualquier otro sitio
+  // manda exactamente las tres claves de siempre.
+  group('parte social al completar (spec 009, T013)', () {
+    Future<LocalTaskCompletion> unico() =>
+        db.select(db.taskCompletions).getSingle();
+
+    test(
+      'desde la lista: exactamente taskId, occurrenceDate y completedAt, sin '
+      'intención de publicar',
+      () async {
+        final t = await repo.create(const TaskValues(title: 'Llamar'));
+        await repo.complete(t.id);
+        final entrada = (await _cola(db)).last;
+        expect(_json(entrada).keys.toList()..sort(), [
+          'completedAt',
+          'occurrenceDate',
+          'taskId',
+        ]);
+        final c = await unico();
+        expect((c.comment, c.publishPending, c.hasPhoto), (null, false, false));
+      },
+    );
+
+    test('desde la ficha con comentario y publicar: los manda y guarda la '
+        'intención', () async {
+      final t = await repo.create(const TaskValues(title: 'Llamar'));
+      await repo.complete(t.id, comment: 'Por fin', publish: true);
+      final entrada = (await _cola(db)).last;
+      expect(_json(entrada), {
+        'taskId': t.id,
+        'occurrenceDate': '2027-03-10',
+        'completedAt': '2027-03-10T09:30:00.000Z',
+        'comment': 'Por fin',
+        'publish': true,
+      });
+      final c = await unico();
+      expect((c.comment, c.publishPending), ('Por fin', true));
+      expect(cambios, greaterThan(0));
+    });
+
+    test(
+      'desde la ficha sin publicar ni comentario: solo las tres claves',
+      () async {
+        final t = await repo.create(const TaskValues(title: 'Llamar'));
+        await repo.complete(t.id, comment: null, publish: false);
+        expect(_json((await _cola(db)).last).keys.toSet(), {
+          'taskId',
+          'occurrenceDate',
+          'completedAt',
+        });
+        expect((await unico()).publishPending, isFalse);
+      },
+    );
+
+    test(
+      'con comentario y sin publicar: manda el comentario y no publish',
+      () async {
+        await _sembrarLunesYJueves(db, 't1');
+        await repo.complete(
+          't1',
+          occurrenceDate: hoy.addDays(1),
+          comment: 'Ok',
+        );
+        expect(_json((await _cola(db)).last), {
+          'taskId': 't1',
+          'occurrenceDate': '2027-03-11',
+          'completedAt': '2027-03-10T09:30:00.000Z',
+          'comment': 'Ok',
+        });
+      },
+    );
+
+    // Spec 009, T033 (QA del bloque 4, hallazgo 4; decisiones.md 2026-12-18):
+    // al partir una recurrente, lo privado viaja (comentario y foto pendiente)
+    // y lo público se retira (nunca `publish` en el alta nueva).
+    group('splitFrom (T033)', () {
+      final d = LocalDate(2027, 3, 15);
+      Future<String> partir() async {
+        final original = (await repo.byId('t1'))!;
+        return repo.splitFrom(original, d, TaskValues.fromLocal(original));
+      }
+
+      Map<String, Object?> altaNueva(List<SyncOutboxData> cola, String nueva) =>
+          _json(
+            cola.lastWhere(
+              (e) =>
+                  e.op == 'upsert' &&
+                  e.entity == 'taskCompletion' &&
+                  e.rowId == completionId(nueva, d),
+            ),
+          );
+
+      test(
+        'con comentario: el alta nueva lleva el comentario y nunca publish',
+        () async {
+          await _sembrarLunesYJueves(db, 't1');
+          await repo.complete(
+            't1',
+            occurrenceDate: d,
+            comment: 'x',
+            publish: true,
+          );
+          final nueva = await partir();
+          final c = await unico();
+          expect((c.taskId, c.comment, c.publishPending), (nueva, 'x', false));
+          expect(altaNueva(await _cola(db), nueva), {
+            'taskId': nueva,
+            'occurrenceDate': '2027-03-15',
+            'completedAt': '2027-03-10T09:30:00.000Z',
+            'comment': 'x',
+          });
+        },
+      );
+
+      test('sin comentario: solo las tres claves', () async {
+        await _sembrarLunesYJueves(db, 't1');
+        await repo.complete('t1', occurrenceDate: d, publish: true);
+        final nueva = await partir();
+        expect(altaNueva(await _cola(db), nueva).keys.toSet(), {
+          'taskId',
+          'occurrenceDate',
+          'completedAt',
+        });
+      });
+
+      test('un completado del servidor publicado: delete del antiguo y alta '
+          'nueva con su comentario', () async {
+        await _sembrarLunesYJueves(db, 't1');
+        await db
+            .into(db.taskCompletions)
+            .insert(
+              TaskCompletionsCompanion.insert(
+                id: completionId('t1', d),
+                taskId: 't1',
+                occurrenceDate: d.toString(),
+                completedAt: 1000,
+                version: const Value(3),
+                comment: const Value('Del servidor'),
+                publishedAt: const Value(2000),
+                postId: const Value('00000000-0000-4000-8000-0000000000a1'),
+                hasPhoto: const Value(true),
+              ),
+            );
+        final nueva = await partir();
+        final cola = await _cola(db);
+        final viejo = cola.singleWhere((e) => e.rowId == completionId('t1', d));
+        expect((viejo.op, viejo.baseVersion), ('delete', 3));
+        expect(altaNueva(cola, nueva)['comment'], 'Del servidor');
+        expect(altaNueva(cola, nueva).containsKey('publish'), isFalse);
+        final c = await unico();
+        expect((c.postId, c.publishedAt, c.hasPhoto), (null, null, false));
+      });
+
+      test('la foto pendiente pasa al id nuevo (con su createdAt) y la del '
+          'antiguo ya no existe', () async {
+        await _sembrarLunesYJueves(db, 't1');
+        await repo.complete('t1', occurrenceDate: d);
+        final bytes = Uint8List.fromList([82, 73, 70, 70]);
+        await db
+            .into(db.pendingPhotos)
+            .insert(
+              PendingPhotosCompanion.insert(
+                completionId: completionId('t1', d),
+                bytes: bytes,
+                createdAt: 12345,
+              ),
+            );
+        final nueva = await partir();
+        final f = await db.select(db.pendingPhotos).getSingle();
+        expect(f.completionId, completionId(nueva, d));
+        expect(f.bytes, bytes);
+        expect(f.createdAt, 12345);
+      });
+
+      // Para el aviso del diálogo: ¿algún completado que se mueve está
+      // publicado, con intención de publicar o con foto subida?
+      group('movesSocialCompletions', () {
+        Future<void> sembrar(
+          LocalDate dia, {
+          int? publishedAt,
+          bool publishPending = false,
+          bool hasPhoto = false,
+        }) => db
+            .into(db.taskCompletions)
+            .insert(
+              TaskCompletionsCompanion.insert(
+                id: completionId('t1', dia),
+                taskId: 't1',
+                occurrenceDate: dia.toString(),
+                completedAt: 1000,
+                version: const Value(1),
+                publishedAt: Value(publishedAt),
+                publishPending: Value(publishPending),
+                hasPhoto: Value(hasPhoto),
+                comment: const Value('solo comentario'),
+              ),
+            );
+        Future<bool> mueve(LocalDate desde) async =>
+            repo.movesSocialCompletions((await repo.byId('t1'))!, desde);
+
+        for (final (nombre, publicado, pendiente, foto) in [
+          ('publicado', 2000, false, false),
+          ('con intención de publicar', null, true, false),
+          ('con foto subida', null, false, true),
+        ]) {
+          test('$nombre: sí', () async {
+            await _sembrarLunesYJueves(db, 't1');
+            await sembrar(
+              d,
+              publishedAt: publicado,
+              publishPending: pendiente,
+              hasPhoto: foto,
+            );
+            expect(await mueve(d), isTrue);
+          });
+        }
+
+        test('solo con comentario o sin completados: no', () async {
+          await _sembrarLunesYJueves(db, 't1');
+          expect(await mueve(d), isFalse);
+          await sembrar(d);
+          expect(await mueve(d), isFalse);
+        });
+
+        test('uno publicado anterior a d no se mueve: no', () async {
+          await _sembrarLunesYJueves(db, 't1');
+          await sembrar(LocalDate(2027, 3, 8), publishedAt: 2000);
+          expect(await mueve(d), isFalse);
+        });
+
+        test('partir en su sitio (d = inicio): no se mueve nada', () async {
+          await _sembrarLunesYJueves(db, 't1');
+          final inicio = LocalDate.parse(
+            (await repo.byId('t1'))!.recurrenceStartDate!,
+          );
+          await sembrar(inicio, publishedAt: 2000);
+          expect(await mueve(inicio), isFalse);
+        });
+      });
+
+      test('un completado antiguo nunca subido se mueve sin dejar delete en '
+          'la cola', () async {
+        await _sembrarLunesYJueves(db, 't1');
+        await repo.complete('t1', occurrenceDate: d, comment: 'x');
+        await partir();
+        final cola = await _cola(db);
+        expect(cola.where((e) => e.rowId == completionId('t1', d)), isEmpty);
+      });
+    });
+
+    // QA del bloque 1, leve 2, y del bloque 3, hallazgo 3: el comentario se
+    // normaliza antes de enviarlo (si no, el servidor rechazaría el completado).
+    test(
+      'el comentario pegado con CRLF y controles sale normalizado',
+      () async {
+        final t = await repo.create(const TaskValues(title: 'Llamar'));
+        await repo.complete(
+          t.id,
+          comment: '  Uno\r\nDos\u202e\t ',
+          publish: true,
+        );
+        expect(_json((await _cola(db)).last)['comment'], 'Uno\nDos');
+        expect((await unico()).comment, 'Uno\nDos');
+      },
+    );
+
+    test('un comentario sin nada visible no viaja', () async {
+      final t = await repo.create(const TaskValues(title: 'Llamar'));
+      await repo.complete(t.id, comment: ' \u200b \r\n');
+      expect(_json((await _cola(db)).last).keys.toSet(), {
+        'taskId',
+        'occurrenceDate',
+        'completedAt',
+      });
+      expect((await unico()).comment, isNull);
+    });
+
+    test(
+      'desmarcar borra la foto pendiente del completado y solo esa',
+      () async {
+        await _sembrarLunesYJueves(db, 't1');
+        final jueves = hoy.addDays(1);
+        final lunes = LocalDate(2027, 3, 15);
+        await repo.complete('t1', occurrenceDate: jueves);
+        await repo.complete('t1', occurrenceDate: lunes);
+        for (final d in [jueves, lunes]) {
+          await db
+              .into(db.pendingPhotos)
+              .insert(
+                PendingPhotosCompanion.insert(
+                  completionId: completionId('t1', d),
+                  bytes: Uint8List.fromList([1]),
+                  createdAt: 1,
+                ),
+              );
+        }
+
+        await repo.uncomplete('t1', occurrenceDate: jueves);
+
+        final fotos = await db.select(db.pendingPhotos).get();
+        expect(fotos.map((f) => f.completionId), [completionId('t1', lunes)]);
+      },
+    );
+
+    test('desmarcar una no recurrente borra la foto pendiente', () async {
+      final t = await repo.create(const TaskValues(title: 'Llamar'));
+      await repo.complete(t.id);
+      final c = await unico();
+      await db
+          .into(db.pendingPhotos)
+          .insert(
+            PendingPhotosCompanion.insert(
+              completionId: c.id,
+              bytes: Uint8List.fromList([1]),
+              createdAt: 1,
+            ),
+          );
+      await repo.uncomplete(t.id);
+      expect(await db.select(db.pendingPhotos).get(), isEmpty);
     });
   });
 
@@ -1132,6 +1552,103 @@ void main() {
       }
       final lista = await real.watchUndated().first;
       expect([for (final u in lista) u.task.title], titulos);
+    });
+  });
+
+  // Completar desde la ficha con foto y desmarcar lo que tiene parte social
+  // (spec 009, T017).
+  group('ficha: foto al completar y desmarcar con lo social (T017)', () {
+    final jueves = LocalDate(2027, 3, 11);
+    final webp = Uint8List.fromList([82, 73, 70, 70, 1, 2]);
+
+    test('la foto se guarda como pendiente del mismo completado', () async {
+      await _sembrarLunesYJueves(db, 't1');
+      await repo.complete(
+        't1',
+        occurrenceDate: jueves,
+        comment: 'Hecho',
+        publish: true,
+        photo: webp,
+      );
+      final foto = await db.select(db.pendingPhotos).getSingle();
+      expect(foto.completionId, completionId('t1', jueves));
+      expect(foto.bytes, webp);
+      // La foto nunca viaja en el push: el payload no la menciona.
+      final cola = await db.select(db.syncOutbox).get();
+      expect(cola.single.payload, isNot(contains('photo')));
+    });
+
+    test('sin foto no hay foto pendiente', () async {
+      await _sembrarLunesYJueves(db, 't1');
+      await repo.complete('t1', occurrenceDate: jueves);
+      expect(await db.select(db.pendingPhotos).get(), isEmpty);
+    });
+
+    test('si ya estaba completada, la foto no se guarda', () async {
+      await _sembrarLunesYJueves(db, 't1');
+      await repo.complete('t1', occurrenceDate: jueves);
+      await repo.complete('t1', occurrenceDate: jueves, photo: webp);
+      expect(await db.select(db.pendingPhotos).get(), isEmpty);
+    });
+
+    group('uncompleteLosesSocial', () {
+      Future<void> sembrar({
+        int? publishedAt,
+        bool publishPending = false,
+        bool hasPhoto = false,
+      }) => db
+          .into(db.taskCompletions)
+          .insert(
+            TaskCompletionsCompanion.insert(
+              id: completionId('t1', jueves),
+              taskId: 't1',
+              occurrenceDate: jueves.toString(),
+              completedAt: 1000,
+              version: const Value(1),
+              publishedAt: Value(publishedAt),
+              publishPending: Value(publishPending),
+              hasPhoto: Value(hasPhoto),
+              comment: const Value('solo comentario'),
+            ),
+          );
+      Future<bool> pierde() =>
+          repo.uncompleteLosesSocial('t1', occurrenceDate: jueves);
+
+      for (final (nombre, publicado, pendiente, foto) in [
+        ('publicado', 2000, false, false),
+        ('con intención de publicar', null, true, false),
+        ('con foto subida', null, false, true),
+      ]) {
+        test('$nombre: sí', () async {
+          await _sembrarLunesYJueves(db, 't1');
+          await sembrar(
+            publishedAt: publicado,
+            publishPending: pendiente,
+            hasPhoto: foto,
+          );
+          expect(await pierde(), isTrue);
+        });
+      }
+
+      test('con foto pendiente de subir: sí', () async {
+        await _sembrarLunesYJueves(db, 't1');
+        await repo.complete('t1', occurrenceDate: jueves, photo: webp);
+        expect(await pierde(), isTrue);
+      });
+
+      test('solo con comentario, sin completar o de otro día: no', () async {
+        await _sembrarLunesYJueves(db, 't1');
+        expect(await pierde(), isFalse);
+        await sembrar();
+        expect(await pierde(), isFalse);
+        expect(
+          await repo.uncompleteLosesSocial(
+            't1',
+            occurrenceDate: LocalDate(2027, 3, 8),
+          ),
+          isFalse,
+        );
+      });
     });
   });
 }

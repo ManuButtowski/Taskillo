@@ -11,6 +11,11 @@ import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/domain/clock_time.dart';
 import 'package:taskillo/domain/occurrences/engine.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
+import 'package:taskillo/domain/social/publish_rule.dart';
+import 'package:taskillo/features/completions/completion_composer.dart';
+import 'package:taskillo/features/completions/completion_done_section.dart';
+import 'package:taskillo/features/completions/completion_marks.dart';
+import 'package:taskillo/features/completions/completion_sheet.dart';
 import 'package:taskillo/features/schedule/schedule_providers.dart';
 import 'package:taskillo/shared/ui/app_icons.dart';
 import 'package:taskillo/shared/ui/empty_state.dart';
@@ -490,32 +495,30 @@ class TaskDetailContent extends ConsumerWidget {
       String? sub2,
       bool relleno = false,
     ]) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(
-                icono,
-                size: 22,
-                fill: relleno ? 1 : null,
-                color: relleno
-                    ? context.tokens.warning
-                    : esquema.onSurfaceVariant,
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(texto, style: tema.textTheme.bodyLarge),
-                    if (sub != null) Text(sub, style: secundario),
-                    if (sub2 != null) Text(sub2, style: secundario),
-                  ],
-                ),
-              ),
-            ],
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            icono,
+            size: 22,
+            fill: relleno ? 1 : null,
+            color: relleno ? context.tokens.warning : esquema.onSurfaceVariant,
           ),
-        );
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(texto, style: tema.textTheme.bodyLarge),
+                if (sub != null) Text(sub, style: secundario),
+                if (sub2 != null) Text(sub2, style: secundario),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
 
     final desde = parseLocalDate(t.recurrenceStartDate);
     final hasta = parseLocalDate(t.recurrenceEndDate);
@@ -527,6 +530,25 @@ class TaskDetailContent extends ConsumerWidget {
             cupMarksProvider.select((m) => m.value?.forOccurrence(t, o)),
           )
         : null;
+    // Parte social del completado (spec 009, T017).
+    final completado = target.done
+        ? ref.watch(
+            completionIndexProvider.select((s) => s.value?.forOccurrence(t, o)),
+          )
+        : null;
+    // Solo se ofrece publicar con un grupo vivo y visible (FR-001). Un grupo
+    // que no está en la lista (borrado o borrándose) cuenta como no vivo.
+    final ofrecerPublicar = canOfferPublish(
+      PublishFacts(
+        taskAlive: true,
+        group: t.groupId == null
+            ? null
+            : PublishGroup(
+                alive: grupo != null,
+                visible: grupo?.isVisibleToFriends ?? false,
+              ),
+      ),
+    );
 
     return Semantics(
       scopesRoute: true,
@@ -635,20 +657,44 @@ class TaskDetailContent extends ConsumerWidget {
                   ),
                 },
               ),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                key: const Key('detalle-completar'),
-                onPressed: () => acc.alternarHecha(
-                  t,
-                  hecha: target.done,
-                  ocurrencia: ocurrencia,
+            if (completado != null) ...[
+              CompletionDoneSection(completion: completado),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  key: const Key('detalle-opciones-completado'),
+                  onPressed: () => showCompletionSheet(context, completado.id),
+                  icon: const Icon(AppIcons.more),
+                  label: const Text('Publicar, comentario y foto'),
                 ),
-                icon: Icon(target.done ? Symbols.undo_rounded : AppIcons.check),
-                label: Text(target.done ? 'Desmarcar' : 'Completar'),
               ),
-            ),
+            ],
+            const SizedBox(height: 16),
+            if (target.done)
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  key: const Key('detalle-completar'),
+                  onPressed: () =>
+                      acc.alternarHecha(t, hecha: true, ocurrencia: ocurrencia),
+                  icon: const Icon(Symbols.undo_rounded),
+                  label: const Text('Desmarcar'),
+                ),
+              )
+            else
+              CompletionComposer(
+                // Uno por ocurrencia: lo escrito no pasa a otra tarea.
+                key: ValueKey((t.id, ocurrencia)),
+                taskTitle: t.title,
+                publishGroupName: ofrecerPublicar ? grupo!.name : null,
+                onComplete: (x) => acc.completarDesdeLaFicha(
+                  t,
+                  ocurrencia: ocurrencia,
+                  comentario: x.comment,
+                  publicar: x.publish,
+                  foto: x.photo,
+                ),
+              ),
             const SizedBox(height: 12),
             Row(
               children: [

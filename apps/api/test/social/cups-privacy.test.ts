@@ -205,7 +205,7 @@ describe('acceso', () => {
 });
 
 describe('FR-017: ninguna otra ruta devuelve grupos de otra persona', () => {
-  it('en todo el OpenAPI, solo el desglose de un amigo y el cuadrante (un grupo visible por elemento) llevan grupos', () => {
+  it('en todo el OpenAPI, solo el desglose de un amigo, el cuadrante y las publicaciones (un grupo visible por elemento) llevan grupos', () => {
     const doc = JSON.parse(
       readFileSync(fileURLToPath(new URL('../../../../packages/contrato/openapi.json', import.meta.url)), 'utf8'),
     ) as { paths: Record<string, Record<string, { responses: Record<string, unknown> }>>; components: { schemas: Record<string, unknown> } };
@@ -239,6 +239,13 @@ describe('FR-017: ninguna otra ruta devuelve grupos de otra persona', () => {
       .filter(({ path, op }) => !own(path) && Object.values(op.responses).some((r) => [...props(r)].some((k) => /group/i.test(k))))
       .map((o) => o.key)
       .sort();
-    expect(withGroups).toEqual(['GET /api/v1/friends/{userId}/cups', 'GET /api/v1/friends/{userId}/schedule']);
+    // Spec 009: el timeline y el detalle llevan el grupo de cada publicación, que el filtro en SQL exige vivo
+    // y visible (timeline-privacy.test.ts; en mi propia publicación, el mío).
+    expect(withGroups).toEqual([
+      'GET /api/v1/friends/{userId}/cups',
+      'GET /api/v1/friends/{userId}/schedule',
+      'GET /api/v1/posts/{postId}',
+      'GET /api/v1/timeline',
+    ]);
   });
 });

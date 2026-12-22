@@ -498,13 +498,18 @@ describe('respuestas con las entidades nuevas', () => {
       completedAt: '2026-12-07T17:10:00.000Z',
       pointsAwarded: 1,
       cupDate: '2026-12-07',
+      // Spec 009: la parte social, obligatoria en la fila (null o false si no hay).
+      comment: null,
+      publishedAt: null,
+      postId: null,
+      hasPhoto: false,
       ...meta,
     };
     expect(PushResult.safeParse({ changeId: U1, status: 'applied', task: t }).success).toBe(true);
     expect(PushResult.safeParse({ changeId: U1, status: 'applied', taskException: e }).success).toBe(true);
     expect(PushResult.safeParse({ changeId: U1, status: 'applied', taskCompletion: c }).success).toBe(true);
     // Spec 007: la copa (0 o 1) y el día de copas son obligatorios en TaskCompletionRow.
-    for (const bad of [{ pointsAwarded: 2 }, { pointsAwarded: -1 }, { pointsAwarded: 0.5 }, { pointsAwarded: undefined }, { cupDate: undefined }]) {
+    for (const bad of [{ pointsAwarded: 2 }, { pointsAwarded: -1 }, { pointsAwarded: 0.5 }, { pointsAwarded: undefined }, { cupDate: undefined }, { hasPhoto: undefined }, { comment: undefined }, { postId: 'no-uuid' }]) {
       expect(PushResult.safeParse({ changeId: U1, status: 'applied', taskCompletion: { ...c, ...bad } }).success).toBe(false);
     }
     expect(PushResult.safeParse({ changeId: U1, status: 'gone', task: null }).success).toBe(true);

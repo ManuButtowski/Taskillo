@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:ui' show AppLifecycleState, IsolateNameServer;
 
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -25,6 +27,7 @@ import 'package:taskillo/features/auth/auth_providers.dart';
 import 'package:taskillo/features/auth/profile_cache.dart';
 import 'package:taskillo/features/tasks/cup_marks.dart';
 import 'package:taskillo/features/tasks/tasks_providers.dart';
+import 'package:taskillo/features/timeline/image_cache_guard.dart';
 import 'package:taskillo/features/today_widget/today_providers.dart';
 import 'package:taskillo/push/push_providers.dart';
 import 'package:taskillo/sync/sync_engine.dart';
@@ -61,7 +64,9 @@ void main() {
           tokenStoreProvider.overrideWithValue(
             TokenStore(MemoryRefreshStorage('R1'))..accessToken = 'A1',
           ),
-          pendingRevocationStorageProvider.overrideWithValue(MemoryRefreshStorage()),
+          pendingRevocationStorageProvider.overrideWithValue(
+            MemoryRefreshStorage(),
+          ),
           httpAdapterProvider.overrideWithValue(FakeAdapter(handler)),
         ],
       );
@@ -130,36 +135,39 @@ void main() {
 
     // QA 006 bloque 5, hallazgo 1: sin el arrendamiento, la reconciliación de un
     // motor se colaría entre el borrado del perfil y la cancelación de otro.
-    test('alarmServiceProvider reconcilia y cancela con "alarms" tomado', () async {
-      initTimeZones();
-      SharedPreferences.setMockInitialValues({});
-      final prefs = await SharedPreferences.getInstance();
-      final alLlamar = <String?>[];
-      final programador = _ProgramadorEspia(
-        () async => alLlamar.add(await dueno('alarms')),
-      );
-      final c = ProviderContainer(
-        overrides: [
-          appDatabaseProvider.overrideWithValue(db),
-          sharedPreferencesProvider.overrideWithValue(prefs),
-          profileCacheProvider.overrideWithValue(
-            MemoryProfileCache(usuarioEjemplo()),
-          ),
-          alarmSchedulerProvider.overrideWithValue(programador),
-          clockProvider.overrideWithValue(() => DateTime.utc(2027, 1, 10, 8)),
-        ],
-      );
-      addTearDown(c.dispose);
-      await LocalSession(db).ensureOwner('u1');
-      await _tareaConAlarma(db);
+    test(
+      'alarmServiceProvider reconcilia y cancela con "alarms" tomado',
+      () async {
+        initTimeZones();
+        SharedPreferences.setMockInitialValues({});
+        final prefs = await SharedPreferences.getInstance();
+        final alLlamar = <String?>[];
+        final programador = _ProgramadorEspia(
+          () async => alLlamar.add(await dueno('alarms')),
+        );
+        final c = ProviderContainer(
+          overrides: [
+            appDatabaseProvider.overrideWithValue(db),
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            profileCacheProvider.overrideWithValue(
+              MemoryProfileCache(usuarioEjemplo()),
+            ),
+            alarmSchedulerProvider.overrideWithValue(programador),
+            clockProvider.overrideWithValue(() => DateTime.utc(2027, 1, 10, 8)),
+          ],
+        );
+        addTearDown(c.dispose);
+        await LocalSession(db).ensureOwner('u1');
+        await _tareaConAlarma(db);
 
-      await c.read(alarmServiceProvider).reconcile();
-      await c.read(alarmServiceProvider).cancelAll();
+        await c.read(alarmServiceProvider).reconcile();
+        await c.read(alarmServiceProvider).cancelAll();
 
-      expect(programador.calls, [startsWith('schedule'), 'cancelAll']);
-      expect(alLlamar, [isNotNull, isNotNull]);
-      expect(await dueno('alarms'), isNull, reason: 'se libera al acabar');
-    });
+        expect(programador.calls, [startsWith('schedule'), 'cancelAll']);
+        expect(alLlamar, [isNotNull, isNotNull]);
+        expect(await dueno('alarms'), isNull, reason: 'se libera al acabar');
+      },
+    );
 
     // Guardia del cableado (QA del bloque 3 de la 007): las alarmas suenan a
     // la hora de reloj de la zona del perfil, no de una fija.
@@ -177,7 +185,9 @@ void main() {
           profileCacheProvider.overrideWithValue(
             MemoryProfileCache(usuarioEjemplo()),
           ),
-          sessionProvider.overrideWith(() => _SesionEnZona('Pacific/Pago_Pago')),
+          sessionProvider.overrideWith(
+            () => _SesionEnZona('Pacific/Pago_Pago'),
+          ),
           alarmSchedulerProvider.overrideWithValue(programador),
           clockProvider.overrideWithValue(() => DateTime.utc(2027, 1, 10, 8)),
         ],
@@ -220,7 +230,9 @@ void main() {
           tokenStoreProvider.overrideWithValue(
             TokenStore(MemoryRefreshStorage('R1'))..accessToken = 'A1',
           ),
-          pendingRevocationStorageProvider.overrideWithValue(MemoryRefreshStorage()),
+          pendingRevocationStorageProvider.overrideWithValue(
+            MemoryRefreshStorage(),
+          ),
           httpAdapterProvider.overrideWithValue(red),
           sessionProvider.overrideWith(_SesionActiva.new),
         ],
@@ -340,7 +352,9 @@ void main() {
 
   // Si alguien quita `ref.watch(dbChangeSignalProvider)` de `TaskilloApp`, lo
   // escrito desde el widget no refrescaría la app abierta.
-  testWidgets('la app registra el puerto de cambios de la base', (tester) async {
+  testWidgets('la app registra el puerto de cambios de la base', (
+    tester,
+  ) async {
     IsolateNameServer.removePortNameMapping(kDbChangedPortName);
 
     await montarApp(tester);
@@ -414,6 +428,42 @@ void main() {
       });
     },
   );
+
+  // Spec 009, T016 (research R9): las fotos del timeline viven en la caché de
+  // imágenes del motor; si la app deja de vigilar la sesión, la cuenta
+  // siguiente podría ver en memoria las de la anterior.
+  // cableado: imageCacheSessionGuardProvider
+  for (final (nombre, salir)
+      in <(String, Future<void> Function(SessionController))>[
+        ('cerrar la sesión', (s) => s.cerrarSesion()),
+        ('sesión caducada', (s) => s.sesionCaducada()),
+      ]) {
+    testWidgets('al salir ($nombre) se vacía la caché de imágenes', (
+      tester,
+    ) async {
+      final app = await montarApp(
+        tester,
+        usuario: usuarioEjemplo(),
+        handler: (o) async => ResponseBody.fromString('', 204),
+      );
+      // ignore: deprecated_member_use
+      expect(app.container.exists(imageCacheSessionGuardProvider), isTrue);
+      final cache = PaintingBinding.instance.imageCache;
+      cache.putIfAbsent(
+        'foto-de-la-cuenta',
+        () => OneFrameImageStreamCompleter(Completer<ImageInfo>().future),
+      );
+      expect(cache.containsKey('foto-de-la-cuenta'), isTrue);
+
+      // El cierre toca la base: necesita que el reloj simulado avance.
+      final cierre = salir(app.container.read(sessionProvider.notifier));
+      await tester.pumpAndSettle();
+      await cierre;
+
+      expect(app.container.read(sessionProvider), isA<SessionAnonymous>());
+      expect(cache.containsKey('foto-de-la-cuenta'), isFalse);
+    });
+  }
 
   // Spec 008, T018 (research R6): si alguien quita los vigilantes sociales de
   // `TaskilloApp`, lo social no se refrescaría al volver a primer plano o la
@@ -529,7 +579,10 @@ void main() {
             : ResponseBody.fromString('', 204),
       );
       final prefs = app.container.read(sharedPreferencesProvider);
-      await prefs.setString(kSocialCacheKey, '{"version": 1, "ownerUserId": "u1"}');
+      await prefs.setString(
+        kSocialCacheKey,
+        '{"version": 1, "ownerUserId": "u1"}',
+      );
 
       // Sin await: la petición avanza con el reloj simulado del test.
       final cambio = app.container

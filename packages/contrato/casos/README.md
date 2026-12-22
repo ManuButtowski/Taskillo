@@ -103,3 +103,80 @@ Lo leen:
   `decideAccess` (`acceso`), `classifyTask` (`clasificacion`) y el cuadrante (`cuadrante`).
 - App: `apps/app/test/domain/social/classify_test.dart` (`clasificacion`), contra `classifyTask`,
   para que el resumen "Qué ven tus amigos de ti" diga lo mismo que el servidor.
+
+### `privacidad.json` en la spec 009
+
+`specs/009-timeline-y-fotos/contracts/casos-compartidos.md` (research R6, R8 y R11) la amplía:
+
+- `acceso` gana casos con `"ruta": "post"` (destino: una publicación; el `target` es su autor). Los
+  `hechos` son los de la 008 más `post` (`exists`, `live` = publicada y con el completado vivo,
+  `taskAlive`, `groupVisible` = grupo vivo y visible, `hiddenByViewer`), y el `esperado`, `ok`,
+  `not_found` o `social_disabled`. El número del nombre es el del caso mínimo (1 a 12) de esa lista.
+- `comentarios` (nuevo): quién ve un comentario o un me gusta de una publicación que quien mira ya
+  puede ver. `hechos`: `esMio`, `autorSocial` (lo social del autor del comentario),
+  `bloqueoConQuienMira` (`ninguno | el | yo | mutuo`; `el` = el autor del comentario bloqueó a quien
+  mira) y `bloqueoConDuenio` (`ninguno | el | duenio | mutuo`; `el` = el autor del comentario bloqueó
+  al dueño de la publicación); `esperado`: `visible | oculto`. La amistad con el dueño no es un hecho:
+  el caso "de un tercero sin bloqueos" se monta en la base como amigo y como ex amigo del dueño.
+- `publicar` (nuevo): `tarea.viva` y el `grupo` (`null` = sin grupo; si no, `vivo` y `visible`) →
+  `esperado` (`true` si se ofrece la casilla y el servidor publica). Campo opcional `autorSocial`
+  (lo social de quien publica; ausente = `true`): la regla **no** lo mira (decisión 11, se puede
+  publicar con lo social apagado y nadie lo ve hasta encenderlo); los casos con `false` lo fijan. El
+  test del `push` monta cada caso con `users.social_enabled` según este campo (T035).
+
+Lo leen:
+
+- API: `apps/api/test/social/casos.test.ts` (forma y reglas generales de las tres partes) y, en la
+  009, `decideAccess('post')` (`acceso` con `post`, T008), los comentarios y me gusta (`comentarios`,
+  T010) y el `push` y `PUT …/publication` (`publicar`, T003 y T006). Los tests de la 008 leen solo los
+  casos de `acceso` con destino un usuario (`accesoUsuario` en `apps/api/test/social/privacidad.ts`).
+- App: `canOfferPublish` (`publicar`, T013).
+
+## `fotos.json` y `fotos/` (spec 009)
+
+Ficheros WebP de prueba para la validación y el saneado del servidor
+(`specs/009-timeline-y-fotos/research.md`, R3; `contracts/casos-compartidos.md`). Cada caso lleva el
+`fichero` (en `fotos/`), el `esperado` (`valida` o `invalid_photo`) y, si es válida, los
+`trozosTrasSanear` (los trozos de primer nivel que quedan, en orden: solo `VP8 `, `VP8L`, `VP8X` y
+`ALPH`) y, opcional, `prohibido`: cadenas que están en el fichero y no pueden quedar en el resultado
+saneado (metadatos con `SECRETO-…`, nombres de trozo `EXIF`, `XMP `, `ICCP`).
+
+Los ficheros los fabrica byte a byte `apps/api/scripts/fotos-casos.ts` (sin herramientas externas, a
+partir de flujos mínimos de 1 × 1 píxel); se regeneran con `pnpm --filter api fotos:casos` y no se
+editan a mano. La excepción es `app-comprimida.webp`, que genera el compresor de la app (T014). Los
+ficheros de más de 300 000 bytes se generan dentro de los tests (no se suben).
+
+Lo leen:
+
+- API: `apps/api/test/photos/casos.test.ts` (forma: cada fichero existe, es el que fabrica el
+  script, veredicto y trozos válidos, y cada `prohibido` está en el fichero de partida; el esquema
+  está en `apps/api/test/photos/fotos.ts`) y, desde la T005, el test de `validateAndSanitizeWebp`.
+- App: el test del compresor (T014) comprueba que sigue produciendo la estructura de
+  `app-comprimida.webp`.
+
+## `textos.json` (spec 009, T028)
+
+Regla del texto de los comentarios: el de una publicación (`POST /posts/{postId}/comments`) y el del
+completado (push y `PUT /me/completions/{id}/comment`), decidida tras el QA del bloque 3 (hallazgo 3;
+`specs/009-timeline-y-fotos/contracts/casos-compartidos.md`). Tras recortar:
+
+- Sin ningún carácter visible al quitar `\p{White_Space}`, `\p{Default_Ignorable_Code_Point}` y U+2800
+  (espacio de anchura cero, unión de palabras, rellenos hangul, BOM, guion blando, marcas de dirección o
+  selectores de variante solos, y el patrón braille en blanco, un truco conocido de texto en blanco que se
+  añadió tras la segunda revisión del QA del bloque 3) = vacío: `publicacion` → `invalido` (422) y
+  `completado` → `null`.
+- Con un control bidireccional de incrustación, anulación o aislamiento (U+202A–U+202E, U+2066–U+2069) →
+  `invalido` en los dos (422 en las rutas, `rejected` en el push), también solo: no cuenta como vacío. U+200E y U+200F se admiten (las necesitan
+  el árabe y el hebreo); el resto de caracteres de formato se guardan tal cual (la familia con ZWJ vale).
+- Caracteres de control salvo el salto de línea → `invalido`, como antes.
+
+Cada caso lleva `nombre`, `entrada`, `publicacion` (`valido` o `invalido`) y `completado` (el texto que se
+guarda, `null` o `"invalido"`). Los largos (500 y 200 caracteres) los prueban los tests de cada ruta.
+
+Lo leen:
+
+- API: `apps/api/test/posts/comment-text.test.ts` (`hasVisibleChar`, `normalizeCommentBody`,
+  `CompletionComment` y `POST …/comments`), `apps/api/test/posts/publication.test.ts` (`PUT …/comment`) y
+  `apps/api/test/posts/push-publication.test.ts` (el push).
+- App (T015 y T020): lo que la app envía para cada `entrada`, tras quitar los controles bidireccionales y
+  tratar como vacío lo invisible, debe ser lo que el servidor acepta.

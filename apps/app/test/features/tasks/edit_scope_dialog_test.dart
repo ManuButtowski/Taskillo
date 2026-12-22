@@ -126,8 +126,9 @@ void _pantalla(WidgetTester tester) {
 /// Abre el diálogo de alcance y devuelve el resultado al cerrarse.
 Future<Future<TaskEditRequest?> Function()> _abrirDialogo(
   WidgetTester tester,
-  LocalDate fecha,
-) async {
+  LocalDate fecha, {
+  String? avisoSiguientes,
+}) async {
   _pantalla(tester);
   Future<TaskEditRequest?>? resultado;
   await tester.pumpWidget(
@@ -139,6 +140,7 @@ Future<Future<TaskEditRequest?> Function()> _abrirDialogo(
             tarea: _tarea,
             ocurrencia: _ocurrencia(fecha),
             hoy: hoy,
+            avisoSiguientes: avisoSiguientes,
           ),
           child: const Text('abrir'),
         ),
@@ -324,6 +326,78 @@ void main() {
       await tester.tap(_k('alcance-cancelar'));
       await tester.pumpAndSettle();
       expect(await cancelado(), isNull);
+    });
+  });
+
+  // Spec 009, T033: partir con publicaciones avisa antes de "Esta y las
+  // siguientes"; "Solo esta" nunca lo enseña.
+  group('aviso al partir con publicaciones (T033)', () {
+    final aviso = find.byKey(const Key('alcance-aviso-publicaciones'));
+
+    testWidgets(
+      'con aviso: "Esta y las siguientes" lo enseña y pide continuar',
+      (tester) async {
+        final r = await _abrirDialogo(
+          tester,
+          hoy,
+          avisoSiguientes: kSplitSocialWarning,
+        );
+        await tester.tap(find.text('abrir'));
+        await tester.pumpAndSettle();
+        expect(aviso, findsNothing);
+        await tester.tap(find.byKey(const Key('alcance-siguientes')));
+        await tester.pumpAndSettle();
+        expect(aviso, findsOneWidget);
+        expect(find.text(kSplitSocialWarning), findsOneWidget);
+        await tester.tap(find.byKey(const Key('alcance-continuar')));
+        await tester.pumpAndSettle();
+        expect((await r())!.alcance, EditScope.estaYSiguientes);
+      },
+    );
+
+    testWidgets('con aviso: cancelar en el aviso no elige nada', (
+      tester,
+    ) async {
+      final r = await _abrirDialogo(
+        tester,
+        hoy,
+        avisoSiguientes: kSplitSocialWarning,
+      );
+      await tester.tap(find.text('abrir'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('alcance-siguientes')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('alcance-cancelar')));
+      await tester.pumpAndSettle();
+      expect(await r(), isNull);
+    });
+
+    testWidgets('con aviso: "Solo esta" no lo enseña', (tester) async {
+      final r = await _abrirDialogo(
+        tester,
+        hoy,
+        avisoSiguientes: kSplitSocialWarning,
+      );
+      await tester.tap(find.text('abrir'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('alcance-solo-esta')));
+      await tester.pump();
+      expect(aviso, findsNothing);
+      await tester.pumpAndSettle();
+      expect((await r())!.alcance, EditScope.soloEsta);
+    });
+
+    testWidgets('sin aviso: "Esta y las siguientes" elige directamente', (
+      tester,
+    ) async {
+      final r = await _abrirDialogo(tester, hoy);
+      await tester.tap(find.text('abrir'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('alcance-siguientes')));
+      await tester.pump();
+      expect(aviso, findsNothing);
+      await tester.pumpAndSettle();
+      expect((await r())!.alcance, EditScope.estaYSiguientes);
     });
   });
 

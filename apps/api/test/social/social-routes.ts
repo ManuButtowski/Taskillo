@@ -18,20 +18,39 @@ export interface SampleIds {
   inviteId: string;
   groupId: string;
   date: string;
+  /** Spec 009: un completado (de quien recibe la petición o ajeno, según el guardia). */
+  completionId: string;
+  /** Spec 009: una publicación y un comentario (de otra persona, según el guardia). */
+  postId: string;
+  commentId: string;
 }
 
-export type Cover = { kind: 'matrix' } | { kind: 'idempotent' } | { kind: 'exempt'; reason: string };
+/**
+ * Spec 009 (T011): `postMatrix` = la matriz de publicaciones de uniform-404.test.ts la recorre con los casos
+ * de privacidad.json → acceso con `"ruta": "post"` (y el id del completado, una retirada y uno mal
+ * formado); `ownCompletion` = completado ajeno, desmarcado, inexistente y mal formado, el mismo 404.
+ */
+export type Cover =
+  | { kind: 'matrix' }
+  | { kind: 'idempotent' }
+  | { kind: 'postMatrix' }
+  | { kind: 'ownCompletion' }
+  | { kind: 'exempt'; reason: string };
+
+/** Spec 009: las rutas de mi completado tienen sus propios límites (research R10). */
+export type RouteLimitKind = SocialLimitKind | 'completionSocial' | 'photoUpload' | 'timelineRead' | 'postLike' | 'postComment';
 
 export interface SocialRoute {
   /** `MÉTODO /ruta` con el formato de Hono (`:param`), con el prefijo `/api/v1`. */
   key: string;
   cover: Cover;
-  limit: SocialLimitKind;
+  limit: RouteLimitKind;
   send: (t: TestApp, accessToken: string, ids: SampleIds) => Response | Promise<Response>;
 }
 
 const M = { kind: 'matrix' } as const;
 const I = { kind: 'idempotent' } as const;
+const P = { kind: 'postMatrix' } as const;
 const exempt = (reason: string): Cover => ({ kind: 'exempt', reason });
 
 export const SOCIAL_ROUTES: SocialRoute[] = [
@@ -143,14 +162,99 @@ export const SOCIAL_ROUTES: SocialRoute[] = [
     limit: 'write',
     send: (t, a, x) => patchJson(t.app, `/groups/${x.groupId}/privacy`, { isVisibleToFriends: true }, bearer(a)),
   },
+  // Spec 009 (contracts/api.md §2): mi completado. Su 404 uniforme (completado ajeno, desmarcado,
+  // inexistente o id mal formado) lo recorre uniform-404.test.ts; la matriz de privacidad.json no aplica
+  // (no hay otra persona).
+  ...(
+    [
+      ['PUT', 'publication', 'completionSocial'],
+      ['DELETE', 'publication', 'completionSocial'],
+      ['PUT', 'comment', 'completionSocial'],
+      ['PUT', 'photo', 'photoUpload'],
+      ['DELETE', 'photo', 'completionSocial'],
+      ['GET', 'photo', 'completionSocial'],
+    ] as const
+  ).map(
+    ([method, leaf, limit]): SocialRoute => ({
+      key: `${method} /api/v1/me/completions/:completionId/${leaf}`,
+      cover: { kind: 'ownCompletion' },
+      limit,
+      send: (t, a, x) =>
+        t.app.request(`/api/v1/me/completions/${x.completionId}/${leaf}`, {
+          method,
+          headers: {
+            ...bearer(a),
+            ...(leaf === 'comment' ? { 'content-type': 'application/json' } : leaf === 'photo' && method === 'PUT' ? { 'content-type': 'image/webp' } : {}),
+          },
+          ...(leaf === 'comment' && method === 'PUT'
+            ? { body: JSON.stringify({ comment: 'Hecho' }) }
+            : leaf === 'photo' && method === 'PUT'
+              ? { body: new Uint8Array([0x52, 0x49, 0x46, 0x46]) }
+              : {}),
+        }),
+    }),
+  ),
+  // Spec 009 (contracts/api.md §3): timeline y detalle.
+  {
+    key: 'GET /api/v1/timeline',
+    cover: exempt('sin destino: publicaciones de mis amigos, con el filtro en SQL (timeline-privacy.test.ts)'),
+    limit: 'timelineRead',
+    send: (t, a) => getJson(t.app, '/timeline', bearer(a)),
+  },
+  {
+    key: 'GET /api/v1/posts/:postId',
+    cover: P,
+    limit: 'timelineRead',
+    send: (t, a, x) => getJson(t.app, `/posts/${x.postId}`, bearer(a)),
+  },
+  // Spec 009 (contracts/api.md §4): me gusta, comentarios y ocultar.
+  {
+    key: 'PUT /api/v1/posts/:postId/like',
+    cover: P,
+    limit: 'postLike',
+    send: (t, a, x) => t.app.request(`/api/v1/posts/${x.postId}/like`, { method: 'PUT', headers: bearer(a) }),
+  },
+  {
+    key: 'DELETE /api/v1/posts/:postId/like',
+    cover: P,
+    limit: 'postLike',
+    send: (t, a, x) => del(t.app, `/posts/${x.postId}/like`, bearer(a)),
+  },
+  {
+    key: 'GET /api/v1/posts/:postId/comments',
+    cover: P,
+    limit: 'timelineRead',
+    send: (t, a, x) => getJson(t.app, `/posts/${x.postId}/comments`, bearer(a)),
+  },
+  {
+    key: 'POST /api/v1/posts/:postId/comments',
+    cover: P,
+    limit: 'postComment',
+    send: (t, a, x) => postJson(t.app, `/posts/${x.postId}/comments`, { clientId: x.commentId, body: 'Hola' }, bearer(a)),
+  },
+  {
+    key: 'DELETE /api/v1/posts/:postId/comments/:commentId',
+    cover: P,
+    limit: 'write',
+    send: (t, a, x) => del(t.app, `/posts/${x.postId}/comments/${x.commentId}`, bearer(a)),
+  },
+  {
+    key: 'POST /api/v1/posts/:postId/hide',
+    cover: P,
+    limit: 'write',
+    send: (t, a, x) => postJson(t.app, `/posts/${x.postId}/hide`, undefined, bearer(a)),
+  },
 ];
 
 /** ¿La ruta pertenece a la superficie social que vigilan los guardias? */
 export const isSocialPath = (path: string) =>
-  /^\/api\/v1\/(social|friends|blocks|invites)(\/|$)/.test(path) || /^\/api\/v1\/groups\/:groupId\/privacy$/.test(path);
+  /^\/api\/v1\/(social|friends|blocks|invites)(\/|$)/.test(path) ||
+  /^\/api\/v1\/groups\/:groupId\/privacy$/.test(path) ||
+  /^\/api\/v1\/me\/completions\//.test(path) ||
+  /^\/api\/v1\/(timeline|posts)(\/|$)/.test(path);
 
 /**
  * Ficheros de rutas de la superficie social: ninguno puede escribir un 404 a mano (solo
  * `socialNotFound`). Cualquier fichero de `src/routes/` que importe de `../social/` debe estar aquí.
  */
-export const SOCIAL_ROUTE_FILES = ['social.ts', 'invites.ts', 'group-privacy.ts'];
+export const SOCIAL_ROUTE_FILES = ['social.ts', 'invites.ts', 'group-privacy.ts', 'completions.ts', 'posts.ts'];

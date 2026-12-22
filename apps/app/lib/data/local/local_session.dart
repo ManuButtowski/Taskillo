@@ -8,8 +8,9 @@ import 'database.dart';
 /// Versión del esquema de sincronización de la app. Sube cuando cambia el
 /// contrato (tabla nueva, campos nuevos): las filas sin cambios pendientes se
 /// descargan de nuevo. 4: copa y día de copas del completado (spec 007). 5:
-/// privacidad del grupo para los amigos (spec 008).
-const int kSyncSchemaVersion = 5;
+/// privacidad del grupo para los amigos (spec 008). 6: parte social del
+/// completado (spec 009).
+const int kSyncSchemaVersion = 6;
 
 /// Ciclo de vida de la base local (data-model.md, "Ciclo de vida de la base
 /// local").
@@ -116,6 +117,7 @@ class LocalSession {
     await _db.delete(_db.scheduledAlarms).go();
     await _db.delete(_db.syncOutbox).go();
     await _db.delete(_db.syncState).go();
+    await _db.delete(_db.pendingPhotos).go();
   }
 
   /// Aleatoria (UUID v4): no se repite entre borrados aunque el reloj cambie.

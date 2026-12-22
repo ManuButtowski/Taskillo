@@ -13,6 +13,14 @@ import 'package:taskillo/features/social/social_screen.dart';
 
 import 'social_fixtures.dart';
 
+class _Segmento extends SocialSegmentChoice {
+  _Segmento(this.inicial);
+  final SocialSegment inicial;
+
+  @override
+  SocialSegment build() => inicial;
+}
+
 void main() {
   var refrescos = 0;
   setUp(() => refrescos = 0);
@@ -23,8 +31,11 @@ void main() {
     bool sinRed = false,
     bool enabled = true,
     Object? errorRanking,
+    // Estos tests son del Ranking y Amigos (008); el timeline (009) va primero.
+    SocialSegment segmento = SocialSegment.ranking,
   }) => [
     sesionSocial(enabled: enabled),
+    socialSegmentProvider.overrideWith(() => _Segmento(segmento)),
     socialRefresherProvider.overrideWithValue(() => refrescos++),
     friendsListSourceProvider.overrideWith((ref, _) async {
       final l = lista ?? amigos();
@@ -318,6 +329,9 @@ void main() {
       overrides: [
         socialSessionProvider.overrideWith(
           (ref) => (userId: ref.watch(quien), enabled: true),
+        ),
+        socialSegmentProvider.overrideWith(
+          () => _Segmento(SocialSegment.ranking),
         ),
         socialRefresherProvider.overrideWithValue(() {}),
         friendsListSourceProvider.overrideWith(

@@ -50,6 +50,7 @@ Future<void> _foto(
       'timezone': 'Europe/Madrid',
       'socialEnabled': false,
       'shareSchedule': false,
+      'photosEnabled': false,
     }),
     handler: rutas({
       'GET /me/sessions': (o) async => json(200, {

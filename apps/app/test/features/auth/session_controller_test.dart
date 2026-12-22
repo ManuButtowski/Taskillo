@@ -117,6 +117,7 @@ void main() {
 
   SessionState estado() => container.read(sessionProvider);
   SessionController ctl() => container.read(sessionProvider.notifier);
+  String yo() => sessionUserIdOf(container.read(sessionProvider))!;
 
   setUp(() async {
     initTimeZones();
@@ -1036,7 +1037,7 @@ void main() {
       var quien = 'ua';
       montar((o) => como(quien, o));
       await ctl().iniciarSesion('ua@ejemplo.com', 'x');
-      container.read(syncRejectionsProvider.notifier).add(rechazo);
+      container.read(syncRejectionsProvider.notifier).add('ua', rechazo);
       expect(container.read(syncRejectionsProvider), hasLength(1));
 
       await ctl().cerrarSesion();
@@ -1051,7 +1052,7 @@ void main() {
       var quien = 'ua';
       montar((o) => como(quien, o));
       await ctl().iniciarSesion('ua@ejemplo.com', 'x');
-      container.read(syncRejectionsProvider.notifier).add(rechazo);
+      container.read(syncRejectionsProvider.notifier).add('ua', rechazo);
       await ctl().sesionCaducada();
 
       quien = 'ub';
@@ -1485,7 +1486,9 @@ void main() {
               {'effectiveFrom': '2026-12-16', 'goal': 5},
             ],
           });
-      await container.read(gamificationSettingsProvider.notifier).updateStreakGoal(5);
+      await container
+          .read(gamificationSettingsProvider.notifier)
+          .updateStreakGoal(yo(), 5);
       expect(container.read(gamificationSettingsProvider).streakGoals.single.goal, 5);
 
       adapter.handler = (o) async => throw DioException.connectionError(
@@ -1493,17 +1496,56 @@ void main() {
             reason: 'sin red',
           );
       await expectLater(
-        container.read(gamificationSettingsProvider.notifier).updateStreakGoal(7),
+        container
+            .read(gamificationSettingsProvider.notifier)
+            .updateStreakGoal(yo(), 7),
         throwsA(isA<AuthException>()),
       );
       expect(container.read(gamificationSettingsProvider).streakGoals.single.goal, 5);
+    });
+
+    test('refrescar o guardar la meta para otra cuenta no pide ni cambia nada', () async {
+      montar(servidor(), ajustesPorDefecto: false);
+      await ctl().iniciarSesion('ana@ejemplo.com', 'x');
+      await pumpEventQueue();
+      final antes = adapter.to('/me/gamification').length;
+
+      await container.read(gamificationSettingsProvider.notifier).refresh('otra');
+      await container
+          .read(gamificationSettingsProvider.notifier)
+          .updateStreakGoal('otra', 9);
+
+      expect(adapter.to('/me/gamification'), hasLength(antes));
+      expect(container.read(gamificationSettingsProvider).streakGoals.single.goal, 3);
+    });
+
+    test('si la sesión caduca mientras refresca, la respuesta no se aplica', () async {
+      montar(servidor(), ajustesPorDefecto: false);
+      await ctl().iniciarSesion('ana@ejemplo.com', 'x');
+      await pumpEventQueue();
+      final enVuelo = Completer<void>();
+      final base = adapter.handler;
+      adapter.handler = (o) async {
+        if (o.path.endsWith('/me/gamification')) await enVuelo.future;
+        return base(o);
+      };
+      final refresco = container
+          .read(gamificationSettingsProvider.notifier)
+          .refresh(yo());
+      await pumpEventQueue();
+      // La sesión caduca con la petición de la cuenta en vuelo.
+      await ctl().sesionCaducada();
+      enVuelo.complete();
+      await refresco;
+
+      expect(container.read(gamificationSettingsProvider).streakGoals, isEmpty);
     });
 
     test('refrescar sin sesión no pide nada', () async {
       montar((o) async => throw StateError('no debe haber red'));
       await ctl().iniciar();
 
-      await container.read(gamificationSettingsProvider.notifier).refresh();
+      await container.read(gamificationSettingsProvider.notifier).refresh('u1');
 
       expect(adapter.requests, isEmpty);
     });

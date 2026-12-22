@@ -58,6 +58,13 @@ class SessionActive extends SessionState {
   final User user;
 }
 
+/// Id del usuario de [s], o `null` sin sesión activa. Para comprobar el
+/// `owner` de lo que se publica en un estado de sesión (spec 009, T031).
+String? sessionUserIdOf(SessionState s) => switch (s) {
+  SessionActive(:final user) => user.id,
+  _ => null,
+};
+
 /// Tiempo máximo que espera el ciclo de sincronización previo al cierre de
 /// sesión (data-model.md, "Ciclo de vida de la base local").
 const kCierreSyncLimite = Duration(seconds: 5);
@@ -210,7 +217,9 @@ class SessionController extends Notifier<SessionState> {
     // restaurar se usa la copia, sin red; se refresca al volver a primer plano
     // y al abrir las estadísticas.
     if (!restaurada) {
-      unawaited(ref.read(gamificationSettingsProvider.notifier).refresh());
+      unawaited(
+        ref.read(gamificationSettingsProvider.notifier).refresh(user.id),
+      );
     }
     ref.read(syncSchedulerProvider).start();
     // Alarmas: tras fijar el dueño, nunca antes (research R9, punto 6).

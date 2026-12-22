@@ -178,8 +178,12 @@ describe('schedulePrune', () => {
     }
   });
 
-  it('por defecto usa la ventana mayor de la política (1 h)', () => {
-    expect(MAX_WINDOW_MS).toBe(60 * 60_000);
+  it('por defecto usa la ventana mayor de la política (24 h desde postCommentDay, spec 009)', () => {
+    // La purga no puede tirar intentos que aún cuentan para alguna regla: con el límite diario de
+    // comentarios, la ventana mayor es un día.
+    expect(MAX_WINDOW_MS).toBe(Math.max(...Object.values(LIMITS).map((l) => l.windowMs)));
+    expect(MAX_WINDOW_MS).toBe(LIMITS.postCommentDay.windowMs);
+    expect(MAX_WINDOW_MS).toBe(24 * 60 * 60_000);
   });
 });
 

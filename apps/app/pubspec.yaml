@@ -52,6 +52,10 @@ dependencies:
   workmanager: ^0.10.10
   material_symbols_icons: ^4.2960.0
   home_widget: ^0.11.0
+  # Spec 009 (research R9; decisiones.md): codificar la foto a WebP (MIT, Dart puro, ya estaba en el lock)
+  # y elegirla de la galería o la cámara (flutter.dev, BSD-3).
+  image: ^4.13.1
+  image_picker: ^1.2.4
 
 dev_dependencies:
   flutter_test:

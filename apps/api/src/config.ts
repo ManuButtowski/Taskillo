@@ -56,6 +56,23 @@ const envSchema = z
       .string()
       .transform((v) => v.replace(/\\n/g, '\n'))
       .optional(),
+    // Fotos (spec 009, research R4): Cloudflare R2 por su API S3. Las cuatro o ninguna; sin ninguna,
+    // fotos desactivadas. Los mensajes de formato no repiten el valor (son secretos).
+    R2_ACCOUNT_ID: z.string().regex(/^[0-9a-f]{32}$/i, 'id de la cuenta de Cloudflare: 32 caracteres hexadecimales').optional(),
+    R2_ACCESS_KEY_ID: z.string().regex(/^[A-Za-z0-9]{16,128}$/, 'id de la clave de acceso: de 16 a 128 letras y números').optional(),
+    R2_SECRET_ACCESS_KEY: z.string().regex(/^[\x21-\x7e]{32,256}$/, 'clave secreta: de 32 a 256 caracteres visibles, sin espacios').optional(),
+    R2_BUCKET: z
+      .string()
+      .regex(/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/, 'nombre del bucket: de 3 a 63 minúsculas, números y guiones, sin guion al principio ni al final')
+      .optional(),
+  })
+  .superRefine((e, ctx) => {
+    const names = ['R2_ACCOUNT_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_BUCKET'] as const;
+    const missing = names.filter((name) => !e[name]);
+    if (missing.length === 0 || missing.length === names.length) return;
+    for (const name of missing) {
+      ctx.addIssue({ code: 'custom', path: [name], message: 'las cuatro variables R2_* van juntas (o ninguna)' });
+    }
   })
   .superRefine((e, ctx) => {
     const names = ['FCM_PROJECT_ID', 'FCM_CLIENT_EMAIL', 'FCM_PRIVATE_KEY'] as const;

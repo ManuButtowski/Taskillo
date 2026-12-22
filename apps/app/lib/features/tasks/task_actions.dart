@@ -1,5 +1,6 @@
 // Acciones sobre tareas compartidas por las vistas (Hoy, Sin fecha, Cuadrante): completar,
 // saltar, borrar y editar. Vienen de la pantalla de Tareas provisional de la 003 (retirada en la 004).
+import 'package:flutter/foundation.dart' show Uint8List;
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,6 +10,7 @@ import 'package:taskillo/domain/occurrences/engine.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
 
 import 'edit_scope_dialog.dart';
+import 'uncomplete_dialog.dart';
 import 'pending_deletions.dart';
 import 'task_tile.dart';
 import 'tasks_providers.dart';
@@ -84,14 +86,39 @@ class TaskActions {
 
   /// Completa o desmarca una tarea de "Sin fecha" ([ocurrencia] nula) o una
   /// ocurrencia de una recurrente; las puntuales con fecha usan su propia fecha.
+  ///
+  /// Desmarcar un completado publicado, con intención de publicar o con foto
+  /// pide confirmación con lo que se perderá (spec 009, T017; §6).
   Future<void> alternarHecha(
     LocalTask t, {
     required bool hecha,
     LocalDate? ocurrencia,
+  }) => escribir(() async {
+    if (!hecha) return repo.complete(t.id, occurrenceDate: ocurrencia);
+    if (await repo.uncompleteLosesSocial(t.id, occurrenceDate: ocurrencia)) {
+      if (!context.mounted || !await confirmarDesmarcar(context, t.title)) {
+        return;
+      }
+    }
+    await repo.uncomplete(t.id, occurrenceDate: ocurrencia);
+  });
+
+  /// Completa desde la ficha con comentario, foto y "Publicar en el timeline"
+  /// (spec 009, T017). Sin extras es igual que [alternarHecha].
+  Future<void> completarDesdeLaFicha(
+    LocalTask t, {
+    LocalDate? ocurrencia,
+    String? comentario,
+    bool publicar = false,
+    Uint8List? foto,
   }) => escribir(
-    () => hecha
-        ? repo.uncomplete(t.id, occurrenceDate: ocurrencia)
-        : repo.complete(t.id, occurrenceDate: ocurrencia),
+    () => repo.complete(
+      t.id,
+      occurrenceDate: ocurrencia,
+      comment: comentario,
+      publish: publicar,
+      photo: foto,
+    ),
   );
 
   /// Salta una ocurrencia con "Deshacer".
@@ -131,6 +158,22 @@ class TaskActions {
     );
   }
 
+  /// Aviso del diálogo de alcance si partir [t] desde [d] retiraría
+  /// publicaciones (spec 009, T033); `null` si no se mueve nada social o no se
+  /// puede leer la base (no impide editar).
+  Future<String?> avisoAlPartir(LocalTask t, LocalDate d) async {
+    try {
+      return await repo.movesSocialCompletions(t, d)
+          ? kSplitSocialWarning
+          : null;
+    } on Object catch (e) {
+      debugPrint(
+        'partir: no se pudo comprobar lo publicado (${e.runtimeType})',
+      );
+      return null;
+    }
+  }
+
   /// Abre el formulario de edición. En una recurrente pregunta antes el alcance
   /// (solo esta / esta y las siguientes); el formulario nunca edita su patrón en sitio.
   Future<void> editar(LocalTask t, Occurrence? ocurrencia) async {
@@ -139,11 +182,16 @@ class TaskActions {
       return;
     }
     if (ocurrencia == null) return;
+    final aviso = ocurrencia.occurrenceDate.compareTo(hoy()) >= 0
+        ? await avisoAlPartir(t, ocurrencia.occurrenceDate)
+        : null;
+    if (!context.mounted) return;
     final peticion = await pedirAlcanceDeEdicion(
       context,
       tarea: t,
       ocurrencia: ocurrencia,
       hoy: hoy(),
+      avisoSiguientes: aviso,
     );
     if (peticion != null && context.mounted) {
       context.push('/tareas/editar', extra: peticion);
@@ -198,11 +246,17 @@ class TaskActions {
     if (o.task.recurrenceType == null) {
       return writeStartTime(o, minuto, null, dia: destino);
     }
+    final permiteSiguientes =
+        !otroDia && o.occurrence.occurrenceDate.compareTo(hoy()) >= 0;
+    final aviso = permiteSiguientes
+        ? await avisoAlPartir(o.task, o.occurrence.occurrenceDate)
+        : null;
+    if (!context.mounted) return;
     final alcance = await showEditScopeDialog(
       context,
       tarea: o.task,
-      permiteSiguientes:
-          !otroDia && o.occurrence.occurrenceDate.compareTo(hoy()) >= 0,
+      avisoSiguientes: aviso,
+      permiteSiguientes: permiteSiguientes,
       titulo: '¿A cuáles asignar la hora?',
       sinSiguientes: otroDia
           ? 'Al cambiarla de día solo se mueve esta. Para cambiar el día de las '

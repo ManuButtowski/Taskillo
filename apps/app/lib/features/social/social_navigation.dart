@@ -21,6 +21,7 @@ class SelectedFriend extends Notifier<String?> {
     return null;
   }
 
+  // sesión: no añade datos de cuenta (elección síncrona desde la interfaz de la sesión actual)
   void select(String? userId) => state = userId;
 }
 

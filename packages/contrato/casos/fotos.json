@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "casos": [
+    {"nombre":"con pérdida, formato simple","fichero":"simple-vp8.webp","esperado":"valida","trozosTrasSanear":["VP8 "]},
+    {"nombre":"sin pérdida, formato simple","fichero":"simple-vp8l.webp","esperado":"valida","trozosTrasSanear":["VP8L"]},
+    {"nombre":"la que produce el compresor de la app (spec 009, T014)","fichero":"app-comprimida.webp","esperado":"valida","trozosTrasSanear":["VP8 "]},
+    {"nombre":"formato extendido con alfa (ALPH + VP8)","fichero":"vp8x-alfa.webp","esperado":"valida","trozosTrasSanear":["VP8X","ALPH","VP8 "]},
+    {"nombre":"con EXIF (con etiqueta GPS) y XMP","fichero":"con-exif-gps.webp","esperado":"valida","trozosTrasSanear":["VP8X","VP8 "],"prohibido":["EXIF","XMP ","SECRETO-EXIF-CAMARA","SECRETO-GPS-WGS-84","SECRETO-XMP-CASA","xmpmeta"]},
+    {"nombre":"con perfil de color ICCP","fichero":"con-iccp.webp","esperado":"valida","trozosTrasSanear":["VP8X","VP8 "],"prohibido":["ICCP","SECRETO-ICC-PERFIL"]},
+    {"nombre":"con un trozo desconocido","fichero":"trozo-desconocido.webp","esperado":"valida","trozosTrasSanear":["VP8X","VP8 "],"prohibido":["SECR","SECRETO-TROZO-DESCONOCIDO"]},
+    {"nombre":"animada (ANIM + ANMF)","fichero":"animada.webp","esperado":"invalid_photo"},
+    {"nombre":"PNG con extensión .webp","fichero":"png-disfrazado.webp","esperado":"invalid_photo"},
+    {"nombre":"JPEG con extensión .webp","fichero":"jpeg-disfrazado.webp","esperado":"invalid_photo"},
+    {"nombre":"RIFF que no es WEBP","fichero":"sin-webp.webp","esperado":"invalid_photo"},
+    {"nombre":"tamaño del RIFF que no cuadra con el fichero","fichero":"riff-tamano-erroneo.webp","esperado":"invalid_photo"},
+    {"nombre":"trozo que se sale del fichero","fichero":"trozo-fuera.webp","esperado":"invalid_photo"},
+    {"nombre":"fichero cortado a la mitad","fichero":"cortada.webp","esperado":"invalid_photo"},
+    {"nombre":"cero bytes","fichero":"vacia.webp","esperado":"invalid_photo"},
+    {"nombre":"VP8 sin código de inicio","fichero":"vp8-sin-codigo-inicio.webp","esperado":"invalid_photo"},
+    {"nombre":"VP8 que no es fotograma clave","fichero":"vp8-no-clave.webp","esperado":"invalid_photo"},
+    {"nombre":"VP8L sin la firma 0x2F","fichero":"vp8l-sin-firma.webp","esperado":"invalid_photo"},
+    {"nombre":"ancho 0","fichero":"dimension-cero.webp","esperado":"invalid_photo"},
+    {"nombre":"ancho de 4097 (más de 4096)","fichero":"dimension-grande.webp","esperado":"invalid_photo"}
+  ]
+}

@@ -12,13 +12,31 @@
 //      blocked_by_you) y not_found en el resto;
 //   5. relación: aceptar exige su solicitud pendiente hacia mí; cuadrante y desglose, amistad
 //      aceptada; el cuadrante, además, que comparta.
+// Spec 009 (research R6; data-model.md "Acceso a una publicación"): destino `{ postId }`. La misma
+// sentencia une la publicación por post_id (también con un id mal formado, el de un completado o el de una
+// tarea, que no casan con nada) y toma a su autor como destino; añade los hechos `post`. Ruta 'post':
+//   1. quien llama apagado → social_disabled; 2. no existe, autor apagado o me bloqueó → not_found;
+//   3. soy el autor → ok si está viva (aunque su grupo ya no sea visible); 4. lo bloqueé, no somos
+//   amigos aceptados, retirada, tarea borrada, grupo no visible u oculta por mí → not_found; 5. ok.
 import { sql } from 'drizzle-orm';
 import type { DbExecutor } from '../auth/sessions.js';
 import type { FriendshipStatus } from '../db/schema.js';
 
-export type AccessRoute = 'lookup' | 'request' | 'invite' | 'accept' | 'schedule' | 'cups';
+export type AccessRoute = 'lookup' | 'request' | 'invite' | 'accept' | 'schedule' | 'cups' | 'post';
 export type AccessResult = 'ok' | 'not_found' | 'social_disabled' | 'self' | 'blocked_by_you';
 export type FriendshipFact = 'none' | 'pending_out' | 'pending_in' | 'declined_out' | 'declined_in' | 'accepted';
+
+/** Hechos de una publicación (solo con destino `{ postId }`). */
+export interface PostFacts {
+  /** Hay un completado con ese post_id. */
+  exists: boolean;
+  /** Publicado y con el completado vivo. */
+  live: boolean;
+  taskAlive: boolean;
+  /** Grupo vivo y visible para los amigos (sin grupo → false). */
+  groupVisible: boolean;
+  hiddenByViewer: boolean;
+}
 
 export interface AccessFacts {
   viewerSocial: boolean;
@@ -29,11 +47,14 @@ export interface AccessFacts {
   friendship: FriendshipFact;
   blockedByTarget: boolean;
   blockedByViewer: boolean;
+  /** Solo con destino `{ postId }`. */
+  post?: PostFacts;
 }
 
 export function decideAccess(route: AccessRoute, f: AccessFacts): AccessResult {
   if (!f.viewerSocial) return 'social_disabled';
   if (!f.targetExists || f.blockedByTarget || !f.targetSocial) return 'not_found';
+  if (route === 'post') return decidePost(f);
   if (f.isSelf) return route === 'lookup' || route === 'request' || route === 'invite' ? 'self' : 'not_found';
   switch (route) {
     case 'lookup':
@@ -50,11 +71,21 @@ export function decideAccess(route: AccessRoute, f: AccessFacts): AccessResult {
   }
 }
 
+/** Pasos 3 a 5 de la ruta 'post' (1 y 2 ya los hizo `decideAccess`). Sin hechos de publicación, nunca ok. */
+function decidePost(f: AccessFacts): AccessResult {
+  const p = f.post;
+  if (!p || !p.exists) return 'not_found';
+  if (f.isSelf) return p.live ? 'ok' : 'not_found';
+  if (f.blockedByViewer || f.friendship !== 'accepted') return 'not_found';
+  if (!p.live || !p.taskAlive || !p.groupVisible || p.hiddenByViewer) return 'not_found';
+  return 'ok';
+}
+
 /**
  * Destino por id (rutas `/{userId}`), por nombre exacto (búsqueda y solicitud) o por el hash del token
  * de una invitación ACTIVA (sin usar, sin revocar, sin caducar): el destino es quien la creó.
  */
-export type AccessTarget = { userId: string } | { username: string } | { inviteTokenHash: string };
+export type AccessTarget = { userId: string } | { username: string } | { inviteTokenHash: string } | { postId: string };
 
 export interface AccessTargetRow {
   id: string;
@@ -96,6 +127,11 @@ interface Row {
   blocked_by_target: boolean;
   blocked_by_viewer: boolean;
   invite_id: string | null;
+  p_exists: boolean;
+  p_live: boolean;
+  p_task_alive: boolean;
+  p_group_visible: boolean;
+  p_hidden: boolean;
 }
 
 function friendshipFact(viewerId: string, requester: string | null, status: FriendshipStatus | null): FriendshipFact {
@@ -114,13 +150,18 @@ function friendshipFact(viewerId: string, requester: string | null, status: Frie
 export async function resolveAccess(ex: DbExecutor, viewerId: string, target: AccessTarget): Promise<ResolvedAccess> {
   // La misma sentencia para los tres tipos de destino (la invitación se une siempre; sin token, con
   // un hash nulo que no casa con nada).
+  // La publicación también se une siempre (sin destino `{ postId }`, con un id nulo que no casa).
   const tokenHash = 'inviteTokenHash' in target ? target.inviteTokenHash : null;
+  const isPost = 'postId' in target;
+  const postId = 'postId' in target && UUID.test(target.postId) ? target.postId : null;
   const targetCond =
     'userId' in target
       ? sql`t.id = ${UUID.test(target.userId) ? target.userId : null}::uuid`
       : 'username' in target
         ? sql`t.username = ${target.username}::citext`
-        : sql`t.id = inv.inviter_id`;
+        : isPost
+          ? sql`t.id = pc.user_id`
+          : sql`t.id = inv.inviter_id`;
   const result = await ex.execute(sql`
     SELECT v.social_enabled AS viewer_social,
            t.id AS target_id, t.username::text AS target_username, t.display_name AS target_display_name,
@@ -128,11 +169,20 @@ export async function resolveAccess(ex: DbExecutor, viewerId: string, target: Ac
            f.id AS f_id, f.requester_id AS f_requester, f.status AS f_status, f.created_at AS f_created,
            (bt.blocker_id IS NOT NULL) AS blocked_by_target,
            (bv.blocker_id IS NOT NULL) AS blocked_by_viewer,
-           inv.id AS invite_id
+           inv.id AS invite_id,
+           (pc.id IS NOT NULL) AS p_exists,
+           (pc.id IS NOT NULL AND pc.published_at IS NOT NULL AND pc.deleted_at IS NULL) AS p_live,
+           (pt.id IS NOT NULL AND pt.deleted_at IS NULL) AS p_task_alive,
+           (pg.id IS NOT NULL AND pg.deleted_at IS NULL AND pg.is_visible_to_friends) AS p_group_visible,
+           (ph.user_id IS NOT NULL) AS p_hidden
     FROM users v
     LEFT JOIN friend_invites inv
       ON inv.token_hash = ${tokenHash}::text
      AND inv.revoked_at IS NULL AND inv.used_at IS NULL AND inv.expires_at > now()
+    LEFT JOIN task_completions pc ON pc.post_id = ${postId}::uuid
+    LEFT JOIN tasks pt ON pt.id = pc.task_id AND pt.user_id = pc.user_id
+    LEFT JOIN task_groups pg ON pg.id = pt.group_id AND pg.user_id = pt.user_id
+    LEFT JOIN hidden_posts ph ON ph.post_id = pc.post_id AND ph.user_id = v.id
     LEFT JOIN users t ON ${targetCond}
     LEFT JOIN friendships f
       ON LEAST(f.requester_id, f.addressee_id) = LEAST(v.id, t.id)
@@ -154,6 +204,7 @@ export async function resolveAccess(ex: DbExecutor, viewerId: string, target: Ac
         friendship: 'none',
         blockedByTarget: false,
         blockedByViewer: false,
+        ...(isPost ? { post: { exists: false, live: false, taskAlive: false, groupVisible: false, hiddenByViewer: false } } : {}),
       },
       target: null,
       friendship: null,
@@ -161,6 +212,15 @@ export async function resolveAccess(ex: DbExecutor, viewerId: string, target: Ac
     };
   }
   const exists = row.target_id !== null;
+  const post: PostFacts | undefined = isPost
+    ? {
+        exists: row.p_exists && exists,
+        live: row.p_live && exists,
+        taskAlive: row.p_task_alive && exists,
+        groupVisible: row.p_group_visible && exists,
+        hiddenByViewer: row.p_hidden && exists,
+      }
+    : undefined;
   return {
     facts: {
       viewerSocial: row.viewer_social,
@@ -171,6 +231,7 @@ export async function resolveAccess(ex: DbExecutor, viewerId: string, target: Ac
       friendship: friendshipFact(viewerId, row.f_requester, row.f_status),
       blockedByTarget: row.blocked_by_target,
       blockedByViewer: row.blocked_by_viewer,
+      ...(post ? { post } : {}),
     },
     target: exists
       ? {

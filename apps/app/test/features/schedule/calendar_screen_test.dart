@@ -461,6 +461,37 @@ void main() {
       },
     );
 
+    // Spec 009, T033: si algo de lo que se mueve está publicado (o con foto
+    // o intención de publicar), "Esta y las siguientes" avisa antes.
+    for (final social in [true, false]) {
+      pruebaDeVista('editar una recurrente con publicaciones que se mueven '
+          'avisa antes de partir ($social)', (tester) async {
+        final (repo, aperturas) = await _montar(
+          tester,
+          preparar: (r) => r
+            ..anadir('d', 'Vitaminas', diaria: true)
+            ..mueveSocial = social,
+        );
+        await _editarDesdeElMenu(tester, 'Vitaminas');
+        await tester.pumpAndSettle();
+        await elegirAlcance(tester, EditScope.estaYSiguientes);
+        expect(
+          find.byKey(const Key('alcance-aviso-publicaciones')),
+          social ? findsOneWidget : findsNothing,
+        );
+        expect(repo.preguntasSociales.single, (id: 'd', desde: hoy));
+        if (social) {
+          expect(aperturas.editar, isEmpty);
+          await tester.tap(find.byKey(const Key('alcance-continuar')));
+          await tester.pumpAndSettle();
+        }
+        expect(
+          (aperturas.editar.single! as TaskEditRequest).alcance,
+          EditScope.estaYSiguientes,
+        );
+      });
+    }
+
     pruebaDeVista('cancelar el diálogo de alcance no abre el formulario', (
       tester,
     ) async {

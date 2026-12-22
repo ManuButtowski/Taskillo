@@ -318,6 +318,40 @@ App Links de Android (T028): de momento solo el servidor (`/.well-known/assetlin
 `ANDROID_APP_LINK_SHA256`); la app aún no los declara (abierta hasta que haya dominio de producción; ver
 `.claude/informes/008-social-y-privacidad/verificacion.md`), así que el enlace se pega en Añadir amigo.
 
+Timeline y fotos (spec 009): **publicar solo se decide en el alta** (o al revivir) del completado por el `push`
+(`publish` en `TaskCompletionInput`, y solo si el grupo es visible: regla `publicar` de
+`packages/contrato/casos/privacidad.json`, TS `apps/api/src/posts/publish-rule.ts` y Dart
+`lib/domain/social/publish_rule.dart`); después, publicar, retirar, el comentario y la foto van por rutas
+directas `/me/completions/{id}/…` (`apps/api/src/routes/completions.ts`, con red) y el `push` no los toca en una
+fila viva. Cada publicación tiene un `post_id` aleatorio, nuevo en cada publicación; me gusta, comentarios y
+ocultaciones cuelgan de él, y el disparador `trg_task_completions_social` (migración 0008) los borra al retirar
+o republicar y deja sin nada social un completado desmarcado. Borrar la tarea retira sus publicaciones y quita sus
+fotos (conserva comentario y copa). Rutas de publicaciones en `apps/api/src/routes/posts.ts` y
+`apps/api/src/posts/`: pasan por `resolveAccess` con destino publicación y responden el 404 uniforme de la 008.
+Un comentario es idempotente por el `clientId` que manda la app (`POST /posts/{id}/comments`; columna de la
+migración 0010, único por autor y publicación): reenviarlo da 200 con el mismo, y el `clientId` nunca sale en
+una respuesta.
+**Fotos por la API**, nunca con URL de subida: `PUT /me/completions/{id}/photo` con el WebP en el cuerpo (300 000
+bytes como mucho); `apps/api/src/photos/webp.ts` valida la estructura y sanea (quita EXIF, XMP e ICC) antes de
+guardar nada; cuota de 20 en 24 h en `photo_uploads` (0009). El almacenamiento va tras `PhotoStorage`
+(`photos/storage.ts`; R2 por S3 con SigV4 propia en `s3-storage.ts` y `sigv4.ts`, y `memory-storage.ts` en los
+tests: **los tests nunca tocan R2**). `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` y `R2_BUCKET`, las
+cuatro o ninguna (sin ninguna, fotos desactivadas y `photosEnabled: false` en `/me`); `pnpm --filter api r2:check`
+las prueba contra R2 real (fuera de la CI). Lectura con URL prefirmada de 300 s, emitida solo tras el filtro: una
+URL ya emitida sirve hasta caducar, salvo al retirar o desmarcar, que borran el objeto. **Recolección por
+referencias** (`photos/gc.ts`): se borra de R2 y de `photo_objects` todo objeto que ningún completado referencia,
+al momento tras cada cambio y cada 10 minutos dentro de la API (sin cron). Casos compartidos en
+`packages/contrato/casos/fotos.json` y `textos.json` (comentarios: recorte y controles bidireccionales). Bancos:
+`pnpm --filter api bench:timeline` y `timing:404`. App: base local drift v7 (sincronización versión 6), el
+completado social en `apps/app/lib/features/completions/` (compositor de la ficha, sección del completado, hoja,
+historial y fotos pendientes en `pending_photos`, que se suben tras cada sincronización con éxito) y el timeline en
+`apps/app/lib/features/timeline/`. **El timeline no se guarda en disco**: fuentes `…SourceProvider` en memoria con
+el usuario en la clave (como lo social de la 008) y caché de imágenes vaciada al cambiar de sesión
+(`image_cache_guard.dart`). Toda foto firmada se pinta con `SignedPhoto`/`PostPhoto` (`post_photo.dart`), con
+`errorBuilder`, para que la URL no llegue al log. Rutas `/perfil/historial` y `/social/publicaciones/:postId`;
+el timeline es el primer segmento de Social. Comprobación: `specs/009-timeline-y-fotos/quickstart.md` y
+`.claude/informes/009-timeline-y-fotos/verificacion.md`.
+
 CI (`.github/workflows/ci.yml`): en cada PR y push a `main` corre la API (typecheck, tests con
 PostgreSQL 16, build, contrato al día) y la app (modelos generados al día, analyze, test, APK
 debug). Plan B local opcional: `scripts/pre-push.sample` (copiar a `.git/hooks/pre-push`; no está

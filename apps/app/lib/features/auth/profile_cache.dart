@@ -29,10 +29,12 @@ class SharedPreferencesProfileCache implements ProfileCache {
     try {
       // Una copia guardada antes de la spec 008 no lleva los ajustes sociales:
       // se leen apagados (lo más privado) hasta el siguiente GET /me, en vez de
-      // descartar el perfil.
+      // descartar el perfil. Igual con photosEnabled (spec 009): sin él, la foto
+      // no se ofrece hasta el siguiente GET /me.
       return User.fromJson({
         'socialEnabled': false,
         'shareSchedule': false,
+        'photosEnabled': false,
         ...jsonDecode(texto) as Map<String, Object?>,
       });
     } on Object {

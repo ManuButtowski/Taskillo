@@ -132,12 +132,53 @@ class TaskCompletions extends Table {
   /// versión 5 hasta que llega el `pull`.
   TextColumn get cupDate => text().nullable()();
 
+  /// Parte social (spec 009, data-model.md "Base local drift v7"). Comentario
+  /// del servidor o el escrito al completar.
+  TextColumn get comment => text().nullable()();
+
+  /// Momento de la publicación (ms UTC), del servidor; null = no publicado.
+  IntColumn get publishedAt => integer().nullable()();
+
+  /// Id de la publicación ("Ver publicación"), del servidor.
+  TextColumn get postId => text().nullable()();
+
+  /// El completado tiene foto, del servidor.
+  BoolColumn get hasPhoto => boolean().withDefault(const Constant(false))();
+
+  /// Solo local: intención de publicar aún sin respuesta del servidor. Se
+  /// apaga al llegar la fila del servidor (`pull` o resultado del `push`).
+  BoolColumn get publishPending =>
+      boolean().withDefault(const Constant(false))();
+
   IntColumn get version => integer().nullable()();
   IntColumn get serverSeq => integer().nullable()();
   IntColumn get updatedAt => integer().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};
+}
+
+/// Foto de un completado ya comprimida que aún no se ha subido (spec 009,
+/// research R9). Solo local: no se sincroniza y se vacía al cambiar de dueño.
+/// Una por completado (la última sustituye).
+class PendingPhotos extends Table {
+  TextColumn get completionId => text()();
+
+  /// WebP ya comprimido (< 280 000 bytes).
+  BlobColumn get bytes => blob()();
+
+  /// ms desde epoch; a los 7 días se descarta.
+  IntColumn get createdAt => integer()();
+  IntColumn get attempts => integer().withDefault(const Constant(0))();
+
+  /// ms desde epoch: espera tras `429`/`503`.
+  IntColumn get nextAttemptAt => integer().nullable()();
+
+  /// `expired`, `invalid` o `gone`: pendiente de avisar; se borra al avisar.
+  TextColumn get failure => text().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {completionId};
 }
 
 /// Alarmas programadas en el sistema. Solo local: no se sincroniza.
@@ -230,6 +271,7 @@ class CrossIsolateLeases extends Table {
     SyncOutbox,
     SyncState,
     CrossIsolateLeases,
+    PendingPhotos,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -270,9 +312,10 @@ class AppDatabase extends _$AppDatabase {
   /// completados y alarmas programadas. 4: `task_groups.is_visible_in_widget` y
   /// `cross_isolate_leases` (spec 006). 5: `task_completions.points_awarded` y
   /// `cup_date` con su índice (spec 007). 6: `task_groups.is_visible_to_friends`
-  /// y `private_schedule_mode` (spec 008).
+  /// y `private_schedule_mode` (spec 008). 7: parte social del completado y
+  /// `pending_photos` (spec 009).
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   /// La app y el segundo plano de Android comparten la base y pueden abrirla a
   /// la vez (al crearla y tras actualizar). Por eso la creación y la migración
@@ -324,6 +367,17 @@ class AppDatabase extends _$AppDatabase {
       if (from < 6) {
         await m.addColumn(taskGroups, taskGroups.isVisibleToFriends);
         await m.addColumn(taskGroups, taskGroups.privateScheduleMode);
+      }
+      if (from < 7) {
+        // Si la tabla se acaba de crear (desde < 3), ya trae las columnas.
+        if (from >= 3) {
+          await m.addColumn(taskCompletions, taskCompletions.comment);
+          await m.addColumn(taskCompletions, taskCompletions.publishedAt);
+          await m.addColumn(taskCompletions, taskCompletions.postId);
+          await m.addColumn(taskCompletions, taskCompletions.hasPhoto);
+          await m.addColumn(taskCompletions, taskCompletions.publishPending);
+        }
+        await m.createTable(pendingPhotos);
       }
       // Drift la fija después, fuera de la transacción: tiene que confirmarse
       // junto con el esquema.

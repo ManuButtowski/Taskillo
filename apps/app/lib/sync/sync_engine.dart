@@ -83,7 +83,9 @@ class SyncEngine {
   final Map<String, SyncEntityAdapter> _adapters;
   final void Function(String message) _log;
   final int Function() _nowMs;
-  final void Function(SyncRejection rechazo)? _onRejected;
+
+  /// Recibe la cuenta dueña del ciclo con cada rechazo (spec 009, T031).
+  final void Function(String owner, SyncRejection rechazo)? _onRejected;
 
   /// Un solo ciclo a la vez entre todos los motores de Flutter que comparten
   /// la base (spec 006, research R4); dentro del aislado ya lo garantiza
@@ -260,7 +262,13 @@ class SyncEngine {
       }
     });
     rechazos.forEach(_log);
-    avisos.forEach(_onRejected ?? (_) {});
+    final dueno = owner.userId;
+    final aviso = _onRejected;
+    if (dueno != null && aviso != null) {
+      for (final a in avisos) {
+        aviso(dueno, a);
+      }
+    }
   }
 
   // --- pull ---------------------------------------------------------------
@@ -371,7 +379,8 @@ final syncEngineProvider = Provider<SyncEngine>(
     db: ref.watch(appDatabaseProvider),
     outbox: ref.watch(outboxProvider),
     dio: ref.watch(dioProvider),
-    onRejected: (r) => ref.read(syncRejectionsProvider.notifier).add(r),
+    onRejected: (owner, r) =>
+        ref.read(syncRejectionsProvider.notifier).add(owner, r),
     lease: ref.watch(crossIsolateLeaseProvider),
   ),
 );

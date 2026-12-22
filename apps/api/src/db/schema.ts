@@ -282,8 +282,8 @@ export const syncPurgeMarks = pgTable(
 // ---------------------------------------------------------------------------------------------
 // Spec 003 (data-model.md, "Migración 0003"). Hora de reloj: DATE + TIME en la zona del usuario
 // (users.timezone); TIMESTAMPTZ solo en las columnas de servidor y en completed_at.
-// Sin las columnas de FR-014 de la Fase 4 (comment, photo_key, published_at); points_awarded llega
-// con la spec 007 (migración 0006).
+// points_awarded llega con la spec 007 (migración 0006); la parte social del completado (comment,
+// published_at, post_id, photo_key), con la spec 009 (migración 0008).
 
 export const RECURRENCE_TYPES = ['DAILY', 'WEEKLY', 'MONTHLY'] as const;
 export type RecurrenceType = (typeof RECURRENCE_TYPES)[number];
@@ -414,6 +414,15 @@ export const taskCompletions = pgTable(
     // Spec 008 (research R4, FR-019): día, en la zona del perfil, en que el servidor aplicó el alta o
     // el revivir. Lo escribe solo normalize; nunca viene del cliente ni sale en el pull.
     receivedOn: date('received_on', { mode: 'string' }).notNull(),
+    // Spec 009 (data-model.md, research R1 y R2). comment y la intención de publicar llegan del push
+    // solo al dar de alta o revivir; después, por /me/completions/{id}/…. published_at (truncado a ms)
+    // y post_id (aleatorio, nuevo en cada publicación) los fija el servidor; photo_key solo la ruta de
+    // la foto, y nunca sale del servidor (ni al dueño: hasPhoto). Desmarcar los vacía
+    // (trg_task_completions_social, migración 0008).
+    comment: text('comment'),
+    publishedAt: timestamptz('published_at'),
+    postId: uuid('post_id'),
+    photoKey: text('photo_key'),
     createdAt: timestamptz('created_at').notNull().defaultNow(),
     updatedAt: timestamptz('updated_at').notNull().defaultNow(),
     deletedAt: timestamptz('deleted_at'),
@@ -431,12 +440,32 @@ export const taskCompletions = pgTable(
       columns: [t.taskId, t.userId],
       foreignColumns: [tasks.id, tasks.userId],
     }).onDelete('cascade'),
+    // photoObjects se declara más abajo (spec 009); este callback se evalúa después de cargar el módulo.
+    foreignKey({
+      name: 'task_completions_photo_fkey',
+      columns: [t.photoKey],
+      foreignColumns: [photoObjects.key],
+    }).onDelete('restrict'),
     unique('task_completions_task_date_key').on(t.taskId, t.occurrenceDate),
+    unique('task_completions_post_id_key').on(t.postId), // destino de las FK de me gusta, comentarios y ocultaciones
     check('task_completions_version_chk', sql`version >= 1`),
     check('task_completions_points_chk', sql`points_awarded IN (0, 1)`),
+    check(
+      'task_completions_comment_chk',
+      sql`comment IS NULL OR (char_length(comment) BETWEEN 1 AND 200 AND comment = btrim(comment))`,
+    ),
+    check('task_completions_post_chk', sql`(published_at IS NULL) = (post_id IS NULL)`),
+    check(
+      'task_completions_tombstone_social_chk',
+      sql`deleted_at IS NULL OR (published_at IS NULL AND post_id IS NULL AND comment IS NULL AND photo_key IS NULL)`,
+    ),
     index('idx_task_completions_sync').on(t.userId, t.serverSeq),
     index('idx_task_completions_purge').on(t.deletedAt).where(sql`deleted_at IS NOT NULL`),
     index('idx_task_completions_cup_day').on(t.userId, t.cupDate).where(sql`deleted_at IS NULL`),
+    index('idx_task_completions_published')
+      .on(t.userId, t.publishedAt.desc().nullsFirst(), t.postId.desc().nullsFirst())
+      .where(sql`published_at IS NOT NULL`),
+    index('idx_task_completions_photo').on(t.photoKey).where(sql`photo_key IS NOT NULL`),
   ],
 );
 
@@ -548,5 +577,129 @@ export const friendInvites = pgTable(
     check('friend_invites_expires_chk', sql`expires_at > created_at`),
     check('friend_invites_used_chk', sql`used_by IS NULL OR used_at IS NOT NULL`),
     index('idx_friend_invites_inviter').on(t.inviterId).where(sql`revoked_at IS NULL AND used_at IS NULL`),
+  ],
+);
+
+// ---------------------------------------------------------------------------------------------
+// Spec 009 (data-model.md, "Servidor: migración 0008_timeline"; research R1, R5 y R8). Tablas no
+// sincronizables (sin server_seq ni borrado lógico): me gusta, comentarios y ocultaciones van por
+// rutas REST directas; photo_objects es el registro de lo subido al almacenamiento.
+
+/** Comentario del completado (task_completions.comment), en caracteres. */
+export const COMPLETION_COMMENT_MAX = 200;
+/** Comentario de una publicación (post_comments.body), en caracteres. */
+export const POST_COMMENT_MAX = 500;
+/** Foto ya saneada (photo_objects.byte_size). */
+export const PHOTO_MAX_BYTES = 300_000;
+
+// 15. OBJETOS DE FOTO (uno por objeto subido; R5). owner_id pasa a NULL al borrar la cuenta para que
+//     la recolección pueda borrar el objeto. Basura = ningún completado lo referencia y (enlazado
+//     alguna vez, subida fallida o más de 1 hora); task_completions_photo_fkey (RESTRICT) impide
+//     borrar el registro de una foto enlazada.
+export const photoObjects = pgTable(
+  'photo_objects',
+  {
+    key: text('key').primaryKey(),
+    ownerId: uuid('owner_id'),
+    byteSize: integer('byte_size').notNull(),
+    createdAt: timestamptz('created_at').notNull().defaultNow(),
+    linkedAt: timestamptz('linked_at'),
+    uploadFailed: boolean('upload_failed').notNull().default(false),
+  },
+  (t) => [
+    foreignKey({ name: 'photo_objects_owner_fkey', columns: [t.ownerId], foreignColumns: [users.id] }).onDelete(
+      'set null',
+    ),
+    check('photo_objects_key_chk', sql`key ~ '^p/[A-Za-z0-9_-]{22}\\.webp$'`),
+    check('photo_objects_size_chk', sql`byte_size BETWEEN 1 AND 300000`),
+    // idx_photo_objects_owner_created (la cuota antigua) lo quitó la 0009: la cuota va en photo_uploads.
+    index('idx_photo_objects_created').on(t.createdAt),
+  ],
+);
+
+// 15 bis. SUBIDAS DE FOTOS (migración 0009, T025; research R5 "Cuotas"). Una fila por cada subida que
+//     llega a intentarse contra el almacenamiento (validada y reservada), acabe bien, falle o se quede
+//     sin enlazar: la cuota de 20 en 24 h se cuenta aquí y no en photo_objects, cuyas filas borra la
+//     recolección. No guarda la clave de la foto. La recolección purga lo de más de 24 h.
+export const photoUploads = pgTable(
+  'photo_uploads',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+    userId: uuid('user_id').notNull(),
+    createdAt: timestamptz('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({ name: 'photo_uploads_user_fkey', columns: [t.userId], foreignColumns: [users.id] }).onDelete('cascade'),
+    index('idx_photo_uploads_user_created').on(t.userId, t.createdAt),
+  ],
+);
+
+// 16. ME GUSTA (uno por persona y publicación; se borran con la publicación, R8)
+export const postLikes = pgTable(
+  'post_likes',
+  {
+    postId: uuid('post_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    createdAt: timestamptz('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ name: 'post_likes_pkey', columns: [t.postId, t.userId] }),
+    foreignKey({
+      name: 'post_likes_post_fkey',
+      columns: [t.postId],
+      foreignColumns: [taskCompletions.postId],
+    }).onDelete('cascade'),
+    foreignKey({ name: 'post_likes_user_fkey', columns: [t.userId], foreignColumns: [users.id] }).onDelete('cascade'),
+    index('idx_post_likes_user').on(t.userId),
+  ],
+);
+
+// 17. COMENTARIOS DE UNA PUBLICACIÓN (borrar = DELETE, R8). Desde la 0010 (T026) el id público lo genera
+//     el servidor y la idempotencia del cliente va por client_id con ámbito (post_id, user_id, client_id):
+//     un id del cliente con ámbito global era un oráculo de existencia (QA bloque 3, hallazgo 1).
+export const postComments = pgTable(
+  'post_comments',
+  {
+    id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+    clientId: uuid('client_id').notNull(),
+    postId: uuid('post_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    body: text('body').notNull(),
+    createdAt: timestamptz('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({
+      name: 'post_comments_post_fkey',
+      columns: [t.postId],
+      foreignColumns: [taskCompletions.postId],
+    }).onDelete('cascade'),
+    foreignKey({ name: 'post_comments_user_fkey', columns: [t.userId], foreignColumns: [users.id] }).onDelete(
+      'cascade',
+    ),
+    check('post_comments_body_chk', sql`char_length(body) BETWEEN 1 AND 500 AND body = btrim(body)`),
+    index('idx_post_comments_post').on(t.postId, t.createdAt, t.id),
+    unique('post_comments_client_key').on(t.postId, t.userId, t.clientId),
+    index('idx_post_comments_user').on(t.userId),
+  ],
+);
+
+// 18. PUBLICACIONES OCULTAS (por quien mira; sin deshacer, R8)
+export const hiddenPosts = pgTable(
+  'hidden_posts',
+  {
+    userId: uuid('user_id').notNull(),
+    postId: uuid('post_id').notNull(),
+    createdAt: timestamptz('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ name: 'hidden_posts_pkey', columns: [t.userId, t.postId] }),
+    foreignKey({ name: 'hidden_posts_user_fkey', columns: [t.userId], foreignColumns: [users.id] }).onDelete(
+      'cascade',
+    ),
+    foreignKey({
+      name: 'hidden_posts_post_fkey',
+      columns: [t.postId],
+      foreignColumns: [taskCompletions.postId],
+    }).onDelete('cascade'),
   ],
 );
