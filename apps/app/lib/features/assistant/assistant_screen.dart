@@ -6,6 +6,9 @@ import '../../domain/occurrences/local_date.dart';
 import '../../shared/confirmar_salida.dart';
 import '../../shared/ui/app_icons.dart';
 import '../../shared/ui/app_notice.dart';
+
+import 'package:go_router/go_router.dart';
+
 import '../tasks/tasks_providers.dart';
 import '../tasks/tasks_repository.dart';
 import 'assistant_card.dart';
@@ -74,6 +77,25 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
   }
 
   void _cerrar() => Navigator.of(context).maybePop();
+
+  /// Abre el formulario completo con todo lo de la tarjeta. Si allí se crea la
+  /// tarea, el asistente se cierra; si se cancela, vuelve con el texto y los
+  /// cambios intactos.
+  Future<void> _masOpciones() async {
+    final d = ref.read(assistantDraftProvider);
+    final mensajes = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    final creada = await context.push<bool>(
+      '/tareas/nueva',
+      extra: d.toTaskValues(),
+    );
+    if (creada == true) {
+      mensajes
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('Tarea creada')));
+      if (mounted) navigator.pop(true);
+    }
+  }
 
   /// Crea la tarea con el repositorio de siempre: aparece al momento y se
   /// sincroniza cuando haya red. Un segundo toque mientras se guarda no hace
@@ -154,6 +176,7 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
                     _Ejemplos(onElegir: _usarEjemplo)
                   else ...[
                     const AssistantCard(),
+                    const AssistantNotices(),
                     if (_error case final e?) ...[
                       const SizedBox(height: 12),
                       AppNotice(
@@ -169,6 +192,16 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
                     onPressed: puede ? _crear : null,
                     child: const Text('Crear tarea'),
                   ),
+                  if (!vacio)
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: TextButton.icon(
+                        key: const Key('asistente-mas-opciones'),
+                        onPressed: _creando ? null : _masOpciones,
+                        icon: const Icon(AppIcons.edit),
+                        label: const Text('Más opciones'),
+                      ),
+                    ),
                   if (!vacio && !d.canCreate)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
