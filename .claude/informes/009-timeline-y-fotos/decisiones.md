@@ -108,6 +108,14 @@ de desplegar (T024).
 - **Una caída de R2 gasta cuota**: las subidas fallidas cuentan (T025), así que reintentos durante una caída
   pueden agotar las 20 del día. Lo limitan el `Retry-After` que respeta la app y el 10/min; se prefiere al
   riesgo de coste.
+- **Volver a ocultar una publicación ya oculta da 204** (QA de cierre, leve 2; 2026-12-22): `POST /posts/{id}/hide`
+  es idempotente (contrato §4), así que quien la ocultó distingue esa publicación de una que no existe. Solo
+  revela algo que ya sabe: que él mismo la ocultó; el 404 uniforme sigue en el detalle, los me gusta y los
+  comentarios.
+- **Una publicación oculta vuelve a salir si su autor la retira y la publica de nuevo** (QA de cierre, leve 3;
+  2026-12-22): ocultar cuelga del `post_id`, y publicar de nuevo da otro (research R2), así que la nueva no
+  está oculta. Es el precio de que retirar borre de verdad me gusta, comentarios y ocultaciones; para no verla
+  más queda bloquear al autor.
 - **Rastro de subidas**: `photo_uploads` guarda quién subió y cuándo durante 24 h (sin clave ni contenido);
   se borra con la cuenta.
 - **Partir una recurrente retira las publicaciones de los completados que se mueven** (con aviso en el
