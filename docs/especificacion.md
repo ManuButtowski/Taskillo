@@ -194,7 +194,7 @@ Cada módulo indica la fase en la que entra.
 - **Voz:** reconocimiento nativo del sistema (Android SpeechRecognizer; en PC, el dictado del sistema operativo). Coste 0 €.
 - **Interpretación en dos pasos:**
   1. **Parser local.** Código de la propia app que reconoce frases típicas sin IA: "mañana", "el día 27", "de 9 a 9:30", "los lunes y jueves", "entre semana", "en Gimnasio". Las convierte en fecha, hora, duración, recurrencia y grupo. Es gratis, instantáneo y funciona sin internet. Hay librerías de este tipo, como `chrono-node` en JavaScript. Como la app es Flutter, el parser se escribe en Dart con las reglas más comunes en español (o se usa una librería Dart equivalente si hay una madura), en un paquete propio con muchos tests.
-  2. **LLM de respaldo.** Solo si el parser no entiende la frase. Se pide al modelo una salida JSON con los mismos campos.
+  2. **LLM de respaldo.** Solo si el parser no entiende la frase. Se pide al modelo una salida JSON con los mismos campos. ✅ **DECIDIDO (2026-12-22):** queda fuera de la spec 010; llegaría, con `assistant_llm_opt_in`, en una spec propia.
 - **Aviso de privacidad:** en el paso 2 el texto de la frase sale del dispositivo hacia un tercero. El usuario debe activarlo de forma explícita en ajustes, con una explicación clara, y puede usar el asistente solo con el parser local. Las capas gratuitas de los LLM pueden cambiar o desaparecer, así que el asistente debe funcionar sin ellas.
 - **Confirmación:** se muestra una tarjeta con la tarea interpretada, editable, y se crea con un toque. Avisa si la fecha ya pasó o si se solapa con otra tarea.
 
