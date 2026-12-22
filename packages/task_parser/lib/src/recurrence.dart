@@ -44,7 +44,7 @@ const _fin = r'(?![a-z0-9])';
 const _coma = r'(?:\s*,\s*|\s+)';
 const _cadaMes = r'(?:cada\s+(?:1\s+|un\s+)?mes|todos\s+los\s+meses)';
 final String _wd = '(?:${weekdayNumbers.keys.join('|')})';
-final String _mes = '(?:${monthNumbers.keys.join('|')})';
+final String _mes = monthPattern;
 final String _num = '(?:\\d{1,4}|$wordNumberPattern)';
 
 final RegExp _diaria = RegExp(

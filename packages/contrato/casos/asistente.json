@@ -357,6 +357,24 @@
     { "categoria": "repeticion", "frase": "gimnasio lunes miércoles y viernes de 7 a 8 de la tarde", "esperado": { "titulo": "Gimnasio", "hora": "19:00", "duracion": 60, "repeticion": { "tipo": "weekly", "dias": [1, 3, 5], "inicio": "2026-12-23" } } },
     { "categoria": "repeticion", "frase": "yoga martes jueves sábado", "esperado": { "titulo": "Yoga", "repeticion": { "tipo": "weekly", "dias": [2, 4, 6], "inicio": "2026-12-22" } } },
     { "categoria": "repeticion", "frase": "los lunes miércoles viernes natación a las 8", "esperado": { "titulo": "Natación", "hora": "08:00", "repeticion": { "tipo": "weekly", "dias": [1, 3, 5], "inicio": "2026-12-23" } } },
-    { "categoria": "repeticion", "frase": "clase lunes, miércoles viernes", "esperado": { "titulo": "Clase", "repeticion": { "tipo": "weekly", "dias": [1, 3, 5], "inicio": "2026-12-23" } } }
+    { "categoria": "repeticion", "frase": "clase lunes, miércoles viernes", "esperado": { "titulo": "Clase", "repeticion": { "tipo": "weekly", "dias": [1, 3, 5], "inicio": "2026-12-23" } } },
+    { "categoria": "fecha", "frase": "cumple el 3 de sept", "esperado": { "titulo": "Cumple", "fecha": "2027-09-03" } },
+    { "categoria": "fecha", "frase": "cumple el 3 de sep.", "esperado": { "titulo": "Cumple", "fecha": "2027-09-03" } },
+    { "categoria": "fecha", "frase": "cumple el 3 de set", "esperado": { "titulo": "Cumple", "fecha": "2027-09-03" } },
+    { "categoria": "fecha", "frase": "cena el 5 de dic", "esperado": { "titulo": "Cena", "fecha": "2027-12-05" } },
+    { "categoria": "fecha", "frase": "viaje el 10 de ene.", "esperado": { "titulo": "Viaje", "fecha": "2027-01-10" } },
+    { "categoria": "fecha", "frase": "dentista el 3 de feb", "esperado": { "titulo": "Dentista", "fecha": "2027-02-03" } },
+    { "categoria": "fecha", "frase": "reunión el 3 de mar", "esperado": { "titulo": "Reunión", "fecha": "2027-03-03" } },
+    { "categoria": "fecha", "frase": "examen el 1 de abr", "esperado": { "titulo": "Examen", "fecha": "2027-04-01" } },
+    { "categoria": "fecha", "frase": "pagar el 15 de may", "esperado": { "titulo": "Pagar", "fecha": "2027-05-15" } },
+    { "categoria": "fecha", "frase": "fiesta el 24 de jun.", "esperado": { "titulo": "Fiesta", "fecha": "2027-06-24" } },
+    { "categoria": "fecha", "frase": "cita el 8 de jul", "esperado": { "titulo": "Cita", "fecha": "2027-07-08" } },
+    { "categoria": "fecha", "frase": "vuelo el 20 de ago", "esperado": { "titulo": "Vuelo", "fecha": "2027-08-20" } },
+    { "categoria": "fecha", "frase": "boda el 2 de oct", "esperado": { "titulo": "Boda", "fecha": "2027-10-02" } },
+    { "categoria": "fecha", "frase": "examen el 9 de nov", "esperado": { "titulo": "Examen", "fecha": "2027-11-09" } },
+    { "categoria": "fecha", "frase": "cumple el 3 de sept de 2027", "esperado": { "titulo": "Cumple", "fecha": "2027-09-03" } },
+    { "categoria": "fecha", "frase": "viaje del 3 al 5 de sept", "esperado": { "titulo": "Viaje del 3 al 5 de sept", "fecha": "2027-09-03" } },
+    { "categoria": "fecha", "frase": "revisar el 31 de feb", "esperado": { "titulo": "Revisar el 31 de feb", "avisos": ["nonexistent_date"] } },
+    { "categoria": "trampa", "frase": "un mar de dudas", "esperado": { "titulo": "Un mar de dudas" } }
   ]
 }

@@ -17,6 +17,23 @@ const monthNumbers = <String, int>{
   'noviembre': 11, 'diciembre': 12,
 };
 
+/// Abreviaturas de los meses, con o sin punto («3 de sept.», «5 de dic»).
+const monthAbbreviations = <String, int>{
+  'ene': 1, 'feb': 2, 'mar': 3, 'abr': 4, 'may': 5, 'jun': 6, 'jul': 7, //
+  'ago': 8, 'sept': 9, 'sep': 9, 'set': 9, 'oct': 10, 'nov': 11, 'dic': 12,
+};
+
+/// Mes por su nombre o abreviatura (con o sin punto), ya normalizado.
+int? monthOf(String s) {
+  final t = s.endsWith('.') ? s.substring(0, s.length - 1) : s;
+  return monthNumbers[t] ?? monthAbbreviations[t];
+}
+
+/// Alternación de regex con los meses: nombres completos y abreviaturas (estas
+/// con un punto opcional).
+final String monthPattern =
+    '(?:${monthNumbers.keys.join('|')}|(?:${monthAbbreviations.keys.join('|')})\\.?)';
+
 /// ¿Es el límite de una repetición («hasta el 30 de junio»)?
 enum DateBound { none, from, until }
 
@@ -71,7 +88,7 @@ class WeekdayMention {
 // ---- Patrones -------------------------------------------------------------
 
 final String _wd = '(?:${weekdayNumbers.keys.join('|')})';
-final String _mes = '(?:${monthNumbers.keys.join('|')})';
+final String _mes = monthPattern;
 final String _num = '(?:\\d{1,4}|$wordNumberPattern)';
 const _lb = r'(?<![a-z0-9./:-])';
 const _bound = r'(hasta|desde|a\s+partir\s+del?)\s+(?:el\s+)?';
@@ -248,7 +265,7 @@ List<DateMatch> findDates(String norm, String today) {
   // el 3 de marzo [de 2025]; «lunes 3 de marzo»
   for (final m in _diaMesTexto.allMatches(norm)) {
     final d = numberValue(m.group(3)!);
-    final mes = monthNumbers[m.group(4)!]!;
+    final mes = monthOf(m.group(4)!)!;
     if (d == null || d < 1 || d > 31) continue;
     var fin = m.end;
     int? anio;
@@ -347,7 +364,7 @@ List<DateMatch> findDates(String norm, String today) {
   // del 3 al 5 de marzo, del lunes al viernes: el primer día
   for (final m in _rangoMes.allMatches(norm)) {
     final d = int.parse(m.group(1)!);
-    final mes = monthNumbers[m.group(2)!]!;
+    final mes = monthOf(m.group(2)!)!;
     if (d < 1 || d > 31) continue;
     final y = m.group(3) == null ? null : int.parse(m.group(3)!);
     final r = y == null
