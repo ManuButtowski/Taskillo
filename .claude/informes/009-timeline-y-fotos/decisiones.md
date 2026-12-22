@@ -124,3 +124,23 @@ de desplegar (T024).
   cuenta (es otra sesión). Los de fotos descartadas no se consumen si la sesión cambió antes de leerlos y
   salen en una pasada posterior de su cuenta (T031).
 - La deuda S2 sigue en `sync/*` (las rutas nuevas llevan `requireLiveSession`).
+
+## Cierre de la spec (2026-12-22)
+
+Spec **cerrada con condiciones**: QA de cierre en PASS (medio y leves corregidos en `3d4e0b0`, `50cde42` y
+`e0a8ae8`) y todas las tareas hechas salvo la T024 de Manuel, que queda abierta:
+
+- `pnpm --filter api r2:check` con las credenciales reales y revisión de los límites de la capa gratuita de R2.
+- Móvil real: escenarios A y G; SC-004 con cronómetro; SC-005 en la app; TalkBack en las pantallas nuevas.
+- `/security-audit` (modo guía) sobre la subida de fotos, la firma y las rutas de publicaciones, o dentro de la
+  auditoría completa previa al primer despliegue.
+- Resultado en `.claude/informes/009-timeline-y-fotos/verificacion-manual.md`.
+
+**Residuos aceptados** (detalle en las filas anteriores): validación WebP sin decodificar; zona aproximada del
+autor deducible; comentarios de un ex amigo; dos dispositivos completando la misma ocurrencia; límites de
+comentarios en memoria; una caída de R2 gasta cuota; volver a ocultar da 204; la oculta vuelve con otro
+`post_id` al publicar de nuevo; rastro `photo_uploads` 24 h; partir una recurrente retira publicaciones; avisos
+en vuelo al cambiar de sesión; deuda S2 en `sync/*`.
+
+**Despliegue**: la API antes que la app. Migraciones 0008, 0009 y 0010. Variables `R2_*` en el `.env` del VPS.
+Revisar `RANKING_LATE_DAYS` (7), `DAILY_CUP_CAP` (20) y `ANDROID_APP_LINK_SHA256`. Ver `deploy/README.md`.
