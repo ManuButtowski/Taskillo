@@ -106,7 +106,24 @@ publicado) -> PostgreSQL en Neon`. Todo con `deploy/docker-compose.prod.yml`. Lo
    - La página `/invitacion` y `/.well-known/assetlinks.json` salen por el mismo dominio de la API
      (`PUBLIC_BASE_URL`); Caddy no necesita cambios.
 
-   Fotos (spec 009, en desarrollo; el resto del despliegue de la 009 lo completa su T022):
+   Timeline y fotos (spec 009):
+
+   - **Orden de despliegue: la API antes que la app.** La app nueva (base local 7, sincronización
+     versión 6) espera `comment`, `publishedAt`, `postId` y `hasPhoto` en los completados,
+     `photosEnabled` en `/me` y las rutas `/me/completions/…`, `/timeline` y `/posts/…`; una API antigua no
+     los tiene. Una app de la 008 con la API nueva sigue sincronizando (sus modelos de completados y de
+     `/me` ignoran los campos que no conocen), pero no publica ni ve el timeline.
+   - Las migraciones `0008_timeline.sql`, `0009_photo_uploads.sql` y `0010_comment_client_id.sql` (las
+     aplica `dist/migrate.js`, sin pasos manuales, cada una en su transacción) añaden a `task_completions`
+     `comment`, `published_at`, `post_id` y `photo_key` (sin valor por defecto: ninguna fila existente cambia
+     de versión), el disparador `trg_task_completions_social` y las tablas `photo_objects`, `photo_uploads`,
+     `post_likes`, `post_comments` y `hidden_posts`. Necesitan PostgreSQL 13 o superior
+     (`gen_random_uuid()` sin extensiones), que Neon ya cumple.
+   - La recolección de fotos sin referencia corre dentro de la API (al momento tras cada cambio y cada
+     10 minutos): no hay cron ni servicio aparte. Si la API está parada, tampoco borra.
+   - Caddy ya admite cuerpos de 2 MiB; la subida de una foto es de 300 000 bytes como mucho.
+
+   Fotos (spec 009):
 
    - `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` y `R2_BUCKET` (`taskillo-assets`): Cloudflare
      R2, compatible con S3. Son **secretos del `.env` del VPS** (no de GitHub Actions) y van las cuatro o
@@ -114,8 +131,13 @@ publicado) -> PostgreSQL en Neon`. Todo con `deploy/docker-compose.prod.yml`. Lo
      funciona igual. El token de R2 tiene permiso de lectura y escritura **solo** en ese bucket, y el bucket
      sigue **sin acceso público** y sin CORS (la app no es un navegador): las fotos se leen con URLs
      prefirmadas de corta duración que emite la API.
-   - Antes de desplegar: `pnpm --filter api r2:check` con esas variables (sube, lee y borra un objeto de
-     prueba) y revisar los límites de la capa gratuita de R2.
+   - Antes de desplegar: `pnpm --filter api r2:check` con esas variables (sube un WebP de prueba, firma una URL,
+     la lee, borra el objeto y comprueba que la URL ya no sirve) y revisar los límites de la capa gratuita
+     de R2 (10 GB y las operaciones de clase A y B; 20 fotos de 300 KB por usuario y día quedan lejos). Es
+     la T024 de la 009, de Manuel.
+   - Las fotos se suben **a través de la API** (validadas y saneadas antes de guardarlas) y se leen con URLs
+     prefirmadas de 300 s. Una URL ya emitida sirve hasta caducar, salvo al retirar o desmarcar, que borran
+     el objeto.
 
    Variables opcionales de los avisos a Android (FCM): `FCM_PROJECT_ID`, `FCM_CLIENT_EMAIL` y
    `FCM_PRIVATE_KEY`. Son **secretos del `.env` del VPS** (no de GitHub Actions) y van las tres o

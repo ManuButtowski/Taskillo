@@ -178,7 +178,7 @@ Cada módulo indica la fase en la que entra.
   - Al completar desde la ficha de la tarea hay una casilla "Publicar en el timeline", solo disponible si el grupo es visible.
   - ✅ **DECIDIDO (2026-11-24):** la casilla viene desmarcada por defecto. Completar con un toque desde la lista, el widget o la notificación nunca publica.
   - Una vez publicada, el completado muestra un indicador visible (icono de timeline) en la lista, el historial y la ficha, para saber de un vistazo qué está publicado.
-  - Se puede publicar o retirar una publicación después, desde el historial de completados. Retirarla oculta también sus comentarios y me gusta.
+  - Se puede publicar o retirar una publicación después, desde el historial de completados. Retirarla borra sus comentarios, sus me gusta y la foto (spec 009, con aviso antes de confirmar).
   - Si el grupo deja de ser visible, sus publicaciones dejan de mostrarse a los amigos.
 - **Timeline:** publicaciones de amigos en orden cronológico, con avatar, nombre, tarea, grupo, hora, comentario y foto.
 - **Me gusta y comentarios (✅ DECIDIDO 2026-11-24):** en cada publicación, los amigos que pueden verla pueden dar o quitar un me gusta (uno por persona) y escribir comentarios.
@@ -211,7 +211,7 @@ Cada módulo indica la fase en la que entra.
 | **Backend** | **TypeScript** sobre Node.js, con el framework **Hono** | ✅ **DECIDIDO** |
 | **Acceso a datos** | Drizzle ORM con migraciones SQL versionadas | ✅ **DECIDIDO** |
 | **Base de datos** | **Neon** (PostgreSQL gestionado, capa gratuita) | ✅ **DECIDIDO** |
-| **Fotos** | **Cloudflare R2** con URLs prefirmadas | ✅ **DECIDIDO** |
+| **Fotos** | **Cloudflare R2**: se suben a través de la API y se leen con URLs prefirmadas de 300 s (spec 009) | ✅ **DECIDIDO** |
 | **Autenticación** | Propia: Argon2id + token de acceso JWT corto + refresh token rotativo | ✅ **DECIDIDO** |
 | **Correo transaccional** | **SMTP de IONOS** desde `no-reply@devkomp.es`; Resend como alternativa tras la misma interfaz; Mailpit en desarrollo | ✅ **DECIDIDO** (2026-11-25) |
 | **Push de datos a Android** | Firebase Cloud Messaging (gratis) | Fase 2 |
@@ -242,7 +242,12 @@ La v1.0 proponía Svelte + Tauri (PC) + Capacitor (móvil) + Kotlin + Swift: cin
 
 - **TypeScript + Hono + Drizzle** (✅ **DECIDIDO 2026-11-24**). Hono es ligero y corre igual en Node.js (Docker, VPS) que en entornos serverless. Así el MVP no ata a ningún proveedor.
 - **Contrato de API en OpenAPI**, generado a partir de los esquemas de validación (Zod). De ahí se generan los clientes para la app.
-- **Fotos:** el cliente pide una URL prefirmada al backend y sube directamente a R2. En la base de datos solo se guarda la clave del objeto.
+- **Fotos** (✅ **cambiado por la spec 009**, research R3 y R4 de `specs/009-timeline-y-fotos/`):
+  - **Subida a través de la API**, no con URL prefirmada: `PUT /me/completions/{id}/photo` con el WebP en el cuerpo (hasta 300 000 bytes). Antes de guardar nada, la API valida la estructura WebP byte a byte (sin animación, de 1 a 4096 px por lado) y la sanea (quita EXIF, XMP e ICC: ninguna ubicación ni dato de cámara llega a guardarse). Así ninguna foto inválida llega a R2 y nadie puede subir ficheros grandes con una URL de subida (R2 no limita el tamaño de un `PUT` prefirmado).
+  - **Lectura con URL prefirmada de 300 s**, firmada en la API (cálculo local, sin llamar a R2) y solo tras pasar el filtro de privacidad (§5.5). El bucket no tiene acceso público.
+  - En la base solo se guarda la clave del objeto (`p/<22 caracteres aleatorios>.webp`, sin id de usuario ni fecha), registrada en `photo_objects` (§5.2).
+  - El almacenamiento va tras una interfaz propia (`PhotoStorage`: R2 por S3 con la firma SigV4 escrita en el proyecto, y uno en memoria para los tests). Sin las variables `R2_*`, las fotos quedan desactivadas y todo lo demás funciona.
+  - Una foto se borra de R2 cuando ningún completado la referencia (recolección por referencias, al momento tras cada cambio y cada 10 minutos), sea cual sea el camino: retirar, desmarcar, sustituir, borrar la tarea o la cuenta.
 - ✅ **DECIDIDO (2026-11-24) — backend en TypeScript**, el más rápido de iterar con Claude Code. Los modelos Dart de la app Flutter se generan desde el contrato OpenAPI, para que cliente y servidor no se desincronicen.
 
 ### 4.4. Infraestructura a 0 €
@@ -258,7 +263,7 @@ La v1.0 proponía Svelte + Tauri (PC) + Capacitor (móvil) + Kotlin + Swift: cin
   - Flujo: al fusionar en `main` (o al publicar versión), Actions construye la imagen Docker de la API, la publica en GitHub Container Registry, entra por SSH en el VPS y ejecuta `docker compose pull && docker compose up -d`. Las migraciones de Drizzle se aplican en ese paso.
   - Plan B si se agotan los minutos gratuitos: el mismo script de despliegue se lanza a mano desde el PC.
 - **Valorado y descartado:** Render (se duerme) y Cloudflare Workers (el plan gratuito limita el CPU por petición a unos 10 ms y Argon2id tarda bastante más).
-- **Fotos:** Cloudflare R2 (10 GB gratis, salida de datos sin coste). Límites a revisar al empezar la Fase 2.
+- **Fotos:** Cloudflare R2 (10 GB gratis, salida de datos sin coste). Como mucho 20 fotos de 300 KB por usuario cada 24 horas (spec 009); los límites de la capa gratuita se revisan antes de desplegar la 009 (T024).
 - **Portabilidad:** R2 se puede sustituir por almacenamiento local o MinIO (compatible S3) sin tocar el código, y Neon por el PostgreSQL del VPS con `pg_dump`.
 - **Correo:** buzón `no-reply@devkomp.es` en el SMTP de IONOS. Antes de enviar a otras personas hay que comprobar que `devkomp.es` tiene SPF, DKIM y DMARC bien configurados, para que los correos no acaben en spam.
 
@@ -437,9 +442,11 @@ CREATE TABLE task_completions (
     occurrence_date  DATE NOT NULL,                  -- fecha original de la ocurrencia
     completed_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
     points_awarded   SMALLINT NOT NULL DEFAULT 0,    -- Fase 3: lo decide el servidor
-    comment          TEXT,                           -- Fase 4
-    photo_key        TEXT,                           -- Fase 4, clave en R2
-    published_at     TIMESTAMPTZ,                    -- Fase 4: NULL = no publicado en el timeline
+    comment          TEXT,                           -- spec 009: 1..200, recortado; NULL = sin comentario
+    photo_key        TEXT REFERENCES photo_objects(key) ON DELETE RESTRICT,  -- spec 009, clave en R2
+    published_at     TIMESTAMPTZ,                    -- spec 009: NULL = no publicado en el timeline
+    post_id          UUID UNIQUE,                    -- spec 009: id aleatorio de la publicación, nuevo en
+                                                     -- cada publicación; NULL si y solo si published_at NULL
     received_on      DATE NOT NULL,                  -- spec 008: día (zona del perfil) en que el servidor
                                                      -- aplicó el alta o el revivir (FR-019)
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -497,26 +504,57 @@ CREATE TABLE friend_invites (
 CREATE INDEX idx_friend_invites_inviter ON friend_invites(inviter_id)
     WHERE revoked_at IS NULL AND used_at IS NULL;
 
--- 9. ME GUSTA EN PUBLICACIONES (Fase 4)
+-- 9. ME GUSTA EN PUBLICACIONES (como quedó en la spec 009, migración 0008)
+-- Cuelgan de la publicación (post_id), no del completado: retirar o republicar cambia post_id y el
+-- disparador trg_task_completions_social borra sus me gusta, comentarios y ocultaciones.
 CREATE TABLE post_likes (
-    completion_id  UUID NOT NULL REFERENCES task_completions(id) ON DELETE CASCADE,
-    user_id        UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
-    PRIMARY KEY (completion_id, user_id)              -- un me gusta por persona
+    post_id     UUID NOT NULL REFERENCES task_completions(post_id) ON DELETE CASCADE,
+    user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (post_id, user_id)                   -- un me gusta por persona
 );
 
--- 10. COMENTARIOS EN PUBLICACIONES (Fase 4)
+-- 10. COMENTARIOS EN PUBLICACIONES (spec 009, migraciones 0008 y 0010)
+-- Sin deleted_at: no se sincronizan, borrar es DELETE (el texto desaparece de verdad).
 CREATE TABLE post_comments (
-    id             UUID PRIMARY KEY,
-    completion_id  UUID NOT NULL REFERENCES task_completions(id) ON DELETE CASCADE,
-    user_id        UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    body           VARCHAR(500) NOT NULL,
-    created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
-    deleted_at     TIMESTAMPTZ
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),  -- id público; lo genera el servidor
+    client_id   UUID NOT NULL,                       -- idempotencia del cliente; nunca sale en una respuesta
+    post_id     UUID NOT NULL REFERENCES task_completions(post_id) ON DELETE CASCADE,
+    user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    body        TEXT NOT NULL CHECK (char_length(body) BETWEEN 1 AND 500 AND body = btrim(body)),
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (post_id, user_id, client_id)
 );
-CREATE INDEX idx_post_comments_completion ON post_comments(completion_id, created_at);
-CREATE INDEX idx_completions_published ON task_completions(user_id, published_at DESC)
-    WHERE published_at IS NOT NULL AND deleted_at IS NULL;
+CREATE INDEX idx_post_comments_post ON post_comments(post_id, created_at, id);
+CREATE INDEX idx_task_completions_published ON task_completions(user_id, published_at DESC, post_id DESC)
+    WHERE published_at IS NOT NULL;
+
+-- 11. PUBLICACIONES OCULTAS (spec 009): "Ocultar publicación" solo para quien la oculta
+CREATE TABLE hidden_posts (
+    user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    post_id     UUID NOT NULL REFERENCES task_completions(post_id) ON DELETE CASCADE,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (user_id, post_id)
+);
+
+-- 12. FOTOS (spec 009): registro de cada objeto subido a R2 (va antes que task_completions en la
+-- migración). La recolección borra de R2 y de aquí los que ningún completado referencia.
+CREATE TABLE photo_objects (
+    key            TEXT PRIMARY KEY CHECK (key ~ '^p/[A-Za-z0-9_-]{22}\.webp$'),
+    owner_id       UUID REFERENCES users(id) ON DELETE SET NULL,  -- sobrevive a la cuenta para borrar el objeto
+    byte_size      INTEGER NOT NULL CHECK (byte_size BETWEEN 1 AND 300000),
+    created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+    linked_at      TIMESTAMPTZ,
+    upload_failed  BOOLEAN NOT NULL DEFAULT FALSE
+);
+
+-- 13. SUBIDAS DE FOTOS (spec 009, migración 0009): la cuota de 20 en 24 h; sin clave de la foto
+CREATE TABLE photo_uploads (
+    id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_photo_uploads_user_created ON photo_uploads(user_id, created_at);
 ```
 
 **Notas sobre el esquema:**
@@ -524,6 +562,11 @@ CREATE INDEX idx_completions_published ON task_completions(user_id, published_at
 - **Grupo del completado.** La v1.0 copiaba `group_id` en cada completado. Lo quito: el grupo se obtiene de la tarea. ✅ **DECIDIDO (2026-11-24):** si una tarea cambia de grupo, sus copas pasadas pasan al grupo nuevo.
 - **Racha.** (Spec 007) La racha no se guarda: se deriva al leer de los totales de copas por día y del historial de la meta diaria (tabla `streak_goals`), sin proceso diario. Los campos de racha y `daily_streak_goal` que aparecían en el bloque de `users` de la Fase 3 se han retirado de ese bloque: los sustituye ese historial.
 - **Lo social (spec 008).** `users.social_enabled`, `users.share_schedule`, `task_groups.is_visible_to_friends` y `task_groups.private_schedule_mode` no existían antes de la 008 (las crea la migración 0007, todas apagadas o `BUSY` por defecto). La privacidad de un grupo se cambia por `PATCH /groups/{id}/privacy` con red; el `push` de la sincronización ignora esos dos campos. Las tablas `friendships`, `user_blocks` y `friend_invites` no viajan por `/sync`: todo lo social va por rutas REST directas.
+- **El timeline (spec 009).** Lo decidió la 009 (`specs/009-timeline-y-fotos/data-model.md`, migraciones `0008_timeline`, `0009_photo_uploads` y `0010_comment_client_id`):
+  - Publicar solo se decide al dar de alta (o revivir) el completado por la sincronización, y solo si el grupo es visible. Después, publicar, retirar, el comentario y la foto van por rutas REST directas (`/me/completions/{id}/…`), con red; el `push` no los toca en una fila viva.
+  - Desmarcar (borrado lógico) deja el completado sin nada social (comprobación `task_completions_tombstone_social_chk` y disparador `trg_task_completions_social`). Borrar la tarea retira sus publicaciones y quita sus fotos, pero conserva el comentario y la copa.
+  - Los me gusta, comentarios y ocultaciones cuelgan de `post_id`: retirar y volver a publicar da una publicación nueva sin nada de la anterior.
+  - Borrar la cuenta lo borra todo en cascada; sus fotos quedan sin referencia y las borra la recolección.
 - **Movimientos.** Una ocurrencia movida conserva su `occurrence_date` original en el completado, así el vínculo con la plantilla no se rompe.
 
 ### 5.3. Cálculo de ocurrencias
@@ -560,7 +603,14 @@ Cuando el usuario A pide el cuadrante del amigo B para la fecha D:
    - Grupo no visible y `HIDDEN` → no se incluye.
    - Tarea sin grupo → se trata como no visible y `BUSY`. ✅ **DECIDIDO 2026-11-24** (lo más privado por defecto).
 3. El timeline solo devuelve completados con `published_at` no nulo, no borrados y de grupos visibles en ese momento. Dar me gusta, comentar o leer comentarios exige pasar el mismo filtro sobre la publicación. Los rankings de amigos suman todas las copas, pero el desglose por grupo solo incluye grupos visibles; el resto se devuelve como un total "Otros" sin `group_id`, nombre ni color.
-4. Las fotos de completados se sirven con URLs prefirmadas de corta duración, solo tras pasar este filtro.
+4. Las fotos de completados se sirven con URLs prefirmadas de corta duración (300 s), solo tras pasar este filtro.
+
+**Cómo quedó en la spec 009** (research R5 a R8 de `specs/009-timeline-y-fotos/`):
+
+- **Acceso a una publicación.** Todas las rutas `/posts/{postId}/…` (ver, me gusta, comentarios, ocultar) pasan por la misma decisión de acceso de la 008 (`resolveAccess` con destino publicación, en una sola sentencia): lo social de quien llama encendido, el autor existe, tiene lo social encendido y no hay bloqueo en ningún sentido, son amigos aceptados, la publicación está viva, la tarea existe y su grupo es visible, y quien llama no la ocultó. El autor ve siempre su propia publicación viva. Cualquier otro caso es el **404 uniforme** de la 008. El `postId` es aleatorio y no dice nada del completado, la tarea ni el grupo.
+- **Comentarios, me gusta y conteos.** Un comentario o un me gusta lo ve quien puede ver la publicación, si su autor tiene lo social encendido y no hay bloqueo en ningún sentido ni con quien mira ni con el dueño de la publicación. Los de alguien que dejó de ser amigo del autor se conservan y los ve quien siga teniendo acceso (M08). `likeCount` y `commentCount` usan la misma regla. Los comentarios muestran el nombre de usuario y el visible, nunca el id, y nunca se dice quién dio me gusta.
+- **URLs de las fotos (300 s).** Al dejar de ser visible una publicación (grupo oculto, amistad rota, bloqueo, lo social apagado), su URL **deja de emitirse** al instante: ninguna respuesta nueva la incluye. Una URL **ya emitida** es un portador y sirve hasta caducar, **como mucho 300 s**. La excepción es retirar la publicación o desmarcar el completado: la recolección borra el objeto de R2 en ese momento y la URL deja de servir aunque no haya caducado (si R2 no responde, como mucho hasta su caducidad). Así se precisa la letra de US2-4 y SC-003 de la 009 (QA del bloque 3, leve 6).
+- **Salida estricta**, como en la 008: cada respuesta con datos de otra persona se valida con un esquema cerrado y un campo de más es un 500. Los tests revisan el cuerpo HTTP en bruto (oráculo): ni ids de completado, tarea o grupo, ni notas, zona, correo ni la clave suelta de una foto.
 
 Los tests de QA comprueban el **cuerpo de la respuesta HTTP**, no la pantalla: una tarea `HIDDEN` no debe aparecer en ningún campo del JSON.
 
