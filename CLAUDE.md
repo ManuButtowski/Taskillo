@@ -328,6 +328,9 @@ ocultaciones cuelgan de él, y el disparador `trg_task_completions_social` (migr
 o republicar y deja sin nada social un completado desmarcado. Borrar la tarea retira sus publicaciones y quita sus
 fotos (conserva comentario y copa). Rutas de publicaciones en `apps/api/src/routes/posts.ts` y
 `apps/api/src/posts/`: pasan por `resolveAccess` con destino publicación y responden el 404 uniforme de la 008.
+Un comentario es idempotente por el `clientId` que manda la app (`POST /posts/{id}/comments`; columna de la
+migración 0010, único por autor y publicación): reenviarlo da 200 con el mismo, y el `clientId` nunca sale en
+una respuesta.
 **Fotos por la API**, nunca con URL de subida: `PUT /me/completions/{id}/photo` con el WebP en el cuerpo (300 000
 bytes como mucho); `apps/api/src/photos/webp.ts` valida la estructura y sanea (quita EXIF, XMP e ICC) antes de
 guardar nada; cuota de 20 en 24 h en `photo_uploads` (0009). El almacenamiento va tras `PhotoStorage`
