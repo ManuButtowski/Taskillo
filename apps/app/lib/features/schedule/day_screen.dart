@@ -459,7 +459,7 @@ class _DayScreenState extends ConsumerState<DayScreen> {
         key: const Key('cuadrante-scroll'),
         controller: _scroll,
         // Hueco para que el botón flotante no tape lo último.
-        padding: const EdgeInsets.only(top: 12, bottom: 144),
+        padding: const EdgeInsets.only(top: 12, bottom: 88),
         child: KeyedSubtree(key: _ejeKey, child: eje),
       ),
     ),

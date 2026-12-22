@@ -87,6 +87,7 @@ void main() {
     repo = _Repo();
   });
 
+  // cableado: assistantDraftProvider (falla si «hoy» y «ahora» no son los de la zona del perfil)
   test('«hoy» y «ahora» son los de la zona del perfil', () async {
     final c = montar();
     c.read(assistantInputProvider.notifier).setText('hoy a las 23:00 llamar');
