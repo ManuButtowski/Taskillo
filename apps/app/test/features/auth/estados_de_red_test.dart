@@ -129,6 +129,15 @@ void main() {
             'POST /auth/logout': (o) async => ResponseBody.fromString('', 204),
           }));
       await irAPestana(tester, 'Perfil');
+      // La lista del Perfil se construye según se ve (con el historial de la
+      // 009, el botón queda más abajo).
+      await tester.scrollUntilVisible(
+          find.byKey(const Key('cerrar-local')), 300,
+          scrollable: find
+              .descendant(
+                  of: find.byKey(const Key('perfil-una-columna')),
+                  matching: find.byType(Scrollable))
+              .first);
       await tocar(tester, find.byKey(const Key('cerrar-local')));
       expect(find.byKey(const Key('login-correo')), findsOneWidget);
       expect(find.textContaining('ha caducado'), findsNothing);
