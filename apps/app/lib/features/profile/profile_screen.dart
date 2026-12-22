@@ -7,6 +7,7 @@ import 'package:taskillo/core/theme.dart';
 import 'package:taskillo/core/theme_mode.dart';
 import 'package:taskillo/core/errores.dart';
 import 'package:taskillo/data/generated/exports.dart';
+import 'package:taskillo/features/assistant/speech/voice_notice.dart';
 import 'package:taskillo/features/auth/auth_providers.dart';
 import 'package:taskillo/features/auth/auth_repository.dart';
 import 'package:taskillo/features/stats/cups_card.dart';
@@ -349,6 +350,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             ..._seccionZona(user),
           ],
           if (_conNotificacion) ...[_separador(), ..._seccionNotificacion()],
+          if (_conVoz) ...[_separador(), ..._seccionVoz()],
           _separador(),
           ..._seccionTema(),
           _separador(),
@@ -411,6 +413,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     ),
                     const SizedBox(height: 16),
                   ],
+                  if (_conVoz) ...[
+                    _tarjeta(
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: _seccionVoz(),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
                   _tarjeta(
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -455,6 +466,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   List<Widget> _seccionNotificacion() => [
     _titulo('Notificaciones'),
     const NotificationSetting(),
+  ];
+
+  /// Solo si se ha aceptado dictar en el asistente (spec 010): para retirarlo.
+  bool get _conVoz => ref.watch(voiceConsentProvider);
+
+  List<Widget> _seccionVoz() => [
+    _titulo('Voz del asistente'),
+    const VoiceConsentSetting(),
   ];
 
   /// Entrada a Privacidad (spec 008): lo social, el cuadrante y los grupos.

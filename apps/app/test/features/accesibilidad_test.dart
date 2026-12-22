@@ -21,6 +21,7 @@ import 'package:taskillo/domain/occurrences/engine.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
 import 'package:taskillo/features/assistant/assistant_providers.dart';
 import 'package:taskillo/features/assistant/assistant_screen.dart';
+import 'package:taskillo/features/assistant/speech/voice_notice.dart';
 import 'package:taskillo/features/completions/completion_marks.dart';
 import 'package:taskillo/features/groups/groups_providers.dart';
 import 'package:taskillo/features/schedule/calendar_screen.dart';
@@ -958,6 +959,42 @@ void main() {
     });
 
     // T024 de la 006: solo en Android, con el aviso de permiso denegado.
+    _enLosDosTemas('Aviso de la voz y su retirada en Perfil', (
+      tester,
+      brillo,
+    ) async {
+      final a = await _app(tester, usuario: _usuarioLargo());
+      final aviso = askVoiceNotice(tester.element(find.byType(Navigator).last));
+      await tester.pumpAndSettle();
+      await _comprobar(tester, 'Aviso de la voz');
+      // Los botones se alcanzan sin desplazar.
+      expect(
+        find.byKey(const Key('voz-aviso-aceptar')).hitTestable(),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('voz-aviso-no')).hitTestable(),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('voz-aviso-aceptar')));
+      await tester.pumpAndSettle();
+      expect(await aviso, isTrue);
+      await a.container.read(voiceConsentProvider.notifier).accept('u1');
+      await irAPestana(tester, 'Perfil');
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('perfil-voz-retirar')),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('perfil-una-columna')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+      await _comprobar(tester, 'Perfil con la voz aceptada');
+    });
+
     _enLosDosTemas('Perfil con la notificación', (tester, brillo) async {
       await _app(
         tester,

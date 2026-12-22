@@ -211,3 +211,23 @@ Preferencia de guardia: regla de lint → test → paso de CI → (último recur
   Taskillo no tiene, un caso de `no-admitida`.
 - **Dónde vive:** `packages/contrato/casos/asistente.json`, `packages/task_parser/test/robustez_test.dart` y
   `packages/task_parser/test/pureza_test.dart`.
+
+## Voz del asistente: micrófono abierto de más o sin aviso aceptado (spec 010, T012; prevención)
+
+- **Error que previene:** escuchar sin que el usuario actual haya aceptado el aviso (también tras cambiar de cuenta o
+  con el diálogo del permiso abierto), dejar el micrófono abierto (doble toque, salir, segundo plano, otra cuenta, 60
+  segundos), un fallo del servicio que no se dice, o que el plugin de voz se use en Windows, registre lo dicho o añada
+  permisos.
+- **Guardia:** `voice_controller_test.dart` (aviso por usuario, una sola sesión, todos los cierres, resultados tardíos),
+  `android_speech_input_test.dart` (el canal nativo simulado con el orden real de los mensajes: cada error con su
+  fallo, un solo reintento, cancelar con el permiso pendiente) y `voice_guard_test.dart` (el plugin en un solo
+  fichero, `speechInputProvider` solo en el controlador, nunca fuera de Android, sin registros ni `locales()`). La
+  lista cerrada de permisos del manifiesto sigue en `photo_permissions_test.dart`, ahora con `RECORD_AUDIO` y con el
+  manifiesto de `speech_to_text`.
+- **Comprobada por mutación:** catorce cambios (sin aviso, sin mirar la cuenta, sin segundo plano, sin cierre al salir,
+  sin límite, sin doble toque, sesión vieja, clave sin usuario, otra plataforma, permiso concedido tras cancelar,
+  reintento sin fin, con Bluetooth, sin decir que no arranca, un permiso de más): todos hacen fallar algún test.
+- **Trampa encontrada:** un `Completer` creado fuera de `fakeAsync` completa en la zona de fuera y su resultado no llega
+  dentro: el test de «cancelar con el permiso pendiente» pasaba siempre. Se crea dentro del reloj simulado.
+- **Dónde vive:** `apps/app/test/features/assistant/speech/` y
+  `apps/app/test/features/completions/photo_permissions_test.dart`.

@@ -59,6 +59,16 @@ Cada una tiene su caso en `asistente.json` y su texto en `contracts/gramatica.md
 | «Comprar pan, mañana, y leche» = «Comprar pan y leche» | La coma que sobra iba pegada al fragmento quitado (G7.2) |
 | Sin entender y sin aviso, por ahora: «mañana 25 de diciembre cena» (gana la primera fecha), «a las 9 menos 5», «el mes que viene», «el próximo año», «a medio día», «28.12.2026» | Frases poco naturales o con otro significado; quedan en el título sin perderse |
 
+## Decisiones del bloque 3, voz (Desarrollo, 2026-12-22)
+
+| Decisión | Por qué |
+| :--- | :--- |
+| `speech_to_text` 7.5.0 confirmado: BSD-3 (también sus dos paquetes auxiliares), compila en Android y Windows y no añade permisos. La app suma solo `RECORD_AUDIO` y la consulta de `RecognitionService` | Primera parte de la T012 |
+| La aceptación del aviso se retira en Perfil, «Voz del asistente», que solo sale si se ha aceptado | Encargo del coordinador («revocable en ajustes»). El plan descartaba una pantalla de ajustes: es una sección, no una pantalla |
+| Parar (otro toque) y los 60 s conservan lo entendido; cancelar y el segundo plano lo descartan y dejan lo escrito antes. Un fallo conserva las dos cosas | Nunca se pierde lo escrito, y a los 60 s borrar un minuto de dictado sería perder lo dicho |
+| Fase nueva `finishing`: micrófono apagado, falta el resultado (5 s como mucho) | El plugin avisa de que deja de escuchar antes de dar el error o el resultado |
+| **Límite conocido:** en un móvil en español sin reconocedor propio (o con Android 11 o anterior), el plugin no pasa al servicio del sistema la preferencia «sin conexión» | Es un fallo de su código (`setupRecognizerIntent` no mira `onDevice` si el idioma no cambia). El aviso cubre siempre que el audio pueda ir a Google. Corregirlo exigiría el plan B (canal propio) |
+
 ## Dudas para Manuel
 
 Se implementa el valor por defecto salvo que diga otra cosa.
