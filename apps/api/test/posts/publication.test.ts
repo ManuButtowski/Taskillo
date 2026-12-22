@@ -256,6 +256,30 @@ describe('DELETE …/photo y GET …/photo', () => {
     const off = buildTestApp({ db, photoStorage: null, photoCollector: null });
     await expectNotFound(await getJson(off.app, `${base(row.id)}/photo`, bearer(ana.accessToken)));
   });
+
+  it('el completado de otra cuenta CON foto enlazada → 404 uniforme, sin firmar nada (QA de cierre, medio 1)', async () => {
+    // Guardia de la comprobación de dueño de `myCompletionPhotoKey`: sin foto, un completado ajeno ya daba 404
+    // por no tener clave; aquí la tiene y está en el almacenamiento.
+    const { row: anas } = await publishedWithPhoto();
+    const bea = await registerAccount(t, `bea${n}@example.com`);
+    const beaTask = await seedTask(t, bea, await seedGroup(t, sql, bea));
+    const beas = await complete(t, bea, beaTask, 1, { publish: true });
+    const key = await insertPhoto(bea.userId);
+    await storage.put(key, new Uint8Array([9, 9, 9]));
+    await sql`UPDATE task_completions SET photo_key = ${key} WHERE id = ${beas.id}`;
+
+    const ajena = await getJson(t.app, `${base(beas.id)}/photo`, bearer(ana.accessToken));
+    const inexistente = await getJson(t.app, `${base(uuidv7())}/photo`, bearer(ana.accessToken));
+    expect(ajena.status).toBe(404);
+    expect(inexistente.status).toBe(404);
+    const cuerpo = await ajena.text();
+    expect(cuerpo).toBe(NOT_FOUND_BODY);
+    expect(cuerpo).toBe(await inexistente.text());
+    expect(cuerpo).not.toContain(key);
+    // La propia sigue sirviendo, y la dueña ve la suya.
+    expect((await getJson(t.app, `${base(anas.id)}/photo`, bearer(ana.accessToken))).status).toBe(200);
+    expect((await getJson(t.app, `${base(beas.id)}/photo`, bearer(bea.accessToken))).status).toBe(200);
+  });
 });
 
 describe('sincronización: otro dispositivo lo recibe en el pull', () => {
