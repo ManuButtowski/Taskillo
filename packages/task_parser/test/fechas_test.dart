@@ -3,9 +3,9 @@ import 'package:task_parser/src/text.dart';
 import 'package:task_parser/task_parser.dart';
 import 'package:test/test.dart';
 
-/// Fecha que da el parser para [s] con hoy = [hoy] (martes 2026-12-22 por defecto).
+/// Fecha dicha (sin la que implica una hora) en [s] con hoy = [hoy] (martes 2026-12-22 por defecto).
 String? f(String s, {String hoy = '2026-12-22'}) =>
-    parseTask(s, today: hoy, nowMinutes: 600).date;
+    pickDate(findDates(normalizeText(s), hoy))?.date;
 
 Set<ParseIssue> avisos(String s, {String hoy = '2026-12-22'}) =>
     parseTask(s, today: hoy, nowMinutes: 600).issues;

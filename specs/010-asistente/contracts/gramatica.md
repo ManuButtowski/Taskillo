@@ -28,7 +28,13 @@ una regla y un caso se contradicen, se para y se consulta al Director. Ejemplos 
 | la semana que viene | su lunes: 28 |
 | el fin de semana, este finde | el sábado: 26 (en sábado o domingo, hoy) |
 | lunes 27 | manda el número: 27, con `weekday_mismatch` (es domingo) |
+| del 3 al 5 de marzo, del lunes al viernes | el primer día; la expresión entera se queda en el título |
+| desde el 7 de enero (sin repetición) | esa fecha |
+| hasta el viernes (sin repetición) | sin fecha; se queda en el título |
+| el primer lunes de marzo | sin fecha (no se calcula) |
 | 31 de febrero | sin fecha; se queda en el título, con `nonexistent_date` |
+
+Con una fecha que no existe no se aplica ninguna hora: la hora supondría otra fecha.
 
 Años de 2000 a 2100; fuera de ahí no es fecha.
 
@@ -42,6 +48,8 @@ Años de 2000 a 2100; fuera de ahí no es fecha.
   - mañana: 1–11 tal cual, 12 → 12:00; tarde: 12 → 12:00, 1–11 → +12;
   - noche: 6–11 → +12; 12 y 1–5 → 00:00–05:00 del **día siguiente** a la fecha dicha;
   - madrugada: 12 → 00:00, 1–6 tal cual, del mismo día.
+- La franja también vale delante («mañana por la noche a las 10»); «cada noche» y «todas las noches», como
+  «esta noche», valen para la hora esté donde esté.
 - Sin franja: 7–12 y 13–23 tal cual; **1–6 → tarde** (13–18) con `ambiguous_hour`, salvo con cero delante
   (`05:30`).
 - Tramos: «de 9 a 9:30», «de las 9 a las 10», «desde las 9 hasta las 10», «entre las 9 y las 10», `9:00-9:30`.
@@ -49,9 +57,13 @@ Años de 2000 a 2100; fuera de ahí no es fecha.
     480 min; «de 11 a 1» = 120; «de 22 a 2» = 240.
   - Una franja al final vale también para el inicio si así sigue siendo anterior: «de 9 a 10 de la noche» =
     21:00, 60; «de 11 a 2 de la tarde» = 11:00, 180.
+  - «De 2 a 3 horas», con inicio de 1 a 6 y sin «las», es cuánto dura: no es un tramo.
   - Inicio igual al fin: no es un tramo. Máximo 1440 minutos.
-- Relativa: «en/dentro de 2 horas», «en media hora» = ahora + eso, con su fecha.
-- Hora sin fecha ni repetición: hoy si aún no ha pasado; si no, mañana. Con «hoy» dicho, hoy (y avisa).
+- Relativa: «en/dentro de 2 horas», «en media hora» = ahora + eso, con su fecha (otra fecha dicha se
+  queda en el título).
+- Hora sin fecha ni repetición: hoy si aún no ha pasado; si no, mañana. Con «hoy» o «esta
+  mañana/tarde/noche» dicho, hoy (y
+  avisa). En su minuto exacto aún no ha pasado. «A las 9 del 27»: el 27.
 
 ## G3. Duración
 
@@ -66,21 +78,31 @@ Con tramo, manda el tramo.
 | todos los días, cada día, a diario, diariamente | diaria |
 | los lunes, cada lunes, todos los lunes | semanal [1] |
 | (los) lunes y jueves; lunes, miércoles y viernes | semanal (dos o más días ya es repetición) |
-| entre semana, de lunes a viernes, los días laborables | semanal [1–5] |
+| entre semana, (de) lunes a viernes, los días laborables | semanal [1–5] |
 | de martes a jueves | semanal [2–4] |
+| de viernes a lunes | semanal [1, 5, 6, 7] |
 | los fines de semana | semanal [6, 7] |
 | cada semana, todas las semanas | semanal, el día de la fecha dicha o de hoy |
 | el 15 de cada mes, todos los meses el 15, cada mes el día 15 | mensual [15] |
+| el último/primer día de cada mes | mensual [31] / [1] |
 | cada mes | mensual, el día de la fecha dicha o de hoy |
+| cada mañana/tarde/noche, todas las noches | diaria; sin hora, la expresión se queda en el título |
+| todos los días de lunes a viernes; cada semana los lunes | mandan los días dichos |
 | … hasta el 30 de junio | fin 2027-06-30 |
 | … desde/a partir del 1 de enero | no empieza antes de 2027-01-01 |
 
 - **Inicio** = primera fecha que cumple la regla desde hoy (o desde «a partir de»); si es hoy y la hora ya
   pasó, la siguiente. Mensual 29–31: último día en meses cortos, como el motor.
-- **No admitidas** (`unsupported_recurrence`): cada N días/semanas/meses con N > 1, semanas alternas,
-  quincenal, anual, «el primer lunes de cada mes», varios días del mes. No hay repetición; se propone la
-  primera fecha si se puede calcular (día de la semana o del mes dicho; si no, ninguna) y la expresión se
-  queda en el título.
+- **Noche** (12 a 5, medianoche): la regla corre un día, como la fecha. «Los viernes a las 12 de la noche» =
+  semanal [6] a las 00:00; el 15 → [16]; el 31 → [1]. El 28, 29 y 30 no se pueden escribir como regla: no
+  admitida.
+- Un «hasta» anterior al inicio no se aplica y se queda en el título.
+- **No admitidas** (`unsupported_recurrence`): cada N días/semanas/meses con N > 1, cada N horas o minutos, semanas
+  alternas, «un día sí y otro no», quincenal, trimestral, semestral, anual, «cada 3 de marzo», «el primer
+  lunes de cada mes», «cada mes el lunes», «a finales de cada mes», varios días del mes. No hay repetición;
+  se propone la primera fecha si se puede calcular (día de la semana o del mes dicho; si no, ninguna) y la
+  expresión se queda en el título. «El primer lunes de cada mes» propone el próximo lunes. Ganan a una
+  repetición admitida («los lunes cada 2 semanas»), salvo los adjetivos («los lunes informe anual»).
 
 ## G5. Grupo
 

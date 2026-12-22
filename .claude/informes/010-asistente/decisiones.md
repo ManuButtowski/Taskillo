@@ -14,6 +14,21 @@ Planificación del 2026-12-22. Detalle en `specs/010-asistente/research.md` (R0 
 | 2026-12-22 | El `+` del widget y «Añadir» abren el asistente, con hoy por defecto | M06 lo pide «cuando exista»; no toca Kotlin (R7) | Opus |
 | 2026-12-22 | Ruta `/asistente` y tarjeta en vivo, sin botón «Interpretar» | Menos toques; sirve a botón, widget y teclado (R5) | Opus |
 
+## Decisiones de la T005 (Desarrollo, 2026-12-22)
+
+Detalle y ejemplos en `contracts/gramatica.md`; cada una tiene su caso en `asistente.json`.
+
+| Decisión | Por qué |
+| :--- | :--- |
+| «El primer lunes de cada mes»: sin repetición, aviso, fecha el próximo lunes, texto intacto | Encargo del coordinador; no se inventa otra regla |
+| La noche de 12 a 5 corre la regla un día («los viernes a las 12 de la noche» = sábados 00:00); mensual 28 a 30, no admitida | Es lo que ya hace una fecha suelta; el día después del 28, 29 o 30 cambia con el mes y el motor no lo sabe repetir |
+| «El último día de cada mes» = mensual [31] | Es justo lo que significa el 31 en el motor |
+| «Cada mes el lunes» y «a finales de cada mes»: no admitidas | Si no, saldrían en silencio como «cada mes el 28» o el día de hoy |
+| «Cada noche», «cada mañana»: diaria | «Cada mañana» salía como la fecha de mañana |
+| Con una fecha inexistente no se aplica la hora | La hora exige fecha y habría que inventarla |
+| «Del 3 al 5 de marzo»: fecha el 3 y texto intacto | Antes salía el 5; la tarea no tiene fecha de fin |
+| Corregido el caso «pagar el 1 y el 15 de cada mes»: propone 2027-01-01 | G4 pide la primera fecha si se dice el día del mes; el caso no la llevaba |
+
 ## Dudas para Manuel
 
 Se implementa el valor por defecto salvo que diga otra cosa.

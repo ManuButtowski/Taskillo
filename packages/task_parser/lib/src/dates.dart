@@ -4,11 +4,14 @@ import 'models.dart';
 import 'numbers.dart';
 import 'text.dart';
 
-const _dias = <String, int>{
+/// Días de la semana en singular, ya normalizados.
+const weekdayNumbers = <String, int>{
   'lunes': 1, 'martes': 2, 'miercoles': 3, 'jueves': 4, 'viernes': 5, //
   'sabado': 6, 'domingo': 7,
 };
-const _meses = <String, int>{
+
+/// Meses, ya normalizados.
+const monthNumbers = <String, int>{
   'enero': 1, 'febrero': 2, 'marzo': 3, 'abril': 4, 'mayo': 5, 'junio': 6, //
   'julio': 7, 'agosto': 8, 'septiembre': 9, 'setiembre': 9, 'octubre': 10,
   'noviembre': 11, 'diciembre': 12,
@@ -25,6 +28,8 @@ class DateMatch {
     this.bound = DateBound.none,
     this.monthly = false,
     this.weekday,
+    this.withMonth = false,
+    this.keepText = false,
   });
 
   /// `YYYY-MM-DD`; `null` si la fecha dicha no existe (31 de febrero).
@@ -40,6 +45,13 @@ class DateMatch {
 
   /// Día de la semana dicho (1 a 7) en las formas «el lunes».
   final int? weekday;
+
+  /// Lleva mes («5 de marzo», 5/3): no puede ser también una hora.
+  final bool withMonth;
+
+  /// «del 3 al 5 de marzo»: la fecha es el 3, pero la expresión entera se queda
+  /// en el título porque el final no cabe en ningún campo.
+  final bool keepText;
 
   /// ¿Vale como fecha de la tarea?
   bool get plain => bound == DateBound.none && !monthly;
@@ -58,39 +70,37 @@ class WeekdayMention {
 
 // ---- Patrones -------------------------------------------------------------
 
-final String _wd = '(?:${_dias.keys.join('|')})';
-final String _mes = '(?:${_meses.keys.join('|')})';
+final String _wd = '(?:${weekdayNumbers.keys.join('|')})';
+final String _mes = '(?:${monthNumbers.keys.join('|')})';
 final String _num = '(?:\\d{1,4}|$wordNumberPattern)';
 const _lb = r'(?<![a-z0-9./:-])';
 const _bound = r'(hasta|desde|a\s+partir\s+del?)\s+(?:el\s+)?';
 const _fin = r'(?![a-z0-9])';
 
 final RegExp _wdRe = RegExp('(?<![a-z0-9])($_wd)(s?)(?![a-z0-9])');
-final RegExp _articulo = RegExp(r'el\s+$');
+final RegExp _articulo = RegExp(r'(?<![a-z0-9])el\s+$');
 final RegExp _pluralAntes = RegExp(r'(?:los|cada|todos\s+los)\s+$');
 final RegExp _listaSigue = RegExp(
   '\\s*(?:,|y|e)\\s*(?:el\\s+|los\\s+)?$_wd(?![a-z0-9])',
 );
 final RegExp _listaAntes = RegExp('$_wd\\s*(?:,|y|e)\\s*(?:el\\s+|los\\s+)?\$');
-final RegExp _rangoAntes = RegExp(r'(?:de|desde|entre)\s+(?:el\s+|los\s+)?$');
-final RegExp _rangoSigue = RegExp(
-  '\\s+(?:a|hasta|y)\\s+(?:el\\s+)?$_wd(?![a-z0-9])',
-);
+final RegExp _rangoAntes = RegExp(r'(?<![a-z0-9])(?:de|desde|entre)\s+$');
+final RegExp _rangoSigue = RegExp('\\s+(?:a|hasta|y)\\s+$_wd(?![a-z0-9])');
 final RegExp _finDeRango = RegExp(
-  '(?:de|desde|entre)\\s+(?:el\\s+|los\\s+)?$_wd\\s+(?:a|hasta|y)\\s+(?:el\\s+)?\$',
+  '(?<![a-z0-9])(?:de|desde|entre)\\s+$_wd\\s+(?:a|hasta|y)\\s+\$',
 );
 
 final RegExp _hoy = RegExp(
   '(?<![a-z0-9])(pasado\\s+manana|hoy|ayer|manana)$_fin',
 );
 final RegExp _noEsFecha = RegExp(
-  r'(?:(?:de|por|en|a|durante)\s+la|esta|la)\s+$',
+  r'(?<![a-z0-9])(?:(?:de|por|en|a|durante)\s+la|esta|la|cada)\s+$',
 );
 final RegExp _relativa = RegExp(
   '(?<![a-z0-9])(?:en|dentro\\s+de)\\s+($_num)\\s+(dias?|semanas?)$_fin',
 );
 final RegExp _diaMesTexto = RegExp(
-  '$_lb(?:(?:el\\s+)?($_wd)\\s+)?(?:$_bound|el\\s+)?($_num)\\s+de\\s+($_mes)$_fin',
+  '$_lb(?:(?:el\\s+)?($_wd)\\s+(?!hasta|desde|a\\s))?(?:$_bound|el\\s+)?($_num)\\s+de\\s+($_mes)$_fin',
 );
 final RegExp _anio = RegExp(r'\s+(?:de|del)\s+(\d{4})(?![\d])');
 final RegExp _barra = RegExp(
@@ -103,7 +113,21 @@ final RegExp _iso = RegExp(
   '$_lb(?:$_bound|el\\s+)?(\\d{4})-(\\d{2})-(\\d{2})(?![\\d/:.-]|[a-z0-9])',
 );
 final RegExp _soloDia = RegExp(
-  '$_lb(?:$_bound|el\\s+dia\\s+|el\\s+|dia\\s+)(\\d{1,2})(?![\\d/:.-]|[a-z0-9])',
+  '$_lb(?:$_bound|el\\s+dia\\s+|el\\s+|dia\\s+)(\\d{1,2}|(?<=dia\\s+)$wordNumberPattern)(?![\\d/:.-]|[a-z0-9])',
+);
+final RegExp _rangoMes = RegExp(
+  '${_lb}del?\\s+(\\d{1,2})\\s+al?\\s+\\d{1,2}\\s+de\\s+($_mes)(?:\\s+(?:de|del)\\s+(20\\d{2}|2100))?$_fin',
+);
+final RegExp _rangoSemana = RegExp(
+  '$_lb(?:del|desde\\s+el)\\s+($_wd)\\s+(?:al|hasta\\s+el)\\s+$_wd$_fin',
+);
+
+/// Ordinales que cambian qué día es («el primer lunes de marzo»).
+const ordinalPattern =
+    '(?:primer(?:os?|a)?|segund[oa]s?|tercer(?:os?|a)?|cuart[oa]s?|ultim[oa]s?|penultim[oa]s?)';
+final RegExp _ordinalAntes = RegExp('(?<![a-z0-9])$ordinalPattern\\s+\$');
+final RegExp _limiteAntes = RegExp(
+  r'(?<![a-z0-9])(hasta|desde|a\s+partir\s+del?)\s+$',
 );
 final RegExp _diaSemanaNum = RegExp(
   '$_lb(?:el\\s+)?($_wd)\\s+(?:dia\\s+)?(\\d{1,2})(?![\\d/:.-]|[a-z0-9])',
@@ -146,7 +170,7 @@ List<WeekdayMention> weekdayMentions(String norm) {
         _finDeRango.hasMatch(antes);
     out.add(
       WeekdayMention(
-        _dias[m.group(1)!]!,
+        weekdayNumbers[m.group(1)!]!,
         Span(m.start, m.end),
         recurring: recurring,
       ),
@@ -172,6 +196,8 @@ DateMatch _make(
   DateBound bound = DateBound.none,
   int? weekday,
   bool monthly = false,
+  bool withMonth = false,
+  bool keepText = false,
 }) {
   return DateMatch(
     date: d == null ? null : formatYmd(d),
@@ -180,6 +206,8 @@ DateMatch _make(
     bound: bound,
     monthly: monthly,
     weekday: weekday,
+    withMonth: withMonth,
+    keepText: keepText,
   );
 }
 
@@ -214,7 +242,7 @@ List<DateMatch> findDates(String norm, String today) {
   // el 3 de marzo [de 2025]; «lunes 3 de marzo»
   for (final m in _diaMesTexto.allMatches(norm)) {
     final d = numberValue(m.group(3)!);
-    final mes = _meses[m.group(4)!]!;
+    final mes = monthNumbers[m.group(4)!]!;
     if (d == null || d < 1 || d > 31) continue;
     var fin = m.end;
     int? anio;
@@ -226,7 +254,7 @@ List<DateMatch> findDates(String norm, String today) {
         fin = a.end;
       }
     }
-    final wd = m.group(1) == null ? null : _dias[m.group(1)!];
+    final wd = m.group(1) == null ? null : weekdayNumbers[m.group(1)!];
     final r = anio != null
         ? (isValidDate(anio, mes, d) ? DateTime.utc(anio, mes, d) : null)
         : nextDayMonth(hoy, d, mes);
@@ -238,6 +266,7 @@ List<DateMatch> findDates(String norm, String today) {
         bound: _boundOf(m.group(2)),
         weekday: wd,
         extra: _mismatch(r, wd),
+        withMonth: true,
       ),
     );
   }
@@ -253,7 +282,9 @@ List<DateMatch> findDates(String norm, String today) {
     } else {
       r = nextDayMonth(hoy, d, mes);
     }
-    cands.add(_make(m.start, m.end, r, bound: _boundOf(bound)));
+    cands.add(
+      _make(m.start, m.end, r, bound: _boundOf(bound), withMonth: true),
+    );
   }
 
   for (final m in _barra.allMatches(norm)) {
@@ -285,8 +316,8 @@ List<DateMatch> findDates(String norm, String today) {
   }
   // el 27, el día 27
   for (final m in _soloDia.allMatches(norm)) {
-    final d = int.parse(m.group(2)!);
-    if (d < 1 || d > 31) continue;
+    final d = numberValue(m.group(2)!);
+    if (d == null || d < 1 || d > 31) continue;
     if (followedByCountable(norm, m.end)) continue;
     if (_unidadTiempo.matchAsPrefix(norm, m.end) != null) continue;
     final monthly =
@@ -304,20 +335,38 @@ List<DateMatch> findDates(String norm, String today) {
       ),
     );
   }
+  // del 3 al 5 de marzo, del lunes al viernes: el primer día
+  for (final m in _rangoMes.allMatches(norm)) {
+    final d = int.parse(m.group(1)!);
+    final mes = monthNumbers[m.group(2)!]!;
+    if (d < 1 || d > 31) continue;
+    final y = m.group(3) == null ? null : int.parse(m.group(3)!);
+    final r = y == null
+        ? nextDayMonth(hoy, d, mes)
+        : (isValidDate(y, mes, d) ? DateTime.utc(y, mes, d) : null);
+    cands.add(_make(m.start, m.end, r, withMonth: true, keepText: true));
+  }
+  for (final m in _rangoSemana.allMatches(norm)) {
+    final wd = weekdayNumbers[m.group(1)!]!;
+    final n = (wd - weekdayOf(hoy) + 6) % 7 + 1;
+    cands.add(
+      _make(m.start, m.end, addDays(hoy, n), weekday: wd, keepText: true),
+    );
+  }
   // lunes 27
   for (final m in _diaSemanaNum.allMatches(norm)) {
     final d = int.parse(m.group(2)!);
     if (d < 1 || d > 31) continue;
     if (followedByCountable(norm, m.end)) continue;
     if (_unidadTiempo.matchAsPrefix(norm, m.end) != null) continue;
-    final wd = _dias[m.group(1)!]!;
+    final wd = weekdayNumbers[m.group(1)!]!;
     final r = nextDayOfMonth(hoy, d);
     cands.add(_make(m.start, m.end, r, weekday: wd, extra: _mismatch(r, wd)));
   }
   // el próximo lunes, el lunes que viene, este martes
   for (final m in _proximo.allMatches(norm)) {
     final este = m.group(3) != null;
-    final wd = _dias[m.group(1) ?? m.group(2) ?? m.group(3)!]!;
+    final wd = weekdayNumbers[m.group(1) ?? m.group(2) ?? m.group(3)!]!;
     final n = este
         ? (wd - weekdayOf(hoy)) % 7
         : (wd - weekdayOf(hoy) + 6) % 7 + 1;
@@ -325,7 +374,7 @@ List<DateMatch> findDates(String norm, String today) {
   }
   // el lunes de la semana que viene
   for (final m in _dentroSemana.allMatches(norm)) {
-    final wd = _dias[m.group(1)!]!;
+    final wd = weekdayNumbers[m.group(1)!]!;
     cands.add(
       _make(
         m.start,
@@ -350,11 +399,29 @@ List<DateMatch> findDates(String norm, String today) {
   for (final w in weekdayMentions(norm)) {
     if (w.recurring) continue;
     var start = w.span.start;
-    final antes = norm.substring(start < 4 ? 0 : start - 4, start);
+    final antes = norm.substring(start < 24 ? 0 : start - 24, start);
+    if (_ordinalAntes.hasMatch(antes)) continue;
     final art = _articulo.firstMatch(antes);
     if (art != null) start -= antes.length - art.start;
     final n = (w.weekday - weekdayOf(hoy) + 6) % 7 + 1;
     cands.add(_make(start, w.span.end, addDays(hoy, n), weekday: w.weekday));
+  }
+
+  // «hasta el viernes», «desde mañana»: el límite de una repetición
+  for (var i = 0; i < cands.length; i++) {
+    final c = cands[i];
+    if (c.bound != DateBound.none || c.monthly || c.keepText) continue;
+    final desde = c.span.start < 24 ? 0 : c.span.start - 24;
+    final m = _limiteAntes.firstMatch(norm.substring(desde, c.span.start));
+    if (m == null) continue;
+    cands[i] = DateMatch(
+      date: c.date,
+      span: Span(desde + m.start, c.span.end),
+      issues: c.issues,
+      bound: _boundOf(m.group(1)),
+      weekday: c.weekday,
+      withMonth: c.withMonth,
+    );
   }
 
   // Sin solapes: gana el que empieza antes y, a igual inicio, el más largo.

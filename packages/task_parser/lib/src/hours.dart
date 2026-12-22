@@ -12,6 +12,7 @@ class HourResult {
     this.alternativeMinute,
     this.durationMinutes,
     this.relative = false,
+    this.saysToday = false,
   });
 
   final int abs;
@@ -25,6 +26,18 @@ class HourResult {
 
   /// «en 2 horas»: el resultado ya cuenta desde ahora.
   final bool relative;
+
+  /// «esta tarde», «esta noche»: la fecha dicha es hoy.
+  final bool saysToday;
+
+  HourResult comoHoy() => HourResult(
+    abs: abs,
+    spans: spans,
+    alternativeMinute: alternativeMinute,
+    durationMinutes: durationMinutes,
+    relative: relative,
+    saysToday: true,
+  );
 
   int get minute => abs % 1440;
   int get dayShift => abs ~/ 1440;
@@ -53,7 +66,10 @@ _Franja? _franjaDe(String? s) {
 
 // ---- Patrones -------------------------------------------------------------
 
-const _digitsTime = r'\d{1,2}(?:[:.]\d{2}|h(?:\d{2})?)?';
+const _digitsTime = r'\d{1,2}(?:[:.]\d{2}(?:h(?:rs)?)?|h(?:\d{2})?)?';
+
+/// «a las 21 horas», «a las 21:00 h».
+const _sufijo = r'(?:\s+h(?:ora|r)?s?(?![a-z0-9]))?';
 const _modifier =
     r'(?:\s+(?:y\s+(?:cuarto|media|cinco|diez|veinte|veinticinco)|menos\s+(?:cuarto|cinco|diez|veinte|veinticinco)))?(?:\s+en\s+punto)?';
 final String _atom =
@@ -63,7 +79,7 @@ const _franja =
 const _lookbehind = r'(?<![a-z0-9.:/])';
 
 final RegExp _atomParts = RegExp(
-  '^(?:(\\d{1,2})(?:([:.])(\\d{2})|h(\\d{2})?)?|($hourWordPattern))'
+  '^(?:(\\d{1,2})(?:([:.])(\\d{2})(?:h(?:rs)?)?|h(\\d{2})?)?|($hourWordPattern))'
   r'(?:\s+(y|menos)\s+([a-z]+))?(?:\s+en\s+punto)?$',
 );
 final RegExp _franjaParts = RegExp(
@@ -71,19 +87,19 @@ final RegExp _franjaParts = RegExp(
 );
 
 final RegExp _tramoDe = RegExp(
-  '$_lookbehind(?:de|desde)\\s+(?:las?\\s+)?($_atom)($_franja)?\\s+(?:a|hasta)\\s+(?:las?\\s+)?($_atom)($_franja)?',
+  '$_lookbehind(?:de|desde)\\s+(?:las?\\s+)?($_atom)($_franja)?\\s+(?:a|hasta)\\s+(?:las?\\s+)?($_atom)$_sufijo($_franja)?',
 );
 final RegExp _tramoEntre = RegExp(
-  '${_lookbehind}entre\\s+(?:las?\\s+)?($_atom)($_franja)?\\s+y\\s+(?:las?\\s+)?($_atom)($_franja)?',
+  '${_lookbehind}entre\\s+(?:las?\\s+)?($_atom)($_franja)?\\s+y\\s+(?:las?\\s+)?($_atom)$_sufijo($_franja)?',
 );
 final RegExp _tramoGuion = RegExp(
   r'(?<![a-z0-9.:/])(\d{1,2}:\d{2})\s*[-–]\s*(\d{1,2}:\d{2})(?![a-z0-9]|[.:]\d)((?:\s*(?:de|por|en)\s+la\s+(?:manana|tarde|noche|madrugada)|\s*(?:am|pm)(?![a-z0-9])))?',
 );
 final RegExp _prefijada = RegExp(
-  '$_lookbehind(?:a|sobre|hacia|desde)\\s+(?:las|la)\\s+($_atom)($_franja)?',
+  '$_lookbehind(?:a|sobre|hacia|desde)\\s+(?:las|la)\\s+($_atom)$_sufijo($_franja)?',
 );
 final RegExp _colonSuelta = RegExp(
-  '$_lookbehind(\\d{1,2}:\\d{2})(?![a-z0-9]|[.:]\\d)($_franja)?',
+  '$_lookbehind(\\d{1,2}:\\d{2})(?:h(?:rs)?)?(?![a-z0-9]|[.:]\\d)$_sufijo($_franja)?',
 );
 final RegExp _mediodia = RegExp(
   r'(?<![a-z0-9])(?:(?:a|al|sobre|hacia)\s+(?:la\s+|el\s+)?)?(mediodia|medianoche)(?![a-z0-9])',
@@ -95,7 +111,15 @@ final RegExp _horaDebil = RegExp(
   r'(?<![a-z0-9.:/])(\d{1,2})h(\d{2})?(?![a-z0-9]|[.:]\d)',
 );
 final RegExp _estaFranja = RegExp(
-  r'(?<![a-z0-9])esta\s+(manana|tarde|noche|madrugada)(?![a-z0-9])',
+  r'(?<![a-z0-9])(esta|cada|todas\s+las|por\s+la)\s+(manana|tarde|noche|madrugada)s?(?![a-z0-9])',
+);
+final RegExp _unidadDetras = RegExp(
+  r'\s*(?:minutos?|mins?|dias?|semanas?|meses|mes|anos?)(?![a-z0-9])',
+);
+
+/// «de 2 a 3 horas» (sin «las»): cuánto dura, no de qué hora a qué hora.
+final RegExp _cuantasHoras = RegExp(
+  r'(?:a|hasta|y)\s+(?!las?\s)[a-z0-9:.]+\s+horas?$',
 );
 final RegExp _durante = RegExp(r'durante\s+$');
 
@@ -217,12 +241,16 @@ _Res _resolver(_Atom a, _Franja? f) {
 // ---- Búsqueda -------------------------------------------------------------
 
 class _Cand {
-  _Cand(this.span, this.build, {this.weak = false});
+  _Cand(this.span, this.build);
 
   final Span span;
   final HourResult? Function(_Franja? antes, Span? antesSpan) build;
-  final bool weak;
 }
+
+/// «a las 3 tiendas», «de 9 a 10 minutos».
+bool _noEsHora(String norm, int fin) =>
+    followedByCountable(norm, fin) ||
+    _unidadDetras.matchAsPrefix(norm, fin) != null;
 
 HourResult? _unica(
   String norm,
@@ -235,7 +263,7 @@ HourResult? _unica(
 }) {
   final a = _parseAtom(atomText);
   if (a == null) return null;
-  if (contable && followedByCountable(norm, m.end)) return null;
+  if (contable && _noEsHora(norm, m.end)) return null;
   final propia = _parseFranja(fr);
   final f = propia ?? antes;
   final r = _resolver(a, f);
@@ -252,10 +280,23 @@ HourResult? _unica(
 /// Busca la hora del texto (G2): el primer candidato válido; las formas con
 /// «a las», los dos puntos, el tramo, «mediodía» y la hora relativa mandan
 /// sobre un «9h» suelto, que puede ser una duración.
-HourResult? findHour(String norm, int nowMinutes) {
-  final estaM = _estaFranja.firstMatch(norm);
-  final antes = _parseFranja(estaM?.group(1));
-  final antesSpan = estaM == null ? null : Span(estaM.start, estaM.end);
+///
+/// [ocupados] son tramos que ya son otra cosa («de 3 a 5 de marzo»): ninguna
+/// hora puede pisarlos.
+HourResult? findHour(
+  String norm,
+  int nowMinutes, {
+  List<Span> ocupados = const [],
+}) {
+  // «esta/cada noche» vale para la hora esté donde esté; «por la noche», solo
+  // si va delante («a las 9 reunión y por la noche descansar» no son las 21).
+  final franjas = _estaFranja.allMatches(norm).toList();
+  RegExpMatch? franjaPara(Span hora) {
+    for (final m in franjas) {
+      if (!m.group(1)!.startsWith('por') || m.end <= hora.start) return m;
+    }
+    return null;
+  }
 
   final strong = <_Cand>[];
   final weak = <_Cand>[];
@@ -269,7 +310,10 @@ HourResult? findHour(String norm, int nowMinutes) {
         final fin2 = _parseFranja(f2) ?? (f1 == null ? antes : null);
         final r = _resolverTramo(x, _parseFranja(f1), y, fin2);
         if (r == null) return null;
-        if (followedByCountable(norm, m.end)) return null;
+        if (_noEsHora(norm, m.end)) return null;
+        if (x.h < 7 && f1 == null && _cuantasHoras.hasMatch(m.group(0)!)) {
+          return null;
+        }
         return HourResult(
           abs: r.start,
           alternativeMinute: r.alt == null ? null : r.alt! % 1440,
@@ -376,7 +420,7 @@ HourResult? findHour(String norm, int nowMinutes) {
             if (antes != null && antesSpan != null) antesSpan,
           ],
         );
-      }, weak: true),
+      }),
     );
   }
 
@@ -386,8 +430,16 @@ HourResult? findHour(String norm, int nowMinutes) {
       return c != 0 ? c : b.span.length.compareTo(a.span.length);
     });
     for (final c in grupo) {
-      final r = c.build(antes, antesSpan);
-      if (r != null) return r;
+      if (ocupados.any(c.span.overlaps)) continue;
+      final m = franjaPara(c.span);
+      final r = c.build(
+        _parseFranja(m?.group(2)),
+        m == null ? null : Span(m.start, m.end),
+      );
+      if (r == null) continue;
+      final esta =
+          m?.group(1) == 'esta' && r.spans.any((x) => x.start == m!.start);
+      return esta ? r.comoHoy() : r;
     }
   }
   return null;
