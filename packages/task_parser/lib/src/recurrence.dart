@@ -48,7 +48,7 @@ final String _mes = monthPattern;
 final String _num = '(?:\\d{1,4}|$wordNumberPattern)';
 
 final RegExp _diaria = RegExp(
-  '$_ini(?:todos\\s+los\\s+dias|cada\\s+(?:1\\s+|un\\s+)?dia|a\\s+diario|diariamente)$_fin',
+  '$_ini(?:todos\\s+los\\s+dias|cada\\s+(?:1\\s+|un\\s+)?dia|a\\s+diario|diariamente|una\\s+vez\\s+(?:al|por|cada)\\s+dia)$_fin',
 );
 final RegExp _diariaFranja = RegExp(
   '$_ini(?:cada\\s+(?:manana|tarde|noche|madrugada)|todas\\s+las\\s+(?:mananas|tardes|noches|madrugadas))$_fin',
@@ -60,9 +60,11 @@ final RegExp _findes = RegExp(
   '$_ini(?:(?:todos\\s+)?los\\s+(?:fines\\s+de\\s+semana|findes)|cada\\s+(?:fin\\s+de\\s+semana|finde))$_fin',
 );
 final RegExp _semanal = RegExp(
-  '$_ini(?:cada\\s+(?:1\\s+|una\\s+)?semana|todas\\s+las\\s+semanas)$_fin',
+  '$_ini(?:cada\\s+(?:1\\s+|una\\s+)?semana|todas\\s+las\\s+semanas|semanal(?:mente)?|una\\s+vez\\s+(?:a\\s+la|por|cada|en\\s+la)\\s+semana)$_fin',
 );
-final RegExp _mensual = RegExp('$_ini$_cadaMes$_fin');
+final RegExp _mensual = RegExp(
+  '$_ini(?:$_cadaMes|mensual(?:mente)?|una\\s+vez\\s+(?:al|por|cada|en\\s+el)\\s+mes)$_fin',
+);
 final RegExp _mensualDia = RegExp(
   '$_ini(?:(?:todos\\s+)?los\\s+dias\\s+|cada\\s+dia\\s+|el\\s+(?:dia\\s+)?|dia\\s+)($_num)\\s+(?:de\\s+)?$_cadaMes$_fin',
 );
@@ -86,7 +88,10 @@ final RegExp _noAdmitidas = RegExp(
   '|todos\\s+los\\s+anos|quincenal(?:mente)?'
   '|(?:semanas?|dias?|meses|mes)\\s+altern[oa]s?'
   '|un[ao]?\\s+(?:dia|semana|mes)\\s+si\\s+y\\s+(?:el\\s+|la\\s+)?otr[oa]\\s+no'
-  '|(?:cada|todos\\s+los)\\s+$_num\\s+de\\s+$_mes)$_fin',
+  '|(?:cada|todos\\s+los)\\s+$_num\\s+de\\s+$_mes'
+  // «dos veces al día», «tres veces por semana», «una vez al año»
+  '|$_num\\s+veces\\s+(?:al|a\\s+la|por|cada|en\\s+(?:el|la))\\s+(?:dia|semana|mes|ano)'
+  '|una\\s+vez\\s+(?:al|por|cada)\\s+ano)$_fin',
 );
 
 /// Adjetivos que también son títulos («los lunes informe anual»): solo cuentan
@@ -110,8 +115,13 @@ final RegExp _variosDias = RegExp(
 
 /// «a finales de cada mes», «la primera semana de cada mes»: hay repetición,
 /// pero no se sabe qué día.
+/// Lo que se dice «de cada mes» y no es la repetición misma: «finales de
+/// cada mes», «la primera semana de cada mes». («La cuota de cada mes» sí es
+/// «cada mes».)
+final String _parteDelMes =
+    '(?:finales|final|fin|principios|principio|comienzos|comienzo|mediados|mitad|inicios|inicio|semana|semanas|quincena|dias?|$_wd)';
 final RegExp _deCadaMes = RegExp(
-  '$_ini[a-z0-9]+\\s+de\\s+$_cadaMes$_fin|$_ini$_cadaMes$_coma(?:la\\s+|el\\s+|los\\s+|las\\s+)?$ordinalPattern$_fin',
+  '$_ini$_parteDelMes\\s+de\\s+$_cadaMes$_fin|$_ini$_cadaMes$_coma(?:la\\s+|el\\s+|los\\s+|las\\s+)?$ordinalPattern$_fin',
 );
 final RegExp _numeros = RegExp(r'\d{1,2}');
 

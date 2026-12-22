@@ -399,6 +399,25 @@
     { "categoria": "trampa", "frase": "cena a las 10 y 3 personas", "esperado": { "titulo": "Cena y 3 personas", "fecha": "2026-12-22", "hora": "10:00" } },
     { "categoria": "trampa", "frase": "cena a las 10 y 20 personas", "esperado": { "titulo": "Cena y 20 personas", "fecha": "2026-12-22", "hora": "10:00" } },
     { "categoria": "trampa", "frase": "reunión a las 9 y 10 de enero", "esperado": { "titulo": "Reunión", "fecha": "2027-01-10", "hora": "09:00" } },
-    { "categoria": "trampa", "frase": "cena a las 9 amanecer", "esperado": { "titulo": "Cena amanecer", "fecha": "2026-12-23", "hora": "09:00" } }
+    { "categoria": "trampa", "frase": "cena a las 9 amanecer", "esperado": { "titulo": "Cena amanecer", "fecha": "2026-12-23", "hora": "09:00" } },
+    { "categoria": "repeticion", "frase": "pagar la cuota de cada mes", "esperado": { "titulo": "Pagar la cuota", "repeticion": { "tipo": "monthly", "dias": [22], "inicio": "2026-12-22" } } },
+    { "categoria": "repeticion", "frase": "revisar informe de cada mes", "esperado": { "titulo": "Revisar informe", "repeticion": { "tipo": "monthly", "dias": [22], "inicio": "2026-12-22" } } },
+    { "categoria": "repeticion", "frase": "pagar la cuota de cada mes a las 9", "esperado": { "titulo": "Pagar la cuota", "hora": "09:00", "repeticion": { "tipo": "monthly", "dias": [22], "inicio": "2027-01-22" } } },
+    { "categoria": "no-admitida", "frase": "revisar la primera semana de cada mes", "esperado": { "titulo": "Revisar la primera semana de cada mes", "avisos": ["unsupported_recurrence"] } },
+    { "categoria": "no-admitida", "frase": "informe a finales de cada mes", "esperado": { "titulo": "Informe a finales de cada mes", "avisos": ["unsupported_recurrence"] } },
+    { "categoria": "no-admitida", "frase": "reunión el lunes de cada mes", "esperado": { "titulo": "Reunión el lunes de cada mes", "fecha": "2026-12-28", "avisos": ["unsupported_recurrence"] } },
+    { "categoria": "repeticion", "frase": "pagar una vez al mes", "esperado": { "titulo": "Pagar", "repeticion": { "tipo": "monthly", "dias": [22], "inicio": "2026-12-22" } } },
+    { "categoria": "repeticion", "frase": "una vez a la semana regar las plantas", "esperado": { "titulo": "Regar las plantas", "repeticion": { "tipo": "weekly", "dias": [2], "inicio": "2026-12-22" } } },
+    { "categoria": "repeticion", "frase": "tomar pastilla una vez al día", "esperado": { "titulo": "Tomar pastilla", "repeticion": { "tipo": "daily", "dias": [], "inicio": "2026-12-22" } } },
+    { "categoria": "repeticion", "frase": "informe semanal", "esperado": { "titulo": "Informe", "repeticion": { "tipo": "weekly", "dias": [2], "inicio": "2026-12-22" } } },
+    { "categoria": "repeticion", "frase": "semanalmente revisar la caja", "esperado": { "titulo": "Revisar la caja", "repeticion": { "tipo": "weekly", "dias": [2], "inicio": "2026-12-22" } } },
+    { "categoria": "repeticion", "frase": "enviar informe mensualmente", "esperado": { "titulo": "Enviar informe", "repeticion": { "tipo": "monthly", "dias": [22], "inicio": "2026-12-22" } } },
+    { "categoria": "repeticion", "frase": "informe mensual el 5", "esperado": { "titulo": "Informe", "repeticion": { "tipo": "monthly", "dias": [5], "inicio": "2027-01-05" } } },
+    { "categoria": "no-admitida", "frase": "dos veces al día pastilla", "esperado": { "titulo": "Dos veces al día pastilla", "avisos": ["unsupported_recurrence"] } },
+    { "categoria": "no-admitida", "frase": "gimnasio dos veces por semana", "esperado": { "titulo": "Gimnasio dos veces por semana", "avisos": ["unsupported_recurrence"] } },
+    { "categoria": "no-admitida", "frase": "pastilla 3 veces al día", "esperado": { "titulo": "Pastilla 3 veces al día", "avisos": ["unsupported_recurrence"] } },
+    { "categoria": "no-admitida", "frase": "limpiar tres veces al mes", "esperado": { "titulo": "Limpiar tres veces al mes", "avisos": ["unsupported_recurrence"] } },
+    { "categoria": "no-admitida", "frase": "revisión una vez al año", "esperado": { "titulo": "Revisión una vez al año", "avisos": ["unsupported_recurrence"] } },
+    { "categoria": "trampa", "frase": "llamar una vez que llegue", "esperado": { "titulo": "Llamar una vez que llegue" } }
   ]
 }
