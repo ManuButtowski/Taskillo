@@ -22,6 +22,11 @@ final speechInputProvider = Provider<SpeechInput?>(
       : null,
 );
 
+/// Si el asistente ofrece dictar en este dispositivo.
+final voiceAvailableProvider = Provider<bool>(
+  (ref) => ref.watch(speechInputProvider) != null,
+);
+
 /// Fases de la voz (`data-model.md`, «Estado de la voz»). En `finishing` el
 /// micrófono ya está apagado y falta el resultado.
 enum VoicePhase { idle, notice, starting, listening, finishing }

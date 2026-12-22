@@ -229,5 +229,8 @@ Preferencia de guardia: regla de lint → test → paso de CI → (último recur
   reintento sin fin, con Bluetooth, sin decir que no arranca, un permiso de más): todos hacen fallar algún test.
 - **Trampa encontrada:** un `Completer` creado fuera de `fakeAsync` completa en la zona de fuera y su resultado no llega
   dentro: el test de «cancelar con el permiso pendiente» pasaba siempre. Se crea dentro del reloj simulado.
-- **Dónde vive:** `apps/app/test/features/assistant/speech/` y
+- **En la pantalla (T013):** `assistant_voice_test.dart`: con cualquier cosa encima del asistente (diálogo, «Más
+  opciones», salir) el micrófono se apaga, también al crear, al escribir a mano, al girar y salir y al perder la sesión.
+  Comprobado por mutación (sin mirar si la ruta está arriba, sin parar al escribir o al crear, sin el texto previo).
+- **Dónde vive:** `apps/app/test/features/assistant/assistant_voice_test.dart`, `apps/app/test/features/assistant/speech/` y
   `apps/app/test/features/completions/photo_permissions_test.dart`.

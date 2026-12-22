@@ -13,6 +13,9 @@ import '../tasks/tasks_providers.dart';
 import '../tasks/tasks_repository.dart';
 import 'assistant_card.dart';
 import 'assistant_providers.dart';
+import 'speech/voice_controller.dart';
+import 'speech/voice_notice.dart';
+import 'speech/voice_widgets.dart';
 
 /// Frases de ejemplo de la pantalla vacía (research R5).
 const frasesDeEjemplo = [
@@ -55,6 +58,21 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
     }
   }
 
+  /// Con algo encima (un diálogo, otra pantalla) o al salir no se ve que escucha:
+  /// se apaga el micrófono y lo entendido se queda. El aviso del primer uso no
+  /// cuenta: hasta que se acepta no se escucha.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final ruta = ModalRoute.of(context);
+    if (ruta == null || ruta.isCurrent) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || ruta.isCurrent) return;
+      if (ref.read(voiceProvider).phase == VoicePhase.notice) return;
+      ref.read(voiceProvider.notifier).keep();
+    });
+  }
+
   @override
   void dispose() {
     _texto.dispose();
@@ -62,7 +80,9 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
     super.dispose();
   }
 
+  /// Lo escrito a mano manda sobre la voz: si estaba escuchando, se apaga.
   void _cambioDeTexto(String t) {
+    ref.read(voiceProvider.notifier).keep();
     ref.read(assistantInputProvider.notifier).setText(t);
     if (_error != null) setState(() => _error = null);
   }
@@ -74,6 +94,30 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
     );
     _cambioDeTexto(frase);
     _foco.requestFocus();
+  }
+
+  Future<void> _dictar() async {
+    final usuario = ref.read(voiceUserProvider);
+    if (usuario == null) return;
+    await ref
+        .read(voiceProvider.notifier)
+        .start(
+          usuario,
+          base: _texto.text,
+          askNotice: () async => mounted && await askVoiceNotice(context),
+        );
+  }
+
+  /// Lo entendido entra en el campo como si se escribiera.
+  void _cambioDeVoz(VoiceState? antes, VoiceState ahora) {
+    final t = ahora.text;
+    if (t == null || t == _texto.text) return;
+    _texto.value = TextEditingValue(
+      text: t,
+      selection: TextSelection.collapsed(offset: t.length),
+    );
+    ref.read(assistantInputProvider.notifier).setText(t);
+    if (_error != null) setState(() => _error = null);
   }
 
   void _cerrar() => Navigator.of(context).maybePop();
@@ -105,6 +149,7 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
     final d = ref.read(assistantDraftProvider);
     if (!d.canCreate) return;
     _creando = true;
+    ref.read(voiceProvider.notifier).keep();
     setState(() => _error = null);
     final navigator = Navigator.of(context);
     final mensajes = ScaffoldMessenger.of(context);
@@ -126,6 +171,8 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
     final d = ref.watch(assistantDraftProvider);
     final vacio = d.text.trim().isEmpty;
     final puede = d.canCreate && !_creando;
+    final conVoz = ref.watch(voiceAvailableProvider);
+    ref.listen(voiceProvider, _cambioDeVoz);
     final margen = MediaQuery.sizeOf(context).width < 400 ? 12.0 : 16.0;
 
     return CallbackShortcuts(
@@ -165,12 +212,17 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
                     textCapitalization: TextCapitalization.sentences,
                     onChanged: _cambioDeTexto,
                     onSubmitted: (_) => _crear(),
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'Cuéntame la tarea',
                       hintText: 'Mañana de 9 a 9:30 dentista',
-                      border: OutlineInputBorder(),
+                      border: const OutlineInputBorder(),
+                      suffixIcon: conVoz ? VoiceButton(onStart: _dictar) : null,
                     ),
                   ),
+                  if (conVoz) ...[
+                    const SizedBox(height: 4),
+                    const VoiceStatus(),
+                  ],
                   const SizedBox(height: 16),
                   if (vacio)
                     _Ejemplos(onElegir: _usarEjemplo)

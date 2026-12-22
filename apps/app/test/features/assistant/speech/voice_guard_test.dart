@@ -54,9 +54,8 @@ void main() {
 
   test('ni registros del plugin ni consulta de idiomas', () {
     final codigo = _sinComentarios(
-      File(
-        'lib/features/assistant/speech/android_speech_input.dart',
-      ).readAsStringSync(),
+      File('lib/features/assistant/speech/android_speech_input.dart')
+          .readAsStringSync(),
     );
     expect(codigo, isNot(contains('debugLogging')));
     expect(codigo, isNot(matches(RegExp(r'locales\(|systemLocale\('))));
@@ -65,9 +64,9 @@ void main() {
 
   // La lista completa de permisos la vigila `photo_permissions_test.dart`.
   test('el manifiesto deja ver el servicio de voz del sistema', () {
-    final m = File(
-      'android/app/src/main/AndroidManifest.xml',
-    ).readAsStringSync().replaceAll(RegExp(r'<!--[\s\S]*?-->'), '');
+    final m = File('android/app/src/main/AndroidManifest.xml')
+        .readAsStringSync()
+        .replaceAll(RegExp(r'<!--[\s\S]*?-->'), '');
     expect(
       RegExp(r'<queries>[\s\S]*</queries>').stringMatch(m),
       contains('android.speech.RecognitionService'),

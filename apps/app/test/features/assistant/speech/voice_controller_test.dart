@@ -50,17 +50,15 @@ void main() {
   VoiceController control() => c.read(voiceProvider.notifier);
   VoiceState estado() => c.read(voiceProvider);
 
-  Future<void> empezar({
-    String base = '',
-    Future<bool> Function()? aviso,
-  }) => control().start(
-    c.read(_usuario) ?? 'u1',
-    base: base,
-    askNotice: () {
-      avisos++;
-      return (aviso ?? () async => true)();
-    },
-  );
+  Future<void> empezar({String base = '', Future<bool> Function()? aviso}) =>
+      control().start(
+        c.read(_usuario) ?? 'u1',
+        base: base,
+        askNotice: () {
+          avisos++;
+          return (aviso ?? () async => true)();
+        },
+      );
 
   void ciclo(AppLifecycleState s) => binding.handleAppLifecycleStateChanged(s);
 
@@ -154,20 +152,23 @@ void main() {
   });
 
   group('sesión de voz', () {
-    test('el texto se añade a lo que había, con los parciales en vivo', () async {
-      await preparar();
-      await empezar(base: 'mañana');
-      expect(estado().phase, VoicePhase.starting);
-      voz.emit(const SpeechListening());
-      expect(estado().phase, VoicePhase.listening);
-      voz.emit(const SpeechPartial('comprar'));
-      expect(estado().text, 'mañana comprar');
-      voz.emit(const SpeechPartial('comprar pan'));
-      expect(estado().text, 'mañana comprar pan');
-      voz.emit(const SpeechDone('comprar pan integral'));
-      expect(estado().text, 'mañana comprar pan integral');
-      expect(estado().phase, VoicePhase.idle);
-    });
+    test(
+      'el texto se añade a lo que había, con los parciales en vivo',
+      () async {
+        await preparar();
+        await empezar(base: 'mañana');
+        expect(estado().phase, VoicePhase.starting);
+        voz.emit(const SpeechListening());
+        expect(estado().phase, VoicePhase.listening);
+        voz.emit(const SpeechPartial('comprar'));
+        expect(estado().text, 'mañana comprar');
+        voz.emit(const SpeechPartial('comprar pan'));
+        expect(estado().text, 'mañana comprar pan');
+        voz.emit(const SpeechDone('comprar pan integral'));
+        expect(estado().text, 'mañana comprar pan integral');
+        expect(estado().phase, VoicePhase.idle);
+      },
+    );
 
     test('parar pide el resultado y espera a tenerlo', () async {
       await preparar();
@@ -298,28 +299,31 @@ void main() {
       voz.emit(const SpeechDone('tarde'));
     });
 
-    test('al pasar a segundo plano, también mientras se pide el permiso', () async {
-      for (final oyendo in [true, false]) {
-        await preparar();
-        await empezar(base: 'mañana');
-        if (oyendo) {
-          voz
-            ..emit(const SpeechListening())
-            ..emit(const SpeechPartial('comprar'));
+    test(
+      'al pasar a segundo plano, también mientras se pide el permiso',
+      () async {
+        for (final oyendo in [true, false]) {
+          await preparar();
+          await empezar(base: 'mañana');
+          if (oyendo) {
+            voz
+              ..emit(const SpeechListening())
+              ..emit(const SpeechPartial('comprar'));
+          }
+          // El diálogo de permiso de Android solo deja la app inactiva.
+          ciclo(AppLifecycleState.inactive);
+          expect(voz.micOpen, isTrue);
+          ciclo(AppLifecycleState.hidden);
+          expect(voz.micOpen, isFalse, reason: 'oyendo: $oyendo');
+          expect(estado().phase, VoicePhase.idle);
+          expect(estado().text ?? 'mañana', 'mañana');
+          ciclo(AppLifecycleState.inactive);
+          ciclo(AppLifecycleState.resumed);
+          expect(voz.starts, 1, reason: 'al volver no se reabre solo');
+          c.dispose();
         }
-        // El diálogo de permiso de Android solo deja la app inactiva.
-        ciclo(AppLifecycleState.inactive);
-        expect(voz.micOpen, isTrue);
-        ciclo(AppLifecycleState.hidden);
-        expect(voz.micOpen, isFalse, reason: 'oyendo: $oyendo');
-        expect(estado().phase, VoicePhase.idle);
-        expect(estado().text ?? 'mañana', 'mañana');
-        ciclo(AppLifecycleState.inactive);
-        ciclo(AppLifecycleState.resumed);
-        expect(voz.starts, 1, reason: 'al volver no se reabre solo');
-        c.dispose();
-      }
-    });
+      },
+    );
 
     test('al cambiar de cuenta o cerrar la sesión', () async {
       for (final nuevo in ['u2', null]) {

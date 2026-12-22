@@ -63,10 +63,7 @@ class PluginNativo {
 
   void error(String codigo) {
     if (escuchando) dejarDeEscuchar(conResultado: false);
-    enviar(
-      'notifyError',
-      jsonEncode({'errorMsg': codigo, 'permanent': true}),
-    );
+    enviar('notifyError', jsonEncode({'errorMsg': codigo, 'permanent': true}));
   }
 
   void oido(String texto, {bool fin = false}) => enviar(

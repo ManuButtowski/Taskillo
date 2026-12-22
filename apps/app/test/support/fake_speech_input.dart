@@ -1,4 +1,20 @@
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:taskillo/features/assistant/speech/speech_input.dart';
+import 'package:taskillo/features/assistant/speech/voice_controller.dart';
+import 'package:taskillo/features/assistant/speech/voice_notice.dart';
+
+class _Aceptado extends VoiceConsent {
+  @override
+  bool build() => true;
+}
+
+/// Para las vistas sin sesión (`montarVista`): usuario `u1` con el aviso
+/// aceptado y el reconocimiento [voz].
+List<Override> conVoz(FakeSpeechInput voz) => [
+  speechInputProvider.overrideWithValue(voz),
+  voiceUserProvider.overrideWithValue('u1'),
+  voiceConsentProvider.overrideWith(_Aceptado.new),
+];
 
 /// Reconocimiento de voz falso: el test decide qué eventos llegan y puede
 /// comprobar si el micrófono está abierto.

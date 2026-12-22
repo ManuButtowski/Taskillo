@@ -21,6 +21,7 @@ import 'package:taskillo/domain/occurrences/engine.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
 import 'package:taskillo/features/assistant/assistant_providers.dart';
 import 'package:taskillo/features/assistant/assistant_screen.dart';
+import 'package:taskillo/features/assistant/speech/speech_input.dart';
 import 'package:taskillo/features/assistant/speech/voice_notice.dart';
 import 'package:taskillo/features/completions/completion_marks.dart';
 import 'package:taskillo/features/groups/groups_providers.dart';
@@ -37,6 +38,7 @@ import 'package:taskillo/features/templates/templates_screen.dart';
 import '../goldens/laminas.dart';
 import '../support/app_harness.dart';
 import '../support/fake_adapter.dart';
+import '../support/fake_speech_input.dart';
 import '../support/fake_tasks_repo.dart';
 import '../support/fake_today_surface.dart';
 import '../support/fakes.dart';
@@ -698,6 +700,40 @@ void main() {
       );
       await tester.pumpAndSettle();
       await _comprobar(tester, 'Asistente con avisos');
+    });
+
+    _enLosDosTemas('Asistente escuchando y con cada fallo de la voz', (
+      tester,
+      brillo,
+    ) async {
+      final voz = FakeSpeechInput();
+      await _vista(
+        tester,
+        brillo,
+        const AssistantScreen(),
+        overrides: conVoz(voz),
+      );
+      final micro = find.byKey(const Key('asistente-microfono'));
+      await tester.tap(micro);
+      await tester.pumpAndSettle();
+      await _comprobar(tester, 'Preparando el micrófono');
+      voz
+        ..emit(const SpeechListening())
+        ..emit(const SpeechPartial('mañana a las nueve revisar el informe'));
+      await tester.pumpAndSettle();
+      await _comprobar(tester, 'Escuchando');
+      voz.emit(const SpeechClosing());
+      await tester.pumpAndSettle();
+      await _comprobar(tester, 'Terminando');
+      voz.emit(const SpeechFailed(SpeechFailure.noSpeech));
+      for (final f in SpeechFailure.values) {
+        await tester.pumpAndSettle();
+        await tester.tap(micro);
+        voz.emit(SpeechFailed(f));
+        await tester.pumpAndSettle();
+        expect(find.text(speechFailureText(f)), findsOneWidget);
+        await _comprobar(tester, 'Fallo de la voz: ${f.name}');
+      }
     });
 
     _enLosDosTemas('Cuadrante en día y en semana', (tester, brillo) async {

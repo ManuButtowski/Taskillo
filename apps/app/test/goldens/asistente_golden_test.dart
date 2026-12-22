@@ -5,7 +5,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/core/theme.dart';
 import 'package:taskillo/features/assistant/assistant_screen.dart';
+import 'package:taskillo/features/assistant/speech/speech_input.dart';
+import 'package:taskillo/features/assistant/speech/voice_notice.dart';
 
+import '../support/fake_speech_input.dart';
 import '../support/fake_tasks_repo.dart';
 import 'laminas.dart';
 
@@ -47,6 +50,47 @@ void main() {
         await tester.pump(const Duration(seconds: 1));
       });
     }
+
+    testWidgets('asistente dictando, con fallo y aviso, $nombre', (
+      tester,
+    ) async {
+      debugDisableShadows = false;
+      final voz = FakeSpeechInput();
+      await montarVista(
+        tester,
+        pantalla: const AssistantScreen(),
+        tamano: const Size(400, 860),
+        tema: tema,
+        reloj: () => DateTime.utc(2026, 12, 9, 9, 15),
+        grupos: gruposLamina,
+        overrides: [...sincronizado, ...conVoz(voz)],
+      );
+      Future<void> comparar(String que) => expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('referencias/asistente_voz_${que}_$nombre.png'),
+      );
+      await tester.tap(find.byKey(const Key('asistente-microfono')));
+      await tester.pumpAndSettle();
+      voz
+        ..emit(const SpeechListening())
+        ..emit(const SpeechPartial('mañana a las 9 dentista'));
+      await tester.pumpAndSettle();
+      await comparar('escuchando');
+      voz.emit(const SpeechFailed(SpeechFailure.permissionDenied));
+      await tester.pumpAndSettle();
+      await comparar('fallo');
+      final aviso = askVoiceNotice(
+        tester.element(find.byType(AssistantScreen)),
+      );
+      await tester.pumpAndSettle();
+      await comparar('aviso');
+      await tester.tap(find.byKey(const Key('voz-aviso-no')));
+      await tester.pumpAndSettle();
+      await aviso;
+      debugDisableShadows = true;
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+    });
 
     testWidgets('asistente vacío con ejemplos, $nombre', (tester) async {
       debugDisableShadows = false;
