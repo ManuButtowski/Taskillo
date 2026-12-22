@@ -36,6 +36,21 @@ class VoiceButton extends ConsumerWidget {
   }
 }
 
+/// En Windows, tras tocar el micrófono (US3, escenario 5).
+class WindowsDictationHint extends StatelessWidget {
+  const WindowsDictationHint({super.key});
+
+  @override
+  Widget build(BuildContext context) => const AppNotice(
+    key: Key('asistente-voz-windows'),
+    kind: NoticeKind.info,
+    icon: AppIcons.microphone,
+    message:
+        'Pulsa Windows + H para dictar. El dictado de Windows envía la voz a '
+        'Microsoft y necesita Internet.',
+  );
+}
+
 /// Debajo del campo: el estado de la voz o su último fallo (los dos se
 /// anuncian al lector de pantalla) y siempre el recordatorio (FR-014).
 class VoiceStatus extends ConsumerWidget {

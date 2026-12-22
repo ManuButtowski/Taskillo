@@ -68,6 +68,12 @@ Cada una tiene su caso en `asistente.json` y su texto en `contracts/gramatica.md
 | Parar (otro toque) y los 60 s conservan lo entendido; cancelar y el segundo plano lo descartan y dejan lo escrito antes. Un fallo conserva las dos cosas | Nunca se pierde lo escrito, y a los 60 s borrar un minuto de dictado sería perder lo dicho |
 | Fase nueva `finishing`: micrófono apagado, falta el resultado (5 s como mucho) | El plugin avisa de que deja de escuchar antes de dar el error o el resultado |
 | **Límite conocido:** en un móvil en español sin reconocedor propio (o con Android 11 o anterior), el plugin no pasa al servicio del sistema la preferencia «sin conexión» | Es un fallo de su código (`setupRecognizerIntent` no mira `onDevice` si el idioma no cambia). El aviso cubre siempre que el audio pueda ir a Google. Corregirlo exigiría el plan B (canal propio) |
+| Windows: tocar el micrófono enfoca el campo y enseña el aviso, que se queda visible; en Linux y macOS no hay micrófono | El recordatorio de adónde va la voz tiene que verse mientras se dicta |
+
+Probado en el emulador (Android 16, en inglés, sin audio, con un arranque temporal que no se ha subido): sin aceptar no pide
+permiso; denegado una y dos veces, mensaje y texto intacto; concedido, el reconocedor del móvil no tenía español, se reintentó
+una vez con el servicio de Google y su fallo se dijo; HOME y Atrás a mitad, micrófono cerrado; modo avión, mensaje de red. Falta
+dictar de verdad (T018) y que Windows + H escriba en el campo.
 
 ## Dudas para Manuel
 

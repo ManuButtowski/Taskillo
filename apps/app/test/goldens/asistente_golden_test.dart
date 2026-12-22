@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/core/theme.dart';
 import 'package:taskillo/features/assistant/assistant_screen.dart';
 import 'package:taskillo/features/assistant/speech/speech_input.dart';
+import 'package:taskillo/features/assistant/speech/voice_controller.dart';
 import 'package:taskillo/features/assistant/speech/voice_notice.dart';
 
 import '../support/fake_speech_input.dart';
@@ -87,6 +88,33 @@ void main() {
       await tester.tap(find.byKey(const Key('voz-aviso-no')));
       await tester.pumpAndSettle();
       await aviso;
+      debugDisableShadows = true;
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+    });
+
+    testWidgets('asistente en el PC con la ayuda del dictado, $nombre', (
+      tester,
+    ) async {
+      debugDisableShadows = false;
+      await montarVista(
+        tester,
+        pantalla: const AssistantScreen(),
+        tamano: const Size(1280, 800),
+        tema: tema,
+        reloj: () => DateTime.utc(2026, 12, 9, 9, 15),
+        grupos: gruposLamina,
+        overrides: [
+          ...sincronizado,
+          voiceModeProvider.overrideWithValue(VoiceMode.windowsDictation),
+        ],
+      );
+      await tester.tap(find.byKey(const Key('asistente-microfono')));
+      await tester.pumpAndSettle();
+      await expectLater(
+        find.byType(AssistantScreen),
+        matchesGoldenFile('referencias/asistente_voz_windows_$nombre.png'),
+      );
       debugDisableShadows = true;
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 1));

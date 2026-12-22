@@ -44,6 +44,9 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
   bool _creando = false;
   String? _error;
 
+  /// En Windows, si se ha tocado el micrófono: se enseña cómo dictar.
+  bool _ayudaDictado = false;
+
   @override
   void initState() {
     super.initState();
@@ -97,6 +100,11 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
   }
 
   Future<void> _dictar() async {
+    if (ref.read(voiceModeProvider) == VoiceMode.windowsDictation) {
+      setState(() => _ayudaDictado = true);
+      _foco.requestFocus();
+      return;
+    }
     final usuario = ref.read(voiceUserProvider);
     if (usuario == null) return;
     await ref
@@ -171,7 +179,7 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
     final d = ref.watch(assistantDraftProvider);
     final vacio = d.text.trim().isEmpty;
     final puede = d.canCreate && !_creando;
-    final conVoz = ref.watch(voiceAvailableProvider);
+    final voz = ref.watch(voiceModeProvider);
     ref.listen(voiceProvider, _cambioDeVoz);
     final margen = MediaQuery.sizeOf(context).width < 400 ? 12.0 : 16.0;
 
@@ -216,12 +224,18 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
                       labelText: 'Cuéntame la tarea',
                       hintText: 'Mañana de 9 a 9:30 dentista',
                       border: const OutlineInputBorder(),
-                      suffixIcon: conVoz ? VoiceButton(onStart: _dictar) : null,
+                      suffixIcon: voz == VoiceMode.none
+                          ? null
+                          : VoiceButton(onStart: _dictar),
                     ),
                   ),
-                  if (conVoz) ...[
+                  if (voz == VoiceMode.recognizer) ...[
                     const SizedBox(height: 4),
                     const VoiceStatus(),
+                  ],
+                  if (_ayudaDictado) ...[
+                    const SizedBox(height: 12),
+                    const WindowsDictationHint(),
                   ],
                   const SizedBox(height: 16),
                   if (vacio)

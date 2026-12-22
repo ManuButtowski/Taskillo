@@ -232,5 +232,7 @@ Preferencia de guardia: regla de lint → test → paso de CI → (último recur
 - **En la pantalla (T013):** `assistant_voice_test.dart`: con cualquier cosa encima del asistente (diálogo, «Más
   opciones», salir) el micrófono se apaga, también al crear, al escribir a mano, al girar y salir y al perder la sesión.
   Comprobado por mutación (sin mirar si la ruta está arriba, sin parar al escribir o al crear, sin el texto previo).
-- **Dónde vive:** `apps/app/test/features/assistant/assistant_voice_test.dart`, `apps/app/test/features/assistant/speech/` y
+- **En el PC (T014):** `assistant_windows_voice_test.dart` monta la app con la plataforma Windows y los providers reales y
+  exige que ningún canal del plugin reciba una llamada, y que en Linux y macOS no haya micrófono. Comprobado por mutación.
+- **Dónde vive:** `apps/app/test/features/assistant/assistant_voice_test.dart`, `assistant_windows_voice_test.dart`, `apps/app/test/features/assistant/speech/` y
   `apps/app/test/features/completions/photo_permissions_test.dart`.

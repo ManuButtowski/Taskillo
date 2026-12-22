@@ -22,6 +22,7 @@ import 'package:taskillo/domain/occurrences/local_date.dart';
 import 'package:taskillo/features/assistant/assistant_providers.dart';
 import 'package:taskillo/features/assistant/assistant_screen.dart';
 import 'package:taskillo/features/assistant/speech/speech_input.dart';
+import 'package:taskillo/features/assistant/speech/voice_controller.dart';
 import 'package:taskillo/features/assistant/speech/voice_notice.dart';
 import 'package:taskillo/features/completions/completion_marks.dart';
 import 'package:taskillo/features/groups/groups_providers.dart';
@@ -734,6 +735,24 @@ void main() {
         expect(find.text(speechFailureText(f)), findsOneWidget);
         await _comprobar(tester, 'Fallo de la voz: ${f.name}');
       }
+    });
+
+    _enLosDosTemas('Asistente en el PC con la ayuda del dictado', (
+      tester,
+      brillo,
+    ) async {
+      await _vista(
+        tester,
+        brillo,
+        const AssistantScreen(),
+        overrides: [
+          voiceModeProvider.overrideWithValue(VoiceMode.windowsDictation),
+        ],
+      );
+      await tester.tap(find.byKey(const Key('asistente-microfono')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('asistente-voz-windows')), findsOneWidget);
+      await _comprobar(tester, 'Ayuda del dictado de Windows');
     });
 
     _enLosDosTemas('Cuadrante en día y en semana', (tester, brillo) async {

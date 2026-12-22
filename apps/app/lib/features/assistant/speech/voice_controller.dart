@@ -22,10 +22,24 @@ final speechInputProvider = Provider<SpeechInput?>(
       : null,
 );
 
-/// Si el asistente ofrece dictar en este dispositivo.
-final voiceAvailableProvider = Provider<bool>(
-  (ref) => ref.watch(speechInputProvider) != null,
-);
+/// Qué hace el micrófono del asistente en este dispositivo.
+enum VoiceMode {
+  /// Escucha con [SpeechInput] (Android).
+  recognizer,
+
+  /// Solo recuerda el dictado del sistema, Windows + H (research R4).
+  windowsDictation,
+
+  /// Sin micrófono.
+  none,
+}
+
+final voiceModeProvider = Provider<VoiceMode>((ref) {
+  if (ref.watch(speechInputProvider) != null) return VoiceMode.recognizer;
+  return !kIsWeb && defaultTargetPlatform == TargetPlatform.windows
+      ? VoiceMode.windowsDictation
+      : VoiceMode.none;
+});
 
 /// Fases de la voz (`data-model.md`, «Estado de la voz»). En `finishing` el
 /// micrófono ya está apagado y falta el resultado.
