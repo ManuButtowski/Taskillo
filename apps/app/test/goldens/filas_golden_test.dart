@@ -8,6 +8,7 @@ import 'package:taskillo/core/theme.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/domain/occurrences/engine.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
+import 'package:taskillo/features/completions/completion_marks.dart';
 import 'package:taskillo/features/tasks/cup_marks.dart';
 import 'package:taskillo/features/tasks/task_tile.dart';
 import 'package:taskillo/sync/outbox.dart';
@@ -82,6 +83,23 @@ void main() {
         ProviderScope(
           overrides: [
             pendingTaskIdsProvider.overrideWith((_) => Stream.value({'c'})),
+            // La reunión, publicada en el timeline (spec 009, FR-004).
+            completionIndexProvider.overrideWith(
+              (_) => Stream.value(
+                CompletionIndex([
+                  LocalTaskCompletion(
+                    id: 'ca',
+                    taskId: 'a',
+                    occurrenceDate: '2026-12-09',
+                    completedAt: 0,
+                    publishedAt: 1,
+                    postId: 'p',
+                    hasPhoto: false,
+                    publishPending: false,
+                  ),
+                ]),
+              ),
+            ),
           ],
           child: MaterialApp(
             debugShowCheckedModeBanner: false,

@@ -208,8 +208,13 @@ class _Lista extends ConsumerWidget {
 
     return NotificationListener<ScrollNotification>(
       onNotification: (n) {
+        // La notificación puede llegar durante la maquetación (al cambiar el
+        // tamaño de la lista): la carga se pide después del fotograma, que es
+        // cuando se puede cambiar un provider.
         if (n.metrics.extentAfter < 600 && feed.hasMore && !feed.loadingMore) {
-          cargarMas();
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (context.mounted) cargarMas();
+          });
         }
         return false;
       },

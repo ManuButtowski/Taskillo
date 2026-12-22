@@ -1,5 +1,8 @@
 // Datos de las láminas compartidos por los golden tests (calendario y cuadrante).
+import 'dart:convert';
+
 import 'package:drift/drift.dart' show Value;
+import 'package:material_ui/material_ui.dart' show MemoryImage;
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/domain/occurrences/engine.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
@@ -507,6 +510,182 @@ Future<void> sembrarGruposLamina(AppDatabase db) async {
             sortOrder: g.sortOrder,
             isVisibleToFriends: Value(visibles.contains(g.id)),
             privateScheduleMode: Value(g.id == 'trabajo' ? 'HIDDEN' : 'BUSY'),
+          ),
+        );
+  }
+}
+
+// --- Timeline y fotos (spec 009, T021) ---------------------------------------
+
+/// La foto de las láminas: un PNG de 8 × 6 (cielo y hierba), inyectado con
+/// `postPhotoImageSourceProvider` en lugar de pedirla por red. Una sola
+/// instancia, para precargarla antes de la foto.
+final fotoLamina = MemoryImage(
+  base64Decode(
+    'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAcklEQVR4nAXBoQHAIAwEQMZBVla8QCKRlR2jOhodjX6NiUFnkp+jd+WjjJqUU4sitalDlS9koRny0AoxtEMnVL6UpWbKUyvF1E6dVKmGy3AbmqEbhuExvIZSHZfjdjRHdwzH43gdpRIXcRON6MQgHuIlfvegT4FwBChsAAAAAElFTkSuQmCC',
+  ),
+);
+
+const publicacionLamina = '00000000-0000-4000-8000-0000000000f1';
+
+Map<String, Object?> _postLamina({
+  required String id,
+  required Map<String, Object?> autor,
+  required String tarea,
+  String? grupo,
+  String? color,
+  String? comentario,
+  bool foto = false,
+  required String completada,
+  required String dia,
+  int likes = 0,
+  bool meGusta = false,
+  int comentarios = 0,
+  bool mia = false,
+}) => {
+  'postId': id,
+  'author': autor,
+  'taskTitle': tarea,
+  'groupName': grupo,
+  'colorHex': color,
+  'completedAt': completada,
+  'completedOn': dia,
+  'publishedAt': completada,
+  'comment': comentario,
+  'photo': foto
+      ? {
+          'url': 'https://fotos.taskillo.test/p/1.webp?X-Amz-Signature=lamina',
+          'expiresAt': '2026-12-09T09:20:00.000Z',
+        }
+      : null,
+  'likeCount': likes,
+  'likedByMe': meGusta,
+  'commentCount': comentarios,
+  'isMine': mia,
+};
+
+Map<String, Object?> get _postLucia => _postLamina(
+  id: publicacionLamina,
+  autor: _personaLamina(amigaLamina, 'lucia_m', 'Lucía Martín'),
+  tarea: 'Correr 5 km por el parque',
+  grupo: 'Gimnasio',
+  color: '#EA580C',
+  comentario: 'Por fin bajo de 30 minutos.\nMañana, series.',
+  foto: true,
+  completada: '2026-12-09T07:40:00.000Z',
+  dia: '2026-12-09',
+  likes: 4,
+  meGusta: true,
+  comentarios: 2,
+);
+
+/// Respuestas del timeline de las láminas: Lucía con foto, comentario y me
+/// gusta; Jorge ayer, sin grupo; y una publicación propia. La de Lucía tiene
+/// dos comentarios (el segundo, mío, se puede borrar).
+Map<String, Handler> rutasTimelineLamina() => {
+  'GET /timeline': (o) async => json(200, {
+    'items': [
+      _postLucia,
+      _postLamina(
+        id: '00000000-0000-4000-8000-0000000000f2',
+        autor: _personaLamina(
+          '00000000-0000-4000-8000-0000000000a2',
+          'jorge.p',
+          'Jorge Pérez',
+        ),
+        tarea: 'Leer un capítulo de «La Regenta»',
+        completada: '2026-12-08T21:10:00.000Z',
+        dia: '2026-12-08',
+        likes: 1,
+      ),
+      _postLamina(
+        id: '00000000-0000-4000-8000-0000000000f3',
+        autor: _personaLamina('u1', 'manuel', 'Manuel'),
+        tarea: 'Repasar TypeScript',
+        grupo: 'Estudios',
+        color: '#8B5CF6',
+        comentario: 'Genéricos, por fin.',
+        completada: '2026-12-07T18:00:00.000Z',
+        dia: '2026-12-07',
+        likes: 2,
+        comentarios: 1,
+        mia: true,
+      ),
+    ],
+    'nextCursor': null,
+  }),
+  'GET /posts/$publicacionLamina': (o) async => json(200, {'post': _postLucia}),
+  'GET /posts/$publicacionLamina/comments': (o) async => json(200, {
+    'items': [
+      {
+        'commentId': 'k1',
+        'author': {
+          'username': 'jorge.p',
+          'displayName': 'Jorge Pérez',
+          'isMe': false,
+        },
+        'body': '¡Vaya ritmo! El sábado vamos juntos.',
+        'createdAt': '2026-12-09T08:05:00.000Z',
+        'canDelete': false,
+      },
+      {
+        'commentId': 'k2',
+        'author': {'username': 'manuel', 'displayName': 'Manuel', 'isMe': true},
+        'body': 'Enhorabuena, Lucía.',
+        'createdAt': '2026-12-09T08:30:00.000Z',
+        'canDelete': true,
+      },
+    ],
+    'nextCursor': null,
+  }),
+};
+
+/// Completados del historial de las láminas: hoy con comentario, publicado y
+/// con foto; ayer, con copa y sin publicar.
+Future<void> sembrarHistorialLamina(AppDatabase db) async {
+  for (final (id, titulo, grupo) in [
+    ('h1', 'Correr 5 km por el parque', 'gimnasio'),
+    ('h2', 'Repasar TypeScript', 'estudios'),
+  ]) {
+    await db
+        .into(db.tasks)
+        .insert(
+          TasksCompanion.insert(
+            id: id,
+            title: titulo,
+            groupId: Value(grupo),
+            scheduledDate: const Value('2026-12-09'),
+            version: const Value(1),
+          ),
+        );
+  }
+  for (final (id, tarea, cuando, comentario, publicada, copa) in [
+    (
+      'c1',
+      'h1',
+      DateTime.utc(2026, 12, 9, 7, 40),
+      'Por fin bajo de 30 minutos.',
+      true,
+      1,
+    ),
+    ('c2', 'h2', DateTime.utc(2026, 12, 8, 18), null, false, 1),
+  ]) {
+    await db
+        .into(db.taskCompletions)
+        .insert(
+          TaskCompletionsCompanion.insert(
+            id: id,
+            taskId: tarea,
+            occurrenceDate: cuando.toIso8601String().substring(0, 10),
+            completedAt: cuando.millisecondsSinceEpoch,
+            version: const Value(1),
+            comment: Value(comentario),
+            publishedAt: Value(
+              publicada ? cuando.millisecondsSinceEpoch : null,
+            ),
+            postId: Value(publicada ? publicacionLamina : null),
+            hasPhoto: Value(publicada),
+            pointsAwarded: Value(copa),
           ),
         );
   }

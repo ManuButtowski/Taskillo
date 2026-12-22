@@ -7,6 +7,7 @@
 //    fallo con `FlutterError.reportError` y el informe lleva la URL firmada (`X-Amz-Signature`),
 //    que llegaría al log también en release (QA del bloque 4, nota).
 import 'package:flutter/foundation.dart' show kReleaseMode;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/shared/ui/app_icons.dart';
 
@@ -25,6 +26,11 @@ Uri validatePhotoUrl(String url, {bool release = kReleaseMode}) {
 /// Imagen de la foto, sin cabeceras propias.
 ImageProvider postPhotoImage(String url, {bool release = kReleaseMode}) =>
     NetworkImage(validatePhotoUrl(url, release: release).toString());
+
+/// Imagen de las fotos del timeline en lugar de `postPhotoImage`. Solo para
+/// las láminas y los tests (una `MemoryImage`); en la app es `null`.
+final postPhotoImageSourceProvider =
+    Provider<ImageProvider Function(String url)?>((_) => null);
 
 /// Texto de la foto que no se pudo cargar.
 const textoFotoNoCargada = 'No se pudo cargar la foto';

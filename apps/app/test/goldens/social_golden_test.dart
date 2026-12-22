@@ -42,6 +42,7 @@ Future<void> _foto(
     handler: rutas({
       'GET /me/sessions': (o) async => json(200, {'sessions': []}),
       ...rutasSocialLamina(),
+      ...rutasTimelineLamina(),
     }),
     overrides: [...sincronizado, clockProvider.overrideWithValue(relojLamina)],
   );
@@ -92,6 +93,8 @@ void main() {
         const Size(400, 800),
         'social_ranking_compacto_$sufijo',
         brillo: brillo,
+        // El timeline es el primer segmento desde la 009.
+        antes: (tester) => tocar(tester, find.text('Ranking')),
       );
     });
 

@@ -206,7 +206,11 @@ class PostCard extends ConsumerWidget {
                       const SizedBox(height: 12),
                       PostPhoto(
                         url: foto.url,
-                        image: photoImage,
+                        image:
+                            photoImage ??
+                            ref.watch(postPhotoImageSourceProvider)?.call(
+                              foto.url,
+                            ),
                         onFailed: actions.onPhotoFailed,
                       ),
                     ],
