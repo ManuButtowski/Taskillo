@@ -16,6 +16,7 @@ import 'package:taskillo/shared/ui/app_notice.dart';
 import 'package:taskillo/shared/ui/empty_state.dart';
 
 import 'post_card.dart';
+import 'post_detail_screen.dart';
 import 'timeline_providers.dart';
 
 /// Texto sin conexión (§6).
@@ -274,33 +275,12 @@ class SelectedPostPanel extends ConsumerWidget {
   final String postId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final feed = ref.watch(timelineProvider).value;
-    TimelinePost? p;
-    for (final q in feed?.items ?? const <TimelinePost>[]) {
-      if (q.postId == postId) p = q;
-    }
-    final owner = ref.watch(timelineOwnerProvider);
-    if (p == null || owner == null) return const SizedBox.shrink();
-    final fuente = ref.read(timelineSourceProvider(owner).notifier);
-    final post = p;
-    return ListView(
-      key: const Key('social-publicacion'),
-      padding: const EdgeInsets.all(16),
-      children: [
-        PostCard(
-          post: post,
-          actions: accionesDeTarjeta(
-            context,
-            ref,
-            owner,
-            post,
-            onLike: () => fuente.toggleLike(post.postId),
-            onPhotoFailed: () => fuente.renewPhoto(post.postId),
-            onComments: () {},
-          ),
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context, WidgetRef ref) => KeyedSubtree(
+    key: const Key('social-publicacion'),
+    child: PostDetailView(
+      key: ValueKey(postId),
+      postId: postId,
+      onGone: () => ref.read(selectedPostProvider.notifier).select(null),
+    ),
+  );
 }

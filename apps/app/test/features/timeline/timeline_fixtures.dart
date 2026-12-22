@@ -52,16 +52,16 @@ TimelinePost publicacion(
 PostComment comentario(
   String id, {
   String autor = 'Carla',
-  String autorId = idCarla,
+  bool mio = false,
   String texto = 'Bien hecho',
   bool canDelete = false,
   String createdAt = '2026-12-17T08:00:00.000Z',
 }) => PostComment.fromJson({
   'commentId': id,
   'author': {
-    'userId': autorId,
     'username': autor.toLowerCase(),
     'displayName': autor,
+    'isMe': mio,
   },
   'body': texto,
   'createdAt': createdAt,
@@ -87,6 +87,9 @@ class TimelineRepoFalso implements TimelineRepository {
 
   /// Si no es nulo, `setLike` espera a que se complete.
   Completer<void>? likeRetenido;
+
+  /// Si no es nulo, `addComment` espera a que se complete.
+  Completer<void>? comentarioRetenido;
 
   /// Si no es nulo, `addComment` lo lanza.
   Object? errorAlComentar;
@@ -151,11 +154,13 @@ class TimelineRepoFalso implements TimelineRepository {
   }) async {
     llamadas.add('addComment $postId');
     enviados.add((postId: postId, body: body, clientId: clientId));
+    await comentarioRetenido?.future;
     final e = errorAlComentar;
     if (e != null) throw e;
     final c = comentario(
       'n${enviados.length}',
       autor: 'Yo',
+      mio: true,
       texto: body,
       canDelete: true,
     );

@@ -110,6 +110,7 @@ abstract final class AppIcons {
   static const IconData like = Symbols.favorite_rounded;
   static const IconData history = Symbols.history_rounded;
   static const IconData timeline = Symbols.dynamic_feed_rounded;
+  static const IconData send = Symbols.send_rounded;
 
   // Estado vacío por defecto.
   static const IconData empty = Symbols.event_available_rounded;

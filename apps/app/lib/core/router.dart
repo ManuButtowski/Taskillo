@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/features/completions/history_screen.dart';
+import 'package:taskillo/features/timeline/post_detail_screen.dart';
 import 'package:taskillo/features/auth/auth_providers.dart';
 import 'package:taskillo/features/auth/forgot_password_screen.dart';
 import 'package:taskillo/features/auth/loading_screen.dart';
@@ -135,6 +136,11 @@ final routerProvider = Provider<GoRouter>((ref) {
                   GoRoute(
                     path: 'solicitudes',
                     builder: (_, _) => const RequestsScreen(),
+                  ),
+                  GoRoute(
+                    path: 'publicaciones/:postId',
+                    builder: (_, s) =>
+                        PostDetailScreen(postId: s.pathParameters['postId']!),
                   ),
                   GoRoute(
                     path: 'amigos/:userId',
