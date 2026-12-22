@@ -4,12 +4,6 @@ import 'dart:io';
 import 'package:task_parser/task_parser.dart';
 import 'package:test/test.dart';
 
-/// Campos de `esperado` que ya se comparan. Las tareas T003 a T006 los van
-/// ampliando; al acabar T006 se compara todo y esta lista desaparece.
-const camposActivos = <String>{
-  'fecha', 'hora', 'horaAlternativa', 'duracion', 'repeticion', 'avisos', //
-};
-
 Map<String, Object?> comoEsperado(ParsedTask p) {
   String hhmm(int m) =>
       '${(m ~/ 60).toString().padLeft(2, '0')}:${(m % 60).toString().padLeft(2, '0')}';
@@ -71,20 +65,12 @@ void main() {
           groups: grupos,
         ),
       );
+      // Con `avisos` en orden alfabético; un campo de más también falla.
       final esperado = {...c['esperado'] as Map<String, dynamic>};
-      // La alarma es de la T006.
-      final avisos = ((esperado['avisos'] as List?) ?? const [])
-          .where((a) => a != 'alarm_needs_time')
-          .toList();
-      if (avisos.isEmpty) esperado.remove('avisos');
-      if (avisos.isNotEmpty) esperado['avisos'] = avisos;
-      for (final campo in camposActivos) {
-        expect(
-          real[campo],
-          esperado[campo],
-          reason: '$campo en "${c['frase']}"',
-        );
+      if (esperado['avisos'] case final List avisos) {
+        esperado['avisos'] = avisos.cast<String>().toList()..sort();
       }
+      expect(real, esperado);
     });
   }
 }

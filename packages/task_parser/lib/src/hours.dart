@@ -298,6 +298,7 @@ HourResult? findHour(
     return null;
   }
 
+  final ocupado = Coverage(norm.length, ocupados);
   final strong = <_Cand>[];
   final weak = <_Cand>[];
 
@@ -430,7 +431,7 @@ HourResult? findHour(
       return c != 0 ? c : b.span.length.compareTo(a.span.length);
     });
     for (final c in grupo) {
-      if (ocupados.any(c.span.overlaps)) continue;
+      if (ocupado.overlaps(c.span)) continue;
       final m = franjaPara(c.span);
       final r = c.build(
         _parseFranja(m?.group(2)),

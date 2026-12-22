@@ -201,5 +201,6 @@ resultado. Servirá para medir un LLM si algún día llega su spec.
   `no-admitida`, `grupo`, `alarma`, `titulo`, `nada` y `trampa` (parece fecha u hora y no lo es).
 - Un caso nuevo se añade **solo aquí**, con el `esperado` escrito a mano desde la gramática (no copiando lo
   que devuelve el parser). Si una regla y un caso se contradicen, se consulta al Director.
-- `casos_test.dart` compara solo los campos de su lista `camposActivos` mientras se construye el parser
-  (T003 a T006 la amplían); al acabar la T006 se comparan todos.
+- `notas` es siempre la frase entera: o el título pasaba de 200 caracteres, o no se reconoció nada y se quitó la
+  orden del principio («apunta comprar pan»).
+- `casos_test.dart` compara todos los campos: uno de más también falla.

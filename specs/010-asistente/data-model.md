@@ -8,7 +8,7 @@ en `docs/especificacion.md` pero **no** en el esquema real, y no se crea.
 | Campo | Tipo | Regla |
 | :--- | :--- | :--- |
 | `title` | String | 0–200; vacío si toda la frase acabó en campos |
-| `notes` | String? | solo si el texto pasa de 200 (G7) |
+| `notes` | String? | la frase original, si el título pasa de 200 o si no se reconoció nada y se quitó la orden (G7) |
 | `date` | String? | `YYYY-MM-DD`; `null` con repetición |
 | `startMinute` | int? | 0–1439; exige `date` o `recurrence` |
 | `durationMinutes` | int? | 1–1440; exige `startMinute` |

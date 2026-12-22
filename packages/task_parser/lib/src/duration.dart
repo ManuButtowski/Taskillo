@@ -30,12 +30,13 @@ final RegExp _despuesAntes = RegExp(r'\s+antes(?![a-z0-9])');
 /// duración precedida de «en» o «dentro de» es una hora relativa, no una
 /// duración.
 DurationResult? findDuration(String norm, List<Span> ocupados) {
+  final ocupado = Coverage(norm.length, ocupados);
   final cands = <DurationResult>[];
 
   void add(RegExpMatch m, int? minutes) {
     if (minutes == null || minutes < 1 || minutes > 1440) return;
     final span = Span(m.start, m.end);
-    if (ocupados.any(span.overlaps)) return;
+    if (ocupado.overlaps(span)) return;
     final desde = m.start < 16 ? 0 : m.start - 16;
     if (_despuesAntes.matchAsPrefix(norm, m.end) != null) return;
     if (_antesRelativa.hasMatch(norm.substring(desde, m.start))) return;

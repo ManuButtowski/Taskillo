@@ -6,7 +6,9 @@ una regla y un caso se contradicen, se para y se consulta al Director. Ejemplos 
 
 ## G0. Principios
 
-1. Se compara sin tildes ni mayúsculas; el título conserva el texto original.
+1. Se compara sin tildes ni mayúsculas; el título conserva el texto original. Las tildes escritas como letra
+   más marca (NFD) se componen al entrar, solo para las letras con tilde, diéresis, eñe y cedilla; otra marca
+   (`w` con tilde) se deja como está.
 2. De cada tipo (fecha, hora, duración, repetición, grupo, alarma) vale el **primero**; lo demás se queda.
 3. Solo sale del título lo que acaba en un campo.
 4. Cifras o letras (uno a cincuenta y nueve; «un», «una», «media»).
@@ -108,22 +110,29 @@ Con tramo, manda el tramo.
 
 «en X», «en el/la X», «en el grupo X», «grupo X», `#X`, donde X es un grupo existente; gana el nombre más
 largo, por palabras completas. Si dos nombres coinciden sin tildes ni mayúsculas, el escrito igual y, si no,
-el primero de la lista. Si X no existe, no se toca.
+el primero de la lista. Si X no existe, no se toca. Con «grupo X» o `#X`, X no puede ser además una fecha («en el grupo mañana»).
+«En la oficina» vale también para un grupo llamado «La oficina».
 
 ## G6. Alarma
 
-- «avísame/recuérdame/con aviso/con alarma N minutos|horas antes», «un día antes»: N minutos (0–1440).
+- «avísame/recuérdame/con aviso/con alarma N minutos|horas antes», «media hora antes», «un día antes»: N minutos (0–1440).
+  Más de 1440 («2 días antes»): sin alarma, se queda en el título.
+- Si hay varias, vale la primera que dice cuánto antes: «recuérdame … avísame 10 minutos antes» = 10.
 - «con alarma», «con aviso», «avísame», «recuérdame» con hora: 0 (a la hora).
 - Sin hora ni repetición con hora: sin alarma, con `alarm_needs_time`.
 
 ## G7. Título
 
 1. Se quitan los fragmentos usados, con su preposición o artículo, y las órdenes del principio: «recuérdame
-   (que)», «avísame (de)», «apunta», «añade», «crea/nueva tarea (de|para)».
+   (que)», «avísame (de)», «apunta», «añade», «crea/nueva tarea (de|para)». Una orden
+   solo se quita si detrás queda texto («recuérdame mañana» se titula «Recuérdame»). Las expresiones que dan
+   un dato a medias («antes del viernes», «del 3 al 5 de marzo») se quedan enteras.
 2. Se limpian espacios, comas y conectores huérfanos **junto a un fragmento quitado**, nunca en otro sitio.
 3. Primera letra en mayúscula.
-4. Más de 200 caracteres: título con los primeros 200 (corte en palabra) y texto completo en las notas.
-5. Si no se reconoce nada: la frase entera, sin quitar ni las órdenes.
+4. Más de 200 caracteres, ya limpio: los primeros 200 (corte en palabra) y la frase original en las notas.
+5. Si no se reconoce nada: la frase entera, sin la orden del principio si queda texto. Si se ha quitado una
+   orden, la frase original va en las notas: «apunta comprar pan» = «Comprar pan», con la frase en las notas.
+   «Recuérdame comprar pan», igual y con `alarm_needs_time`.
 
 ## Avisos del parser
 

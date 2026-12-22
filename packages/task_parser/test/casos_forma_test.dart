@@ -96,7 +96,20 @@ void main() {
       expect(e['titulo'], isA<String>());
       expect((e['titulo'] as String).length, lessThanOrEqualTo(200));
       if (e.containsKey('notas')) {
-        expect((e['notas'] as String).length, greaterThan(200));
+        // La frase entera: o no cabía en el título o no se reconoció nada y se
+        // le ha quitado la orden del principio (G7).
+        expect(e['notas'], frase);
+        if (frase.length <= 200) {
+          expect(
+            frase.toLowerCase(),
+            endsWith((e['titulo'] as String).toLowerCase()),
+          );
+          expect(e.keys.toSet(), {
+            'titulo',
+            'notas',
+            if (e.containsKey('avisos')) 'avisos',
+          });
+        }
       }
 
       if (e.containsKey('fecha')) expect(fechaReal(e['fecha']), isNotNull);

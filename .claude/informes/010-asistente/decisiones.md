@@ -29,6 +29,17 @@ Detalle y ejemplos en `contracts/gramatica.md`; cada una tiene su caso en `asist
 | «Del 3 al 5 de marzo»: fecha el 3 y texto intacto | Antes salía el 5; la tarea no tiene fecha de fin |
 | Corregido el caso «pagar el 1 y el 15 de cada mes»: propone 2027-01-01 | G4 pide la primera fecha si se dice el día del mes; el caso no la llevaba |
 
+## Decisiones de la T006 (Desarrollo, 2026-12-22)
+
+| Decisión | Por qué |
+| :--- | :--- |
+| «Recuérdame comprar pan» y «apunta comprar pan»: título sin la orden y frase original en las notas | Encargo del coordinador. Cambia G7.5 y los casos «apunta comprar pan» y «nueva tarea comprar pan», que dejaban la orden en el título |
+| Si se reconoce algo más («recuérdame mañana comprar pan»), la orden se quita sin notas | Ya lo fijaba su caso; la orden sin hora se avisa con `alarm_needs_time` |
+| Título de más de 200: recortado ya limpio, y la frase original en las notas | Encargo del coordinador |
+| Tildes NFD: se componen al entrar con una tabla propia (letras del español y parecidas) | Dart no trae NFC y el paquete no lleva dependencias. Se hace antes de calcular posiciones, así que el 1:1 se mantiene. Otras marcas se dejan |
+| «Antes del viernes»: fecha el viernes y texto entero en el título | «Entregar antes» no se entiende |
+| Con «recuérdame» y «avísame 10 minutos antes» valen los 10 minutos | Es el dato concreto; el «recuérdame» del principio es la orden |
+
 ## Dudas para Manuel
 
 Se implementa el valor por defecto salvo que diga otra cosa.

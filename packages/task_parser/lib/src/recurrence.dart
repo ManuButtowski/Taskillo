@@ -38,6 +38,10 @@ class RecurrenceScan {
 
 const _ini = r'(?<![a-z0-9])';
 const _fin = r'(?![a-z0-9])';
+
+/// Una coma opcional entre espacios. No es `\s*,?\s*`: sin coma, los dos
+/// `\s*` se reparten los espacios de todas las formas posibles.
+const _coma = r'(?:\s*,\s*|\s+)';
 const _cadaMes = r'(?:cada\s+(?:1\s+|un\s+)?mes|todos\s+los\s+meses)';
 final String _wd = '(?:${weekdayNumbers.keys.join('|')})';
 final String _mes = '(?:${monthNumbers.keys.join('|')})';
@@ -63,7 +67,7 @@ final RegExp _mensualDia = RegExp(
   '$_ini(?:(?:todos\\s+)?los\\s+dias\\s+|cada\\s+dia\\s+|el\\s+(?:dia\\s+)?|dia\\s+)($_num)\\s+(?:de\\s+)?$_cadaMes$_fin',
 );
 final RegExp _mensualAntes = RegExp(
-  '$_ini$_cadaMes\\s*,?\\s*(?:el\\s+(?:dia\\s+)?|dia\\s+)($_num)(?![a-z0-9]|[./:-]\\d|\\s+de\\s+$_mes)',
+  '$_ini$_cadaMes$_coma(?:el\\s+(?:dia\\s+)?|dia\\s+)($_num)(?![a-z0-9]|[./:-]\\d|\\s+de\\s+$_mes)',
 );
 final RegExp _mensualExtremo = RegExp(
   '$_ini(?:(?:el\\s+)?(ultimo|primer)\\s+dia\\s+(?:de\\s+)?$_cadaMes|$_cadaMes\\s+el\\s+(ultimo|primer)\\s+dia)$_fin',
@@ -95,19 +99,19 @@ final String _ordinales =
 final RegExp _ordinalMes = RegExp(
   '$_ini(?:(?:el|los)\\s+)?$_ordinales\\s+($_wd)s?\\s+(?:de\\s+)?$_cadaMes$_fin'
   '|$_ini(?:(?:todos\\s+)?los|cada)\\s+$_ordinales\\s+($_wd)s?\\s+del?\\s+mes$_fin'
-  '|$_ini$_cadaMes\\s*,?\\s*(?:el\\s+)?$_ordinales\\s+($_wd)$_fin'
+  '|$_ini$_cadaMes$_coma(?:el\\s+)?$_ordinales\\s+($_wd)$_fin'
   '|${_ini}el\\s+($_wd)\\s+de\\s+$_cadaMes$_fin',
 );
 const _masDias = r'(?:\s*(?:,\s*y|,|y)\s*(?:el\s+)?(?:dia\s+)?\d{1,2}){1,8}';
 final RegExp _variosDias = RegExp(
   '$_ini(?:los\\s+(?:dias\\s+)?|el\\s+(?:dia\\s+)?|dias?\\s+)?(\\d{1,2}$_masDias)\\s+(?:de\\s+)?$_cadaMes$_fin'
-  '|$_ini$_cadaMes\\s*,?\\s*(?:los\\s+(?:dias\\s+)?|el\\s+(?:dia\\s+)?|dias?\\s+)(\\d{1,2}$_masDias)(?![a-z0-9]|[./:-]\\d)',
+  '|$_ini$_cadaMes$_coma(?:los\\s+(?:dias\\s+)?|el\\s+(?:dia\\s+)?|dias?\\s+)(\\d{1,2}$_masDias)(?![a-z0-9]|[./:-]\\d)',
 );
 
 /// «a finales de cada mes», «la primera semana de cada mes»: hay repetición,
 /// pero no se sabe qué día.
 final RegExp _deCadaMes = RegExp(
-  '$_ini[a-z0-9]+\\s+de\\s+$_cadaMes$_fin|$_ini$_cadaMes\\s*,?\\s*(?:la\\s+|el\\s+|los\\s+|las\\s+)?$ordinalPattern$_fin',
+  '$_ini[a-z0-9]+\\s+de\\s+$_cadaMes$_fin|$_ini$_cadaMes$_coma(?:la\\s+|el\\s+|los\\s+|las\\s+)?$ordinalPattern$_fin',
 );
 final RegExp _numeros = RegExp(r'\d{1,2}');
 
@@ -273,15 +277,14 @@ RecurrenceScan findRecurrence(String norm, DateTime hoy) {
     final c = a.start.compareTo(b.start);
     return c != 0 ? c : b.spans.first.length.compareTo(a.spans.first.length);
   });
+  final conDia = Coverage(norm.length, [
+    for (final a in admitidas)
+      if (a.type == ParsedRecurrenceType.monthly && a.days != null)
+        a.spans.first,
+  ]);
   for (final m in _deCadaMes.allMatches(norm)) {
     final span = Span(m.start, m.end);
-    final conocida = admitidas.any(
-      (a) =>
-          a.type == ParsedRecurrenceType.monthly &&
-          a.days != null &&
-          a.spans.first.overlaps(span),
-    );
-    if (!conocida) noAdmitidas.add(UnsupportedMatch(span));
+    if (!conDia.overlaps(span)) noAdmitidas.add(UnsupportedMatch(span));
   }
   if (noAdmitidas.isEmpty && admitidas.isEmpty) {
     for (final m in _adjetivos.allMatches(norm)) {

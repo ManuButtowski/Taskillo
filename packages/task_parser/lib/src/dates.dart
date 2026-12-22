@@ -113,7 +113,10 @@ final RegExp _iso = RegExp(
   '$_lb(?:$_bound|el\\s+)?(\\d{4})-(\\d{2})-(\\d{2})(?![\\d/:.-]|[a-z0-9])',
 );
 final RegExp _soloDia = RegExp(
-  '$_lb(?:$_bound|el\\s+dia\\s+|el\\s+|dia\\s+)(\\d{1,2}|(?<=dia\\s+)$wordNumberPattern)(?![\\d/:.-]|[a-z0-9])',
+  '$_lb(?:$_bound|el\\s+dia\\s+|el\\s+|dia\\s+)(\\d{1,2})(?![\\d/:.-]|[a-z0-9])',
+);
+final RegExp _diaEnLetras = RegExp(
+  '$_lb(?:el\\s+)?(dia)\\s+($wordNumberPattern)$_fin',
 );
 final RegExp _rangoMes = RegExp(
   '${_lb}del?\\s+(\\d{1,2})\\s+al?\\s+\\d{1,2}\\s+de\\s+($_mes)(?:\\s+(?:de|del)\\s+(20\\d{2}|2100))?$_fin',
@@ -315,7 +318,10 @@ List<DateMatch> findDates(String norm, String today) {
     );
   }
   // el 27, el día 27
-  for (final m in _soloDia.allMatches(norm)) {
+  for (final m in [
+    ..._soloDia.allMatches(norm),
+    ..._diaEnLetras.allMatches(norm),
+  ]) {
     final d = numberValue(m.group(2)!);
     if (d == null || d < 1 || d > 31) continue;
     if (followedByCountable(norm, m.end)) continue;
@@ -330,7 +336,7 @@ List<DateMatch> findDates(String norm, String today) {
         m.start,
         m.end,
         nextDayOfMonth(hoy, d),
-        bound: _boundOf(m.group(1)),
+        bound: _boundOf(m.group(1) == 'dia' ? null : m.group(1)),
         monthly: monthly,
       ),
     );

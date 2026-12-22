@@ -33,6 +33,10 @@ class When {
 final RegExp _delDia = RegExp(
   r'\s+del\s+(?:dia\s+)?(\d{1,2})(?![\d/:.-]|[a-z0-9]|\s+al\s)',
 );
+
+/// «antes del viernes»: la fecha es el viernes, pero «antes» no cabe en ningún
+/// campo y el texto se queda entero.
+final RegExp _plazoAntes = RegExp(r'(?:antes|despues)\s+del?\s+$');
 final RegExp _cifra = RegExp(r'\d');
 final RegExp _cadaFranja = RegExp(
   r'^(?:cada|todas\s+las)\s+(?:manana|tarde|noche|madrugada)s?$',
@@ -123,7 +127,10 @@ When resolveWhen(
         inexistente = f.date == null;
         if (f.date != null) {
           dicha = parseYmd(f.date!);
-          if (!f.keepText && !intocables.any(f.span.overlaps)) {
+          final antes = norm.substring(max(0, f.span.start - 16), f.span.start);
+          if (!f.keepText &&
+              !_plazoAntes.hasMatch(antes) &&
+              !intocables.any(f.span.overlaps)) {
             usados.add(f.span);
           }
         }
