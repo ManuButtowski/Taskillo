@@ -19,6 +19,8 @@ import 'package:taskillo/data/generated/exports.dart' show User;
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/domain/occurrences/engine.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
+import 'package:taskillo/features/assistant/assistant_providers.dart';
+import 'package:taskillo/features/assistant/assistant_screen.dart';
 import 'package:taskillo/features/completions/completion_marks.dart';
 import 'package:taskillo/features/groups/groups_providers.dart';
 import 'package:taskillo/features/schedule/calendar_screen.dart';
@@ -432,10 +434,10 @@ Future<AppDePrueba> _appSocial(
 String _texto(int n) {
   const frase =
       'Repasar con calma las cuentas de la comunidad de vecinos y anotarlo todo. ';
-  return (frase * (n ~/ frase.length + 1)).substring(0, n).trimRight().padRight(
-    n,
-    'a',
-  );
+  return (frase * (n ~/ frase.length + 1))
+      .substring(0, n)
+      .trimRight()
+      .padRight(n, 'a');
 }
 
 final _titulo200 = _texto(200);
@@ -472,9 +474,8 @@ Map<String, Handler> get _rutasTimeline => {
     // Una segunda página vacía: el final de la lista.
     'nextCursor': o.queryParameters['cursor'] == null ? 'c2' : null,
   }),
-  'GET /posts/$_postId': (o) async => json(200, {
-    'post': _publicacion(_postId),
-  }),
+  'GET /posts/$_postId': (o) async =>
+      json(200, {'post': _publicacion(_postId)}),
   'GET /posts/$_postId/comments': (o) async => json(200, {
     'items': [
       for (final (id, mio) in [('k1', false), ('k2', true)])
@@ -669,6 +670,33 @@ void main() {
         await tester.tap(find.byKey(const Key('detalle-cerrar')));
         await tester.pumpAndSettle();
       }
+    });
+
+    _enLosDosTemas('Asistente vacío y con la tarjeta llena', (
+      tester,
+      brillo,
+    ) async {
+      await _vista(tester, brillo, const AssistantScreen());
+      await _comprobar(tester, 'Asistente vacío');
+      final c = ProviderScope.containerOf(
+        tester.element(find.byType(AssistantScreen)),
+      );
+      // Todo a la vez: repetición, grupo, alarma, hora ambigua, fecha que no
+      // existe y un título largo.
+      const frase =
+          'los lunes y jueves a las 5 el 31 de febrero revisar el presupuesto '
+          'trimestral de la asociación de vecinos con todos los documentos '
+          'en gimnasio avísame 10 minutos antes';
+      await tester.enterText(find.byKey(const Key('asistente-campo')), frase);
+      await tester.pumpAndSettle();
+      expect(c.read(assistantInputProvider).text, frase);
+      await _comprobar(tester, 'Asistente con la tarjeta llena');
+      await tester.enterText(
+        find.byKey(const Key('asistente-campo')),
+        'cada 2 semanas el lunes de 9 a 10 regar las plantas del salón',
+      );
+      await tester.pumpAndSettle();
+      await _comprobar(tester, 'Asistente con avisos');
     });
 
     _enLosDosTemas('Cuadrante en día y en semana', (tester, brillo) async {
@@ -1132,10 +1160,7 @@ void main() {
               version: const Value(1),
             ),
           );
-      for (final (id, hora, publicada) in [
-        ('h1', 9, true),
-        ('h2', 8, false),
-      ]) {
+      for (final (id, hora, publicada) in [('h1', 9, true), ('h2', 8, false)]) {
         await db
             .into(db.taskCompletions)
             .insert(
@@ -1165,73 +1190,76 @@ void main() {
       await _comprobar(tester, 'hoja del completado');
     });
 
-    _enLosDosTemas('ficha: completar con comentario y la sección del completado', (
-      tester,
-      brillo,
-    ) async {
-      final hecho = LocalTaskCompletion(
-        id: 'c-l1',
-        taskId: 'l1',
-        occurrenceDate: '2026-12-09',
-        completedAt: DateTime.utc(2026, 12, 9, 9).millisecondsSinceEpoch,
-        comment: _comentario200,
-        publishedAt: 1,
-        postId: _postId,
-        hasPhoto: false,
-        publishPending: false,
-      );
-      await _vista(
-        tester,
-        brillo,
-        const CalendarScreen(),
-        preparar: (r) {
-          _datos(r);
-          r.completados.add(
-            EngineCompletion(taskId: 'l1', occurrenceDate: hoyLamina),
-          );
-        },
-        overrides: [
-          socialFlagsProvider.overrideWithValue((
-            socialEnabled: true,
-            photosEnabled: true,
-          )),
-          completionIndexProvider.overrideWith(
-            (_) => Stream.value(CompletionIndex([hecho])),
-          ),
-        ],
-      );
-      // Sin completar: el compositor con "Publicar", comentario y foto.
-      final pendiente = find.byKey(const ValueKey('fila-l3-2026-12-09'));
-      await tester.ensureVisible(pendiente);
-      await tester.pumpAndSettle();
-      await tester.tap(pendiente);
-      await tester.pumpAndSettle();
-      final extras = find.byKey(const Key('completar-extras'));
-      if (extras.evaluate().isNotEmpty) {
-        await tester.ensureVisible(extras);
+    _enLosDosTemas(
+      'ficha: completar con comentario y la sección del completado',
+      (tester, brillo) async {
+        final hecho = LocalTaskCompletion(
+          id: 'c-l1',
+          taskId: 'l1',
+          occurrenceDate: '2026-12-09',
+          completedAt: DateTime.utc(2026, 12, 9, 9).millisecondsSinceEpoch,
+          comment: _comentario200,
+          publishedAt: 1,
+          postId: _postId,
+          hasPhoto: false,
+          publishPending: false,
+        );
+        await _vista(
+          tester,
+          brillo,
+          const CalendarScreen(),
+          preparar: (r) {
+            _datos(r);
+            r.completados.add(
+              EngineCompletion(taskId: 'l1', occurrenceDate: hoyLamina),
+            );
+          },
+          overrides: [
+            socialFlagsProvider.overrideWithValue((
+              socialEnabled: true,
+              photosEnabled: true,
+            )),
+            completionIndexProvider.overrideWith(
+              (_) => Stream.value(CompletionIndex([hecho])),
+            ),
+          ],
+        );
+        // Sin completar: el compositor con "Publicar", comentario y foto.
+        final pendiente = find.byKey(const ValueKey('fila-l3-2026-12-09'));
+        await tester.ensureVisible(pendiente);
         await tester.pumpAndSettle();
-        await tester.tap(extras);
+        await tester.tap(pendiente);
         await tester.pumpAndSettle();
-      }
-      // Sin desplazar: desplazada, el título queda cortado bajo el asa de la
-      // hoja y la pauta de contraste mide el asa y el fondo (blanco y gris),
-      // no el título. Los desbordamientos se ven igual en toda la hoja.
-      await _comprobar(tester, 'ficha: completar con extras');
-      await tester.tap(find.byKey(const Key('detalle-cerrar')));
-      await tester.pumpAndSettle();
+        final extras = find.byKey(const Key('completar-extras'));
+        if (extras.evaluate().isNotEmpty) {
+          await tester.ensureVisible(extras);
+          await tester.pumpAndSettle();
+          await tester.tap(extras);
+          await tester.pumpAndSettle();
+        }
+        // Sin desplazar: desplazada, el título queda cortado bajo el asa de la
+        // hoja y la pauta de contraste mide el asa y el fondo (blanco y gris),
+        // no el título. Los desbordamientos se ven igual en toda la hoja.
+        await _comprobar(tester, 'ficha: completar con extras');
+        await tester.tap(find.byKey(const Key('detalle-cerrar')));
+        await tester.pumpAndSettle();
 
-      final fila = find.byKey(const ValueKey('fila-l1-2026-12-09'));
-      await tester.ensureVisible(fila);
-      await tester.pumpAndSettle();
-      await tester.tap(fila);
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('detalle-publicacion-published')), findsOneWidget);
-      await tester.ensureVisible(
-        find.byKey(const Key('detalle-publicacion-published')),
-      );
-      await tester.pumpAndSettle();
-      await _comprobar(tester, 'ficha: sección del completado');
-    });
+        final fila = find.byKey(const ValueKey('fila-l1-2026-12-09'));
+        await tester.ensureVisible(fila);
+        await tester.pumpAndSettle();
+        await tester.tap(fila);
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('detalle-publicacion-published')),
+          findsOneWidget,
+        );
+        await tester.ensureVisible(
+          find.byKey(const Key('detalle-publicacion-published')),
+        );
+        await tester.pumpAndSettle();
+        await _comprobar(tester, 'ficha: sección del completado');
+      },
+    );
 
     _enLosDosTemas('inicio de sesión y registro', (tester, brillo) async {
       await _app(tester);

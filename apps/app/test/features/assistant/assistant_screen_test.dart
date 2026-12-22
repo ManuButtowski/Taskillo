@@ -220,6 +220,32 @@ void main() {
     expect(k('pantalla-asistente'), findsNothing);
   });
 
+  testWidgets('el botón del Calendario abre el asistente, sin fecha, y crear '
+      'vuelve al Calendario', (tester) async {
+    final a = await montarApp(
+      tester,
+      usuario: usuarioEjemplo(),
+      handler: rutas({
+        'GET /me/sessions': (o) async => json(200, {'sessions': []}),
+      }),
+      overrides: [clockProvider.overrideWithValue(() => ahora)],
+    );
+    await tester.pumpAndSettle();
+    expect(k('pantalla-calendario'), findsOneWidget);
+    await tester.tap(k('abrir-asistente'));
+    await tester.pumpAndSettle();
+    expect(k('pantalla-asistente'), findsOneWidget);
+    await escribir(tester, 'llamar al banco');
+    expect(find.text('Sin fecha'), findsOneWidget);
+    await tester.tap(k('asistente-crear'));
+    await tester.pumpAndSettle();
+    expect(k('pantalla-asistente'), findsNothing);
+    expect(k('pantalla-calendario'), findsOneWidget);
+    final t = (await a.db.select(a.db.tasks).get()).single;
+    expect(t.title, 'Llamar al banco');
+    expect(t.scheduledDate, isNull);
+  });
+
   test('guardia: lib/features/assistant no usa print, debugPrint, dio ni el '
       'cliente de la API', () {
     final prohibido = RegExp(
