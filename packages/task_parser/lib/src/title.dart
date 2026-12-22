@@ -22,7 +22,7 @@ final RegExp _preposicion = RegExp(
 final RegExp _orden = RegExp(
   r'(?:(recuerdame|avisame)(?:\s+(?:de\s+que|que|de))?'
   r'|(?:(?:crea|apunta|anade)(?:me)?\s+(?:una\s+)?(?:nueva\s+)?|nueva\s+)tarea(?:\s+(?:de|para))?'
-  r'|(?:apunta|anade)(?:me)?)(?![a-z0-9])\s*:?',
+  r'|((?:apunta|anade)(?:me)?))(?![a-z0-9])\s*:?',
 );
 
 /// «recuérdame mañana **que** llame», «avísame 10 minutos antes **del** dentista».
@@ -32,6 +32,7 @@ final RegExp _soloNexos = RegExp(
 );
 final RegExp _nexosDelante = RegExp(r'[\s,;:.]*(?:(?:y|e)\s+)?');
 final RegExp _espacio = RegExp(r'\s');
+final RegExp _comaAntesDeY = RegExp(r'^[,;]\s*(?=[yYeE]\s)');
 final RegExp _pegado = RegExp(r'[,;:.)!?\]]');
 final RegExp _mayusculable = RegExp(r'^[¿¡("«\u201c\u2018]*');
 
@@ -88,7 +89,7 @@ TitleResult buildTitle(
       final o = _orden.matchAsPrefix(cabeza, inicio);
       if (o != null) {
         despues = o.end;
-        verbo = o.group(1) != null;
+        verbo = o.group(1) != null || o.group(2) != null;
       }
     }
     final quedaTexto =
@@ -106,7 +107,15 @@ TitleResult buildTitle(
         inicio++;
       }
       final n = _nexo.matchAsPrefix(norm, inicio);
-      if (n != null && n.end < trozos.first.end) inicio = n.end;
+      if (n != null) {
+        if (n.end < trozos.first.end) {
+          inicio = n.end;
+        } else if (trozos.length > 1) {
+          // «recuérdame que mañana tengo…»: tras la orden solo queda «que».
+          trozos.removeAt(0);
+          inicio = trozos.first.start;
+        }
+      }
     }
     trozos[0] = Span(inicio, trozos.first.end);
   }
@@ -115,6 +124,8 @@ TitleResult buildTitle(
   var ultimo = '';
   for (var i = 0; i < trozos.length; i++) {
     var t = text.substring(trozos[i].start, trozos[i].end).trimLeft();
+    // «pan, mañana, y leche»: la coma que quedó delante de «y» sobra.
+    if (b.isNotEmpty) t = t.replaceFirst(_comaAntesDeY, '');
     final alFinal = i == trozos.length - 1;
     // Detrás de este trozo se ha quitado algo.
     if (!alFinal || trozos[i].end < text.length) {

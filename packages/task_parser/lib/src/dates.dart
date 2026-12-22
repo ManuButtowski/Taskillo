@@ -117,10 +117,15 @@ final RegExp _noEsFecha = RegExp(
   r'(?<![a-z0-9])(?:(?:de|por|en|a|durante)\s+la|esta|la|cada)\s+$',
 );
 final RegExp _relativa = RegExp(
-  '(?<![a-z0-9])(?:en|dentro\\s+de)\\s+($_num)\\s+(dias?|semanas?)$_fin',
+  '(?<![a-z0-9])(?:en|dentro\\s+de)\\s+($_num)\\s+(dias?|semanas?|mes(?:es)?)$_fin',
 );
 final RegExp _diaMesTexto = RegExp(
   '$_lb(?:(?:el\\s+)?($_wd)\\s+(?!hasta|desde|a\\s))?(?:$_bound|el\\s+)?($_num)\\s+de\\s+($_mes)$_fin',
+);
+// «el 3 marzo», «el día 3 sept»: sin «de», pero con «el» o «día» delante, para
+// no tomar «un mar de dudas» por una fecha.
+final RegExp _diaMesSinDe = RegExp(
+  '$_lb(?:(?:el\\s+)?($_wd)\\s+(?!hasta|desde|a\\s))?(?:$_bound|el\\s+(?:dia\\s+)?|dia\\s+)(\\d{1,2})\\s+($_mes)$_fin',
 );
 final RegExp _anio = RegExp(r'\s+(?:de|del)\s+(\d{4})(?![\d])');
 final RegExp _barra = RegExp(
@@ -259,11 +264,18 @@ List<DateMatch> findDates(String norm, String today) {
   for (final m in _relativa.allMatches(norm)) {
     final n = numberValue(m.group(1)!);
     if (n == null || n < 1 || n > 3650) continue;
+    if (m.group(2)!.startsWith('mes')) {
+      if (n <= 120) cands.add(_make(m.start, m.end, addMonths(hoy, n)));
+      continue;
+    }
     final k = m.group(2)!.startsWith('semana') ? 7 * n : n;
     cands.add(_make(m.start, m.end, addDays(hoy, k)));
   }
   // el 3 de marzo [de 2025]; «lunes 3 de marzo»
-  for (final m in _diaMesTexto.allMatches(norm)) {
+  for (final m in [
+    ..._diaMesTexto.allMatches(norm),
+    ..._diaMesSinDe.allMatches(norm),
+  ]) {
     final d = numberValue(m.group(3)!);
     final mes = monthOf(m.group(4)!)!;
     if (d == null || d < 1 || d > 31) continue;

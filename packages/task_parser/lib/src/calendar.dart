@@ -57,3 +57,11 @@ DateTime? nextDayMonth(DateTime today, int d, int m) {
 
 /// Lunes (1) a domingo (7).
 int weekdayOf(DateTime d) => d.weekday;
+
+/// [d] más [n] meses, el mismo día; si el mes no lo tiene, su último día
+/// (31 de enero + 1 mes = 28 de febrero).
+DateTime addMonths(DateTime d, int n) {
+  final first = DateTime.utc(d.year, d.month + n, 1);
+  final last = daysInMonth(first.year, first.month);
+  return DateTime.utc(first.year, first.month, d.day > last ? last : d.day);
+}

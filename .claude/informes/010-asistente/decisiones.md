@@ -40,6 +40,25 @@ Detalle y ejemplos en `contracts/gramatica.md`; cada una tiene su caso en `asist
 | «Antes del viernes»: fecha el viernes y texto entero en el título | «Entregar antes» no se entiende |
 | Con «recuérdame» y «avísame 10 minutos antes» valen los 10 minutos | Es el dato concreto; el «recuérdame» del principio es la orden |
 
+## Decisiones de las correcciones tras el QA del bloque 1 (Desarrollo, 2026-12-22)
+
+Cada una tiene su caso en `asistente.json` y su texto en `contracts/gramatica.md`. Ninguna cambia lo decidido por Manuel
+(«cada 2 semanas» sigue sin representarse, «a las 5» = 17:00 con aviso, «el próximo viernes» = el primero después de hoy).
+
+| Decisión | Por qué |
+| :--- | :--- |
+| Lista de días sin comas («lunes miércoles y viernes») = repetición con todos | Antes salía [3, 5] y «lunes» quedaba en el título sin avisar |
+| Meses abreviados (ene a dic, sep, sept, set), con o sin punto; «el 3 marzo» solo con «el» o «día» delante | «El 3 de sept» daba el 3 de enero. Sin «el», «un mar de dudas» sería una fecha |
+| «Dentro de N meses»: mismo día; si no existe, el último del mes | Era una de las frases que se quedaban en el título sin decir nada |
+| Minutos dichos aparte («9 y 30», «9 y treinta», «9h 30», «veintiuna treinta», «9 horas 30 minutos») son la hora | Salía 09:00 y «y 30» en el título (o 30 minutos de duración). Si «y N» es otra cosa («y 10 de enero», «y 20 personas»), la hora queda sin ellos |
+| `5pm` y `5:30pm` valen sin «a las» | La franja basta para saber que es una hora |
+| «La cuota de cada mes» = «cada mes» (mensual desde hoy); «finales de cada mes» y «la primera semana de cada mes» siguen sin admitirse | El aviso falso movía la tarjeta a «no admitida» aunque «cada mes» sí lo está |
+| «Semanal», «semanalmente», «mensual», «mensualmente» y «una vez a la semana/al mes/al día» se entienden; «dos veces al día», «tres veces por semana», «una vez al año» avisan de repetición no admitida | Nada se ignora sin avisar (hallazgo 6). «Diario» no se entiende: también es un sustantivo |
+| La regla de las horas de noche **no cambia**: es la general («hoy si aún no ha pasado») medida con el reloj de esa hora. «Esta noche a la 1» con ahora 00:30 es hoy; «a las 12», mañana | El comportamiento era coherente; lo que faltaba era escribirlo (G2) y fijarlo con casos |
+| `apunta que` y `añade que` quitan también el «que»; `recuérdame que mañana…` ya no deja «Que» | Era el mismo fallo para las tres órdenes |
+| «Comprar pan, mañana, y leche» = «Comprar pan y leche» | La coma que sobra iba pegada al fragmento quitado (G7.2) |
+| Sin entender y sin aviso, por ahora: «mañana 25 de diciembre cena» (gana la primera fecha), «a las 9 menos 5», «el mes que viene», «el próximo año», «a medio día», «28.12.2026» | Frases poco naturales o con otro significado; quedan en el título sin perderse |
+
 ## Dudas para Manuel
 
 Se implementa el valor por defecto salvo que diga otra cosa.

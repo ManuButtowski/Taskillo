@@ -393,16 +393,15 @@ HourResult? findHour(
     strong.add(
       _Cand(
         Span(m.start, m.end),
-        (antes, antesSpan) =>
-            _unica(
-              norm,
-              m,
-              m.group(1)!,
-              m.group(3),
-              antes,
-              antesSpan,
-              extraMinutes: m.group(2),
-            ),
+        (antes, antesSpan) => _unica(
+          norm,
+          m,
+          m.group(1)!,
+          m.group(3),
+          antes,
+          antesSpan,
+          extraMinutes: m.group(2),
+        ),
       ),
     );
   }

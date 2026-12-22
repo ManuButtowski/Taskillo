@@ -58,12 +58,72 @@ void coherente(ParsedTask t, String s) {
 final _palabra = RegExp(r'[\p{L}\p{N}]+', unicode: true);
 
 /// Lo único que puede desaparecer sin acabar en un campo: preposiciones,
-/// artículos y conectores junto a un fragmento, y las órdenes del principio.
+/// artículos y conectores, y las órdenes del principio. Y solo si están pegados
+/// a un fragmento usado (o, las órdenes, al principio del texto): una «y» que se
+/// pierde en medio del título sería perder algo dicho.
 const _prescindibles = {
   'para', 'de', 'del', 'en', 'el', 'la', 'los', 'las', 'por', 'a', 'al', //
   'desde', 'durante', 'hacia', 'y', 'e', 'que', 'recuerdame', 'avisame',
-  'apunta', 'anade', 'crea', 'una', 'nueva', 'tarea',
+  'apunta', 'apuntame', 'anade', 'anademe', 'crea', 'creame', 'una', 'nueva',
+  'tarea',
 };
+
+enum _Estado { usada, titulo, perdida }
+
+/// Reparte las palabras de [norm] entre usadas, del título y perdidas, casando
+/// las del título por la izquierda o, si [porLaDerecha], por la derecha (con
+/// palabras repetidas, «apunta apunta pan», cualquiera de los dos reparos es
+/// válido).
+List<_Estado> _reparto(
+  List<RegExpMatch> palabras,
+  List<Span> usados,
+  List<String> titulo,
+  bool porLaDerecha,
+) {
+  final estados = List.filled(palabras.length, _Estado.perdida);
+  var i = porLaDerecha ? titulo.length - 1 : 0;
+  final orden = porLaDerecha
+      ? [for (var k = palabras.length - 1; k >= 0; k--) k]
+      : [for (var k = 0; k < palabras.length; k++) k];
+  for (final k in orden) {
+    final m = palabras[k];
+    if (usados.any((u) => u.start <= m.start && m.end <= u.end)) {
+      estados[k] = _Estado.usada;
+    } else if (i >= 0 && i < titulo.length && titulo[i] == m.group(0)) {
+      i += porLaDerecha ? -1 : 1;
+      estados[k] = _Estado.titulo;
+    }
+  }
+  if (i != (porLaDerecha ? -1 : titulo.length)) {
+    throw StateError('sobra texto en el título');
+  }
+  return estados;
+}
+
+/// `null` si lo perdido es solo lo que se puede perder; si no, por qué no.
+String? _perdidoIndebido(List<RegExpMatch> palabras, List<_Estado> estados) {
+  for (var k = 0; k < palabras.length; k++) {
+    if (estados[k] != _Estado.perdida) continue;
+    final w = palabras[k].group(0)!;
+    if (!_prescindibles.contains(w)) return 'se pierde "$w"';
+    // Pegada a un fragmento usado: la cadena de palabras perdidas que la rodea
+    // acaba en uno (o, por la izquierda, en el principio del texto).
+    var pegada = false;
+    for (var j = k + 1; j < palabras.length && !pegada; j++) {
+      if (estados[j] == _Estado.usada) pegada = true;
+      if (estados[j] != _Estado.perdida) break;
+    }
+    for (var j = k - 1; j >= -1 && !pegada; j--) {
+      if (j < 0 || estados[j] == _Estado.usada) {
+        pegada = true;
+        break;
+      }
+      if (estados[j] != _Estado.perdida) break;
+    }
+    if (!pegada) return 'se pierde "$w", que no está junto a nada usado';
+  }
+  return null;
+}
 
 void nadaPerdido(String frase) {
   final r = analyzeTask(
@@ -77,27 +137,25 @@ void nadaPerdido(String frase) {
     return;
   }
   final norm = normalizeText(r.text);
-  // Los trozos del título, en orden: cada palabra no usada aparece después de
-  // la anterior.
   final titulo = _palabra
       .allMatches(normalizeText(r.task.title))
       .map((m) => m.group(0)!)
       .toList();
-  var i = 0;
-  for (final m in _palabra.allMatches(norm)) {
-    final w = m.group(0)!;
-    if (r.used.any((u) => u.start <= m.start && m.end <= u.end)) continue;
-    if (i < titulo.length && titulo[i] == w) {
-      i++;
-      continue;
+  final palabras = _palabra.allMatches(norm).toList();
+  final fallos = <String>[];
+  for (final derecha in [false, true]) {
+    try {
+      final f = _perdidoIndebido(
+        palabras,
+        _reparto(palabras, r.used, titulo, derecha),
+      );
+      if (f == null) return;
+      fallos.add(f);
+    } on StateError catch (e) {
+      fallos.add(e.message);
     }
-    expect(
-      _prescindibles,
-      contains(w),
-      reason: 'se pierde "$w" de "$frase" → "${r.task.title}"',
-    );
   }
-  expect(i, titulo.length, reason: 'sobra texto en "${r.task.title}"');
+  fail('$frase → "${r.task.title}": ${fallos.join(' / ')}');
 }
 
 const trozos = [

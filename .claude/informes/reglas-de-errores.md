@@ -190,3 +190,24 @@ Preferencia de guardia: regla de lint → test → paso de CI → (último recur
 - **Error:** un día con 23 completados y 20 copas, al desmarcar sin conexión 4 con copa, mostraba 16 copas confirmadas (la regla da 19) y sin marca de pendiente, porque solo se trataba como provisional un día con algún `points_awarded` nulo. Los totales del mes y del año tampoco llevaban la marca de pendiente.
 - **Guardia:** un día es provisional si alguna fila no tiene copa del servidor o si `SUM(points_awarded) < min(COUNT, tope)` (con el servidor al día no ocurre), tanto en `StatsQueries._porDiaYGrupo` como en `CupMarks.from`, y se reparte con `allocateCups`. Regla: toda cifra derivada de datos locales que el servidor puede corregir se calcula con la regla y se marca como pendiente cuando difiere de lo confirmado; las vistas que muestren un total heredan la marca de sus partes.
 - **Dónde vive:** `apps/app/test/features/stats/stats_queries_test.dart`, `apps/app/test/features/tasks/cup_display_test.dart` y `apps/app/test/features/stats/stats_screen_test.dart` (totales de mes y año).
+
+## Parser del asistente: frases que se entendían a medias sin avisar (QA del bloque 1 de la 010, hallazgos 1 a 13)
+
+- **Error:** el parser daba un resultado distinto de lo dicho sin ningún aviso: «lunes miércoles y viernes» sin comas
+  perdía el lunes (quedaba en el título); «el 3 de sept» daba el 3 de enero; «a las 9 y 30» daba 09:00; «5pm» no se
+  reconocía; «la cuota de cada mes» avisaba de una repetición no admitida; «una vez al mes», «semanal» o «dos veces al día»
+  se ignoraban en silencio; «apúntame que…» dejaba «Que» en el título; la propiedad «nada se pierde» dejaba pasar
+  cualquier «y», «de» o «que» perdido y la guardia de pureza saltaba con un comentario.
+- **Guardia:** un caso en `packages/contrato/casos/asistente.json` por cada forma (lo leen los tests de Dart y, si llega,
+  cualquier otro lector); la propiedad «nada se pierde» (`robustez_test.dart`) solo admite una palabra quitada si es una
+  de las prescindibles **y** está pegada a un fragmento usado o al principio del texto (con las palabras repetidas se
+  prueba el reparto por la izquierda y por la derecha); `pureza_test.dart` mira solo código (imports, exports y
+  `DateTime.now`), no comentarios, y tiene tests de la propia guardia.
+- **Comprobada por mutación:** cada caso nuevo se vio fallar antes de la corrección; quitar «y» de en medio del título
+  hace fallar «nada se pierde» («pagar el 1 y el 15 de cada mes»); un `import 'dart:io'` en `lib/` falla y un comentario
+  que lo nombra no.
+- **Regla:** una forma de decir una fecha, una hora o una repetición que el parser no entienda tiene que **avisar o quedar
+  entera en el título**, nunca perder su valor en silencio; cada forma nueva lleva su caso y, si es una repetición que
+  Taskillo no tiene, un caso de `no-admitida`.
+- **Dónde vive:** `packages/contrato/casos/asistente.json`, `packages/task_parser/test/robustez_test.dart` y
+  `packages/task_parser/test/pureza_test.dart`.
