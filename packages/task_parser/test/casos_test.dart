@@ -6,7 +6,7 @@ import 'package:test/test.dart';
 
 /// Campos de `esperado` que ya se comparan. Las tareas T003 a T006 los van
 /// ampliando; al acabar T006 se compara todo y esta lista desaparece.
-const camposActivos = <String>{};
+const camposActivos = <String>{'hora', 'horaAlternativa', 'duracion'};
 
 Map<String, Object?> comoEsperado(ParsedTask p) {
   String hhmm(int m) =>
