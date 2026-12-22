@@ -3,6 +3,8 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:taskillo/features/completions/history_screen.dart';
 import 'package:taskillo/features/timeline/post_detail_screen.dart';
+import 'package:taskillo/domain/occurrences/local_date.dart';
+import 'package:taskillo/features/assistant/assistant_screen.dart';
 import 'package:taskillo/features/auth/auth_providers.dart';
 import 'package:taskillo/features/auth/forgot_password_screen.dart';
 import 'package:taskillo/features/auth/loading_screen.dart';
@@ -197,6 +199,17 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/entrar', builder: (_, _) => const LoginScreen()),
       GoRoute(path: '/registro', builder: (_, _) => const RegisterScreen()),
       GoRoute(path: '/olvide', builder: (_, _) => const ForgotPasswordScreen()),
+      // Asistente de creación (spec 010): a pantalla completa, sin la barra. Con
+      // un `LocalDate` como `extra`, ese día se propone si la frase no dice
+      // cuándo (el `+` del widget).
+      GoRoute(
+        path: '/asistente',
+        builder: (_, state) => AssistantScreen(
+          defaultDate: state.extra is LocalDate
+              ? state.extra! as LocalDate
+              : null,
+        ),
+      ),
       GoRoute(
         path: '/tareas',
         // `/tareas` ya no es una pantalla (la sustituyen Calendario y Sin fecha): solo

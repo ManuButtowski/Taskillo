@@ -205,6 +205,28 @@ void main() {
     expect(find.byKey(const Key('nav-rail')).hitTestable(), findsNothing);
   });
 
+  testWidgets('/asistente abre el asistente a pantalla completa, con sesión',
+      (tester) async {
+    final app = await montar(tester);
+    await ir(app, tester, '/asistente');
+    expect(titulo('Asistente'), findsOneWidget);
+    expect(find.byKey(const Key('pantalla-asistente')), findsOneWidget);
+    expect(find.byKey(const Key('asistente-campo')), findsOneWidget);
+    expect(find.byKey(const Key('pantalla-calendario')), findsNothing);
+    expect(find.byKey(const Key('nav-rail')).hitTestable(), findsNothing);
+  });
+
+  testWidgets('/asistente con un día como extra lo propone si la frase no '
+      'dice cuándo', (tester) async {
+    final app = await montar(tester);
+    await ir(app, tester, '/asistente', extra: LocalDate(2027, 1, 15));
+    await tester.enterText(
+        find.byKey(const Key('asistente-campo')), 'comprar pan');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('asistente-fecha')), findsOneWidget);
+    expect(find.byKey(const Key('asistente-atajo-hoy')), findsNothing);
+  });
+
   testWidgets('/tareas/editar abre la tarea; sin ella vuelve al Calendario',
       (tester) async {
     final app = await montar(tester);
