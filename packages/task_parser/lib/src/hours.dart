@@ -1,4 +1,5 @@
 import 'countables.dart';
+import 'dates.dart' show monthPattern;
 import 'numbers.dart';
 import 'text.dart';
 
@@ -66,21 +67,31 @@ _Franja? _franjaDe(String? s) {
 
 // ---- Patrones -------------------------------------------------------------
 
-const _digitsTime = r'\d{1,2}(?:[:.]\d{2}(?:h(?:rs)?)?|h(?:\d{2})?)?';
+// «9h30», «9h 30» (pero no «9h 30 minutos», que es una hora y una duración).
+const _digitsTime =
+    r'\d{1,2}(?:[:.]\d{2}(?:h(?:rs)?)?|h(?:\s?\d{2}(?!\d)(?!\s*(?:minutos?|mins?|horas?|h)(?![a-z0-9])))?)?';
 
 /// «a las 21 horas», «a las 21:00 h».
 const _sufijo = r'(?:\s+h(?:ora|r)?s?(?![a-z0-9]))?';
-const _modifier =
-    r'(?:\s+(?:y\s+(?:cuarto|media|cinco|diez|veinte|veinticinco)|menos\s+(?:cuarto|cinco|diez|veinte|veinticinco)))?(?:\s+en\s+punto)?';
+// «y 30», «y treinta»: los minutos, salvo que sean otra cosa («y 10 de enero»,
+// «y 30 minutos», «y 10/3»).
+final String _notMinutes =
+    '(?!\\d|[/.-]\\d|\\s+(?:de|del)\\s+$monthPattern|\\s*(?:minutos?|mins?|horas?|dias?|semanas?|meses|mes|anos?|h)(?![a-z0-9]))';
+final String _modifier =
+    '(?:\\s+(?:y\\s+(?:cuarto|media|cinco|diez|veinte|veinticinco|\\d{2}$_notMinutes|$minuteWordPattern$_notMinutes)|menos\\s+(?:cuarto|cinco|diez|veinte|veinticinco)))?(?:\\s+en\\s+punto)?';
+const _ampm = r'(?:am|pm|a\.m\.|p\.m\.)';
+// Detrás de la hora no puede haber letras ni más cifras; «5pm» sí vale.
+final String _finAtom = '(?:(?=\\s*$_ampm(?![a-z0-9]))|(?![a-z0-9]|[.:]\\d))';
 final String _atom =
-    '(?:(?:$_digitsTime)|$hourWordPattern)$_modifier(?![a-z0-9]|[.:]\\d)';
+    '(?:(?:$_digitsTime)|$hourWordPattern(?:\\s+$directMinuteWordPattern)?)$_modifier$_finAtom';
 const _franja =
     r'(?:\s*(?:de|por|en)\s+la\s+(?:manana|tarde|noche|madrugada)|\s*(?:am|pm|a\.m\.|p\.m\.)(?![a-z0-9]))';
 const _lookbehind = r'(?<![a-z0-9.:/])';
 
 final RegExp _atomParts = RegExp(
-  '^(?:(\\d{1,2})(?:([:.])(\\d{2})(?:h(?:rs)?)?|h(\\d{2})?)?|($hourWordPattern))'
-  r'(?:\s+(y|menos)\s+([a-z]+))?(?:\s+en\s+punto)?$',
+  '^(?:(\\d{1,2})(?:([:.])(\\d{2})(?:h(?:rs)?)?|h(?:\\s?(\\d{2}))?)?'
+  '|($hourWordPattern)(?:\\s+($directMinuteWordPattern))?)'
+  r'(?:\s+(y|menos)\s+([a-z0-9]+(?:\s+y\s+[a-z]+)?))?(?:\s+en\s+punto)?$',
 );
 final RegExp _franjaParts = RegExp(
   r'(manana|tarde|noche|madrugada)|(am|pm|a\.m\.|p\.m\.)',
@@ -95,8 +106,15 @@ final RegExp _tramoEntre = RegExp(
 final RegExp _tramoGuion = RegExp(
   r'(?<![a-z0-9.:/])(\d{1,2}:\d{2})\s*[-–]\s*(\d{1,2}:\d{2})(?![a-z0-9]|[.:]\d)((?:\s*(?:de|por|en)\s+la\s+(?:manana|tarde|noche|madrugada)|\s*(?:am|pm)(?![a-z0-9])))?',
 );
+// «a las 9 horas 30 minutos»: la hora y los minutos (grupo 2), no una duración.
 final RegExp _prefijada = RegExp(
-  '$_lookbehind(?:a|sobre|hacia|desde)\\s+(?:las|la)\\s+($_atom)$_sufijo($_franja)?',
+  '$_lookbehind(?:a|sobre|hacia|desde)\\s+(?:las|la)\\s+($_atom)'
+  '(?:\\s+h(?:ora|r)?s?(?![a-z0-9])(?:\\s+(?:y\\s+)?(\\d{1,2}|$wordNumberPattern)\\s+(?:minutos?|mins?)(?![a-z0-9]))?)?'
+  '($_franja)?',
+);
+// «5pm», «5:30 pm»: la franja deja claro que es una hora aunque no lleve «a las».
+final RegExp _ampmSuelta = RegExp(
+  '$_lookbehind(\\d{1,2}(?:[:.]\\d{2})?)\\s*($_ampm)(?![a-z0-9])',
 );
 final RegExp _colonSuelta = RegExp(
   '$_lookbehind(\\d{1,2}:\\d{2})(?:h(?:rs)?)?(?![a-z0-9]|[.:]\\d)$_sufijo($_franja)?',
@@ -152,16 +170,26 @@ _Atom? _parseAtom(String s) {
     final v = wordNumbers[m.group(5)!.replaceAll(RegExp(r'\s+'), ' ')];
     if (v == null) return null;
     h = v;
+    final directo = m.group(6);
+    if (directo != null) {
+      min = wordNumbers[directo.replaceAll(RegExp(r'\s+'), ' ')] ?? 0;
+    }
   }
   if (h > 23 || min > 59) return null;
   var mod = 0;
-  final quien = m.group(6);
+  final quien = m.group(7);
   if (quien != null) {
     const valores = {
       'cuarto': 15, 'media': 30, 'cinco': 5, 'diez': 10, 'veinte': 20, //
       'veinticinco': 25,
     };
-    final v = valores[m.group(7)];
+    final operando = m.group(8)!.replaceAll(RegExp(r'\s+'), ' ');
+    var v = valores[operando];
+    // «y 30», «y treinta»: solo con «y».
+    if (v == null && quien == 'y') {
+      final n = numberValue(operando);
+      if (n != null && n >= 10 && n <= 59) v = n;
+    }
     if (v == null || min != 0) return null;
     mod = quien == 'y' ? v : -v;
   }
@@ -247,6 +275,9 @@ class _Cand {
   final HourResult? Function(_Franja? antes, Span? antesSpan) build;
 }
 
+/// Los minutos dichos con «y» al final de una hora («9 y 30»).
+final RegExp _minutosY = RegExp(r'\s+y\s+(?:\d{2}|[a-z]+(?:\s+y\s+[a-z]+)?)$');
+
 /// «a las 3 tiendas», «de 9 a 10 minutos».
 bool _noEsHora(String norm, int fin) =>
     followedByCountable(norm, fin) ||
@@ -260,10 +291,27 @@ HourResult? _unica(
   _Franja? antes,
   Span? antesSpan, {
   bool contable = true,
+  String? extraMinutes,
 }) {
-  final a = _parseAtom(atomText);
+  var a = _parseAtom(atomText);
   if (a == null) return null;
-  if (contable && _noEsHora(norm, m.end)) return null;
+  var fin = m.end;
+  if (extraMinutes != null) {
+    // «a las 9 horas 30 minutos»
+    final n = numberValue(extraMinutes);
+    if (n == null || n < 1 || n > 59 || a.m != 0 || a.mod != 0) return null;
+    a = _Atom(a.h, n, 0, a.leadingZero);
+  }
+  if (contable && _noEsHora(norm, fin)) {
+    // «a las 10 y 20 personas»: sin los minutos, la hora sigue siendo válida.
+    final y = _minutosY.firstMatch(atomText);
+    if (y == null || fr != null || !m.group(0)!.endsWith(atomText)) return null;
+    final corto = _parseAtom(atomText.substring(0, y.start));
+    if (corto == null) return null;
+    fin -= atomText.length - y.start;
+    if (_noEsHora(norm, fin)) return null;
+    a = corto;
+  }
   final propia = _parseFranja(fr);
   final f = propia ?? antes;
   final r = _resolver(a, f);
@@ -271,7 +319,7 @@ HourResult? _unica(
     abs: r.abs,
     alternativeMinute: r.alt == null ? null : r.alt! % 1440,
     spans: [
-      Span(m.start, m.end),
+      Span(m.start, fin),
       if (propia == null && antes != null && antesSpan != null) antesSpan,
     ],
   );
@@ -346,7 +394,31 @@ HourResult? findHour(
       _Cand(
         Span(m.start, m.end),
         (antes, antesSpan) =>
-            _unica(norm, m, m.group(1)!, m.group(2), antes, antesSpan),
+            _unica(
+              norm,
+              m,
+              m.group(1)!,
+              m.group(3),
+              antes,
+              antesSpan,
+              extraMinutes: m.group(2),
+            ),
+      ),
+    );
+  }
+  for (final m in _ampmSuelta.allMatches(norm)) {
+    strong.add(
+      _Cand(
+        Span(m.start, m.end),
+        (antes, antesSpan) => _unica(
+          norm,
+          m,
+          m.group(1)!,
+          m.group(2),
+          antes,
+          antesSpan,
+          contable: false,
+        ),
       ),
     );
   }

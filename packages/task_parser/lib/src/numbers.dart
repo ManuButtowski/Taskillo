@@ -40,3 +40,15 @@ int? numberValue(String s) {
   final t = s.trim().replaceAll(RegExp(r'\s+'), ' ');
   return int.tryParse(t) ?? wordNumbers[t];
 }
+
+Iterable<String> _palabrasEntre(bool Function(int) vale) =>
+    wordNumbers.entries.where((e) => vale(e.value)).map((e) => e.key);
+
+/// Minutos en letras que se dicen detrás de «y» («a las 9 y treinta»): 10 a 59.
+final String minuteWordPattern =
+    '(?:${_alternativas(_palabrasEntre((v) => v >= 10 && v <= 59))})';
+
+/// Minutos en letras que se dicen pegados a la hora en letras («a las
+/// veintiuna treinta»): los múltiplos de cinco de 15 a 55.
+final String directMinuteWordPattern =
+    '(?:${_alternativas(_palabrasEntre((v) => v >= 15 && v <= 55 && v % 5 == 0))})';
