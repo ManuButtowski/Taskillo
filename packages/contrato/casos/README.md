@@ -204,3 +204,13 @@ resultado. Servirá para medir un LLM si algún día llega su spec.
 - `notas` es siempre la frase entera: o el título pasaba de 200 caracteres, o no se reconoció nada y se quitó la
   orden del principio («apunta comprar pan»).
 - `casos_test.dart` compara todos los campos: uno de más también falla.
+
+## `asistente.json` (spec 010)
+
+Frases del asistente y la tarea que el parser debe sacar de ellas (`specs/010-asistente/contracts/parser-y-casos.md`
+y `gramatica.md`). El `contexto` fija hoy, la hora actual y los grupos; cada caso lleva su `categoria`, la `frase`
+y el `esperado` completo: `titulo`, y solo si los hay `notas`, `fecha`, `hora`, `duracion`, `horaAlternativa`,
+`repeticion`, `grupo`, `aviso` y `avisos`; un campo que no aparece debe quedar vacío. Lo lee `packages/task_parser/test/casos_test.dart`
+(`dart test` del paquete), y `casos_forma_test.dart` comprueba la forma del fichero. Una frase que falle en la práctica (la T018 de Manuel) se convierte en un caso nuevo aquí, nunca en un
+test suelto; si la gramática cambia, se actualiza también `gramatica.md`. La spec del LLM de respaldo los usará
+para medir al modelo.

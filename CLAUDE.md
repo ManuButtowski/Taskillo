@@ -148,6 +148,8 @@ pnpm db:migrate          # aplica las migraciones a DATABASE_URL (nunca drizzle-
 pnpm contrato            # regenera packages/contrato/openapi.json desde las rutas Zod (súbelo si cambia)
 ```
 
+Parser del asistente (spec 010), Dart puro, desde la raíz: `(cd packages/task_parser && dart pub get && dart analyze && dart test)`.
+
 App Flutter (`apps/app`). Si `flutter` no está en el PATH de Git Bash, usa
 `C:/Users/Manuel/dev/flutter/bin/flutter`. Desde `apps/app`:
 
@@ -351,6 +353,32 @@ el usuario en la clave (como lo social de la 008) y caché de imágenes vaciada 
 `errorBuilder`, para que la URL no llegue al log. Rutas `/perfil/historial` y `/social/publicaciones/:postId`;
 el timeline es el primer segmento de Social. Comprobación: `specs/009-timeline-y-fotos/quickstart.md` y
 `.claude/informes/009-timeline-y-fotos/verificacion.md`.
+
+Asistente (spec 010): **parser local y voz, sin LLM** (la spec del LLM de respaldo será otra; no existe
+`assistant_llm_opt_in`). Sin cambios de API, contrato (salvo los casos) ni esquema: el asistente crea la tarea con
+el mismo repositorio local que el formulario, así que funciona sin red. El parser es el paquete Dart puro
+`packages/task_parser` (`parseTask(texto, today:, nowMinutes:, groups:)`; sin reloj, red ni ficheros, y un test
+vigila que `lib/` no importe `dart:io` ni Flutter): solo sale del título lo que acaba en un campo (nunca se pierde
+una palabra) y lo que no entiende lo avisa (`ParseIssue`) en vez de ignorarlo. Gramática y decisiones en
+`specs/010-asistente/contracts/gramatica.md` y `.claude/informes/010-asistente/decisiones.md`; los casos
+compartidos están en `packages/contrato/casos/asistente.json` (más de 400 frases con su resultado) y los lee el
+test del paquete; **una frase que falle se añade como caso ahí**, nunca en un test suelto. App:
+`apps/app/lib/features/assistant/` (pantalla `/asistente` a pantalla completa, tarjeta en vivo sin botón
+«Interpretar», borrador, botón en Calendario y Cuadrante `assistant_button.dart`; «Más opciones» abre
+`/tareas/nueva` con lo interpretado). **Voz** (`assistant/speech/`, detrás de `SpeechInput`): en Android,
+`speech_to_text` 7.5.0 (único fichero que lo importa: `android_speech_input.dart`), solo tras un aviso que se
+acepta una vez por usuario y dispositivo (`voice_notice.dart`; se retira en Perfil): prefiere el reconocimiento
+del móvil y, si falta el español, el servicio del sistema, que puede enviar el audio a Google (en Android 11 o
+anterior siempre es el servicio del sistema); nunca se guarda audio ni texto dictado; el micrófono se apaga al
+salir, en segundo plano o con algo encima; si Android destruye la actividad con el permiso sin responder, el
+plugin queda ocupado y se pide reiniciar Taskillo. **En Windows no se usa el plugin** (solo ofrece inglés):
+el micrófono enfoca el campo y recuerda Windows + H (research R4; un test lo vigila). Si el dictado del
+sistema no escribiera en un campo de Flutter, el micrófono se oculta en Windows. El `+` del widget y «Añadir» de la
+notificación abren `/asistente` (`NewTaskTarget` en `widget_launch.dart`, sin tocar Kotlin ni la URI) con el
+día del enlace por defecto. Comandos: `cd packages/task_parser && dart pub get && dart analyze && dart test`. Banco:
+sección G de `apps/app/benchmark/rendimiento_main.dart` (500 caracteres, primera llamada y régimen; SC-003, menos
+de 16 ms en un móvil de gama media). Comprobación: `specs/010-asistente/quickstart.md` y
+`.claude/informes/010-asistente/verificacion.md`.
 
 CI (`.github/workflows/ci.yml`): en cada PR y push a `main` corre la API (typecheck, tests con
 PostgreSQL 16, build, contrato al día) y la app (modelos generados al día, analyze, test, APK

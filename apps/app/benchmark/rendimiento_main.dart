@@ -14,6 +14,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:task_parser/task_parser.dart';
 import 'package:taskillo/alarms/time_zones.dart';
 import 'package:taskillo/data/local/database.dart';
 import 'package:taskillo/domain/occurrences/engine.dart' show RecurrenceType;
@@ -521,6 +522,38 @@ Future<void> main() async {
       'E-crear-grupo (escritura hasta fotograma con el grupo)',
       grupo,
     );
+
+    // G. Parser del asistente (spec 010, SC-003): interpretar 500 caracteres
+    // debe tardar menos de 16 ms en un móvil de gama media. Se mide la primera
+    // llamada (la más lenta: nada está caliente) y el régimen. Sin pantalla.
+    final grupos = [
+      for (var i = 0; i < 20; i++)
+        ParserGroup(id: 'g$i', name: 'Grupo número $i'),
+    ];
+    final frase =
+        'los lunes y jueves de 9 a 9:30 pesas en Gimnasio con alarma 10 min antes ';
+    final corta = 'mañana a las 18:00 llamar a Ana en Casa';
+    final larga = (frase * 8).substring(0, 500);
+    String? huella;
+    double medir(String texto) {
+      final r = Stopwatch()..start();
+      final t = parseTask(
+        texto,
+        today: '2026-12-22',
+        nowMinutes: 600,
+        groups: grupos,
+      );
+      huella = t.title; // Que el resultado se use.
+      return r.elapsedMicroseconds / 1000;
+    }
+
+    _p('G-parser-primera-llamada-500-caracteres|${_f(medir(larga))} ms');
+    _p('G-parser-primera-llamada-frase-corta|${_f(medir(corta))} ms');
+    final largas = [for (var i = 0; i < 50; i++) medir(larga)];
+    final cortas = [for (var i = 0; i < 50; i++) medir(corta)];
+    _resumenDeMedidas('G-parser-500-caracteres (50 llamadas)', largas);
+    _resumenDeMedidas('G-parser-frase-corta (50 llamadas)', cortas);
+    _p('G-parser-comprobacion|${huella?.length ?? 0}');
     _p('fin|ok');
   } on Object catch (e, s) {
     _p('error|$e|$s');
