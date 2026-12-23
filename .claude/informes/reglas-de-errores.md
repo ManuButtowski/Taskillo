@@ -236,3 +236,13 @@ Preferencia de guardia: regla de lint → test → paso de CI → (último recur
   exige que ningún canal del plugin reciba una llamada, y que en Linux y macOS no haya micrófono. Comprobado por mutación.
 - **Dónde vive:** `apps/app/test/features/assistant/assistant_voice_test.dart`, `assistant_windows_voice_test.dart`, `apps/app/test/features/assistant/speech/` y
   `apps/app/test/features/completions/photo_permissions_test.dart`.
+
+## La migración local fallaba con "database is locked" (CI del PR #25)
+
+- **Error:** `dos conexiones abren a la vez un fichero v3` fallaba a veces en Linux. Con el diario clásico, SQLite puede
+  devolver `database is locked` sin esperar a `busy_timeout`, igual que en los arrendamientos (CI del PR #19). En la app,
+  el primer arranque tras actualizar podía fallar si el segundo plano migraba a la vez.
+- **Guardia:** `onCreate` y `onUpgrade` repiten su transacción entera mientras la base esté ocupada (10 s como mucho,
+  `_conCerrojo` en `apps/app/lib/data/local/database.dart`). Dos tests reproducen el fallo siempre: una conexión ajena
+  toma el cerrojo y se abre la base sin `busy_timeout`, al migrar y al crear. Fallan sin el reintento.
+- **Dónde vive:** `apps/app/test/data/database_migration_test.dart`.
