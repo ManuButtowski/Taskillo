@@ -523,7 +523,7 @@ Future<void> main() async {
       grupo,
     );
 
-    // G. Parser del asistente (spec 010, SC-003): interpretar 500 caracteres
+    // H. Parser del asistente (spec 010, SC-003): interpretar 500 caracteres
     // debe tardar menos de 16 ms en un móvil de gama media. Se mide la primera
     // llamada (la más lenta: nada está caliente) y el régimen. Sin pantalla.
     final grupos = [
@@ -547,13 +547,13 @@ Future<void> main() async {
       return r.elapsedMicroseconds / 1000;
     }
 
-    _p('G-parser-primera-llamada-500-caracteres|${_f(medir(larga))} ms');
-    _p('G-parser-primera-llamada-frase-corta|${_f(medir(corta))} ms');
+    _p('H-parser-primera-llamada-500-caracteres|${_f(medir(larga))} ms');
+    _p('H-parser-primera-llamada-frase-corta|${_f(medir(corta))} ms');
     final largas = [for (var i = 0; i < 50; i++) medir(larga)];
     final cortas = [for (var i = 0; i < 50; i++) medir(corta)];
-    _resumenDeMedidas('G-parser-500-caracteres (50 llamadas)', largas);
-    _resumenDeMedidas('G-parser-frase-corta (50 llamadas)', cortas);
-    _p('G-parser-comprobacion|${huella?.length ?? 0}');
+    _resumenDeMedidas('H-parser-500-caracteres (50 llamadas)', largas);
+    _resumenDeMedidas('H-parser-frase-corta (50 llamadas)', cortas);
+    _p('H-parser-comprobacion|${huella?.length ?? 0}');
     _p('fin|ok');
   } on Object catch (e, s) {
     _p('error|$e|$s');

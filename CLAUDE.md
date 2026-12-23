@@ -376,7 +376,7 @@ el micrófono enfoca el campo y recuerda Windows + H (research R4; un test lo vi
 sistema no escribiera en un campo de Flutter, el micrófono se oculta en Windows. El `+` del widget y «Añadir» de la
 notificación abren `/asistente` (`NewTaskTarget` en `widget_launch.dart`, sin tocar Kotlin ni la URI) con el
 día del enlace por defecto. Comandos: `cd packages/task_parser && dart pub get && dart analyze && dart test`. Banco:
-sección G de `apps/app/benchmark/rendimiento_main.dart` (500 caracteres, primera llamada y régimen; SC-003, menos
+sección H de `apps/app/benchmark/rendimiento_main.dart` (500 caracteres, primera llamada y régimen; SC-003, menos
 de 16 ms en un móvil de gama media). Comprobación: `specs/010-asistente/quickstart.md` y
 `.claude/informes/010-asistente/verificacion.md`.
 

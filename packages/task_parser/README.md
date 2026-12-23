@@ -25,4 +25,4 @@ dart pub get && dart analyze && dart test
 ```
 
 El banco de rendimiento (500 caracteres, primera llamada incluida) está en
-`apps/app/benchmark/rendimiento_main.dart`, sección G.
+`apps/app/benchmark/rendimiento_main.dart`, sección H.
