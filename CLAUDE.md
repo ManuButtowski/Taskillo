@@ -361,7 +361,7 @@ el mismo repositorio local que el formulario, así que funciona sin red. El pars
 vigila que `lib/` no importe `dart:io` ni Flutter): solo sale del título lo que acaba en un campo (nunca se pierde
 una palabra) y lo que no entiende lo avisa (`ParseIssue`) en vez de ignorarlo. Gramática y decisiones en
 `specs/010-asistente/contracts/gramatica.md` y `.claude/informes/010-asistente/decisiones.md`; los casos
-compartidos están en `packages/contrato/casos/asistente.json` (más de 400 frases con su resultado) y los lee el
+compartidos están en `packages/contrato/casos/asistente.json` (425 frases con su resultado) y los lee el
 test del paquete; **una frase que falle se añade como caso ahí**, nunca en un test suelto. App:
 `apps/app/lib/features/assistant/` (pantalla `/asistente` a pantalla completa, tarjeta en vivo sin botón
 «Interpretar», borrador, botón en Calendario y Cuadrante `assistant_button.dart`; «Más opciones» abre

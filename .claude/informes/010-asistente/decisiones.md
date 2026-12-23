@@ -96,3 +96,12 @@ Se implementa el valor por defecto salvo que diga otra cosa.
   cambiado.
 - Sin comprobar: que el plugin compile con el Gradle del proyecto (T012), que Windows + H escriba en un campo
   de Flutter (T014 y T018) y la calidad del reconocimiento real (T018).
+
+## Decisiones de cierre (2026-12-23)
+
+| Fecha | Decisión | Por qué | Modelo |
+| :--- | :--- | :--- | :--- |
+| 2026-12-23 | Calentar el parser tras el primer fotograma de `/asistente` solo si Manuel mide más de 16 ms en la primera llamada en móvil (SC-003) | No añadir código sin una medida que lo pida | Sonnet |
+| 2026-12-23 | Si el teclado no sale desde el `+` del widget, el camino fiable es `requestFocus` en `addPostFrameCallback` al completarse la animación de la ruta | El foco pedido antes de que acabe la transición se pierde | Sonnet |
+| 2026-12-23 | Residuo aceptado: los títulos «hoy mismo enviar correo» y «aviso con alarma 15 minutos antes…» | Cosméticos; no pierden palabras ni datos | Sonnet |
+| 2026-12-23 | Cierre con condiciones: T018 abierta (de Manuel) | Necesita móvil real, voz y TalkBack | Sonnet |

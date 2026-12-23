@@ -13,6 +13,8 @@ Fecha: 2026-12-23. Desarrollo, en Windows 11 (PC de Manuel) y sin móvil real ni
 | `scripts/goldens.sh --check` (incluye `accesibilidad_test`) | Pasa (72 tests de accesibilidad y goldens) |
 | Kotlin: `./gradlew :app:testDebugUnitTest` | Build correcto |
 | APK: `flutter build apk --debug` | Generado |
+| `flutter build windows --debug` | Generado (ejecutado por QA) |
+| actionlint de los workflows | Pasa (ejecutado por QA) |
 | API: `pnpm typecheck`, `pnpm test` (94 ficheros, 528 s), `pnpm build` | Pasan |
 | `pnpm contrato`, `pnpm db:generate` | Sin diferencias; «No schema changes» |
 

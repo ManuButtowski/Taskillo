@@ -45,7 +45,7 @@ US1 = escribir y crear · US2 = corregir y avisos · US3 = voz · US4 = widget.
 - [x] T015 [US4] `NewTaskTarget` abre `/asistente` con `defaultDate` en `apps/app/lib/features/today_widget/widget_launch.dart` (research R7), sin tocar Kotlin ni la URI. Actualizar `widget_launch_test.dart` y `router_rutas_test.dart` (app cerrada, formulario a medias, sin sesión) y la fila `new-task` de `specs/006-widget-y-notificacion/contracts/widget-snapshot.md`. Tests de los tres escenarios de US4.
 - [x] T016 Documentación: sección "Asistente (spec 010)" en `CLAUDE.md` (paquete, casos, voz y sus límites, comandos), `dart test` del paquete en "Comandos" y banco del parser en `apps/app/benchmark/rendimiento_main.dart`.
 - [x] T017 Verificación de Desarrollo: `quickstart.md` A a F, I y J en Windows y emulador de Android, batería completa, `scripts/goldens.sh --check` y banco en modo perfil (SC-003). Resultado en `.claude/informes/010-asistente/verificacion.md`, con lo que no se haya podido probar.
-- [ ] T018 [MANUEL] Manuel: `quickstart.md` G (móvil real), H (dictado de Windows), K (30 frases, SC-004), SC-002 con cronómetro y TalkBack. No bloquea lo demás; las frases que fallen se convierten en casos.
+- [ ] T018 [MANUEL] Manuel: `quickstart.md` G (móvil real), H (dictado de Windows), K (30 frases, SC-004), SC-002 con cronómetro y TalkBack. No bloquea lo demás; las frases que fallen se convierten en casos. Pasos en `.claude/informes/010-asistente/verificacion.md` («Pendiente para Manuel»), más el foco del teclado desde el `+` del widget.
 
 ## Dependencias y orden
 
