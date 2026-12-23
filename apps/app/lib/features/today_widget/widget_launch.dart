@@ -18,7 +18,6 @@ import '../schedule/schedule_providers.dart';
 import '../tasks/engine_rows.dart';
 import '../tasks/task_detail.dart';
 import '../tasks/tasks_providers.dart';
-import '../tasks/tasks_repository.dart';
 
 /// Lo que pide abrir un enlace.
 sealed class LaunchTarget {
@@ -40,7 +39,8 @@ class OccurrenceTarget extends LaunchTarget {
   final LocalDate occurrenceDate;
 }
 
-/// El formulario de nueva tarea con [date].
+/// El asistente de creación (spec 010, R7) con [date] por defecto si la frase no
+/// dice cuándo; el formulario queda a un toque en «Más opciones».
 class NewTaskTarget extends LaunchTarget {
   const NewTaskTarget(this.date);
 
@@ -184,12 +184,7 @@ Future<void> _abrir(Ref ref, LaunchTarget destino) async {
       if (router.routerDelegate.currentConfiguration.uri.path == '/cargando') {
         router.go('/');
       }
-      unawaited(
-        router.push(
-          '/tareas/nueva',
-          extra: TaskValues(title: '', scheduledDate: date),
-        ),
-      );
+      unawaited(router.push('/asistente', extra: date));
   }
 }
 

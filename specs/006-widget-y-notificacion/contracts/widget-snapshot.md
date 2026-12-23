@@ -64,7 +64,7 @@ Kotlin construye los datos con `dev.fluttercommunity.workmanager.buildTaskInputD
 | :--- | :--- |
 | `taskillo://today` | `/` (Calendario, hoy) |
 | `taskillo://occurrence?task=<taskId>&date=<occurrenceDate>` | `/` con ese día elegido y el detalle de esa ocurrencia |
-| `taskillo://new-task?date=<YYYY-MM-DD>` | `/tareas/nueva` con esa fecha |
+| `taskillo://new-task?date=<YYYY-MM-DD>` | `/asistente` con esa fecha por defecto (spec 010, R7); el formulario `/tareas/nueva` queda en «Más opciones» |
 
 Llegan por `HomeWidget.initiallyLaunchedFromHomeWidget()` (arranque) y `HomeWidget.widgetClicked`
 (app viva). Cualquier otra URI, o sin sesión, se ignora.
