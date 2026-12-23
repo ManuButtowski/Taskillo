@@ -98,7 +98,26 @@ void main() {
       await tester.tap(find.byKey(const Key('calendario-nueva-tarea')));
     });
 
+    await abrirSinAserciones(
+      tester,
+      a,
+      'Asistente desde el Calendario',
+      () async {
+        await tester.tap(find.byKey(const Key('abrir-asistente')).hitTestable());
+      },
+    );
+
     await irAPestana(tester, 'Cuadrante');
+    await abrirSinAserciones(
+      tester,
+      a,
+      'Asistente desde el Cuadrante',
+      () async {
+        await tester.tap(
+          find.byKey(const Key('abrir-asistente')).hitTestable(),
+        );
+      },
+    );
     await abrirSinAserciones(tester, a, '+ del Cuadrante', () async {
       await tester.tap(find.byKey(const Key('cuadrante-nueva-tarea')));
     });

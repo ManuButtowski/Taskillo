@@ -8,7 +8,6 @@ import 'package:taskillo/domain/clock_time.dart';
 import 'package:taskillo/domain/occurrences/engine.dart';
 import 'package:taskillo/domain/occurrences/local_date.dart';
 import 'package:taskillo/features/groups/catalogo.dart';
-import 'package:taskillo/features/schedule/day_layout.dart';
 import 'package:taskillo/features/schedule/day_screen.dart'
     show nombresDeDia, nombresDeMes;
 import 'package:taskillo/shared/confirmar_salida.dart';
@@ -17,6 +16,7 @@ import 'package:taskillo/shared/ui/app_icons.dart';
 import 'edit_scope_dialog.dart';
 import 'pending_deletions.dart';
 import 'rule_text.dart';
+import 'task_overlap.dart';
 import 'tasks_providers.dart';
 import 'tasks_repository.dart';
 
@@ -345,55 +345,16 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
 
   void _cancelar() => Navigator.of(context).maybePop();
 
-  /// Títulos de las tareas con las que se solaparía la que se guarda (FR-009, research R8):
-  /// solo con fecha, hora y duración; las marcas, la propia tarea y las que tienen un
-  /// borrado pendiente ("Deshacer") no cuentan. Si la tarea cruza la medianoche, se compara
-  /// también su cola con lo que empieza el día siguiente. Es informativo: un fallo al
-  /// consultar nunca impide guardar.
-  Future<List<String>> _solapadas(TasksRepository repo) async {
-    final dia = _soloEsta ? _fechaElegida : _valores().scheduledDate;
-    final hora = _horaInicio, duracion = _duracion;
-    if (dia == null || hora == null || duracion == null) return const [];
-    final ocultas = ref.read(pendingDeletionsProvider).tareas;
-    try {
-      final titulos = <String, String>{};
-      Future<void> comparar(LocalDate d, int desde, int largo) async {
-        final delDia = await repo
-            .watchOccurrences(DateRange(d, d), mode: RangeMode.touches)
-            .first;
-        final porTramo = <DaySlice, String>{};
-        final ids = <DaySlice, String>{};
-        for (final o in delDia) {
-          if (o.task.id == widget.tarea?.id || ocultas.contains(o.task.id)) {
-            continue;
-          }
-          final tramo = sliceForDay(o.occurrence, d);
-          if (tramo == null) continue;
-          porTramo[tramo] = o.task.title;
-          ids[tramo] = o.task.id;
-        }
-        for (final s in overlapsWith(porTramo.keys.toList(), desde, largo)) {
-          titulos[ids[s]!] = porTramo[s]!;
-        }
-      }
-
-      await comparar(dia, hora, duracion);
-      final pasaDeMedianoche = hora + duracion - 1440;
-      if (pasaDeMedianoche > 0) {
-        await comparar(dia.addDays(1), 0, pasaDeMedianoche);
-      }
-      return titulos.values.toList();
-    } on Exception {
-      return const [];
-    }
-  }
-
-  /// "Se solapa con «A»", "«A» y «B»" o "«A», «B» y «C»".
-  String _textoDeSolape(List<String> titulos) {
-    final q = [for (final t in titulos) '«$t»'];
-    if (q.length == 1) return 'Se solapa con ${q.single}';
-    return 'Se solapa con ${q.take(q.length - 1).join(', ')} y ${q.last}';
-  }
+  /// Títulos de las tareas con las que se solaparía la que se guarda (FR-009,
+  /// research R8); la lógica está en `task_overlap.dart`.
+  Future<List<String>> _solapadas(TasksRepository repo) => overlappingTitles(
+    repo,
+    day: _soloEsta ? _fechaElegida : _valores().scheduledDate,
+    start: _horaInicio,
+    duration: _duracion,
+    hiddenTaskIds: ref.read(pendingDeletionsProvider).tareas,
+    excludeTaskId: widget.tarea?.id,
+  );
 
   Future<void> _guardar() async {
     if (!_valido || _guardando) return;
@@ -431,9 +392,10 @@ class _TaskFormScreenState extends ConsumerState<TaskFormScreen> {
       if (solapadas.isNotEmpty) {
         mensajes
           ..hideCurrentSnackBar()
-          ..showSnackBar(SnackBar(content: Text(_textoDeSolape(solapadas))));
+          ..showSnackBar(SnackBar(content: Text(overlapText(solapadas))));
       }
-      if (mounted) navigator.pop();
+      // Crear devuelve `true` (el asistente se cierra con él); editar, nada.
+      if (mounted) navigator.pop(t == null ? true : null);
     } on TaskValidationException catch (e) {
       if (!mounted) return;
       setState(() {

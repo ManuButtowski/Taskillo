@@ -180,3 +180,37 @@ Lo leen:
   `apps/api/test/posts/push-publication.test.ts` (el push).
 - App (T015 y T020): lo que la app envía para cada `entrada`, tras quitar los controles bidireccionales y
   tratar como vacío lo invisible, debe ser lo que el servidor acepta.
+
+## `asistente.json` (spec 010)
+
+Frases del asistente y lo que el parser local debe sacar de ellas (`specs/010-asistente/contracts/gramatica.md`,
+`contracts/parser-y-casos.md`). Lo lee `packages/task_parser/test/` (Dart): `casos_forma_test.dart`
+comprueba la forma y la coherencia (categorías, mínimos, campos conocidos, fechas reales, el día de la
+semana o del mes del inicio de cada repetición) y `casos_test.dart` ejecuta `parseTask` y compara el
+resultado. Servirá para medir un LLM si algún día llega su spec.
+
+- `contexto`: `hoy` (`YYYY-MM-DD`), `ahora` (`HH:MM`) y `grupos` (`id`, `nombre`, en el orden de la app).
+  Un caso puede llevar su propio `contexto`, que **se mezcla campo a campo** con el global (un caso con solo
+  `"hoy"` conserva la hora y los grupos globales). Global: **martes 2026-12-22, 10:00**.
+- `esperado` es **completo**: un campo ausente significa que el parser no debe darlo. `titulo` siempre está
+  (la primera letra va en mayúscula, también cuando no se reconoce nada). Campos: `notas`, `fecha`, `hora`,
+  `duracion` (minutos), `horaAlternativa`, `grupo` (id), `aviso` (minutos antes), `avisos` (códigos de
+  `contracts/gramatica.md`) y `repeticion` (`tipo` daily/weekly/monthly, `dias`, `inicio`, `fin?`; daily lleva
+  `dias: []`; weekly de 1 lunes a 7 domingo; con repetición no hay `fecha`).
+- Categorías (mínimo 8 casos cada una, 150 en total): `fecha`, `hora`, `tramo`, `duracion`, `repeticion`,
+  `no-admitida`, `grupo`, `alarma`, `titulo`, `nada` y `trampa` (parece fecha u hora y no lo es).
+- Un caso nuevo se añade **solo aquí**, con el `esperado` escrito a mano desde la gramática (no copiando lo
+  que devuelve el parser). Si una regla y un caso se contradicen, se consulta al Director.
+- `notas` es siempre la frase entera: o el título pasaba de 200 caracteres, o no se reconoció nada y se quitó la
+  orden del principio («apunta comprar pan»).
+- `casos_test.dart` compara todos los campos: uno de más también falla.
+
+## `asistente.json` (spec 010)
+
+Frases del asistente y la tarea que el parser debe sacar de ellas (`specs/010-asistente/contracts/parser-y-casos.md`
+y `gramatica.md`). El `contexto` fija hoy, la hora actual y los grupos; cada caso lleva su `categoria`, la `frase`
+y el `esperado` completo: `titulo`, y solo si los hay `notas`, `fecha`, `hora`, `duracion`, `horaAlternativa`,
+`repeticion`, `grupo`, `aviso` y `avisos`; un campo que no aparece debe quedar vacío. Lo lee `packages/task_parser/test/casos_test.dart`
+(`dart test` del paquete), y `casos_forma_test.dart` comprueba la forma del fichero. Una frase que falle en la práctica (la T018 de Manuel) se convierte en un caso nuevo aquí, nunca en un
+test suelto; si la gramática cambia, se actualiza también `gramatica.md`. La spec del LLM de respaldo los usará
+para medir al modelo.

@@ -205,6 +205,28 @@ void main() {
     expect(find.byKey(const Key('nav-rail')).hitTestable(), findsNothing);
   });
 
+  testWidgets('/asistente abre el asistente a pantalla completa, con sesión',
+      (tester) async {
+    final app = await montar(tester);
+    await ir(app, tester, '/asistente');
+    expect(titulo('Asistente'), findsOneWidget);
+    expect(find.byKey(const Key('pantalla-asistente')), findsOneWidget);
+    expect(find.byKey(const Key('asistente-campo')), findsOneWidget);
+    expect(find.byKey(const Key('pantalla-calendario')), findsNothing);
+    expect(find.byKey(const Key('nav-rail')).hitTestable(), findsNothing);
+  });
+
+  testWidgets('/asistente con un día como extra lo propone si la frase no '
+      'dice cuándo', (tester) async {
+    final app = await montar(tester);
+    await ir(app, tester, '/asistente', extra: LocalDate(2027, 1, 15));
+    await tester.enterText(
+        find.byKey(const Key('asistente-campo')), 'comprar pan');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('asistente-fecha')), findsOneWidget);
+    expect(find.byKey(const Key('asistente-atajo-hoy')), findsNothing);
+  });
+
   testWidgets('/tareas/editar abre la tarea; sin ella vuelve al Calendario',
       (tester) async {
     final app = await montar(tester);
@@ -420,7 +442,25 @@ void main() {
       }
     });
 
-    testWidgets('taskillo://new-task abre el formulario con la fecha y atrás '
+    // Spec 010, T015 (US4): el `+` del widget y «Añadir» abren el asistente con
+    // el día del enlace por defecto; el formulario queda a un toque.
+    Future<void> expectAsistenteConDia(WidgetTester tester) async {
+      expect(find.byKey(const Key('pantalla-asistente')), findsOneWidget);
+      expect(titulo('Nueva tarea'), findsNothing);
+      // El foco del campo (teclado) lo cubre assistant_screen_test; con el router
+      // real, la pestaña de debajo lo recupera al montarse: se comprueba a mano
+      // (T018, escenario del `+`).
+      await tester.enterText(
+        find.byKey(const Key('asistente-campo')),
+        'comprar pan',
+      );
+      await tester.pumpAndSettle();
+      // No dice cuándo: propone el día del enlace, no hoy.
+      expect(find.byKey(const Key('asistente-fecha')), findsOneWidget);
+      expect(find.byKey(const Key('asistente-atajo-hoy')), findsNothing);
+    }
+
+    testWidgets('taskillo://new-task abre el asistente con ese día y atrás '
         'vuelve', (tester) async {
       final enlaces = FakeLaunchSource();
       final app = await montarConEnlaces(tester, enlaces);
@@ -432,9 +472,17 @@ void main() {
         'taskillo://new-task?date=2027-01-15',
       );
 
+      await expectAsistenteConDia(tester);
+      // Un toque en «Más opciones»: el formulario con lo escrito y el día.
+      await tester.tap(find.byKey(const Key('asistente-mas-opciones')));
+      await tester.pumpAndSettle();
       expect(titulo('Nueva tarea'), findsOneWidget);
       expect(find.text('Viernes, 15 de enero de 2027'), findsOneWidget);
       await tester.tap(find.byIcon(AppIcons.close));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('asistente-cerrar')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Descartar'));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('pantalla-cuadrante')), findsOneWidget);
     });
@@ -448,9 +496,10 @@ void main() {
 
       await montarConEnlaces(tester, enlaces);
 
-      expect(titulo('Nueva tarea'), findsOneWidget);
-      expect(find.text('Viernes, 15 de enero de 2027'), findsOneWidget);
-      await tester.tap(find.byIcon(AppIcons.close));
+      await expectAsistenteConDia(tester);
+      await tester.enterText(find.byKey(const Key('asistente-campo')), '');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('asistente-cerrar')));
       await tester.pumpAndSettle();
       enElCalendario(tester);
     });

@@ -1,7 +1,8 @@
 // Guardia de la spec 009 (T014, research R9): elegir una foto de la galería o hacerla con la cámara no
 // pide permisos nuevos en Android. `image_picker` usa el selector de fotos del sistema y la cámara por
 // intent, sin `CAMERA` ni permisos de almacenamiento. Se leen el manifiesto de la app y el del plugin
-// (el que se fusiona al compilar).
+// (el que se fusiona al compilar). Desde la spec 010 vigila también el plugin de voz: la lista de
+// permisos de la app es esta y ninguno más.
 import 'dart:convert';
 import 'dart:io';
 
@@ -50,6 +51,8 @@ void main() {
       'android.permission.POST_NOTIFICATIONS',
       'android.permission.SCHEDULE_EXACT_ALARM',
       'android.permission.RECEIVE_BOOT_COMPLETED',
+      // Dictar en el asistente (spec 010, T012).
+      'android.permission.RECORD_AUDIO',
     });
     expect(permisos.intersection(_deFotos), isEmpty);
   });
@@ -57,6 +60,14 @@ void main() {
   test('el manifiesto de image_picker_android no añade permisos', () {
     final manifiesto = File(
       '${_paquete('image_picker_android').path}/android/src/main/AndroidManifest.xml',
+    );
+    expect(manifiesto.existsSync(), isTrue, reason: manifiesto.path);
+    expect(_permisos(manifiesto.readAsStringSync()), isEmpty);
+  });
+
+  test('el manifiesto de speech_to_text no añade permisos', () {
+    final manifiesto = File(
+      '${_paquete('speech_to_text').path}/android/src/main/AndroidManifest.xml',
     );
     expect(manifiesto.existsSync(), isTrue, reason: manifiesto.path);
     expect(_permisos(manifiesto.readAsStringSync()), isEmpty);

@@ -31,6 +31,8 @@ dependencies:
   flutter:
     sdk: flutter
   material_ui: ^1.1.0
+  task_parser:
+    path: ../../packages/task_parser
 
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
@@ -56,6 +58,9 @@ dependencies:
   # y elegirla de la galería o la cámara (flutter.dev, BSD-3).
   image: ^4.13.1
   image_picker: ^1.2.4
+  # Spec 010 (research R3): reconocimiento de voz de Android (csdcorp, BSD-3, gratis). Solo se usa en
+  # `lib/features/assistant/speech/android_speech_input.dart`; en Windows queda enlazado y sin usar (R4).
+  speech_to_text: ^7.5.0
 
 dev_dependencies:
   flutter_test:

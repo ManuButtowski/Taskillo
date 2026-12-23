@@ -112,6 +112,13 @@ abstract final class AppIcons {
   static const IconData timeline = Symbols.dynamic_feed_rounded;
   static const IconData send = Symbols.send_rounded;
 
+  // Asistente (spec 010).
+  static const IconData assistant = Symbols.auto_awesome_rounded;
+  static const IconData duration = Symbols.timelapse_rounded;
+  static const IconData group = Symbols.folder_rounded;
+  static const IconData microphone = Symbols.mic_rounded;
+  static const IconData stop = Symbols.stop_rounded;
+
   // Estado vacío por defecto.
   static const IconData empty = Symbols.event_available_rounded;
 }

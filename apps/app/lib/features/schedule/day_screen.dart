@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import '../assistant/assistant_button.dart';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -403,13 +405,9 @@ class _DayScreenState extends ConsumerState<DayScreen> {
           ],
           sync: const SyncIndicator(),
         ),
-        floatingActionButton: FloatingActionButton(
-          key: const Key('cuadrante-nueva-tarea'),
-          // Sin vuelo Hero: las ramas de las pestañas siguen montadas.
-          heroTag: null,
-          tooltip: 'Nueva tarea',
-          onPressed: () => _nuevaEn(dia),
-          child: const Icon(AppIcons.add),
+        floatingActionButton: NewTaskButtons(
+          newKey: const Key('cuadrante-nueva-tarea'),
+          onNew: () => _nuevaEn(dia),
         ),
         body: OfflineNoticeArea(
           child: CallbackShortcuts(

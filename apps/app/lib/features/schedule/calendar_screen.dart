@@ -22,6 +22,8 @@ import 'package:taskillo/shared/ui/top_bar.dart';
 import 'package:taskillo/sync/offline_notice.dart';
 import 'package:taskillo/sync/sync_indicator.dart';
 
+import '../assistant/assistant_button.dart';
+
 import 'calendar_grid.dart';
 import 'day_screen.dart' show nombresDeDia, nombresDeMes;
 import 'schedule_providers.dart';
@@ -350,13 +352,9 @@ class CalendarScreen extends ConsumerWidget {
           todayKey: const Key('calendario-hoy'),
           sync: const SyncIndicator(),
         ),
-        floatingActionButton: FloatingActionButton(
-          key: const Key('calendario-nueva-tarea'),
-          // Sin vuelo Hero: las ramas de las pestañas siguen montadas.
-          heroTag: null,
-          tooltip: 'Nueva tarea',
-          onPressed: nueva,
-          child: const Icon(AppIcons.add),
+        floatingActionButton: NewTaskButtons(
+          newKey: const Key('calendario-nueva-tarea'),
+          onNew: nueva,
         ),
         body: OfflineNoticeArea(
           child: Align(
@@ -365,7 +363,7 @@ class CalendarScreen extends ConsumerWidget {
               constraints: const BoxConstraints(maxWidth: anchoMaximoDeLista),
               child: ListView(
                 // Hueco para que el botón flotante no tape la última fila.
-                padding: const EdgeInsets.only(bottom: 88),
+                padding: const EdgeInsets.only(bottom: 144),
                 children: [
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),

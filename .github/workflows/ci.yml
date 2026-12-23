@@ -109,6 +109,13 @@ jobs:
 
       - run: flutter pub get
 
+      - name: Paquete task_parser (análisis y tests)
+        working-directory: packages/task_parser
+        run: |
+          dart pub get
+          dart analyze
+          dart test
+
       - name: Los modelos generados están al día
         run: |
           dart run swagger_parser

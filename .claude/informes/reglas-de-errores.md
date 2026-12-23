@@ -114,6 +114,11 @@ Preferencia de guardia: regla de lint → test → paso de CI → (último recur
 | 2026-12-18 | (QA del bloque 4 de la 009, leves 7 y 8) El guardia de objetos anulables por referencia del contrato solo miraba el primer nivel de `components.schemas` (una referencia anulable anidada o en una respuesta pasaba); y nada fijaba que lo social apagado del autor no cambia la regla de publicar (decisión 11). | `contrato.test.ts` recorre el documento OpenAPI entero (`components` y `paths`, propiedades anidadas, `items`, composiciones y `additionalProperties`), con su propio test sobre un documento con una referencia anulable en los `items` de un array en línea, en un objeto en línea, en `additionalProperties` y en una respuesta; comprobado también metiendo en `TimelinePost` un objeto en línea con `PostAuthor.nullable()` (falla). `privacidad.json` → `publicar` gana `autorSocial` (ausente = `true`) y dos casos con lo social apagado; el test del `push` monta cada caso con `users.social_enabled` según ese campo (comprobado por mutación: exigir lo social para publicar en el `push` hace fallar el caso "lo social apagado con grupo vivo y visible"); la forma la vigila `casos.test.ts` y la app lee los mismos casos. Nota: `z.array(X.nullable())` pierde la nulidad al generar el OpenAPI (sale `items: {$ref}`), así que no se puede usar para comprobar el guardia sobre el documento real. | `apps/api/test/contrato.test.ts`, `apps/api/test/posts/push-publication.test.ts`, `apps/api/test/social/casos.test.ts` y `apps/app/test/domain/social/publish_rule_test.dart` | QA 009 bloque 4, T035 |
 | 2026-12-18 | (QA de la segunda revisión del bloque 4 de la 009, leve 1) La guardia `session_sinks_test.dart` solo veía los `Notifier` cuyo `build` nombraba uno de tres providers fijos: se escapaban los que vigilan un derivado de la sesión (p. ej. `userTimeZoneProvider`, G3), los que delegan la vigilancia en un privado (G4) y los que `SessionController` vacía o recarga a mano sin vigilar la sesión (`SyncRejectionsNotifier`, `GamificationSettingsController`) | La lista de providers de sesión se calcula leyendo `lib/`: `sessionProvider` y, de forma transitiva, todo provider cuyo inicializador (o el `build` de su clase con los privados que llama) depende de uno de ellos (leer solo `.notifier` no cuenta). También cuentan los `Notifier` cuyo `.notifier` usa `SessionController`. El test exige además que la lista incluya `userTimeZoneProvider` y esos dos Notifier, para que un cambio de forma no la deje ciega. Arreglado lo que salió: `SyncRejectionsNotifier.add(owner, …)` (el motor pasa el dueño del ciclo), `GamificationSettingsController.refresh(owner)` y `updateStreakGoal(owner, …)` descartan si la sesión cambia, y marcadores en `clear`, `PendingDeletions` y los anclajes de estadísticas. Mutaciones G3, G4, owner de rechazos, comprobación tras el `await` en gamificación y marcador quitado: detectadas | `apps/app/test/core/session_sinks_test.dart`, `test/sync/sync_rejections_test.dart`, `test/features/stats/gamification_repository_test.dart` | QA 009 bloque 4 (2.ª revisión), leve 1 |
 | 2026-12-18 | (QA del bloque 4 de la 009, nota) Una foto pintada sin `errorBuilder` que no carga se informa con `FlutterError.reportError`, y el informe lleva la URL firmada (`X-Amz-Signature`) al log, también en release | Toda foto firmada se pinta con `SignedPhoto`/`PostPhoto` (`lib/features/timeline/post_photo.dart`), que siempre lleva `errorBuilder` y no pasa el error a nadie. Test que, con la carga de la foto fallando, captura `FlutterError.onError` y `debugPrint` y exige que ninguna línea lleve la URL ni `X-Amz-`. Mutación (quitar el `errorBuilder`): detectada | `apps/app/test/features/timeline/timeline_view_test.dart` (grupo "foto", "guardia") | QA 009 bloque 4, nota; T019 |
+| 2026-12-22 | (Preventivo, FR-005) El parser del asistente lee el reloj, ficheros o Flutter y deja de dar siempre lo mismo | `lib/` del paquete no contiene `DateTime.now`, `dart:io` ni `package:flutter`. Comprobado por mutación con las tres | `packages/task_parser/test/pureza_test.dart` | Spec 010, T001 |
+| 2026-12-22 | (Preventivo) Un caso de `asistente.json` mal escrito a mano da por bueno un resultado imposible | Test de forma: categorías, mínimos, campos conocidos, fechas reales, día de la semana o del mes del inicio, notas iguales a la frase. Comprobado por mutación: inicio en otro día, fecha imposible, campo desconocido y notas distintas | `packages/task_parser/test/casos_forma_test.dart` | Spec 010, T002 y T006 |
+| 2026-12-22 | (Preventivo, FR-008) Una repetición empieza en un día que no cumple su regla o ya pasado, o una no admitida («los lunes cada 2 semanas») se convierte en otra en silencio | Propiedad con semilla fija (6000 frases, día y hora al azar) contra una regla escrita aparte, y lista de 33 expresiones no admitidas en tres posiciones. Comprobado por mutación: sin mirar la hora pasada y sin «cada N» | `packages/task_parser/test/repeticion_test.dart` | Spec 010, T005 |
+| 2026-12-22 | (Preventivo, FR-006) El título pierde una palabra que no ha acabado en ningún campo | Propiedad con semilla fija sobre todos los casos y 20 000 mezclas: cada palabra está en el título, en las notas, en un tramo usado o en una lista corta de preposiciones y órdenes. Comprobado por mutación | `packages/task_parser/test/robustez_test.dart` | Spec 010, T006 |
+| 2026-12-22 | Expresión regular con dos `\s*` seguidos (`\s*,?\s*`) o un lookbehind con `\s+` tras otro `\s+`: con muchos espacios, «cada mes» tardaba 539 ms con 2000 caracteres | Entradas adversas (unas 80 semillas en cuatro formas: repetidas y con huecos enormes) de 2000 y 8000 caracteres: el tiempo no puede crecer más de 9 veces. Comprobado volviendo a poner `\s*,?\s*` | `packages/task_parser/test/robustez_test.dart` («rendimiento lineal») | Spec 010, T006 |
 
 ## Tests de accesibilidad: pasar también en Linux antes de subir (spec 005, PR 13)
 
@@ -185,3 +190,59 @@ Preferencia de guardia: regla de lint → test → paso de CI → (último recur
 - **Error:** un día con 23 completados y 20 copas, al desmarcar sin conexión 4 con copa, mostraba 16 copas confirmadas (la regla da 19) y sin marca de pendiente, porque solo se trataba como provisional un día con algún `points_awarded` nulo. Los totales del mes y del año tampoco llevaban la marca de pendiente.
 - **Guardia:** un día es provisional si alguna fila no tiene copa del servidor o si `SUM(points_awarded) < min(COUNT, tope)` (con el servidor al día no ocurre), tanto en `StatsQueries._porDiaYGrupo` como en `CupMarks.from`, y se reparte con `allocateCups`. Regla: toda cifra derivada de datos locales que el servidor puede corregir se calcula con la regla y se marca como pendiente cuando difiere de lo confirmado; las vistas que muestren un total heredan la marca de sus partes.
 - **Dónde vive:** `apps/app/test/features/stats/stats_queries_test.dart`, `apps/app/test/features/tasks/cup_display_test.dart` y `apps/app/test/features/stats/stats_screen_test.dart` (totales de mes y año).
+
+## Parser del asistente: frases que se entendían a medias sin avisar (QA del bloque 1 de la 010, hallazgos 1 a 13)
+
+- **Error:** el parser daba un resultado distinto de lo dicho sin ningún aviso: «lunes miércoles y viernes» sin comas
+  perdía el lunes (quedaba en el título); «el 3 de sept» daba el 3 de enero; «a las 9 y 30» daba 09:00; «5pm» no se
+  reconocía; «la cuota de cada mes» avisaba de una repetición no admitida; «una vez al mes», «semanal» o «dos veces al día»
+  se ignoraban en silencio; «apúntame que…» dejaba «Que» en el título; la propiedad «nada se pierde» dejaba pasar
+  cualquier «y», «de» o «que» perdido y la guardia de pureza saltaba con un comentario.
+- **Guardia:** un caso en `packages/contrato/casos/asistente.json` por cada forma (lo leen los tests de Dart y, si llega,
+  cualquier otro lector); la propiedad «nada se pierde» (`robustez_test.dart`) solo admite una palabra quitada si es una
+  de las prescindibles **y** está pegada a un fragmento usado o al principio del texto (con las palabras repetidas se
+  prueba el reparto por la izquierda y por la derecha); `pureza_test.dart` mira solo código (imports, exports y
+  `DateTime.now`), no comentarios, y tiene tests de la propia guardia.
+- **Comprobada por mutación:** cada caso nuevo se vio fallar antes de la corrección; quitar «y» de en medio del título
+  hace fallar «nada se pierde» («pagar el 1 y el 15 de cada mes»); un `import 'dart:io'` en `lib/` falla y un comentario
+  que lo nombra no.
+- **Regla:** una forma de decir una fecha, una hora o una repetición que el parser no entienda tiene que **avisar o quedar
+  entera en el título**, nunca perder su valor en silencio; cada forma nueva lleva su caso y, si es una repetición que
+  Taskillo no tiene, un caso de `no-admitida`.
+- **Dónde vive:** `packages/contrato/casos/asistente.json`, `packages/task_parser/test/robustez_test.dart` y
+  `packages/task_parser/test/pureza_test.dart`.
+
+## Voz del asistente: micrófono abierto de más o sin aviso aceptado (spec 010, T012; prevención)
+
+- **Error que previene:** escuchar sin que el usuario actual haya aceptado el aviso (también tras cambiar de cuenta o
+  con el diálogo del permiso abierto), dejar el micrófono abierto (doble toque, salir, segundo plano, otra cuenta, 60
+  segundos), un fallo del servicio que no se dice, o que el plugin de voz se use en Windows, registre lo dicho o añada
+  permisos.
+- **Guardia:** `voice_controller_test.dart` (aviso por usuario, una sola sesión, todos los cierres, resultados tardíos),
+  `android_speech_input_test.dart` (el canal nativo simulado con el orden real de los mensajes: cada error con su
+  fallo, un solo reintento, cancelar con el permiso pendiente) y `voice_guard_test.dart` (el plugin en un solo
+  fichero, `speechInputProvider` solo en el controlador, nunca fuera de Android, sin registros ni `locales()`). La
+  lista cerrada de permisos del manifiesto sigue en `photo_permissions_test.dart`, ahora con `RECORD_AUDIO` y con el
+  manifiesto de `speech_to_text`.
+- **Comprobada por mutación:** catorce cambios (sin aviso, sin mirar la cuenta, sin segundo plano, sin cierre al salir,
+  sin límite, sin doble toque, sesión vieja, clave sin usuario, otra plataforma, permiso concedido tras cancelar,
+  reintento sin fin, con Bluetooth, sin decir que no arranca, un permiso de más): todos hacen fallar algún test.
+- **Trampa encontrada:** un `Completer` creado fuera de `fakeAsync` completa en la zona de fuera y su resultado no llega
+  dentro: el test de «cancelar con el permiso pendiente» pasaba siempre. Se crea dentro del reloj simulado.
+- **En la pantalla (T013):** `assistant_voice_test.dart`: con cualquier cosa encima del asistente (diálogo, «Más
+  opciones», salir) el micrófono se apaga, también al crear, al escribir a mano, al girar y salir y al perder la sesión.
+  Comprobado por mutación (sin mirar si la ruta está arriba, sin parar al escribir o al crear, sin el texto previo).
+- **En el PC (T014):** `assistant_windows_voice_test.dart` monta la app con la plataforma Windows y los providers reales y
+  exige que ningún canal del plugin reciba una llamada, y que en Linux y macOS no haya micrófono. Comprobado por mutación.
+- **Dónde vive:** `apps/app/test/features/assistant/assistant_voice_test.dart`, `assistant_windows_voice_test.dart`, `apps/app/test/features/assistant/speech/` y
+  `apps/app/test/features/completions/photo_permissions_test.dart`.
+
+## La migración local fallaba con "database is locked" (CI del PR #25)
+
+- **Error:** `dos conexiones abren a la vez un fichero v3` fallaba a veces en Linux. Con el diario clásico, SQLite puede
+  devolver `database is locked` sin esperar a `busy_timeout`, igual que en los arrendamientos (CI del PR #19). En la app,
+  el primer arranque tras actualizar podía fallar si el segundo plano migraba a la vez.
+- **Guardia:** `onCreate` y `onUpgrade` repiten su transacción entera mientras la base esté ocupada (10 s como mucho,
+  `_conCerrojo` en `apps/app/lib/data/local/database.dart`). Dos tests reproducen el fallo siempre: una conexión ajena
+  toma el cerrojo y se abre la base sin `busy_timeout`, al migrar y al crear. Fallan sin el reintento.
+- **Dónde vive:** `apps/app/test/data/database_migration_test.dart`.

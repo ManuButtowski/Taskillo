@@ -35,9 +35,14 @@ String _mayuscula(String s) =>
 
 /// "Cada día", "De lunes a viernes", "Lunes, miércoles y viernes", "Cada sábado",
 /// "Fines de semana", "Cada mes, el día 15". Cadena vacía si la tarea no se repite.
-String describeRule(LocalTask t) {
-  final tipo = parseRecurrenceType(t.recurrenceType);
-  final dias = parseRecurrenceDays(t.recurrenceDays) ?? const <int>[];
+String describeRule(LocalTask t) => describeRuleOf(
+  parseRecurrenceType(t.recurrenceType),
+  parseRecurrenceDays(t.recurrenceDays) ?? const <int>[],
+);
+
+/// Lo mismo que [describeRule] para una regla que aún no es una tarea (la
+/// tarjeta del asistente).
+String describeRuleOf(RecurrenceType? tipo, List<int> dias) {
   switch (tipo) {
     case null:
       return '';

@@ -946,7 +946,7 @@ void main() {
       await montarA(tester, 900);
       expect(colLista, findsNothing);
       expect(colDetalle, findsNothing);
-      expect(find.byType(FloatingActionButton), findsOneWidget);
+      expect(find.byKey(const Key('calendario-nueva-tarea')), findsOneWidget);
       expect(find.text('HOY · MIÉRCOLES 10 DE MARZO'), findsOneWidget);
       await tester.tap(find.text('Informe'));
       await tester.pumpAndSettle();
@@ -960,7 +960,7 @@ void main() {
     pruebaDeVista('400 dp: compacto, con hoja', (tester) async {
       await montarA(tester, 400);
       expect(colLista, findsNothing);
-      expect(find.byType(FloatingActionButton), findsOneWidget);
+      expect(find.byKey(const Key('calendario-nueva-tarea')), findsOneWidget);
       await tester.tap(find.text('Informe'));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('detalle-hoja')), findsOneWidget);

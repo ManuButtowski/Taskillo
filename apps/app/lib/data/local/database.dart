@@ -324,7 +324,7 @@ class AppDatabase extends _$AppDatabase {
   /// hacer, y un corte a mitad deja la base como estaba.
   @override
   MigrationStrategy get migration => MigrationStrategy(
-    onCreate: (m) => transaction(() async {
+    onCreate: (m) => _conCerrojo(() async {
       // Aún no hay tablas que tocar: crear la primera (lleva `IF NOT EXISTS`)
       // toma el cerrojo. Si otra conexión la está creando, espera a que
       // confirme y entonces ya no hace nada.
@@ -333,7 +333,7 @@ class AppDatabase extends _$AppDatabase {
       await m.createAll();
       await customStatement('PRAGMA user_version = $schemaVersion');
     }),
-    onUpgrade: (m, _, to) => transaction(() async {
+    onUpgrade: (m, _, to) => _conCerrojo(() async {
       // No cambia ningún dato: solo toma el cerrojo de escritura.
       await customStatement('UPDATE sync_state SET id = id');
       // La versión que leyó drift al abrir puede haber quedado vieja.
@@ -384,6 +384,34 @@ class AppDatabase extends _$AppDatabase {
       await customStatement('PRAGMA user_version = $to');
     }),
   );
+
+  /// Transacción de creación o migración, que se repite si la otra conexión
+  /// (app o segundo plano) tiene el cerrojo. Con el diario clásico, SQLite
+  /// puede fallar con "database is locked" sin esperar a `busy_timeout`. No
+  /// deja nada a medias: cada intento es una transacción entera que relee
+  /// `user_version`.
+  Future<void> _conCerrojo(Future<void> Function() accion) async {
+    final espera = Stopwatch()..start();
+    while (true) {
+      try {
+        return await transaction(accion);
+      } on Object catch (e) {
+        if (!_esBloqueo(e) || espera.elapsed >= _esperaDeMigracion) rethrow;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+  }
+
+  static const _esperaDeMigracion = Duration(seconds: 10);
+
+  /// `SQLITE_BUSY` (5) o `SQLITE_LOCKED` (6), que `drift` envuelve en una
+  /// `DriftRemoteException` al venir de otro aislado.
+  static bool _esBloqueo(Object e) {
+    final texto = e.toString();
+    return texto.contains('database is locked') ||
+        texto.contains('(code 5)') ||
+        texto.contains('(code 6)');
+  }
 
   Future<int> _versionActual() async {
     final fila = await customSelect('PRAGMA user_version').getSingle();

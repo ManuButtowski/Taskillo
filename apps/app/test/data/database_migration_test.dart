@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:drift/drift.dart' hide isNull;
@@ -378,75 +379,87 @@ void main() {
     });
   });
 
-  test('desde la versión 3 (fichero real): los grupos quedan visibles en el '
-      'widget, se conservan las tareas y se crea cross_isolate_leases', () async {
-    final fichero = await _ficheroV3();
-    final db = AppDatabase(NativeDatabase(fichero));
-    addTearDown(db.close);
+  test(
+    'desde la versión 3 (fichero real): los grupos quedan visibles en el '
+    'widget, se conservan las tareas y se crea cross_isolate_leases',
+    () async {
+      final fichero = await _ficheroV3();
+      final db = AppDatabase(NativeDatabase(fichero));
+      addTearDown(db.close);
 
-    final grupo = await db.select(db.taskGroups).getSingle();
-    expect(grupo.name, 'Casa');
-    expect(grupo.isVisibleInWidget, isTrue);
-    final tarea = await db.select(db.tasks).getSingle();
-    expect((tarea.title, tarea.groupId), ('Regar', 'a'));
-    expect((await db.select(db.syncState).getSingle()).cursor, 7);
+      final grupo = await db.select(db.taskGroups).getSingle();
+      expect(grupo.name, 'Casa');
+      expect(grupo.isVisibleInWidget, isTrue);
+      final tarea = await db.select(db.tasks).getSingle();
+      expect((tarea.title, tarea.groupId), ('Regar', 'a'));
+      expect((await db.select(db.syncState).getSingle()).cursor, 7);
 
-    await db
-        .into(db.crossIsolateLeases)
-        .insert(CrossIsolateLeasesCompanion.insert(name: 'sync'));
-    final arriendo = await db.select(db.crossIsolateLeases).getSingle();
-    expect((arriendo.holder, arriendo.expiresAt), (null, null));
-    expect(await _versionDe(db), 7);
-  });
+      await db
+          .into(db.crossIsolateLeases)
+          .insert(CrossIsolateLeasesCompanion.insert(name: 'sync'));
+      final arriendo = await db.select(db.crossIsolateLeases).getSingle();
+      expect((arriendo.holder, arriendo.expiresAt), (null, null));
+      expect(await _versionDe(db), 7);
+    },
+  );
 
-  test('de la versión 4 a la 5 (fichero real, spec 007): conserva los '
-      'completados con la copa y el día nulos y crea el índice por día', () async {
-    final fichero = await _ficheroV4();
-    final db = AppDatabase(NativeDatabase(fichero));
-    addTearDown(db.close);
+  test(
+    'de la versión 4 a la 5 (fichero real, spec 007): conserva los '
+    'completados con la copa y el día nulos y crea el índice por día',
+    () async {
+      final fichero = await _ficheroV4();
+      final db = AppDatabase(NativeDatabase(fichero));
+      addTearDown(db.close);
 
-    final completados = await (db.select(
-      db.taskCompletions,
-    )..orderBy([(c) => OrderingTerm.asc(c.id)])).get();
-    expect(completados.map((c) => c.id), ['c1', 'c2']);
-    final c1 = completados.first;
-    expect(
-      (c1.taskId, c1.occurrenceDate, c1.completedAt, c1.version, c1.serverSeq),
-      ('t', '2026-12-14', 1796000000000, 2, 40),
-    );
-    for (final c in completados) {
-      expect((c.pointsAwarded, c.cupDate), (null, null));
-    }
-    expect((await db.select(db.syncOutbox).getSingle()).rowId, 'c2');
-    expect(
-      (await db.select(db.taskGroups).getSingle()).isVisibleInWidget,
-      isTrue,
-    );
-    expect((await db.select(db.syncState).getSingle()).cursor, 7);
+      final completados = await (db.select(
+        db.taskCompletions,
+      )..orderBy([(c) => OrderingTerm.asc(c.id)])).get();
+      expect(completados.map((c) => c.id), ['c1', 'c2']);
+      final c1 = completados.first;
+      expect(
+        (
+          c1.taskId,
+          c1.occurrenceDate,
+          c1.completedAt,
+          c1.version,
+          c1.serverSeq,
+        ),
+        ('t', '2026-12-14', 1796000000000, 2, 40),
+      );
+      for (final c in completados) {
+        expect((c.pointsAwarded, c.cupDate), (null, null));
+      }
+      expect((await db.select(db.syncOutbox).getSingle()).rowId, 'c2');
+      expect(
+        (await db.select(db.taskGroups).getSingle()).isVisibleInWidget,
+        isTrue,
+      );
+      expect((await db.select(db.syncState).getSingle()).cursor, 7);
 
-    final indice = await db
-        .customSelect(
-          "SELECT sql FROM sqlite_master WHERE type = 'index' "
-          "AND name = 'idx_task_completions_cup_date'",
-        )
-        .getSingle();
-    expect(indice.read<String>('sql'), contains('cup_date'));
-    expect(await _versionDe(db), 7);
+      final indice = await db
+          .customSelect(
+            "SELECT sql FROM sqlite_master WHERE type = 'index' "
+            "AND name = 'idx_task_completions_cup_date'",
+          )
+          .getSingle();
+      expect(indice.read<String>('sql'), contains('cup_date'));
+      expect(await _versionDe(db), 7);
 
-    // Las columnas nuevas aceptan los valores del servidor.
-    await (db.update(
-      db.taskCompletions,
-    )..where((c) => c.id.equals('c1'))).write(
-      const TaskCompletionsCompanion(
-        pointsAwarded: Value(1),
-        cupDate: Value('2026-12-14'),
-      ),
-    );
-    final leido = await (db.select(
-      db.taskCompletions,
-    )..where((c) => c.id.equals('c1'))).getSingle();
-    expect((leido.pointsAwarded, leido.cupDate), (1, '2026-12-14'));
-  });
+      // Las columnas nuevas aceptan los valores del servidor.
+      await (db.update(
+        db.taskCompletions,
+      )..where((c) => c.id.equals('c1'))).write(
+        const TaskCompletionsCompanion(
+          pointsAwarded: Value(1),
+          cupDate: Value('2026-12-14'),
+        ),
+      );
+      final leido = await (db.select(
+        db.taskCompletions,
+      )..where((c) => c.id.equals('c1'))).getSingle();
+      expect((leido.pointsAwarded, leido.cupDate), (1, '2026-12-14'));
+    },
+  );
 
   // Guardia del principio IX (spec 007): la migración 4 → 5 también es
   // atómica y repetible.
@@ -622,16 +635,17 @@ void main() {
     expect(await _versionDe(db), 7);
 
     // Las columnas y la tabla nuevas aceptan los valores de data-model.md.
-    await (db.update(db.taskCompletions)..where((c) => c.id.equals('c1')))
-        .write(
-          const TaskCompletionsCompanion(
-            comment: Value('Hecho'),
-            publishedAt: Value(1796000000000),
-            postId: Value('p1'),
-            hasPhoto: Value(true),
-            publishPending: Value(true),
-          ),
-        );
+    await (db.update(
+      db.taskCompletions,
+    )..where((c) => c.id.equals('c1'))).write(
+      const TaskCompletionsCompanion(
+        comment: Value('Hecho'),
+        publishedAt: Value(1796000000000),
+        postId: Value('p1'),
+        hasPhoto: Value(true),
+        publishPending: Value(true),
+      ),
+    );
     await db
         .into(db.pendingPhotos)
         .insert(
@@ -740,6 +754,53 @@ void main() {
     }
   });
 
+  // Guardia del principio IX: en modo de diario clásico SQLite puede devolver
+  // «database is locked» al momento, sin esperar a `busy_timeout` (fallo
+  // intermitente en la CI). Sin espera, un cerrojo ajeno lo provoca siempre.
+  for (final (nombre, existente) in [
+    ('una migración', true),
+    ('una base nueva', false),
+  ]) {
+    test('$nombre reintenta si otra conexión tiene el cerrojo', () async {
+      driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+      addTearDown(
+        () => driftRuntimeOptions.dontWarnAboutMultipleDatabases = false,
+      );
+      final File fichero;
+      if (existente) {
+        fichero = await _ficheroV3();
+      } else {
+        final dir = await Directory.systemTemp.createTemp('taskillo_nueva_');
+        addTearDown(() => dir.delete(recursive: true));
+        fichero = File('${dir.path}/taskillo.sqlite');
+      }
+
+      final tomado = Completer<void>();
+      final soltar = Completer<void>();
+      final ajena = _sinMigrar(
+        fichero,
+        accion: (executor) async {
+          // Abrir la conexión ajena fija la versión: en la base nueva se deja a 0.
+          if (!existente) await executor.runCustom('PRAGMA user_version = 0');
+          await executor.runCustom('BEGIN IMMEDIATE');
+          tomado.complete();
+          await soltar.future;
+          await executor.runCustom('COMMIT');
+        },
+      );
+      await tomado.future;
+      final suelta = Timer(const Duration(milliseconds: 300), soltar.complete);
+      addTearDown(suelta.cancel);
+
+      final db = AppDatabase(NativeDatabase.createInBackground(fichero));
+      addTearDown(db.close);
+
+      final tareas = await db.select(db.tasks).get();
+      expect(tareas, hasLength(existente ? 1 : 0));
+      await ajena;
+    });
+  }
+
   // Guardia del principio IX: un fallo o la muerte del proceso a mitad no puede
   // dejar la base a medio migrar.
   test('una migración cortada deja el esquema v3 intacto y el segundo intento '
@@ -783,38 +844,41 @@ void main() {
   // Guardia del principio IX: lo mismo al crear una base nueva. La app y un
   // motor en segundo plano (widget, avisos) pueden abrirla a la vez el primer
   // día.
-  test('dos conexiones crean a la vez una base nueva y ninguna falla', () async {
-    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
-    addTearDown(
-      () => driftRuntimeOptions.dontWarnAboutMultipleDatabases = false,
-    );
+  test(
+    'dos conexiones crean a la vez una base nueva y ninguna falla',
+    () async {
+      driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+      addTearDown(
+        () => driftRuntimeOptions.dontWarnAboutMultipleDatabases = false,
+      );
 
-    for (var ronda = 0; ronda < 5; ronda++) {
-      final dir = await Directory.systemTemp.createTemp('taskillo_nueva_');
-      addTearDown(() => dir.delete(recursive: true));
-      final fichero = File('${dir.path}/taskillo.sqlite');
-      final bases = [
-        for (var i = 0; i < 2; i++)
-          AppDatabase(
-            NativeDatabase.createInBackground(
-              fichero,
-              setup: _esperarSiOcupada,
+      for (var ronda = 0; ronda < 5; ronda++) {
+        final dir = await Directory.systemTemp.createTemp('taskillo_nueva_');
+        addTearDown(() => dir.delete(recursive: true));
+        final fichero = File('${dir.path}/taskillo.sqlite');
+        final bases = [
+          for (var i = 0; i < 2; i++)
+            AppDatabase(
+              NativeDatabase.createInBackground(
+                fichero,
+                setup: _esperarSiOcupada,
+              ),
             ),
-          ),
-      ];
-      try {
-        final tareas = await Future.wait([
-          for (final db in bases) db.select(db.tasks).get(),
-        ]);
-        expect(tareas, [isEmpty, isEmpty]);
-        expect(await _versionDe(bases.first), 7);
-      } finally {
-        for (final db in bases) {
-          await db.close();
+        ];
+        try {
+          final tareas = await Future.wait([
+            for (final db in bases) db.select(db.tasks).get(),
+          ]);
+          expect(tareas, [isEmpty, isEmpty]);
+          expect(await _versionDe(bases.first), 7);
+        } finally {
+          for (final db in bases) {
+            await db.close();
+          }
         }
       }
-    }
-  });
+    },
+  );
 
   // Guardia del principio IX: una creación cortada no puede dejar tablas sin
   // versión, que impedirían abrir la base para siempre.
@@ -836,10 +900,7 @@ void main() {
       );
 
       final cortada = AppDatabase(NativeDatabase(fichero));
-      await expectLater(
-        cortada.select(cortada.tasks).get(),
-        throwsA(anything),
-      );
+      await expectLater(cortada.select(cortada.tasks).get(), throwsA(anything));
       await cortada.close();
 
       await _sinMigrar(
