@@ -64,7 +64,8 @@ Future<bool> askVoiceNotice(BuildContext context) async =>
             SizedBox(height: 12),
             Text(
               'Taskillo prefiere el reconocimiento del propio móvil, pero no '
-              'todos lo tienen en español.',
+              'todos lo tienen en español. En Android 11 o anterior, siempre se '
+              'usa el servicio del sistema, sin reconocimiento local.',
             ),
             SizedBox(height: 12),
             Text(

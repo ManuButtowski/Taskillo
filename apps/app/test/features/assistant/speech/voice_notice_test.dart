@@ -34,6 +34,10 @@ void main() {
       expect(find.textContaining('puede enviar el audio a Google'), findsOne);
       expect(find.textContaining('no guarda el audio'), findsOne);
       expect(find.textContaining('permiso para usar el micrófono'), findsOne);
+      expect(
+        find.textContaining('Android 11 o anterior, siempre se usa el servicio'),
+        findsOne,
+      );
       await cerrar();
       await tester.pumpAndSettle();
       expect(await r, esperado);
