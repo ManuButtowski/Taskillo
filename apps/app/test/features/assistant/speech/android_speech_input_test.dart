@@ -189,13 +189,19 @@ void main() {
   test('sin servicio de reconocimiento, ocupado y excepción del plugin', () {
     for (final (codigo, esperado) in [
       ('recognizerNotAvailable', SpeechFailure.unavailable),
-      ('multipleRequests', SpeechFailure.busy),
+      ('multipleRequests', SpeechFailure.restartNeeded),
       ('unknown', SpeechFailure.other),
     ]) {
       nativo.permiso = () async => throw PlatformException(code: codigo);
       escuchando((t) => expect(fallo(), esperado, reason: codigo));
     }
     expect(nativo.de('listen'), isEmpty);
+  });
+
+  test('permiso sin responder tras destruirse la actividad: pide reiniciar', () {
+    final texto = speechFailureText(SpeechFailure.restartNeeded);
+    expect(texto, contains('Reinicia Taskillo para volver a usar la voz'));
+    expect(texto, isNot(contains('ocupados')));
   });
 
   test('cada error del reconocedor tiene su fallo y apaga el micrófono', () {

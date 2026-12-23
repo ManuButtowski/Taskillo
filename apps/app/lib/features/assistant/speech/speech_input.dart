@@ -18,6 +18,10 @@ enum SpeechFailure {
   /// Otra app, u otra petición, usa el micrófono o el servicio.
   busy,
 
+  /// El plugin quedó con una petición de permiso sin responder (Android
+  /// destruyó la actividad) y no se puede recuperar sin reiniciar.
+  restartNeeded,
+
   /// Cualquier otro fallo del servicio.
   other,
 }
@@ -41,6 +45,9 @@ String speechFailureText(SpeechFailure f) => switch (f) {
   SpeechFailure.busy =>
     'El micrófono o el reconocimiento de voz están ocupados. Espera un '
         'momento y prueba otra vez.',
+  SpeechFailure.restartNeeded =>
+    'Reinicia Taskillo para volver a usar la voz. Mientras tanto, escribe la '
+        'tarea.',
   SpeechFailure.other =>
     'El reconocimiento de voz ha fallado. Prueba otra vez o escribe la tarea.',
 };

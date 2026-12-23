@@ -52,7 +52,7 @@ class AndroidSpeechInput implements SpeechInput {
     } on PlatformException catch (e) {
       _fail(s, switch (e.code) {
         'recognizerNotAvailable' => SpeechFailure.unavailable,
-        'multipleRequests' => SpeechFailure.busy,
+        'multipleRequests' => SpeechFailure.restartNeeded,
         _ => SpeechFailure.other,
       });
     } on Object {
