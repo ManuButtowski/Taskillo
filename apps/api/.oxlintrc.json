@@ -1,0 +1,27 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  // Reglas que `tsc` no cubre (constitución, principio IX). Se ejecuta con `pnpm lint` y en la CI.
+  "options": { "typeAware": true },
+  "plugins": ["typescript", "unicorn", "oxc"],
+  "categories": { "correctness": "error" },
+  "rules": {
+    "typescript/no-floating-promises": "error",
+    "typescript/no-misused-promises": "error",
+    // Separar un texto con `[...texto]` es a propósito: los límites se cuentan en puntos de código.
+    "typescript/no-misused-spread": "off"
+  },
+  "overrides": [
+    {
+      "files": ["test/**"],
+      "rules": {
+        // `app.request` de Hono devuelve `Response | Promise<Response>` y da falsos positivos.
+        "typescript/await-thenable": "off",
+        // Estilo, sin riesgo en los tests.
+        "typescript/no-base-to-string": "off",
+        "typescript/no-meaningless-void-operator": "off",
+        "typescript/require-array-sort-compare": "off",
+        "typescript/restrict-template-expressions": "off"
+      }
+    }
+  ]
+}

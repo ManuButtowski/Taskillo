@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "pnpm --filter api dev",
     "build": "pnpm --filter api build",
+    "lint": "pnpm --filter api lint",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm --filter api test",
     "db:generate": "pnpm --filter api db:generate",

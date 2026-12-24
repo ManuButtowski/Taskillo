@@ -250,7 +250,7 @@ export const SOCIAL_ROUTES: SocialRoute[] = [
 export const isSocialPath = (path: string) =>
   /^\/api\/v1\/(social|friends|blocks|invites)(\/|$)/.test(path) ||
   /^\/api\/v1\/groups\/:groupId\/privacy$/.test(path) ||
-  /^\/api\/v1\/me\/completions\//.test(path) ||
+  path.startsWith('/api/v1/me/completions/') ||
   /^\/api\/v1\/(timeline|posts)(\/|$)/.test(path);
 
 /**

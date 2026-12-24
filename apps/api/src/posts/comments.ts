@@ -29,6 +29,7 @@ export const COMMENT_INVALID_MESSAGE = 'El comentario debe tener entre 1 y 500 c
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Caracteres de control (C0 salvo el salto de línea, DEL y C1). */
+// oxlint-disable-next-line no-control-regex -- busca esos caracteres a propósito
 const CONTROL = /[\u0000-\u0009\u000B-\u001F\u007F-\u009F]/u;
 
 /** Hechos de `privacidad.json` → `comentarios`. */

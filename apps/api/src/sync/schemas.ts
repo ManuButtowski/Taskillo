@@ -295,6 +295,7 @@ export const TaskCompletionInputBody = z
   .openapi('TaskCompletionInput');
 
 /** Caracteres de control (C0, DEL y C1) salvo el salto de línea. */
+// oxlint-disable-next-line no-control-regex -- busca esos caracteres a propósito
 const CONTROL_EXCEPT_NEWLINE = /[\u0000-\u0009\u000B-\u001F\u007F-\u009F]/;
 
 /**

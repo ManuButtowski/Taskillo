@@ -4,7 +4,7 @@ import { createRoute, OpenAPIHono } from '@hono/zod-openapi';
 import { limitBody, MAX_PUSH_BYTES } from '../lib/body-limit.js';
 import type { AppContext } from '../app.js';
 import { requireAuth, type AuthVariables } from '../auth/middleware.js';
-import { errorBody, jsonError, validationHook } from '../lib/errors.js';
+import { errorBody, validationHook } from '../lib/errors.js';
 import { LIMITS, rateLimit, type Limit } from '../lib/rate-limit.js';
 import { pullChanges, ResyncRequiredError } from '../sync/pull.js';
 import { isPushTimeout } from '../sync/push-gate.js';

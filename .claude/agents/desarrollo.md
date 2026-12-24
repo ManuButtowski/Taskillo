@@ -24,7 +24,7 @@ Está terminada cuando:
 - Lleva sus tests unitarios. En el motor de ocurrencias, la sincronización, la
   autenticación y la privacidad, los tests se escriben antes que el código y se ve que
   fallan (principio VII).
-- Pasan los tests afectados y `flutter analyze` (app) o `pnpm typecheck` (API) sin avisos.
+- Pasan los tests afectados y `flutter analyze` (app) o `pnpm lint` y `pnpm typecheck` (API) sin avisos.
   La batería completa la corre QA al cerrar y la CI en cada push.
 - Si cambia una pantalla, tiene su test de widget; en las pantallas clave, un golden test
   con la etiqueta `golden` (principio IX).

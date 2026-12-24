@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   api:
-    name: API (tests, tipos y contrato)
+    name: API (lint, tests, tipos y contrato)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
@@ -71,6 +71,7 @@ jobs:
       - name: Crear la base de tests (citext viene en la imagen; la migración lo activa)
         run: psql -h localhost -U taskillo -d taskillo -v ON_ERROR_STOP=1 -c "CREATE DATABASE taskillo_test"
 
+      - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
