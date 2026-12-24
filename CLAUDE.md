@@ -140,6 +140,7 @@ docker compose up -d postgres mailpit   # PostgreSQL 16 (:5433) y Mailpit (web :
 pnpm db:test:crear       # crea taskillo_test si el volumen de PostgreSQL ya existía (con volumen nuevo se crea sola)
 docker compose up --build api           # API en contenedor, http://localhost:3000/health
 pnpm test                # tests de la API (Vitest)
+pnpm lint                # oxlint en la API, con tipos (apps/api/.oxlintrc.json)
 pnpm typecheck           # comprobación de tipos
 pnpm build               # compila la API a apps/api/dist
 pnpm dev                 # API en http://localhost:3000 (lee .env)

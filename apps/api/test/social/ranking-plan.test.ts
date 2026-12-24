@@ -61,7 +61,7 @@ async function expectIndexPlan(query: ReturnType<typeof sql>) {
 describe('EXPLAIN de la racha (totales diarios)', () => {
   for (const part of ['recent', 'older'] as const) {
     it(`${part}: usa idx_task_completions_cup_day y no recorre task_completions`, async () => {
-      const ms = [...members.map((id) => ({ id, username: 'x', displayName: 'x', today: '2026-12-31' }))];
+      const ms = members.map((id) => ({ id, username: 'x', displayName: 'x', today: '2026-12-31' }));
       await expectIndexPlan(dailyTotalsQuery(ms, STREAK_WINDOW_DAYS, part));
     });
   }

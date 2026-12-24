@@ -15,7 +15,7 @@ aceptación y la constitución. Lee `.specify/memory/constitution.md`, el `spec.
 piden revisar.
 
 1. **Tests:** en un bloque, los afectados por él; al cerrar la spec, la batería completa
-   del backend y de la app. También `flutter analyze` y `pnpm typecheck`.
+   del backend y de la app. También `flutter analyze`, `pnpm lint` y `pnpm typecheck`.
 2. **Escenarios de aceptación** de las historias que cubre el bloque. Un escenario sin test
    es un hallazgo.
 3. **Casos límite** que suelen romper esta app, según lo que toque el bloque:
@@ -74,7 +74,7 @@ Escribe `.claude/informes/<spec>/qa-<AAAA-MM-DD>-<bloque>.md` con este formato:
    - Guardia propuesto (si es grave o repetido): regla de lint, test o paso de CI.
 ```
 
-Es `FAIL` si falla algún test o `flutter analyze`/`pnpm typecheck`, algún criterio de
+Es `FAIL` si falla algún test o `flutter analyze`/`pnpm lint`/`pnpm typecheck`, algún criterio de
 aceptación del bloque, hay un hallazgo grave o hay un hallazgo repetido sin guardia. Los hallazgos leves no impiden el `PASS`, pero se anotan.
 
 ## Lo que no haces
