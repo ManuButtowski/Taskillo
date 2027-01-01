@@ -12,6 +12,12 @@ object TodayLayoutRules {
     /** Tamaño (sp) de la fecha de la cabecera en un widget estrecho. */
     const val NARROW_DATE_SP = 12f
 
+    /**
+     * Filas que viajan dentro del widget (Android 12 o posterior). El sistema
+     * rechaza un envío de más de 1 MB y cada fila ocupa unos pocos KB.
+     */
+    const val MAX_ROWS = 100
+
     /** [widthDp] 0 es "todavía sin medir": se usa la fila normal. */
     fun isNarrow(widthDp: Int): Boolean = widthDp in 1 until NARROW_BELOW_DP
 }

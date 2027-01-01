@@ -127,6 +127,26 @@ void main() {
     );
   });
 
+  // Con `RemoteViewsService`, Android 15 aplaza el repintado a otro hilo y el
+  // widget se quedaba atrás respecto a la notificación.
+  test('desde Android 12 las filas viajan dentro del widget, sin servicio', () {
+    final fuente = _kotlin('TodayRefresh.kt');
+    final moderno = fuente.indexOf(
+      'if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {',
+    );
+    final antiguo = fuente.indexOf('} else {', moderno);
+    expect(moderno, isNonNegative);
+    expect(antiguo, greaterThan(moderno));
+    final rama = fuente.substring(moderno, antiguo);
+    expect(rama, contains('TodayRows.collection('));
+    expect(rama, contains('manager.updateAppWidget(id, views)'));
+    expect(rama, isNot(contains('TodayListService::class')));
+    expect(rama, isNot(contains('notifyAppWidgetViewDataChanged(')));
+    // El camino antiguo solo se llama desde la otra rama.
+    expect('paintWithService('.allMatches(fuente), hasLength(2));
+    expect('TodayListService::class'.allMatches(fuente), hasLength(1));
+  });
+
   test('tras reiniciar o actualizar se repinta', () {
     final manifiesto = File('android/app/src/main/AndroidManifest.xml')
         .readAsStringSync();

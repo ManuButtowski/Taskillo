@@ -257,7 +257,9 @@ Widget y notificación (spec 006, solo Android): el widget de pantalla de inicio
 "Tareas de hoy" son Kotlin nativo (`apps/app/android/app/src/main/kotlin/dev/devkomp/taskillo/today/`)
 y no abren Flutter para pintarse. Dart (`apps/app/lib/features/today_widget/`) calcula la lista de hoy
 (`today_snapshot.dart`) y la publica como instantánea JSON por el canal de plataforma
-(`today_publisher.dart`); Kotlin la guarda (`TodayStore`) y es lo único que lee. Los grupos con
+(`today_publisher.dart`); Kotlin la guarda (`TodayStore`) y es lo único que lee. Desde Android 12 las filas viajan
+dentro del propio widget (`RemoteCollectionItems`, `TodayRows.kt`); `TodayListService` solo sirve a Android 11 o
+anterior, porque desde Android 15 con ese servicio el repintado se aplaza y el widget puede quedarse atrás. Los grupos con
 `isVisibleInWidget = false` no entran en la instantánea. Completar desde el widget o la notificación
 lo hace Kotlin (`TodayActionReceiver`, con filtro de doble toque) ocultando la tarea al instante y
 encolando la tarea `taskillo.widget_action.task` de `workmanager`, que la aplica en un aislado de
