@@ -19,6 +19,9 @@ import '../../support/fake_tasks_repo.dart';
 import '../../support/fakes.dart';
 import '../../support/se_lee_entero.dart';
 
+/// Un día de la tira, de cualquier año: el Calendario abre en el hoy real.
+final _claveDeDia = RegExp(r'^dia-\d{4}-\d{2}-\d{2}$');
+
 DateTime _reloj() => DateTime.utc(2026, 12, 9, 9, 15);
 
 class _ConError extends SyncStatusNotifier {
@@ -159,7 +162,7 @@ void main() {
       final numeros = find.descendant(
         of: find.byWidgetPredicate((w) {
           final k = w.key;
-          return k is ValueKey<String> && k.value.startsWith('dia-2026-');
+          return k is ValueKey<String> && _claveDeDia.hasMatch(k.value);
         }),
         matching: find.byType(RichText),
       );
