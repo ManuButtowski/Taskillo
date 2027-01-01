@@ -247,3 +247,13 @@ Preferencia de guardia: regla de lint → test → paso de CI → (último recur
   `_conCerrojo` en `apps/app/lib/data/local/database.dart`). Dos tests reproducen el fallo siempre: una conexión ajena
   toma el cerrojo y se abre la base sin `busy_timeout`, al migrar y al crear. Fallan sin el reintento.
 - **Dónde vive:** `apps/app/test/data/database_migration_test.dart`.
+
+## El widget decía "Nada pendiente hoy" y la notificación sí tenía la tarea (móvil de Manuel)
+
+- **Error:** los dos se pintan a la vez y con los mismos datos, pero con `RemoteViewsService` Android 15 y posteriores
+  aplazan `updateAppWidget` a otro hilo hasta que el servicio conteste (20 s como mucho; visto en el código de
+  `AppWidgetManager` y `RemoteViews`). Si el sistema congela la app antes, el widget se queda con lo anterior. Es la
+  causa más probable: no se ha reproducido en un dispositivo.
+- **Guardia:** desde Android 12 las filas viajan dentro del widget (`RemoteCollectionItems`) y `updateAppWidget` termina
+  antes de volver. Un test vigila que esa rama no use el servicio ni `notifyAppWidgetViewDataChanged`.
+- **Dónde vive:** `apps/app/test/features/today_widget/kotlin_contract_test.dart`.

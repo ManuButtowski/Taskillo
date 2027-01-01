@@ -9,6 +9,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
@@ -27,7 +28,6 @@ object TodayRefresh {
         scheduleMidnight(context, view, now)
     }
 
-    @Suppress("DEPRECATION") // `RemoteViewsService` es lo que hay desde API 24.
     private fun paintWidgets(context: Context, view: TodayView) {
         val manager = AppWidgetManager.getInstance(context)
         val ids = manager.getAppWidgetIds(ComponentName(context, TodayWidgetProvider::class.java))
@@ -40,10 +40,11 @@ object TodayRefresh {
             }
             views.setTextViewText(R.id.today_date, date?.let(TodayTexts::shortDate).orEmpty())
             val width = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+            val narrow = TodayLayoutRules.isNarrow(width)
             views.setTextViewTextSize(
                 R.id.today_date,
                 TypedValue.COMPLEX_UNIT_SP,
-                if (TodayLayoutRules.isNarrow(width)) TodayLayoutRules.NARROW_DATE_SP else 14f,
+                if (narrow) TodayLayoutRules.NARROW_DATE_SP else 14f,
             )
 
             val list = view is TodayView.Day && view.items.isNotEmpty()
@@ -77,14 +78,42 @@ object TodayRefresh {
                 TodayActionReceiver.listTemplate(context),
             )
 
-            val adapter = Intent(context, TodayListService::class.java)
-                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-            adapter.data = Uri.parse(adapter.toUri(Intent.URI_INTENT_SCHEME))
-            views.setRemoteAdapter(R.id.today_list, adapter)
-
-            manager.updateAppWidget(id, views)
-            manager.notifyAppWidgetViewDataChanged(id, R.id.today_list)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                // Con las filas dentro, `updateAppWidget` termina antes de volver.
+                // Con `RemoteViewsService`, desde Android 15 el sistema lo aplaza a
+                // otro hilo hasta que el servicio conteste (20 s como mucho): si el
+                // móvil congela la app antes, el widget se queda con lo de antes
+                // aunque la notificación ya esté al día.
+                val day = view as? TodayView.Day
+                views.setRemoteAdapter(
+                    R.id.today_list,
+                    TodayRows.collection(
+                        context,
+                        day?.items.orEmpty(),
+                        day?.generation.orEmpty(),
+                        narrow,
+                    ),
+                )
+                manager.updateAppWidget(id, views)
+            } else {
+                paintWithService(context, manager, id, views)
+            }
         }
+    }
+
+    @Suppress("DEPRECATION") // Es lo que hay hasta Android 11.
+    private fun paintWithService(
+        context: Context,
+        manager: AppWidgetManager,
+        id: Int,
+        views: RemoteViews,
+    ) {
+        val adapter = Intent(context, TodayListService::class.java)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+        adapter.data = Uri.parse(adapter.toUri(Intent.URI_INTENT_SCHEME))
+        views.setRemoteAdapter(R.id.today_list, adapter)
+        manager.updateAppWidget(id, views)
+        manager.notifyAppWidgetViewDataChanged(id, R.id.today_list)
     }
 
     /** Sin sesión o sin un día que enseñar no hay nada que cambiar de día. */
